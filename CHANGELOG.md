@@ -3,21 +3,25 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
-## [Unreleased]
+## [0.1.9] - 2026-11-09
 
 ### 中文
 
 #### 改进
 
-- 内核默认来源切换为 FlSteamLua 自维护的 `LoyDgIk/OpenSteamTool`，并在仓库设置中提供社区维护分支和已停更官方仓库的快捷填入入口。
+- 应用更新默认使用 Gitee，在关于设置中可切换到 GitHub；Gitee 下载使用原始地址，不经过 GitHub 镜像代理。
+- 内核默认来源切换为 Gitee 上自维护的 `LoyDgIk/OpenSteamTool`，支持配置 Gitee 和 GitHub 仓库，并提供社区维护分支和已停更官方仓库的快捷填入入口。
 - 内核来源状态会区分仓库版本、社区分支和已归档仓库，避免把当前选中的发行来源误称为官方版本。
+- 切换应用更新来源时清除旧来源的更新结果；内核缓存按仓库区分，避免不同来源的同名版本混用。
 
 ### English
 
 #### Improved
 
-- The default kernel source now uses the FlSteamLua-maintained `LoyDgIk/OpenSteamTool` repository, with shortcuts for the maintained community fork and the archived official repository.
+- Application updates now use Gitee by default, with a GitHub option in About settings. Gitee downloads use their original URLs without GitHub mirror rewriting.
+- The default kernel source now uses the maintained `LoyDgIk/OpenSteamTool` repository on Gitee. Both Gitee and GitHub repositories are supported, with shortcuts for the maintained community fork and the archived official repository.
 - Kernel source status now distinguishes repository packages, community forks, and archived repositories so the selected release source is not mislabeled as official.
+- Switching the application update source clears the previous result. Kernel caches distinguish repositories to prevent mixing identically named versions from different sources.
 
 ## [0.1.8] - 2026-11-07
 
