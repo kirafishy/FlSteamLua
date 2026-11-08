@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/app_release.dart';
 import '../../core/app_paths.dart';
+import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/startup_registration.dart';
@@ -74,6 +75,7 @@ class PreferencesController extends ChangeNotifier {
   Future<void>? _kernelUpdateWork;
   String? _refreshSignature;
   String? _updateSignature;
+  String? _updateRepository;
   String? _kernelUpdateSignature;
   bool? _keyCacheEnabled;
   String? _watchSignature;
@@ -161,19 +163,28 @@ class PreferencesController extends ChangeNotifier {
           : null;
     }
     final repo = settings.releaseRepository;
+    final repositoryChanged =
+        _updateRepository != null && _updateRepository != repo;
+    _updateRepository = repo;
     final update = '$autoUpdateCheck:$appUpdateIntervalSeconds:$repo';
     if (_updateSignature != update) {
       _updateSignature = update;
       _updateTimer?.cancel();
       _updateTimer = null;
-      if (!autoUpdateCheck) {
+      if (!autoUpdateCheck || repositoryChanged) {
         updateRelease = null;
         updateError = null;
         updateCheckedAt = null;
       }
       if (autoUpdateCheck && _configuredRepository(repo)) {
         final interval = Duration(seconds: appUpdateIntervalSeconds);
-        _launch(_checkAppUpdateIfDue);
+        _launch(
+          repositoryChanged
+              ? () async {
+                  await checkUpdates();
+                }
+              : _checkAppUpdateIfDue,
+        );
         _updateTimer = _periodic(interval, (_) {
           _launch(_checkAppUpdateIfDue);
         });
@@ -208,7 +219,7 @@ class PreferencesController extends ChangeNotifier {
   }
 
   static bool _configuredRepository(String repository) =>
-      RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$').hasMatch(repository);
+      ReleaseRepository.tryParse(repository) != null;
 
   void _libraryChanged() {
     if (!_stopping && !_disposed) _configureWatchers();
@@ -397,10 +408,12 @@ class PreferencesController extends ChangeNotifier {
       rethrow;
     } finally {
       try {
-        await settings.set(
-          'appUpdateLastCheckAt',
-          DateTime.now().toUtc().toIso8601String(),
-        );
+        if (settings.releaseRepository == repository) {
+          await settings.set(
+            'appUpdateLastCheckAt',
+            DateTime.now().toUtc().toIso8601String(),
+          );
+        }
       } finally {
         service.dispose();
       }

@@ -56,7 +56,7 @@ preserve its specific notices before distributing the result.
   longer maintained.
 - `huanyuejue/OpenSteamTool` is an actively maintained community fork, not the
   official OpenSteamTool repository.
-- `LoyDgIk/OpenSteamTool` is the FlSteamLua maintained kernel fork and the
+- [Gitee: LoyDgIk/OpenSteamTool](https://gitee.com/LoyDgIk/OpenSteamTool) is the FlSteamLua maintained kernel fork and the
   client's default kernel release source. It tracks the maintained community
   fork and carries only project-specific kernel changes.
 

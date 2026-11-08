@@ -403,35 +403,32 @@ void main() {
     await popFrom(tester, find.byType(CloudRedirectPluginPage));
   });
 
-  testWidgets(
-    'updates and complete changelog live in About without a source row',
-    (tester) async {
-      await render(tester);
-      await reveal(tester, find.byKey(const ValueKey('about-settings')));
-      await tester.tap(find.byKey(const ValueKey('about-settings')));
-      await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const ValueKey('check-update')));
-      expect(find.text(appRepository), findsNothing);
-      expect(
-        find.byKey(const ValueKey('release-repository-field')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('save-release-repository')),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey('check-update')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('view-changelog-history')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('app-changelog')), findsNothing);
-      expect(services.settings.releaseRepository, appRepository);
-      await tester.tap(find.byKey(const ValueKey('view-changelog-history')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ChangelogHistorySheet), findsOneWidget);
-    },
-  );
+  testWidgets('About keeps a fixed repository with a selectable update host', (
+    tester,
+  ) async {
+    await render(tester);
+    await reveal(tester, find.byKey(const ValueKey('about-settings')));
+    await tester.tap(find.byKey(const ValueKey('about-settings')));
+    await tester.pumpAndSettle();
+    await reveal(tester, find.byKey(const ValueKey('check-update')));
+    expect(find.text(appRepository), findsNothing);
+    expect(
+      find.byKey(const ValueKey('release-repository-field')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('save-release-repository')), findsNothing);
+    expect(find.byKey(const ValueKey('check-update')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('view-changelog-history')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('app-changelog')), findsNothing);
+    expect(services.settings.releaseRepository, appGiteeRepository);
+    expect(find.byKey(const ValueKey('app-update-source')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('view-changelog-history')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChangelogHistorySheet), findsOneWidget);
+  });
 
   testWidgets('update failure stays outside the rounded settings group', (
     tester,
@@ -447,7 +444,7 @@ void main() {
     await reveal(tester, row);
     expect(
       ui.ItemPositionProvider.of(tester.element(row))?.position,
-      ui.ItemPosition.start,
+      ui.ItemPosition.middle,
     );
     final error = find.textContaining('Release check failed: HTTP 403');
     expect(error, findsOneWidget);

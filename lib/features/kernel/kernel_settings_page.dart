@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/release_repository.dart';
+
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
@@ -1235,13 +1237,7 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
 
   void _save() {
     final value = _controller.text.trim();
-    final uri = Uri.tryParse(value);
-    final validUrl =
-        uri != null &&
-        uri.host.toLowerCase() == 'github.com' &&
-        uri.pathSegments.length == 2;
-    final validSlug = RegExp(r'^[^/\s]+/[^/\s]+$').hasMatch(value);
-    if (!validUrl && !validSlug) {
+    if (ReleaseRepository.tryParse(value) == null) {
       setState(() => _error = context.l10n.kernelRepositoryHint);
       return;
     }
@@ -1249,7 +1245,7 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
   }
 
   void _fillRepository(String repository) {
-    final value = 'https://github.com/$repository';
+    final value = ReleaseRepository.parse(repository).webUrl.toString();
     _controller.value = TextEditingValue(
       text: value,
       selection: TextSelection.collapsed(offset: value.length),

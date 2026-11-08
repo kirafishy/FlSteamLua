@@ -3748,7 +3748,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kernelRepository => '内核仓库';
 
   @override
-  String get kernelRepositoryHint => 'owner/repository 或 GitHub 仓库地址';
+  String get kernelRepositoryHint =>
+      'GitHub 的 owner/repository 或 GitHub / Gitee 仓库地址';
+
+  @override
+  String get appUpdateSource => '应用更新来源';
+
+  @override
+  String get giteeSource => 'Gitee';
+
+  @override
+  String get githubSource => 'GitHub';
 
   @override
   String get repositoryPackage => '仓库版本';
@@ -3760,7 +3770,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get repositoryShortcutsDescription => '选择快捷项填入上方仓库地址，保存后切换内核来源。';
 
   @override
-  String get repositorySelfMaintained => 'FlSteamLua 自维护 · 默认';
+  String get repositorySelfMaintained => 'FlSteamLua 自维护 · Gitee · 默认';
 
   @override
   String get repositoryCommunityActive => '持续维护的社区分支';

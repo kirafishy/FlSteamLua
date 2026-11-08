@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'app_release.dart';
 import 'app_paths.dart';
+import 'release_repository.dart';
 
 class SettingsStore extends ChangeNotifier {
   SettingsStore(this.paths);
@@ -41,7 +42,13 @@ class SettingsStore extends ChangeNotifier {
   bool get minimizeToTray => get<bool>('minimizeToTray', true);
   bool get autoCheckKernelUpdate => get<bool>('autoCheckKernelUpdate', true);
   bool get lanTransferEnabled => get<bool>('lanTransferEnabled', false);
-  String get releaseRepository => appRepository;
+  RepositoryHost get appUpdateSource =>
+      get<String>('appUpdateSource', 'gitee') == 'github'
+      ? RepositoryHost.github
+      : RepositoryHost.gitee;
+  String get releaseRepository => appUpdateSource == RepositoryHost.gitee
+      ? appGiteeRepository
+      : appRepository;
 
   Map<String, String> get storageLocations {
     final value = _values['storageLocations'];

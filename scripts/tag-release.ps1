@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)]
     [string]$Version,
-    [string]$Remote = 'origin',
+    [string]$Remote = 'gitee',
     [switch]$NoPush
 )
 
@@ -21,6 +21,12 @@ try {
         throw 'Commit or discard working-tree changes before tagging a release.'
     }
     $tag = "v$version"
+    if (!$NoPush) {
+        $pushUrl = git remote get-url --push $Remote
+        if ($LASTEXITCODE -ne 0 -or $pushUrl -notmatch '^(https://gitee\.com/|git@gitee\.com:)') {
+            throw 'Release tags must be pushed to Gitee. Configure the gitee remote first.'
+        }
+    }
     git rev-parse --verify $tag 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { throw "Tag $tag already exists." }
     git tag -a $tag -m "FlSteamLua $version"

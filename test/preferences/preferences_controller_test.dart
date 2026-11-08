@@ -79,6 +79,7 @@ void main() {
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('autoCheckUpdates', false);
+    await settings.set('appUpdateSource', 'github');
     library = LibraryService(paths: paths, settings: settings);
     tasks = TaskCenter();
     timers = _ManualTimers();
@@ -172,6 +173,34 @@ void main() {
       expect(refreshes, 2);
       expect(settings.get<int>('libraryRefreshSeconds', 0), 60);
       expect(settings.get<bool>('autoLibraryRefresh', true), isFalse);
+    },
+  );
+
+  test(
+    'switching update hosts clears the old result and uses Gitee directly',
+    () async {
+      final requests = <Uri>[];
+      final preferences = create(
+        updates: (repository) => UpdateService(
+          repository: repository,
+          client: MockClient((request) async {
+            requests.add(request.url);
+            return request.url.host == 'gitee.com'
+                ? http.Response('[${_releaseJson('v0.3.0')}]', 200)
+                : http.Response(_releaseJson(), 200);
+          }),
+        ),
+      );
+      await preferences.initialize();
+      await preferences.checkUpdates();
+      expect(preferences.updateRelease?.version, 'v0.2.0');
+      await settings.set('appUpdateSource', 'gitee');
+      expect(settings.releaseRepository, appGiteeRepository);
+      expect(preferences.updateRelease, isNull);
+      expect(preferences.updateCheckedAt, isNull);
+      await preferences.checkUpdates();
+      expect(preferences.updateRelease?.version, 'v0.3.0');
+      expect(requests.map((url) => url.host), ['api.github.com', 'gitee.com']);
     },
   );
 

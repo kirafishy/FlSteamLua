@@ -21,6 +21,28 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('Gitee API, release and raw requests bypass GitHub mirrors', () async {
+    await settings.set('githubMirror', 'ghfast.top');
+    final requested = <Uri>[];
+    final client = NetworkHttpClient(
+      settings: settings,
+      inner: MockClient((request) async {
+        requested.add(request.url);
+        return http.Response('direct', 200);
+      }),
+    );
+    addTearDown(client.close);
+    final urls = [
+      'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases',
+      'https://gitee.com/LoyDgIk/FlSteamLua/releases/download/v1/setup.exe',
+      'https://gitee.com/LoyDgIk/steam-monitor/raw/main/pattern/file.toml',
+    ].map(Uri.parse).toList();
+    for (final url in urls) {
+      await client.get(url);
+    }
+    expect(requested, urls);
+  });
+
   test(
     'heybox is default and invalid stored options do not route requests',
     () async {

@@ -3841,7 +3841,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kernelRepositoryHint =>
-      'owner/repository or a GitHub repository URL';
+      'GitHub owner/repository or a GitHub / Gitee repository URL';
+
+  @override
+  String get appUpdateSource => 'Application update source';
+
+  @override
+  String get giteeSource => 'Gitee';
+
+  @override
+  String get githubSource => 'GitHub';
 
   @override
   String get repositoryPackage => 'Repository';
@@ -3854,7 +3863,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose a shortcut to fill the field above, then save to switch the kernel source.';
 
   @override
-  String get repositorySelfMaintained => 'FlSteamLua maintained · Default';
+  String get repositorySelfMaintained =>
+      'FlSteamLua maintained · Gitee · Default';
 
   @override
   String get repositoryCommunityActive => 'Actively maintained community fork';

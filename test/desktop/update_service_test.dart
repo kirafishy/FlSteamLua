@@ -93,6 +93,117 @@ void main() {
     expect(release.windowsAsset?.name, contains('setup.exe'));
   });
 
+  test(
+    'Gitee update downloads directly and verifies a checksum without asset sizes',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('gitee-update-');
+      addTearDown(() => directory.delete(recursive: true));
+      final bytes = utf8.encode('Gitee installer');
+      final digest = sha256.convert(bytes).toString();
+      const root = 'https://gitee.com/example/app';
+      const name = 'FlSteamLua-0.2.0-windows-x64-setup.exe';
+      final requests = <Uri>[];
+      final service = UpdateService(
+        repository: root,
+        client: MockClient((request) async {
+          requests.add(request.url);
+          expect(request.url.host, 'gitee.com');
+          if (request.url.path == '/api/v5/repos/example/app/releases') {
+            expect(request.url.queryParameters['direction'], 'desc');
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode([
+                  {'tag_name': 'v0.3.0-beta', 'prerelease': true, 'assets': []},
+                  {
+                    'tag_name': 'v0.2.0',
+                    'created_at': '2026-11-09T00:00:00Z',
+                    'body': '更新说明',
+                    'assets': [
+                      {
+                        'name': name,
+                        'browser_download_url':
+                            '$root/releases/download/v0.2.0/$name',
+                      },
+                      {
+                        'name': '$name.sha256',
+                        'browser_download_url':
+                            '$root/releases/download/v0.2.0/$name.sha256',
+                      },
+                      {
+                        'name': 'v0.2.0.zip',
+                        'browser_download_url':
+                            '$root/archive/refs/tags/v0.2.0.zip',
+                      },
+                    ],
+                  },
+                ]),
+              ),
+              200,
+            );
+          }
+          if (request.url.path.endsWith('.sha256')) {
+            return http.Response('$digest  $name', 200);
+          }
+          return http.Response.bytes(bytes, 200);
+        }),
+      );
+      final release = (await service.checkLatest('0.1.0'))!;
+      expect(release.version, 'v0.2.0');
+      expect(release.notes, '更新说明');
+      expect(release.url.toString(), '$root/releases/tag/v0.2.0');
+      expect(release.publishedAt, DateTime.utc(2026, 11, 9));
+      expect(release.assets, hasLength(2));
+      expect(release.windowsAsset!.size, 0);
+      final file = await service.downloadRelease(release, directory);
+      expect(await file.readAsBytes(), bytes);
+      expect(requests, hasLength(3));
+    },
+  );
+
+  test(
+    'missing Gitee repository is an error and never falls back to GitHub',
+    () async {
+      var requests = 0;
+      final service = UpdateService(
+        repository: 'https://gitee.com/example/app',
+        client: MockClient((request) async {
+          requests++;
+          expect(request.url.host, 'gitee.com');
+          return http.Response('{}', 404);
+        }),
+      );
+      await expectLater(
+        service.checkLatest('0.1.0'),
+        throwsA(isA<HttpException>()),
+      );
+      expect(requests, 1);
+    },
+  );
+
+  test('rejects a Gitee release asset from another repository', () async {
+    final service = UpdateService(
+      repository: 'https://gitee.com/example/app',
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'v0.2.0',
+              'assets': [
+                {
+                  'name': 'app-windows-x64.zip',
+                  'browser_download_url':
+                      'https://gitee.com/other/app/releases/download/v0.2.0/app.zip',
+                },
+              ],
+            },
+          ]),
+          200,
+        ),
+      ),
+    );
+    await expectLater(service.checkLatest('0.1.0'), throwsFormatException);
+  });
+
   test('does not report current or older releases as an update', () async {
     final service = UpdateService(
       repository: 'example/app',

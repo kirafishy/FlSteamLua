@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_changelog.dart';
 import '../core/app_release.dart';
+import '../core/release_repository.dart';
 import '../core/settings_store.dart';
 import '../features/cloud/cloud_redirect_plugin_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
@@ -614,7 +615,7 @@ class _AboutPageState extends State<AboutPage> {
 
   Future<void> _downloadRelease(ApplicationRelease release) async {
     final service = UpdateService(
-      repository: appRepository,
+      repository: settings.releaseRepository,
       client: NetworkHttpClient(settings: settings),
       closeClient: true,
     );
@@ -749,6 +750,22 @@ class _AboutPageState extends State<AboutPage> {
         ui.generateSection(
           title: context.l10n.applicationUpdates,
           items: [
+            ui.ListItem<RepositoryHost>.options(
+              key: const ValueKey('app-update-source'),
+              leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+              title: Text(context.l10n.appUpdateSource),
+              options: RepositoryHost.values,
+              value: settings.appUpdateSource,
+              textBuilder: (source) => source == RepositoryHost.gitee
+                  ? context.l10n.giteeSource
+                  : context.l10n.githubSource,
+              onChanged: _checking || preferences.isCheckingUpdate
+                  ? null
+                  : (source) => showAction(
+                      context,
+                      () => settings.set('appUpdateSource', source.name),
+                    ),
+            ),
             ui.ListItem<void>(
               key: const ValueKey('check-update'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),

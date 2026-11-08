@@ -12,6 +12,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
@@ -123,40 +124,6 @@ const _legacyVersionHashes = {
       'v1.4.6-fix',
   '09d26118c7cf796cf37562c4cb965d1b213f5866c02ca04fe0fafc4c2f22b0bc': 'v1.4.7',
 };
-
-String _normalizeRepository(String value) {
-  final text = value.trim();
-  if (text.isEmpty) {
-    throw const FormatException('Kernel repository is empty');
-  }
-  final segments = text.startsWith('http://') || text.startsWith('https://')
-      ? () {
-          final uri = Uri.parse(text);
-          if (uri.host.toLowerCase() != 'github.com') {
-            throw const FormatException(
-              'Kernel repository must use github.com',
-            );
-          }
-          return uri.pathSegments;
-        }()
-      : text.split('/');
-  final parts = segments
-      .where((segment) => segment.isNotEmpty)
-      .toList(growable: false);
-  if (parts.length != 2) {
-    throw const FormatException('Kernel repository must be owner/repository');
-  }
-  final owner = parts[0];
-  final repository = parts[1].replaceFirst(
-    RegExp(r'\.git$', caseSensitive: false),
-    '',
-  );
-  final valid = RegExp(r'^[A-Za-z0-9_.-]+$');
-  if (!valid.hasMatch(owner) || !valid.hasMatch(repository)) {
-    throw const FormatException('Invalid kernel repository');
-  }
-  return '$owner/$repository';
-}
 
 Future<void> _writeFile(File file, List<int> bytes) async {
   await file.parent.create(recursive: true);
@@ -296,7 +263,7 @@ class KernelService extends ChangeNotifier {
       'kernelRepository',
       kernelDefaultRepository,
     );
-    return _normalizeRepository(value);
+    return ReleaseRepository.parse(value).value;
   }
 
   List<KernelPackage> get visiblePackages =>
@@ -313,7 +280,10 @@ class KernelService extends ChangeNotifier {
   }
 
   Future<void> setRepository(String value) async {
-    await settings.set('kernelRepository', _normalizeRepository(value));
+    await settings.set(
+      'kernelRepository',
+      ReleaseRepository.parse(value).value,
+    );
     _repositoryInfo = null;
     _updateInfo = null;
     notifyListeners();
@@ -458,17 +428,16 @@ class KernelService extends ChangeNotifier {
     }
     context?.checkCancelled();
     final slug = repositorySlug;
+    final source = ReleaseRepository.parse(slug);
     context?.report('Fetching kernel repository $slug');
     try {
       final repositoryResponse = await _client
-          .get(Uri.https('api.github.com', '/repos/$slug'), headers: _headers)
+          .get(source.api(), headers: source.headers)
           .timeout(const Duration(seconds: 30));
       if (repositoryResponse.statusCode != 200) {
-        throw HttpException(
-          'GitHub repository HTTP ${repositoryResponse.statusCode}',
-        );
+        throw HttpException('Repository HTTP ${repositoryResponse.statusCode}');
       }
-      final repository = jsonDecode(repositoryResponse.body);
+      final repository = jsonDecode(utf8.decode(repositoryResponse.bodyBytes));
       if (repository is! Map<String, dynamic>) {
         throw const FormatException('Invalid repository metadata');
       }
@@ -480,19 +449,17 @@ class KernelService extends ChangeNotifier {
         parent: (repository['parent'] as Map?)?['full_name'] as String?,
         pushedAt: DateTime.tryParse(repository['pushed_at'] as String? ?? ''),
       );
-      final uri = Uri.https('api.github.com', '/repos/$slug/releases', {
-        'per_page': '30',
-      });
+      final uri = source.releases();
       final response = await _client
-          .get(uri, headers: _headers)
+          .get(uri, headers: source.headers)
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         throw HttpException(
-          'GitHub releases HTTP ${response.statusCode}',
+          'Repository releases HTTP ${response.statusCode}',
           uri: uri,
         );
       }
-      final releases = jsonDecode(response.body);
+      final releases = jsonDecode(utf8.decode(response.bodyBytes));
       if (releases is! List) {
         throw const FormatException('Invalid release list');
       }
@@ -505,10 +472,15 @@ class KernelService extends ChangeNotifier {
       for (final item in releases) {
         context?.checkCancelled();
         if (item is! Map<String, dynamic> || item['draft'] == true) continue;
-        final id = item['tag_name'];
-        if (id is! String ||
-            id.isEmpty ||
-            _packages.any((package) => package.id == id)) {
+        final tag = item['tag_name'];
+        if (tag is! String || tag.isEmpty) continue;
+        final id = '${source.webUrl}@$tag';
+        if (_packages.any(
+          (package) =>
+              package.source == KernelSource.official &&
+              package.repository == slug &&
+              package.version == tag,
+        )) {
           continue;
         }
         final assets = item['assets'];
@@ -519,7 +491,8 @@ class KernelService extends ChangeNotifier {
           final name = asset['name'];
           if (name is String &&
               name.contains('-Release') &&
-              name.toLowerCase().endsWith('.zip')) {
+              name.toLowerCase().endsWith('.zip') &&
+              _isReleaseZip(asset, source)) {
             zip = asset;
             break;
           }
@@ -527,10 +500,7 @@ class KernelService extends ChangeNotifier {
         if (zip == null) {
           for (final asset in assets) {
             if (asset is! Map<String, dynamic>) continue;
-            final name = asset['name'];
-            if (name is String &&
-                name.toLowerCase().endsWith('.zip') &&
-                asset['browser_download_url'] is String) {
+            if (_isReleaseZip(asset, source)) {
               zip = asset;
               break;
             }
@@ -541,16 +511,20 @@ class KernelService extends ChangeNotifier {
         _packages.add(
           KernelPackage(
             id: id,
-            version: id,
-            displayName: id,
+            version: tag,
+            displayName: tag,
             source: KernelSource.official,
             repository: slug,
             releaseNotes: item['body'] as String? ?? '',
             downloadUrl: zip['browser_download_url'] as String,
-            releaseUrl: item['html_url'] as String?,
+            releaseUrl: source.releasePage(tag).toString(),
             sizeBytes: (zip['size'] as num?)?.toInt() ?? 0,
             publishedAt: DateTime.tryParse(
-              item['published_at'] as String? ?? '',
+              (source.host == RepositoryHost.gitee
+                          ? item['created_at']
+                          : item['published_at'])
+                      as String? ??
+                  '',
             ),
             sha256Digest: digest is String && digest.startsWith('sha256:')
                 ? digest.substring(7)
@@ -602,10 +576,20 @@ class KernelService extends ChangeNotifier {
     return info;
   }
 
-  static const _headers = {
-    'User-Agent': 'FlSteamLua',
-    'Accept': 'application/vnd.github+json',
-  };
+  static bool _isReleaseZip(
+    Map<String, dynamic> asset,
+    ReleaseRepository source,
+  ) {
+    final name = asset['name'];
+    final url = asset['browser_download_url'];
+    if (name is! String || url is! String) return false;
+    final lower = name.toLowerCase();
+    final uri = Uri.tryParse(url);
+    return lower.endsWith('.zip') &&
+        !lower.contains('source') &&
+        uri != null &&
+        source.ownsReleaseAsset(uri);
+  }
 
   Future<KernelPackage> importLocal(
     String zipPath, {
@@ -657,11 +641,10 @@ class KernelService extends ChangeNotifier {
       return package.copyWith(zipPath: _zipPath(package.id));
     }
     final uri = Uri.tryParse(package.downloadUrl ?? '');
-    final expectedRepository = package.repository ?? repositorySlug;
-    if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host != 'github.com' ||
-        !uri.path.startsWith('/$expectedRepository/releases/download/')) {
+    final expectedRepository = ReleaseRepository.parse(
+      package.repository ?? repositorySlug,
+    );
+    if (uri == null || !expectedRepository.ownsReleaseAsset(uri)) {
       throw const FormatException(
         'Kernel download must be from the subscribed repository releases',
       );
@@ -669,7 +652,9 @@ class KernelService extends ChangeNotifier {
     context?.checkCancelled();
     context?.report('Downloading ${package.version}', 0);
     final response = await _client
-        .send(http.Request('GET', uri)..headers.addAll(_headers))
+        .send(
+          http.Request('GET', uri)..headers.addAll(expectedRepository.headers),
+        )
         .timeout(const Duration(seconds: 30));
     if (response.statusCode != 200) {
       throw HttpException(
@@ -1561,12 +1546,12 @@ class KernelService extends ChangeNotifier {
 
   KernelTomlChannelSettings get tomlChannelSettings =>
       KernelTomlChannelSettings(
-        repository: _normalizeRepository(
+        repository: ReleaseRepository.parse(
           settings.get<String>(
             'kernelTomlRepository',
             kernelDefaultTomlRepository,
           ),
-        ),
+        ).value,
         channel: settings.get<String>('kernelTomlChannel', 'main'),
         mode:
             KernelTomlChannelMode.values
@@ -1584,7 +1569,7 @@ class KernelService extends ChangeNotifier {
 
   Future<void> saveTomlChannelSettings(KernelTomlChannelSettings value) async {
     final normalized = KernelTomlChannelSettings(
-      repository: _normalizeRepository(value.repository),
+      repository: ReleaseRepository.parse(value.repository).value,
       channel: value.channel.trim(),
       mode: value.mode,
     );
@@ -1595,10 +1580,7 @@ class KernelService extends ChangeNotifier {
     await KernelConfig(
       settings.steamPath,
     ).update('remote', {'url_template': normalized.urlTemplate});
-    await settings.set(
-      'kernelTomlRepository',
-      _normalizeRepository(value.repository),
-    );
+    await settings.set('kernelTomlRepository', normalized.repository);
     await settings.set('kernelTomlChannel', value.channel.trim());
     await settings.set('kernelTomlChannelMode', value.mode.name);
     notifyListeners();
@@ -1794,7 +1776,10 @@ class KernelService extends ChangeNotifier {
     KernelManifestSettings config, [
     String? provider,
   ]) {
-    final headers = <String, String>{..._headers};
+    final headers = <String, String>{
+      'User-Agent': 'FlSteamLua',
+      'Accept': 'application/vnd.github+json',
+    };
     if (provider == 'manifestdex') {
       headers['User-Agent'] = 'ManifestDeX/1.0';
     }

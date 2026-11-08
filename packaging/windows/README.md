@@ -11,6 +11,7 @@ installer and binaries are unsigned unless the distributor adds a real signing
 step using their own certificate. Neither the installer nor the build script
 enables Steam modifications or configures startup registration.
 
-Updates must use this application's own GitHub release repository. It is left
-unconfigured until a distributor supplies `owner/repository` in Settings; the
-WPF upstream's executables are not updates for this application.
+Updates use the fixed `LoyDgIk/FlSteamLua` repository on Gitee (default) or GitHub,
+selected in Settings → About. Publish the installer, portable ZIP, corresponding
+source ZIP and checksum sidecars using `scripts/publish-gitee-release.ps1`.
+See [Releasing](../../docs/RELEASING.md) for the build and publication steps.

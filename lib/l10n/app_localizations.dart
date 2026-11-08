@@ -7068,8 +7068,26 @@ abstract class AppLocalizations {
   /// No description provided for @kernelRepositoryHint.
   ///
   /// In en, this message translates to:
-  /// **'owner/repository or a GitHub repository URL'**
+  /// **'GitHub owner/repository or a GitHub / Gitee repository URL'**
   String get kernelRepositoryHint;
+
+  /// No description provided for @appUpdateSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Application update source'**
+  String get appUpdateSource;
+
+  /// No description provided for @giteeSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Gitee'**
+  String get giteeSource;
+
+  /// No description provided for @githubSource.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get githubSource;
 
   /// No description provided for @repositoryPackage.
   ///
@@ -7092,7 +7110,7 @@ abstract class AppLocalizations {
   /// No description provided for @repositorySelfMaintained.
   ///
   /// In en, this message translates to:
-  /// **'FlSteamLua maintained · Default'**
+  /// **'FlSteamLua maintained · Gitee · Default'**
   String get repositorySelfMaintained;
 
   /// No description provided for @repositoryCommunityActive.

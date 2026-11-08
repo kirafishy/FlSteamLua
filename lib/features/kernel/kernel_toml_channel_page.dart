@@ -149,7 +149,7 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
                           trailing: ui.FormRowTextField(
                             controller: _repository,
                             keyboardType: TextInputType.url,
-                            hintText: 'owner/repository',
+                            hintText: context.l10n.kernelRepositoryHint,
                           ),
                         ),
                       )

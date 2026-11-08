@@ -1,6 +1,6 @@
 # FlSteamLua
 
-[应用介绍](https://LoyDgIk.github.io/FlSteamLua/) · [下载最新版本](https://github.com/LoyDgIk/FlSteamLua/releases/latest)
+[应用介绍](https://LoyDgIk.github.io/FlSteamLua/) · [Gitee 仓库](https://gitee.com/LoyDgIk/FlSteamLua) · [发行版本](https://gitee.com/LoyDgIk/FlSteamLua/releases)
 
 面向 Windows 10/11 x64 的 Steam 桌面工具，使用 Flutter 编写界面、Dart 实现业务，
 局域网传输由独立 Go 原生引擎执行。

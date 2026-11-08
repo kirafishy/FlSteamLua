@@ -556,7 +556,7 @@ void main() {
       settings: settings,
       isSteamRunning: () async => false,
       client: MockClient((request) async {
-        if (request.url.path == '/repos/$kernelDefaultRepository') {
+        if (request.url.path == '/api/v5/repos/LoyDgIk/OpenSteamTool') {
           return http.Response.bytes(
             utf8.encode(
               jsonEncode({
@@ -584,7 +584,7 @@ void main() {
                   'name': 'OpenSteamTool-Release.zip',
                   'size': 100,
                   'browser_download_url':
-                      'https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                      '$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
                 },
               ],
             },
@@ -611,8 +611,8 @@ void main() {
         settings: settings,
         isSteamRunning: () async => false,
         client: MockClient((request) async {
-          expect(request.url.host, 'api.github.com');
-          if (request.url.path == '/repos/$kernelDefaultRepository') {
+          expect(request.url.host, 'gitee.com');
+          if (request.url.path == '/api/v5/repos/LoyDgIk/OpenSteamTool') {
             return http.Response(
               jsonEncode({
                 'full_name': kernelDefaultRepository,
@@ -636,7 +636,7 @@ void main() {
                     'name': 'OpenSteamTool-Release.zip',
                     'size': 123,
                     'browser_download_url':
-                        'https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                        '$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
                   },
                 ],
               },
@@ -652,7 +652,7 @@ void main() {
       expect(service.repositoryInfo?.parent, kernelCommunityRepository);
       expect(service.packages.length, 2);
       expect(service.packages.first.id, local.id);
-      expect(service.packages.last.id, 'v2.0.0');
+      expect(service.packages.last.version, 'v2.0.0');
     },
   );
 
@@ -672,6 +672,91 @@ void main() {
     expect(packages.single.id, local.id);
     expect(await service.checkForUpdate(), isNull);
     expect(service.repositoryInfo, isNull);
+  });
+
+  test('same version on Gitee and GitHub uses separate kernel caches', () async {
+    final giteeZip = await File(
+      await zip('gitee.zip', {'OpenSteamTool.dll': 'gitee'}),
+    ).readAsBytes();
+    final githubZip = await File(
+      await zip('github.zip', {'OpenSteamTool.dll': 'github'}),
+    ).readAsBytes();
+    service.dispose();
+    final downloads = <String>[];
+    service = KernelService(
+      paths: paths,
+      settings: settings,
+      isSteamRunning: () async => false,
+      client: MockClient((request) async {
+        final gitee = request.url.host == 'gitee.com';
+        final root = gitee
+            ? kernelDefaultRepository
+            : 'https://github.com/$kernelCommunityRepository';
+        if (request.url.path.contains('/releases/download/')) {
+          downloads.add(request.url.host);
+          return http.Response.bytes(gitee ? giteeZip : githubZip, 200);
+        }
+        if (!request.url.path.endsWith('/releases')) {
+          return http.Response('{"default_branch":"main"}', 200);
+        }
+        return http.Response(
+          jsonEncode([
+            {
+              'tag_name': 'v2.0.0',
+              'assets': [
+                {
+                  'name': 'v2.0.0.zip',
+                  'browser_download_url': '$root/archive/refs/tags/v2.0.0.zip',
+                },
+                {
+                  'name': 'OpenSteamTool-Source.zip',
+                  'browser_download_url':
+                      '$root/releases/download/v2.0.0/OpenSteamTool-Source.zip',
+                },
+                {
+                  'name': 'OpenSteamTool.zip',
+                  'browser_download_url':
+                      '$root/releases/download/v2.0.0/OpenSteamTool.zip',
+                },
+              ],
+            },
+          ]),
+          200,
+        );
+      }),
+    );
+    final gitee = (await service.refresh()).single;
+    expect(gitee.downloadUrl, endsWith('/OpenSteamTool.zip'));
+    final first = await service.download(gitee);
+    await service.setRepository(kernelCommunityRepository);
+    final github = (await service.refresh()).single;
+    expect(github.id, isNot(gitee.id));
+    expect(service.isCached(github), isFalse);
+    final second = await service.download(github);
+    expect(first.zipPath, isNot(second.zipPath));
+    expect(downloads, ['gitee.com', 'github.com']);
+    expect(await File(first.zipPath!).readAsBytes(), giteeZip);
+    expect(await File(second.zipPath!).readAsBytes(), githubZip);
+    await service.setRepository(kernelDefaultRepository);
+    expect(service.isCached((await service.refresh()).single), isTrue);
+  });
+
+  test('Gitee TOML repository writes a direct raw URL', () async {
+    await service.saveTomlChannelSettings(
+      const KernelTomlChannelSettings(
+        repository: 'https://gitee.com/example/steam-monitor.git',
+        channel: 'main',
+        mode: KernelTomlChannelMode.directory,
+      ),
+    );
+    expect(
+      service.tomlChannelSettings.urlTemplate,
+      'https://gitee.com/example/steam-monitor/raw/main/{channel}/{component}/{sha256}.toml',
+    );
+    expect(
+      await File(p.join(steam.path, 'opensteamtool.toml')).readAsString(),
+      contains(service.tomlChannelSettings.urlTemplate),
+    );
   });
 
   test(

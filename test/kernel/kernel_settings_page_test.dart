@@ -342,7 +342,7 @@ void main() {
       settings: settings,
       isSteamRunning: () async => false,
       client: MockClient((request) async {
-        if (request.url.path == '/repos/$kernelDefaultRepository') {
+        if (request.url.path == '/api/v5/repos/LoyDgIk/OpenSteamTool') {
           return http.Response(
             '{"full_name":"$kernelDefaultRepository","fork":true,'
             '"parent":{"full_name":"$kernelCommunityRepository"},'
@@ -356,7 +356,7 @@ void main() {
           '"body":"Important update announcement",'
           '"published_at":"2026-11-01T00:00:00Z","assets":['
           '{"name":"OpenSteamTool-v2.0.0-Release.zip","size":123,'
-          '"browser_download_url":"https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
+          '"browser_download_url":"$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
           ']}]',
           200,
         );

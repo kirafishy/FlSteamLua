@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/task_center.dart';
+import '../../core/release_repository.dart';
 
 class ReleaseAsset {
   const ReleaseAsset({
@@ -70,37 +71,58 @@ class UpdateService {
   final http.Client _client;
   final bool _ownsClient;
 
-  bool get isConfigured =>
-      RegExp(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$').hasMatch(repository.trim());
+  bool get isConfigured => ReleaseRepository.tryParse(repository) != null;
 
   /// An empty repository is intentionally unconfigured, never the WPF upstream.
   Future<ApplicationRelease?> checkLatest(String currentVersion) async {
     if (!isConfigured) {
       throw StateError('Configure the FlSteamLua release repository first.');
     }
+    final source = ReleaseRepository.parse(repository);
     final response = await _client
         .get(
-          Uri.https(
-            'api.github.com',
-            '/repos/${repository.trim()}/releases/latest',
-          ),
-          headers: {
-            'Accept': 'application/vnd.github+json',
-            'User-Agent': 'FlSteamLua',
-          },
+          source.host == RepositoryHost.gitee
+              ? source.releases()
+              : source.api('/releases/latest'),
+          headers: source.headers,
         )
         .timeout(const Duration(seconds: 20));
-    if (response.statusCode == 404) return null;
     if (response.statusCode != 200) {
       throw HttpException('Release check failed: HTTP ${response.statusCode}');
     }
-    final decoded = jsonDecode(response.body);
+    var decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (source.host == RepositoryHost.gitee) {
+      var page = 1;
+      while (true) {
+        if (decoded is! List) {
+          throw const FormatException('Invalid Gitee release list');
+        }
+        final stable = decoded
+            .whereType<Map<String, dynamic>>()
+            .where(
+              (item) => item['prerelease'] != true && item['draft'] != true,
+            )
+            .firstOrNull;
+        if (stable != null) {
+          decoded = stable;
+          break;
+        }
+        if (decoded.length < 30) return null;
+        final next = await _client
+            .get(source.releases(page: ++page), headers: source.headers)
+            .timeout(const Duration(seconds: 20));
+        if (next.statusCode != 200) {
+          throw HttpException('Release check failed: HTTP ${next.statusCode}');
+        }
+        decoded = jsonDecode(utf8.decode(next.bodyBytes));
+      }
+    }
     if (decoded is! Map<String, dynamic> ||
         decoded['tag_name'] is! String ||
-        decoded['html_url'] is! String ||
         decoded['assets'] is! List) {
-      throw const FormatException('Invalid GitHub release response');
+      throw const FormatException('Invalid release response');
     }
+    if (decoded['draft'] == true || decoded['prerelease'] == true) return null;
     final version = decoded['tag_name'] as String;
     if (compareVersions(version, currentVersion) <= 0) return null;
     final assets = <ReleaseAsset>[];
@@ -108,11 +130,12 @@ class UpdateService {
       if (value is! Map<String, dynamic> ||
           value['name'] is! String ||
           value['browser_download_url'] is! String ||
-          value['size'] is! int) {
-        throw const FormatException('Invalid GitHub release asset');
+          (value['size'] != null && value['size'] is! int)) {
+        throw const FormatException('Invalid release asset');
       }
       final url = Uri.parse(value['browser_download_url'] as String);
-      if (url.scheme != 'https' || url.host != 'github.com') {
+      if (source.isSourceArchive(url)) continue;
+      if (!source.ownsReleaseAsset(url)) {
         throw const FormatException('Unexpected release download origin');
       }
       final digest = value['digest'];
@@ -123,7 +146,7 @@ class UpdateService {
         ReleaseAsset(
           name: value['name'] as String,
           url: url,
-          size: value['size'] as int,
+          size: value['size'] as int? ?? 0,
           sha256: sha256 != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(sha256)
               ? sha256
               : null,
@@ -132,9 +155,15 @@ class UpdateService {
     }
     return ApplicationRelease(
       version: version,
-      url: Uri.parse(decoded['html_url'] as String),
+      url: source.releasePage(version),
       notes: decoded['body'] as String? ?? '',
-      publishedAt: DateTime.tryParse(decoded['published_at'] as String? ?? ''),
+      publishedAt: DateTime.tryParse(
+        (source.host == RepositoryHost.gitee
+                    ? decoded['created_at']
+                    : decoded['published_at'])
+                as String? ??
+            '',
+      ),
       assets: List.unmodifiable(assets),
     );
   }

@@ -1,3 +1,5 @@
+import '../../core/release_repository.dart';
+
 enum KernelSource { official, local }
 
 enum KernelSourceMode { repository, local }
@@ -8,7 +10,7 @@ enum KernelManifestFormat { plain, steamrun, jsonContent }
 
 enum KernelTomlChannelMode { branch, directory }
 
-const kernelDefaultRepository = 'LoyDgIk/OpenSteamTool';
+const kernelDefaultRepository = 'https://gitee.com/LoyDgIk/OpenSteamTool';
 const kernelCommunityRepository = 'huanyuejue/OpenSteamTool';
 const kernelArchivedOfficialRepository = 'OpenSteam001/OpenSteamTool';
 
@@ -34,7 +36,7 @@ class KernelTomlChannelSettings {
   final String channel;
   final KernelTomlChannelMode mode;
   String get urlTemplate =>
-      'https://raw.githubusercontent.com/$repository/'
+      '${ReleaseRepository.parse(repository).rawBase}/'
       '${mode == KernelTomlChannelMode.directory ? '$channel/' : ''}'
       '{channel}/{component}/{sha256}.toml';
 }

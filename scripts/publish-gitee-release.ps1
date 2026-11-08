@@ -1,0 +1,67 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Tag,
+    [Parameter(Mandatory)][string]$NotesPath,
+    [Parameter(Mandatory)][string[]]$Files,
+    [string]$Repository = 'LoyDgIk/FlSteamLua',
+    [string]$Name,
+    [switch]$Prerelease
+)
+
+$ErrorActionPreference = 'Stop'
+if (!$env:GITEE_ACCESS_TOKEN) { throw 'Set GITEE_ACCESS_TOKEN with repository access before publishing.' }
+if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Repository must be owner/repository.' }
+if (!$Name) { $Name = "$($Repository.Split('/')[-1]) $Tag" }
+$notes = Get-Content -LiteralPath $NotesPath -Raw -Encoding utf8
+if ([string]::IsNullOrWhiteSpace($notes)) { throw 'Release notes are empty.' }
+$artifacts = @($Files | ForEach-Object { Get-Item -Path $_ -ErrorAction Stop })
+if (!$artifacts -or @($artifacts | Where-Object { $_.PSIsContainer }).Count) {
+    throw 'Files must identify release artifacts.'
+}
+if (@($artifacts.Name | Select-Object -Unique).Count -ne $artifacts.Count) {
+    throw 'Release artifact names must be unique.'
+}
+$base = "https://gitee.com/api/v5/repos/$Repository"
+$headers = @{ Authorization = "Bearer $env:GITEE_ACCESS_TOKEN"; Accept = 'application/json' }
+$encodedTag = [Uri]::EscapeDataString($Tag)
+# The tag must already be present on Gitee; publishing never creates a tag at an unrelated HEAD.
+git check-ref-format "refs/tags/$Tag"
+if ($LASTEXITCODE -ne 0) { throw 'Invalid release tag.' }
+$refs = @(git ls-remote --exit-code "git@gitee.com:$Repository.git" "refs/tags/$Tag" "refs/tags/$Tag^{}")
+if ($LASTEXITCODE -ne 0 -or !$refs) { throw 'Push the release tag to Gitee before publishing.' }
+$commitish = ($refs[-1] -split '\s+')[0]
+$response = Invoke-WebRequest -Uri "$base/releases/tags/$encodedTag" -Headers $headers -SkipHttpErrorCheck -TimeoutSec 30
+if ($response.StatusCode -eq 200) {
+    $release = $response.Content | ConvertFrom-Json
+} elseif ($response.StatusCode -eq 404) {
+    $body = @{
+        tag_name = $Tag
+        target_commitish = $commitish
+        name = $Name
+        body = $notes
+        prerelease = [bool]$Prerelease
+    } | ConvertTo-Json
+    $release = Invoke-RestMethod -Method Post -Uri "$base/releases" -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 30
+} else {
+    throw "Cannot check Gitee release: HTTP $($response.StatusCode)"
+}
+$existing = @()
+$page = 1
+do {
+    $batch = @(Invoke-RestMethod -Uri "$base/releases/$($release.id)/attach_files?per_page=100&page=$page" -Headers $headers -TimeoutSec 30)
+    $existing += $batch
+    $page++
+} while ($batch.Count -eq 100)
+foreach ($file in $artifacts) {
+    if ($existing.name -contains $file.Name) {
+        Write-Output "Already published: $($file.Name)"
+        continue
+    }
+    $uploaded = Invoke-RestMethod -Method Post -Uri "$base/releases/$($release.id)/attach_files" -Headers $headers -Form @{ file = $file } -TimeoutSec 600
+    if ($uploaded.name -ne $file.Name -or $uploaded.size -ne $file.Length) {
+        throw "Gitee returned unexpected attachment metadata for $($file.Name)."
+    }
+    Write-Output "Published: $($file.Name)"
+}
+Write-Output "https://gitee.com/$Repository/releases/tag/$encodedTag"
