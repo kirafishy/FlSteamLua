@@ -66,6 +66,19 @@ void main() {
   });
 
   test(
+    'repository source defaults to the maintained fork and accepts switches',
+    () async {
+      expect(service.repositorySlug, kernelDefaultRepository);
+
+      await service.setRepository(
+        'https://github.com/$kernelCommunityRepository',
+      );
+
+      expect(service.repositorySlug, kernelCommunityRepository);
+    },
+  );
+
+  test(
     'imports content-addressed local packages and reloads metadata',
     () async {
       final package = await importFull('first.zip', 'v1');
@@ -536,20 +549,20 @@ void main() {
     },
   );
 
-  test('kernel update check exposes the newest official package', () async {
+  test('kernel update check exposes the newest repository package', () async {
     service.dispose();
     service = KernelService(
       paths: paths,
       settings: settings,
       isSteamRunning: () async => false,
       client: MockClient((request) async {
-        if (request.url.path == '/repos/huanyuejue/OpenSteamTool') {
+        if (request.url.path == '/repos/$kernelDefaultRepository') {
           return http.Response.bytes(
             utf8.encode(
               jsonEncode({
-                'full_name': 'huanyuejue/OpenSteamTool',
+                'full_name': kernelDefaultRepository,
                 'fork': true,
-                'parent': {'full_name': 'OpenSteam001/OpenSteamTool'},
+                'parent': {'full_name': kernelCommunityRepository},
                 'default_branch': 'main',
                 'archived': false,
                 'pushed_at': '2026-11-02T00:00:00Z',
@@ -571,7 +584,7 @@ void main() {
                   'name': 'OpenSteamTool-Release.zip',
                   'size': 100,
                   'browser_download_url':
-                      'https://github.com/huanyuejue/OpenSteamTool/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                      'https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
                 },
               ],
             },
@@ -588,57 +601,60 @@ void main() {
     expect(service.updateInfo?.package.id, update.package.id);
   });
 
-  test('release refresh selects official ZIP and retains local cache', () async {
-    final local = await importFull('local.zip', 'one');
-    service.dispose();
-    service = KernelService(
-      paths: paths,
-      settings: settings,
-      isSteamRunning: () async => false,
-      client: MockClient((request) async {
-        expect(request.url.host, 'api.github.com');
-        if (request.url.path == '/repos/huanyuejue/OpenSteamTool') {
+  test(
+    'release refresh selects repository ZIP and retains local cache',
+    () async {
+      final local = await importFull('local.zip', 'one');
+      service.dispose();
+      service = KernelService(
+        paths: paths,
+        settings: settings,
+        isSteamRunning: () async => false,
+        client: MockClient((request) async {
+          expect(request.url.host, 'api.github.com');
+          if (request.url.path == '/repos/$kernelDefaultRepository') {
+            return http.Response(
+              jsonEncode({
+                'full_name': kernelDefaultRepository,
+                'fork': true,
+                'parent': {'full_name': kernelCommunityRepository},
+                'default_branch': 'main',
+                'archived': false,
+                'pushed_at': '2026-11-02T00:00:00Z',
+              }),
+              200,
+            );
+          }
           return http.Response(
-            jsonEncode({
-              'full_name': 'huanyuejue/OpenSteamTool',
-              'fork': true,
-              'parent': {'full_name': 'OpenSteam001/OpenSteamTool'},
-              'default_branch': 'main',
-              'archived': false,
-              'pushed_at': '2026-11-02T00:00:00Z',
-            }),
+            jsonEncode([
+              {
+                'tag_name': 'v2.0.0',
+                'draft': false,
+                'published_at': '2026-11-01T00:00:00Z',
+                'assets': [
+                  {
+                    'name': 'OpenSteamTool-Release.zip',
+                    'size': 123,
+                    'browser_download_url':
+                        'https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                  },
+                ],
+              },
+              {'tag_name': 'draft', 'draft': true, 'assets': []},
+              {'tag_name': 'source-only', 'draft': false, 'assets': []},
+            ]),
             200,
           );
-        }
-        return http.Response(
-          jsonEncode([
-            {
-              'tag_name': 'v2.0.0',
-              'draft': false,
-              'published_at': '2026-11-01T00:00:00Z',
-              'assets': [
-                {
-                  'name': 'OpenSteamTool-Release.zip',
-                  'size': 123,
-                  'browser_download_url':
-                      'https://github.com/huanyuejue/OpenSteamTool/releases/download/v2.0.0/OpenSteamTool-Release.zip',
-                },
-              ],
-            },
-            {'tag_name': 'draft', 'draft': true, 'assets': []},
-            {'tag_name': 'source-only', 'draft': false, 'assets': []},
-          ]),
-          200,
-        );
-      }),
-    );
-    await service.refresh();
-    expect(service.repositoryInfo?.fork, isTrue);
-    expect(service.repositoryInfo?.parent, 'OpenSteam001/OpenSteamTool');
-    expect(service.packages.length, 2);
-    expect(service.packages.first.id, local.id);
-    expect(service.packages.last.id, 'v2.0.0');
-  });
+        }),
+      );
+      await service.refresh();
+      expect(service.repositoryInfo?.fork, isTrue);
+      expect(service.repositoryInfo?.parent, kernelCommunityRepository);
+      expect(service.packages.length, 2);
+      expect(service.packages.first.id, local.id);
+      expect(service.packages.last.id, 'v2.0.0');
+    },
+  );
 
   test('local kernel mode never checks repository updates', () async {
     service.dispose();

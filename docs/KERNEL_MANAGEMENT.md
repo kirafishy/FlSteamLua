@@ -1,51 +1,37 @@
-# Kernel Management Migration
+# OpenSteamTool 内核管理
 
-## Upstream Sources
+FlSteamLua 负责准备内核文件、注入入口和 Steam 侧配置；OpenSteamTool 在 Steam 进程内加载 Lua、处理清单和票据，并按配置承载 CloudRedirect。客户端显示的文件写入结果和内核运行结果属于不同状态。
 
-- `Services/IOpenSteamToolService.cs`
-- `Services/IKernelPackageService.cs`
-- `Services/IKernelManagerService.cs`
-- `Views/OpenSteamToolWindow.xaml`
-- `Views/OpenSteamToolWindow.xaml.cs`
+## 内核来源
 
-## Migrated Behavior
+仓库模式默认使用 FlSteamLua 自维护的 `LoyDgIk/OpenSteamTool`。仓库设置页也可快捷填入：
 
-- Official and local kernel package inventory, cache, download, import, switch,
-  delete, and active-package state.
-- Install or update to the newest official package.
-- Enable and disable the installed kernel with a pre-change snapshot.
-- Switch the injection entry between `dwmapi.dll` and `version.dll`.
-- Uninstall with an exact on-disk file preview and automatic backup.
-- Restore switch, enable, disable, entry, and uninstall snapshots.
-- Detect Steam DLL SHA256 fingerprints and optional build ID before fetching
-  the three OpenSteamTool TOML signature files.
-- Scan residual OpenSteamTool, SteamTools, TB/BIAO, GreenLuma, and Steam config
-  files or directories.
-- Show residual category, severity, size, file count, cleanup eligibility, and
-  directory/file type.
-- Back up selected residual files and directories before recursive removal.
-- Reject residual cleanup paths outside the configured Steam root and reject
-  directory links during backup or deletion.
-- Persist the startup kernel-update check preference and surface an update in
-  the dashboard kernel card.
+- `huanyuejue/OpenSteamTool`：持续维护的社区分支。
+- `OpenSteam001/OpenSteamTool`：原官方仓库，已停止维护。
 
-## Page Structure
+用户也可以填写其他 GitHub `owner/repository` 地址。下载后的发行包和本地导入 ZIP 统一进入本机内核缓存。
 
-The Flutter page uses FlClash grouped rows and side sheets rather than the old
-button wall:
+## 包管理
 
-- Kernel overview and startup update preference.
-- Injection entry selection.
-- Kernel actions.
-- Package cache and official release list.
-- Snapshot restore list.
-- Residual scan side sheet.
-- TOML fingerprint preview and result side sheets.
+- 从当前仓库刷新发行版本，或导入本地内核 ZIP。
+- 检查包内已知 DLL、解压路径和大小限制。
+- 下载、缓存、删除和切换历史内核包。
+- 在修改 Steam 文件前确认 Steam 已退出。
+- 切换或卸载前创建恢复快照，并可从备份侧栏恢复。
 
-## Safety
+## 运行入口
 
-- No kernel file mutation runs while Steam is active.
-- Package ZIP entries are allow-listed and path traversal is rejected.
-- Package archives and expanded data have size limits.
-- Every destructive kernel operation creates a backup first.
-- Residual cleanup only accepts fresh scan IDs and revalidates paths.
+内核使用一个活动注入入口，可在 `dwmapi.dll` 与 `version.dll` 之间切换。启用、禁用或修改入口都先写入恢复快照。
+
+## 兼容与修复
+
+客户端可读取 Steam DLL 指纹，选择清单请求码来源，并获取对应的 TOML 兼容文件。内核残留扫描会区分 OpenSteamTool、SteamTools、TB/BIAO 和 Steam 配置数据；清理前展示路径、类型、大小和可清理状态。
+
+## 安全边界
+
+- Steam 运行时拒绝修改内核文件和注入入口。
+- ZIP 包只接受允许的文件，并拒绝路径穿越和模糊的重复 DLL。
+- 所有切换、启停、入口调整和卸载操作均保留恢复快照。
+- 残留清理使用最新扫描结果并重新校验 Steam 目录边界。
+
+来源角色和许可信息见 `UPSTREAMS.md`。

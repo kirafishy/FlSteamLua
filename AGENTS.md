@@ -81,6 +81,7 @@ Choose a layout based on what the page does. Do not force every page into a sett
 - Internal calls receive typed, trusted data. Do not repeat defensive null/range/type checks across internal layers.
 - Do not add speculative fallback paths, catch-all wrappers, or compatibility branches without a concrete requirement.
 - No legacy-data migration work before the first release unless explicitly requested.
+- Keep public product and contributor documentation in `docs/`. Put dated implementation plans, audits, troubleshooting notes, and validation evidence in the Git-ignored `d-docs/`; public documentation must not link to that directory.
 - Content sources are the single concept: subscriptions, JS scripts, and local content are source types.
 - There is no globally selected subscription. Selection and configuration belong to each source.
 - A JS source click opens that source's configuration; the editor opens only from an explicit edit action.

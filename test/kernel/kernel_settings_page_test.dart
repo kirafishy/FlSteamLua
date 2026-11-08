@@ -238,6 +238,68 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('repository switch offers source shortcuts and fills the field', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(),
+        home: KernelSettingsPage(
+          service: service,
+          tasks: tasks,
+          settings: settings,
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.tap(find.text('Kernel repository').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Repository shortcuts'), findsOneWidget);
+    expect(find.text(kernelDefaultRepository), findsWidgets);
+    expect(find.text(kernelCommunityRepository), findsOneWidget);
+    expect(find.text(kernelArchivedOfficialRepository), findsOneWidget);
+    expect(find.text('Actively maintained community fork'), findsOneWidget);
+    expect(
+      find.text('Official repository · No longer maintained'),
+      findsOneWidget,
+    );
+    expect(find.text('Fill'), findsNWidgets(3));
+
+    await tester.tap(find.text(kernelCommunityRepository));
+    await tester.pump();
+    final field = tester.widget<ui.FormRowTextField>(
+      find.byType(ui.FormRowTextField),
+    );
+    expect(
+      field.controller!.text,
+      'https://github.com/$kernelCommunityRepository',
+    );
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ui.FormPage), findsNothing);
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      if (service.repositorySlug == kernelCommunityRepository) break;
+    }
+    expect(service.repositorySlug, kernelCommunityRepository);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('data channel uses presets and a custom repository field', (
     tester,
   ) async {
@@ -280,10 +342,10 @@ void main() {
       settings: settings,
       isSteamRunning: () async => false,
       client: MockClient((request) async {
-        if (request.url.path == '/repos/huanyuejue/OpenSteamTool') {
+        if (request.url.path == '/repos/$kernelDefaultRepository') {
           return http.Response(
-            '{"full_name":"huanyuejue/OpenSteamTool","fork":true,'
-            '"parent":{"full_name":"OpenSteam001/OpenSteamTool"},'
+            '{"full_name":"$kernelDefaultRepository","fork":true,'
+            '"parent":{"full_name":"$kernelCommunityRepository"},'
             '"default_branch":"main","archived":false,'
             '"pushed_at":"2026-11-02T00:00:00Z"}',
             200,
@@ -294,7 +356,7 @@ void main() {
           '"body":"Important update announcement",'
           '"published_at":"2026-11-01T00:00:00Z","assets":['
           '{"name":"OpenSteamTool-v2.0.0-Release.zip","size":123,'
-          '"browser_download_url":"https://github.com/huanyuejue/OpenSteamTool/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
+          '"browser_download_url":"https://github.com/$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
           ']}]',
           200,
         );

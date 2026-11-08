@@ -1166,7 +1166,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String
   get officialAndLocalKernelPackagesAreCachedForOfflineSwitchingCloseSteamBeforeChangingIts =>
-      'Official and local kernel packages are cached for offline switching. Close Steam before changing its files.';
+      'Repository and local kernel packages are cached for offline switching. Close Steam before changing its files.';
 
   @override
   String get currentKernel => 'Current kernel';
@@ -1234,7 +1234,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get refreshToLoadOfficialReleasesOrImportALocalKernelZip =>
-      'Refresh to load official releases, or import a local kernel ZIP.';
+      'Refresh to load releases from the selected repository, or import a local kernel ZIP.';
 
   @override
   String get active => 'Active';
@@ -3844,10 +3844,36 @@ class AppLocalizationsEn extends AppLocalizations {
       'owner/repository or a GitHub repository URL';
 
   @override
+  String get repositoryPackage => 'Repository';
+
+  @override
+  String get repositoryShortcuts => 'Repository shortcuts';
+
+  @override
+  String get repositoryShortcutsDescription =>
+      'Choose a shortcut to fill the field above, then save to switch the kernel source.';
+
+  @override
+  String get repositorySelfMaintained => 'FlSteamLua maintained · Default';
+
+  @override
+  String get repositoryCommunityActive => 'Actively maintained community fork';
+
+  @override
+  String get repositoryOfficialArchived =>
+      'Official repository · No longer maintained';
+
+  @override
+  String get fillRepository => 'Fill';
+
+  @override
   String get repositoryMainline => 'Mainline repository';
 
   @override
   String get repositoryFork => 'Fork';
+
+  @override
+  String get repositoryArchived => 'Archived repository';
 
   @override
   String get defaultBranch => 'Default branch';
@@ -4045,7 +4071,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kernelUpdateCheckOnStartupDescription =>
-      'Show when the installed kernel has a newer official release';
+      'Show when the installed kernel has a newer release in the selected repository';
 
   @override
   String get kernelLatest => 'Latest';

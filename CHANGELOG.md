@@ -5,6 +5,20 @@ Each release lists Chinese notes first, followed by English.
 
 ## [Unreleased]
 
+### 中文
+
+#### 改进
+
+- 内核默认来源切换为 FlSteamLua 自维护的 `LoyDgIk/OpenSteamTool`，并在仓库设置中提供社区维护分支和已停更官方仓库的快捷填入入口。
+- 内核来源状态会区分仓库版本、社区分支和已归档仓库，避免把当前选中的发行来源误称为官方版本。
+
+### English
+
+#### Improved
+
+- The default kernel source now uses the FlSteamLua-maintained `LoyDgIk/OpenSteamTool` repository, with shortcuts for the maintained community fork and the archived official repository.
+- Kernel source status now distinguishes repository packages, community forks, and archived repositories so the selected release source is not mislabeled as official.
+
 ## [0.1.8] - 2026-11-07
 
 ### 中文

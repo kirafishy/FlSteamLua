@@ -4,6 +4,9 @@
 *.pyc
 *.swp
 .DS_Store
+
+# Local development and research records
+/d-docs/
 .atom/
 .build/
 .buildlog/

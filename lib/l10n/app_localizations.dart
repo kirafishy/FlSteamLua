@@ -2205,7 +2205,7 @@ abstract class AppLocalizations {
   /// No description provided for @officialAndLocalKernelPackagesAreCachedForOfflineSwitchingCloseSteamBeforeChangingIts.
   ///
   /// In en, this message translates to:
-  /// **'Official and local kernel packages are cached for offline switching. Close Steam before changing its files.'**
+  /// **'Repository and local kernel packages are cached for offline switching. Close Steam before changing its files.'**
   String
   get officialAndLocalKernelPackagesAreCachedForOfflineSwitchingCloseSteamBeforeChangingIts;
 
@@ -2332,7 +2332,7 @@ abstract class AppLocalizations {
   /// No description provided for @refreshToLoadOfficialReleasesOrImportALocalKernelZip.
   ///
   /// In en, this message translates to:
-  /// **'Refresh to load official releases, or import a local kernel ZIP.'**
+  /// **'Refresh to load releases from the selected repository, or import a local kernel ZIP.'**
   String get refreshToLoadOfficialReleasesOrImportALocalKernelZip;
 
   /// No description provided for @active.
@@ -7071,6 +7071,48 @@ abstract class AppLocalizations {
   /// **'owner/repository or a GitHub repository URL'**
   String get kernelRepositoryHint;
 
+  /// No description provided for @repositoryPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository'**
+  String get repositoryPackage;
+
+  /// No description provided for @repositoryShortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Repository shortcuts'**
+  String get repositoryShortcuts;
+
+  /// No description provided for @repositoryShortcutsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a shortcut to fill the field above, then save to switch the kernel source.'**
+  String get repositoryShortcutsDescription;
+
+  /// No description provided for @repositorySelfMaintained.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua maintained · Default'**
+  String get repositorySelfMaintained;
+
+  /// No description provided for @repositoryCommunityActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Actively maintained community fork'**
+  String get repositoryCommunityActive;
+
+  /// No description provided for @repositoryOfficialArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Official repository · No longer maintained'**
+  String get repositoryOfficialArchived;
+
+  /// No description provided for @fillRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill'**
+  String get fillRepository;
+
   /// No description provided for @repositoryMainline.
   ///
   /// In en, this message translates to:
@@ -7082,6 +7124,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fork'**
   String get repositoryFork;
+
+  /// No description provided for @repositoryArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived repository'**
+  String get repositoryArchived;
 
   /// No description provided for @defaultBranch.
   ///
@@ -7400,7 +7448,7 @@ abstract class AppLocalizations {
   /// No description provided for @kernelUpdateCheckOnStartupDescription.
   ///
   /// In en, this message translates to:
-  /// **'Show when the installed kernel has a newer official release'**
+  /// **'Show when the installed kernel has a newer release in the selected repository'**
   String get kernelUpdateCheckOnStartupDescription;
 
   /// No description provided for @kernelLatest.

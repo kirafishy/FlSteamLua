@@ -50,6 +50,20 @@ The original zlib notice remains in `assets/licenses/Fluent-Steam-Lua-zlib.txt`.
 For any subsequently imported upstream source, record its source commit and
 preserve its specific notices before distributing the result.
 
+## OpenSteamTool source roles
+
+- `OpenSteam001/OpenSteamTool` is the original official repository. It is no
+  longer maintained.
+- `huanyuejue/OpenSteamTool` is an actively maintained community fork, not the
+  official OpenSteamTool repository.
+- `LoyDgIk/OpenSteamTool` is the FlSteamLua maintained kernel fork and the
+  client's default kernel release source. It tracks the maintained community
+  fork and carries only project-specific kernel changes.
+
+The client keeps the selected source explicit. Existing settings remain
+unchanged when the default moves; only a new or missing repository setting uses
+the FlSteamLua maintained fork.
+
 ## Native and protocol references
 
 - SteamAchievementManager supplies the native achievement interface reference;

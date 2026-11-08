@@ -1142,7 +1142,7 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String
   get officialAndLocalKernelPackagesAreCachedForOfflineSwitchingCloseSteamBeforeChangingIts =>
-      '官方版本和自备内核统一保存在本地仓库，可离线切换。修改 Steam 文件前请先退出 Steam。';
+      '仓库版本和自备内核统一保存在本地仓库，可离线切换。修改 Steam 文件前请先退出 Steam。';
 
   @override
   String get currentKernel => '当前内核';
@@ -1209,7 +1209,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get refreshToLoadOfficialReleasesOrImportALocalKernelZip =>
-      '点击刷新获取官方版本，或导入自备 ZIP 内核包。';
+      '点击刷新获取当前仓库版本，或导入自备 ZIP 内核包。';
 
   @override
   String get active => '当前';
@@ -3751,10 +3751,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kernelRepositoryHint => 'owner/repository 或 GitHub 仓库地址';
 
   @override
+  String get repositoryPackage => '仓库版本';
+
+  @override
+  String get repositoryShortcuts => '仓库快捷填入';
+
+  @override
+  String get repositoryShortcutsDescription => '选择快捷项填入上方仓库地址，保存后切换内核来源。';
+
+  @override
+  String get repositorySelfMaintained => 'FlSteamLua 自维护 · 默认';
+
+  @override
+  String get repositoryCommunityActive => '持续维护的社区分支';
+
+  @override
+  String get repositoryOfficialArchived => '官方仓库 · 已停止维护';
+
+  @override
+  String get fillRepository => '填入';
+
+  @override
   String get repositoryMainline => '主线仓库';
 
   @override
   String get repositoryFork => '分支仓库';
+
+  @override
+  String get repositoryArchived => '已归档仓库';
 
   @override
   String get defaultBranch => '默认分支';
@@ -3942,7 +3966,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kernelUpdateCheckOnStartup => '启动时检查内核更新';
 
   @override
-  String get kernelUpdateCheckOnStartupDescription => '安装的内核出现新版官方发布时进行提示';
+  String get kernelUpdateCheckOnStartupDescription => '当前仓库出现安装内核的新版本时进行提示';
 
   @override
   String get kernelLatest => '最新';

@@ -294,7 +294,7 @@ class KernelService extends ChangeNotifier {
   String get repositorySlug {
     final value = settings.get<String>(
       'kernelRepository',
-      'huanyuejue/OpenSteamTool',
+      kernelDefaultRepository,
     );
     return _normalizeRepository(value);
   }

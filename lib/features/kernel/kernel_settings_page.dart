@@ -479,13 +479,22 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   Widget _repositoryKindChip(BuildContext context) {
     final info = service.repositoryInfo;
     final fork = info?.fork == true;
+    final archived = info?.archived == true;
     final colors = context.colorScheme;
     return ui.TonalChip(
-      label: fork
+      label: archived
+          ? context.l10n.repositoryArchived
+          : fork
           ? context.l10n.repositoryFork
           : context.l10n.repositoryMainline,
-      color: fork ? colors.tertiaryContainer : colors.primaryContainer,
-      foregroundColor: fork
+      color: archived
+          ? colors.errorContainer
+          : fork
+          ? colors.tertiaryContainer
+          : colors.primaryContainer,
+      foregroundColor: archived
+          ? colors.onErrorContainer
+          : fork
           ? colors.onTertiaryContainer
           : colors.onPrimaryContainer,
     );
@@ -621,7 +630,8 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                   onChanged:
                       !snapshot.hasData ||
                           _busy ||
-                          service.repositorySlug == 'OpenSteam001/OpenSteamTool'
+                          service.repositorySlug ==
+                              kernelArchivedOfficialRepository
                       ? null
                       : (value) async {
                           try {
@@ -1155,7 +1165,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
                         ),
                         subtitle: Text(
                           '${package.version} · '
-                          '${package.source == KernelSource.local ? context.l10n.local2 : context.l10n.official} · '
+                          '${package.source == KernelSource.local ? context.l10n.local2 : context.l10n.repositoryPackage} · '
                           '${_size(package.sizeBytes)}',
                         ),
                         onPressed:
@@ -1238,6 +1248,15 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
     Navigator.of(context).pop(value);
   }
 
+  void _fillRepository(String repository) {
+    final value = 'https://github.com/$repository';
+    _controller.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    );
+    setState(() => _error = null);
+  }
+
   @override
   Widget build(BuildContext context) => ui.FormPage(
     title: context.l10n.kernelRepository,
@@ -1257,6 +1276,46 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
           ),
         ],
         footer: context.l10n.kernelRepositoryHint,
+      ),
+      ui.generateSection(
+        title: context.l10n.repositoryShortcuts,
+        items: [
+          ui.DecorationListItem(
+            leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+            title: const Text(kernelDefaultRepository),
+            subtitle: Text(context.l10n.repositorySelfMaintained),
+            onPressed: () => _fillRepository(kernelDefaultRepository),
+            trailing: ui.TonalButton(
+              size: ui.TonalButtonSize.compact,
+              label: context.l10n.fillRepository,
+              onPressed: () => _fillRepository(kernelDefaultRepository),
+            ),
+          ),
+          ui.DecorationListItem(
+            leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+            title: const Text(kernelCommunityRepository),
+            subtitle: Text(context.l10n.repositoryCommunityActive),
+            onPressed: () => _fillRepository(kernelCommunityRepository),
+            trailing: ui.TonalButton(
+              size: ui.TonalButtonSize.compact,
+              label: context.l10n.fillRepository,
+              onPressed: () => _fillRepository(kernelCommunityRepository),
+            ),
+          ),
+          ui.DecorationListItem(
+            leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
+            title: const Text(kernelArchivedOfficialRepository),
+            subtitle: Text(context.l10n.repositoryOfficialArchived),
+            onPressed: () => _fillRepository(kernelArchivedOfficialRepository),
+            trailing: ui.TonalButton(
+              size: ui.TonalButtonSize.compact,
+              label: context.l10n.fillRepository,
+              onPressed: () =>
+                  _fillRepository(kernelArchivedOfficialRepository),
+            ),
+          ),
+        ],
+        footer: context.l10n.repositoryShortcutsDescription,
       ),
     ],
   );
