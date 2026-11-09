@@ -6,6 +6,7 @@ $oldToken = $env:GITEE_ACCESS_TOKEN
 $global:giteePublisherFixture = @{
     calls = [Collections.Generic.List[string]]::new()
     existingRelease = $false
+    missingStatus = 404
     tagExists = $true
     wrongSize = $false
     commit = '1' * 40
@@ -29,8 +30,8 @@ function Invoke-WebRequest {
         $Headers.Authorization -ne 'Bearer fixture-token') { throw 'Unexpected release lookup.' }
     $global:giteePublisherFixture.calls.Add('lookup')
     [pscustomobject]@{
-        StatusCode = if ($global:giteePublisherFixture.existingRelease) { 200 } else { 404 }
-        Content = '{"id":123}'
+        StatusCode = if ($global:giteePublisherFixture.existingRelease) { 200 } else { $global:giteePublisherFixture.missingStatus }
+        Content = if ($global:giteePublisherFixture.existingRelease) { '{"id":123}' } else { 'null' }
     }
 }
 
@@ -71,6 +72,12 @@ try {
     & $publisher @arguments | Out-Null
     if (($global:giteePublisherFixture.calls -join ',') -ne 'lookup,create,attachments,upload:setup.zip,upload:setup.zip.sha256') {
         throw "Unexpected create sequence: $global:giteePublisherFixture.calls"
+    }
+    $global:giteePublisherFixture.calls.Clear()
+    $global:giteePublisherFixture.missingStatus = 200
+    & $publisher @arguments | Out-Null
+    if (($global:giteePublisherFixture.calls -join ',') -ne 'lookup,create,attachments,upload:setup.zip,upload:setup.zip.sha256') {
+        throw 'Gitee HTTP 200/null must create the missing release.'
     }
     $global:giteePublisherFixture.calls.Clear()
     $global:giteePublisherFixture.existingRelease = $true

@@ -32,9 +32,14 @@ $refs = @(git ls-remote --exit-code "git@gitee.com:$Repository.git" "refs/tags/$
 if ($LASTEXITCODE -ne 0 -or !$refs) { throw 'Push the release tag to Gitee before publishing.' }
 $commitish = ($refs[-1] -split '\s+')[0]
 $response = Invoke-WebRequest -Uri "$base/releases/tags/$encodedTag" -Headers $headers -SkipHttpErrorCheck -TimeoutSec 30
+$release = $null
 if ($response.StatusCode -eq 200) {
     $release = $response.Content | ConvertFrom-Json
-} elseif ($response.StatusCode -eq 404) {
+} elseif ($response.StatusCode -ne 404) {
+    throw "Cannot check Gitee release: HTTP $($response.StatusCode)"
+}
+# Gitee returns HTTP 200 with JSON null for an existing tag without a release.
+if (!$release) {
     $body = @{
         tag_name = $Tag
         target_commitish = $commitish
@@ -43,9 +48,8 @@ if ($response.StatusCode -eq 200) {
         prerelease = [bool]$Prerelease
     } | ConvertTo-Json
     $release = Invoke-RestMethod -Method Post -Uri "$base/releases" -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 30
-} else {
-    throw "Cannot check Gitee release: HTTP $($response.StatusCode)"
 }
+if (!$release.id) { throw 'Gitee returned a release without an ID.' }
 $existing = @()
 $page = 1
 do {
