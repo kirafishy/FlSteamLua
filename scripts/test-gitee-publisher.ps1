@@ -9,6 +9,8 @@ $global:giteePublisherFixture = @{
     missingStatus = 404
     tagExists = $true
     wrongSize = $false
+    completeRelease = $false
+    wrongChecksum = $false
     commit = '1' * 40
 }
 
@@ -37,6 +39,10 @@ function Invoke-WebRequest {
 
 function Invoke-RestMethod {
     param($Method = 'Get', $Uri, $Headers, $ContentType, $Body, $Form, $TimeoutSec)
+    if ($Uri -eq 'https://gitee.com/fixture/setup.zip.sha256') {
+        $global:giteePublisherFixture.calls.Add('checksum')
+        return $(if ($global:giteePublisherFixture.wrongChecksum) { 'wrong checksum' } else { 'fixture checksum' })
+    }
     if ($Headers.Authorization -ne 'Bearer fixture-token') { throw 'Missing Gitee authorization.' }
     if ($Method -eq 'Post' -and $Uri -eq 'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases') {
         $data = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
@@ -48,9 +54,17 @@ function Invoke-RestMethod {
     if ($Method -eq 'Get' -and $Uri -eq 'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases/123/attach_files?per_page=100&page=1') {
         $global:giteePublisherFixture.calls.Add('attachments')
         if ($global:giteePublisherFixture.existingRelease) {
-            return [pscustomobject]@{ name = 'setup.zip'; size = $(if ($global:giteePublisherFixture.wrongSize) { 1 } else { 7 }) }
+            # Invoke-RestMethod emits a JSON array as one pipeline object.
+            $attachments = @(
+                [pscustomobject]@{ name = 'setup.zip'; size = $(if ($global:giteePublisherFixture.wrongSize) { 1 } else { 7 }) },
+                [pscustomobject]@{ name = 'other.zip'; size = 999 }
+            )
+            if ($global:giteePublisherFixture.completeRelease) {
+                $attachments += [pscustomobject]@{ name = 'setup.zip.sha256'; size = 16; browser_download_url = 'https://gitee.com/fixture/setup.zip.sha256' }
+            }
+            return ,$attachments
         }
-        return @()
+        return ,@()
     }
     if ($Method -eq 'Post' -and $Uri -eq 'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases/123/attach_files') {
         if ($Form.file -isnot [IO.FileInfo]) { throw 'Attachment must be an actual multipart file.' }
@@ -95,6 +109,21 @@ try {
     }
     if (($global:giteePublisherFixture.calls -join ',') -ne 'lookup,attachments') {
         throw 'Conflicting attachment must not be overwritten.'
+    }
+    $global:giteePublisherFixture.calls.Clear()
+    $global:giteePublisherFixture.wrongSize = $false
+    $global:giteePublisherFixture.completeRelease = $true
+    & $publisher @arguments | Out-Null
+    if (($global:giteePublisherFixture.calls -join ',') -ne 'lookup,attachments,checksum') {
+        throw 'Complete release must verify the checksum without uploading again.'
+    }
+    $global:giteePublisherFixture.calls.Clear()
+    $global:giteePublisherFixture.wrongChecksum = $true
+    try {
+        & $publisher @arguments | Out-Null
+        throw 'Conflicting checksum was accepted.'
+    } catch {
+        if ($_.Exception.Message -notlike 'Published checksum differs*') { throw }
     }
     $global:giteePublisherFixture.calls.Clear()
     $global:giteePublisherFixture.tagExists = $false

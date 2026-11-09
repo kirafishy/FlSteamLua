@@ -53,7 +53,7 @@ if (!$release.id) { throw 'Gitee returned a release without an ID.' }
 $existing = @()
 $page = 1
 do {
-    $batch = @(Invoke-RestMethod -Uri "$base/releases/$($release.id)/attach_files?per_page=100&page=$page" -Headers $headers -TimeoutSec 30)
+    $batch = Invoke-RestMethod -Uri "$base/releases/$($release.id)/attach_files?per_page=100&page=$page" -Headers $headers -TimeoutSec 30
     $existing += $batch
     $page++
 } while ($batch.Count -eq 100)
