@@ -7,6 +7,7 @@ $global:giteePublisherFixture = @{
     calls = [Collections.Generic.List[string]]::new()
     existingRelease = $false
     tagExists = $true
+    wrongSize = $false
     commit = '1' * 40
 }
 
@@ -45,7 +46,9 @@ function Invoke-RestMethod {
     }
     if ($Method -eq 'Get' -and $Uri -eq 'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases/123/attach_files?per_page=100&page=1') {
         $global:giteePublisherFixture.calls.Add('attachments')
-        if ($global:giteePublisherFixture.existingRelease) { return [pscustomobject]@{ name = 'setup.zip' } }
+        if ($global:giteePublisherFixture.existingRelease) {
+            return [pscustomobject]@{ name = 'setup.zip'; size = $(if ($global:giteePublisherFixture.wrongSize) { 1 } else { 7 }) }
+        }
         return @()
     }
     if ($Method -eq 'Post' -and $Uri -eq 'https://gitee.com/api/v5/repos/LoyDgIk/FlSteamLua/releases/123/attach_files') {
@@ -76,6 +79,17 @@ try {
         throw "Unexpected resume sequence: $global:giteePublisherFixture.calls"
     }
     $global:giteePublisherFixture.calls.Clear()
+    $global:giteePublisherFixture.wrongSize = $true
+    try {
+        & $publisher @arguments | Out-Null
+        throw 'Conflicting attachment was accepted.'
+    } catch {
+        if ($_.Exception.Message -notlike 'Published attachment differs*') { throw }
+    }
+    if (($global:giteePublisherFixture.calls -join ',') -ne 'lookup,attachments') {
+        throw 'Conflicting attachment must not be overwritten.'
+    }
+    $global:giteePublisherFixture.calls.Clear()
     $global:giteePublisherFixture.tagExists = $false
     try {
         & $publisher @arguments | Out-Null
@@ -84,7 +98,7 @@ try {
         if ($_.Exception.Message -ne 'Push the release tag to Gitee before publishing.') { throw }
     }
     if ($global:giteePublisherFixture.calls.Count) { throw 'Missing tag must not create a remote release.' }
-    Write-Output 'PASS: create, resume and missing-tag boundary; no external writes.'
+    Write-Output 'PASS: create, resume, conflicting attachment and missing-tag boundary; no external writes.'
 } finally {
     $env:GITEE_ACCESS_TOKEN = $oldToken
     Remove-Variable -Name giteePublisherFixture -Scope Global

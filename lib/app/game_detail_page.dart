@@ -97,14 +97,6 @@ class _GameDetailPageState extends State<GameDetailPage> {
       );
       if (mounted && identical(token, _cancel)) {
         setState(() => _details = details);
-        await showAction(
-          context,
-          () => services.library.updateGameMetadata(
-            details.appId,
-            name: details.name,
-            coverUrl: details.headerImage,
-          ),
-        );
       }
     } on StoreRequestCancelled {
       return;

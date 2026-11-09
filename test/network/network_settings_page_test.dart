@@ -41,6 +41,7 @@ void main() {
       ),
     );
     expect(find.text('网络与下载来源'), findsOneWidget);
+    expect(find.text('刮削来源'), findsOneWidget);
     expect(find.byKey(const ValueKey('cover-source-selector')), findsOneWidget);
     expect(tasks.tasks, isEmpty);
     expect(tester.takeException(), isNull);
@@ -51,12 +52,17 @@ void main() {
     final menu = tester.widget<ui.CommonPopupMenu>(
       find.byType(ui.CommonPopupMenu),
     );
-    expect(menu.items.any((item) => item.label == '自动'), isTrue);
-    expect(menu.items.any((item) => item.label == '小黑盒接口'), isTrue);
+    expect(menu.items.any((item) => item.label == '自动 · 名称、图片'), isTrue);
+    expect(menu.items.any((item) => item.label == '小黑盒接口 · 名称、图片'), isTrue);
+    expect(
+      menu.items.any((item) => item.label == 'Cloudflare CDN · 仅图片'),
+      isTrue,
+    );
     await tester.runAsync(() async {
       menu.items
           .singleWhere(
-            (item) => item.label == selected.label(localizationsFor('zh')),
+            (item) =>
+                item.label == selected.selectionLabel(localizationsFor('zh')),
           )
           .onPressed!();
       await Future<void>.delayed(const Duration(milliseconds: 150));

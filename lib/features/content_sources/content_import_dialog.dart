@@ -91,13 +91,11 @@ class ContentImportDialog extends StatefulWidget {
 class _ContentImportDialogState extends State<ContentImportDialog> {
   String? _luaSource;
   String? _manifestSource;
-  bool _manifestExplicit = false;
   final _selectedDlcIds = <int>{};
   bool _pinManifests = false;
   bool _refreshMetadata = true;
   bool _overwrite = false;
   bool _busy = true;
-  String? _error;
   String? _taskId;
   ContentImportPreview? _preview;
 
@@ -106,6 +104,23 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     super.initState();
     _initialize();
   }
+
+  bool _hasImportManifests(ContentSourceDefinition source) =>
+      source.capabilities.contains(ContentCapability.manifestIds) ||
+      source.capabilities.contains(ContentCapability.manifestFiles);
+
+  List<ContentSourceDefinition> _manifestSourcesFor(
+    ContentSourceDefinition? luaSource,
+  ) => luaSource != null && _hasImportManifests(luaSource)
+      ? [luaSource]
+      : widget.registry.sources
+            .where(
+              (source) =>
+                  source.enabled &&
+                  !source.capabilities.contains(ContentCapability.lua) &&
+                  _hasImportManifests(source),
+            )
+            .toList();
 
   Future<void> _initialize() async {
     try {
@@ -117,16 +132,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 source.capabilities.contains(ContentCapability.lua),
           )
           .toList();
-      final manifestSources = widget.registry.sources
-          .where(
-            (source) =>
-                source.enabled &&
-                (source.capabilities.contains(ContentCapability.manifestIds) ||
-                    source.capabilities.contains(
-                      ContentCapability.manifestFiles,
-                    )),
-          )
-          .toList();
       final remembered = widget.registry.importSelection();
       final readySources = luaSources
           .where((source) => source.configurationComplete)
@@ -136,29 +141,23 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
               .where((source) => source.id == remembered?.luaSourceId)
               .firstOrNull ??
           (readySources.length == 1 ? readySources.single : null);
-      var manifestSource = manifestSources
-          .where((source) => source.id == remembered?.manifestSourceId)
-          .firstOrNull
-          ?.id;
-      final manifestExplicit = remembered?.manifestExplicit ?? false;
-      if (!manifestExplicit) {
-        manifestSource = rememberedLua?.providesManifests == true
-            ? rememberedLua!.id
-            : null;
-      }
+      final manifestSource =
+          rememberedLua != null && _hasImportManifests(rememberedLua)
+          ? rememberedLua.id
+          : _manifestSourcesFor(rememberedLua)
+                .where((source) => source.id == remembered?.manifestSourceId)
+                .firstOrNull
+                ?.id;
       if (!mounted) return;
       setState(() {
         _luaSource = rememberedLua?.id;
         _manifestSource = manifestSource;
-        _manifestExplicit = manifestExplicit;
         _busy = false;
       });
     } catch (error) {
       if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = '$error';
-        });
+        setState(() => _busy = false);
+        ui.showAppError(context, error);
       }
     }
   }
@@ -167,7 +166,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     change();
     _preview = null;
     _overwrite = false;
-    _error = null;
   });
 
   void _rememberSelection() {
@@ -176,7 +174,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
         ContentImportSelection(
           luaSourceId: _luaSource,
           manifestSourceId: _manifestSource,
-          manifestExplicit: _manifestExplicit,
         ),
       ),
     );
@@ -195,7 +192,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       }
       _preview = null;
       _overwrite = false;
-      _error = null;
     });
   }
 
@@ -206,7 +202,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       }
       _preview = null;
       _overwrite = false;
-      _error = null;
     });
   }
 
@@ -254,7 +249,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     if (sourceId == null) return;
     setState(() {
       _busy = true;
-      _error = null;
       _preview = null;
     });
     try {
@@ -279,7 +273,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       if (mounted) setState(() => _preview = preview);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
         ui.showAppError(context, error);
       }
     } finally {
@@ -293,7 +286,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     if (preview == null) return;
     setState(() {
       _busy = true;
-      _error = null;
     });
     try {
       final result = await widget.tasks.run(context.l10n.importContent, (
@@ -309,7 +301,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       if (mounted) Navigator.pop(context, result);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
         ui.showAppError(context, error);
       }
     } finally {
@@ -327,17 +318,12 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
             (s) => s.enabled && s.capabilities.contains(ContentCapability.lua),
           )
           .toList();
-      final manifestSources = widget.registry.sources
-          .where(
-            (s) =>
-                s.enabled &&
-                (s.capabilities.contains(ContentCapability.manifestIds) ||
-                    s.capabilities.contains(ContentCapability.manifestFiles)),
-          )
-          .toList();
       final selectedLua = luaSources
           .where((s) => s.id == _luaSource)
           .firstOrNull;
+      final manifestLocked =
+          selectedLua != null && _hasImportManifests(selectedLua);
+      final manifestSources = _manifestSourcesFor(selectedLua);
       final preview = _preview;
       final canSave =
           !_busy &&
@@ -358,7 +344,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
             : context.l10n.importContent,
         saving: _busy,
         canSave: canSave,
-        error: _error,
         onCancel: () {
           final id = _taskId;
           if (_busy && id != null) {
@@ -400,13 +385,15 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 onChanged: (value) {
                   _changed(() {
                     _luaSource = value;
-                    if (!_manifestExplicit) {
-                      final source = luaSources.firstWhere(
-                        (source) => source.id == value,
-                      );
-                      _manifestSource = source.providesManifests
-                          ? source.id
-                          : null;
+                    final source = luaSources.firstWhere(
+                      (source) => source.id == value,
+                    );
+                    if (_hasImportManifests(source)) {
+                      _manifestSource = source.id;
+                    } else if (!_manifestSourcesFor(
+                      source,
+                    ).any((source) => source.id == _manifestSource)) {
+                      _manifestSource = null;
                     }
                   });
                   _rememberSelection();
@@ -417,7 +404,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 title: context.l10n.manifestContentSource,
                 value: _manifestSource ?? '',
                 options: [
-                  ('', context.l10n.noManifestSource),
+                  if (!manifestLocked) ('', context.l10n.noManifestSource),
                   for (final source in manifestSources)
                     (
                       source.id,
@@ -426,14 +413,15 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                           : context.l10n.sourceNeedsConfiguration(source.name),
                     ),
                 ],
-                enabled: !_busy,
-                onChanged: (value) {
-                  _changed(() {
-                    _manifestSource = value == '' ? null : value;
-                    _manifestExplicit = true;
-                  });
-                  _rememberSelection();
-                },
+                enabled: !_busy && !manifestLocked,
+                onChanged: manifestLocked
+                    ? null
+                    : (value) {
+                        _changed(() {
+                          _manifestSource = value == '' ? null : value;
+                        });
+                        _rememberSelection();
+                      },
               ),
             ],
           ),
@@ -456,7 +444,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                             : null,
                       ),
               ),
-              if (_manifestSource != null &&
+              if (!manifestLocked &&
+                  _manifestSource != null &&
                   manifestSources.any(
                     (source) =>
                         source.id == _manifestSource &&
@@ -618,7 +607,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
   final Map<int, String> _failures = {};
   bool _busy = true;
   bool _overwrite = false;
-  String? _error;
   String? _taskId;
 
   @override
@@ -656,7 +644,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
     } catch (error) {
       _previews.clear();
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
         ui.showAppError(context, error);
       }
     } finally {
@@ -668,7 +655,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
   Future<void> _commit() async {
     setState(() {
       _busy = true;
-      _error = null;
     });
     try {
       await widget.tasks.run(context.l10n.importContent, (task) async {
@@ -705,7 +691,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
         ui.showAppError(context, error);
       }
     } finally {
@@ -718,7 +703,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
   Widget build(BuildContext context) {
     final canSave =
         !_busy &&
-        _error == null &&
         _previews.isNotEmpty &&
         (!_previews.any((preview) => preview.hasConflicts) || _overwrite);
     return ui.FormPage(
@@ -727,7 +711,6 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
       saveLabel: context.l10n.importContent,
       saving: _busy,
       canSave: canSave,
-      error: _error,
       onCancel: () {
         final id = _taskId;
         if (_busy && id != null) {

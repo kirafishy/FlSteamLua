@@ -25,6 +25,8 @@ async function download(ctx) {
         var fileParams = Object.assign({}, ctx.params, { fileType: "zip" });
         var files = await downloadFile(Object.assign({}, ctx, { params: fileParams }));
         if (files.error) return files;
+        lua.capability = "lua";
+        files.capability = "manifestFiles";
         return { artifacts: [lua, files] };
     }
     var params = Object.assign({}, ctx.params, { fileType: wantsLua ? "lua" : "zip" });

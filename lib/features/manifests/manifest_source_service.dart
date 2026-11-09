@@ -436,9 +436,16 @@ class ManifestSourceService extends ChangeNotifier {
     if (bytes.isEmpty || bytes.length > 128 * 1024 * 1024) {
       throw const FormatException('Source artifact is empty or too large');
     }
+    final capability = switch (output['capability']) {
+      null => null,
+      'lua' => ContentCapability.lua,
+      'manifestFiles' => ContentCapability.manifestFiles,
+      _ => throw const FormatException('Invalid source artifact capability'),
+    };
     return ManifestArtifact(
       filename: filename,
       bytes: bytes,
+      capability: capability,
       contentType:
           output['contentType'] as String? ?? 'application/octet-stream',
       logs: List.unmodifiable(logs),

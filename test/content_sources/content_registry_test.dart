@@ -156,10 +156,7 @@ void main() {
     );
     final cache = await registry.readKeyCache('subscription:default');
     expect(cache.depotKeys, isEmpty);
-    expect(
-      () => registry.readKeyCache('script:luatools'),
-      throwsArgumentError,
-    );
+    expect(() => registry.readKeyCache('script:luatools'), throwsArgumentError);
   });
 
   test(
@@ -247,11 +244,16 @@ void main() {
       await scripts.importScript(fixture);
       runner.output = {
         'artifacts': [
-          {'filename': '440.lua', 'content': 'addappid(440)'},
+          {
+            'filename': '440.lua',
+            'content': 'addappid(440)',
+            'capability': 'lua',
+          },
           {
             'filename': '441_12.manifest',
             'content': 'AA==',
             'encoding': 'base64',
+            'capability': 'manifestFiles',
           },
         ],
       };
@@ -266,6 +268,10 @@ void main() {
       expect(payload.artifacts.map((value) => value.filename), [
         '440.lua',
         '441_12.manifest',
+      ]);
+      expect(payload.artifacts.map((value) => value.capability), [
+        ContentCapability.lua,
+        ContentCapability.manifestFiles,
       ]);
       expect(
         payload.artifacts.every((value) => value.sourceId == 'script:combined'),

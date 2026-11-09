@@ -14,6 +14,7 @@ import '../features/key_cache/key_cache_service.dart';
 import '../features/lan_transfer/lan_transfer_service.dart';
 import '../features/library/library_service.dart';
 import '../features/manifests/manifest_source_service.dart';
+import '../features/network/network_preferences.dart';
 import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
@@ -29,6 +30,7 @@ class AppServices extends ChangeNotifier {
   AppServices(this.paths) {
     settings = SettingsStore(paths);
     store = StoreService(settings: settings);
+    network = NetworkPreferences(settings);
     library = LibraryService(paths: paths, settings: settings);
     manifests = ManifestSourceService(paths: paths, settings: settings);
     keyCache = KeyCacheService(paths: paths, settings: settings);
@@ -135,6 +137,7 @@ class AppServices extends ChangeNotifier {
   late final PreferencesController preferences;
   final TaskCenter tasks = TaskCenter();
   late final StoreService store;
+  late final NetworkPreferences network;
   final AchievementService achievements = AchievementService();
   bool initialized = false;
   final List<String> startupErrors = [];
@@ -243,6 +246,7 @@ class AppServices extends ChangeNotifier {
     cloud.dispose();
     steam.dispose();
     store.dispose();
+    network.dispose();
     tasks.dispose();
     settings.dispose();
     super.dispose();

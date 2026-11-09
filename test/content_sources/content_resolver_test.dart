@@ -379,6 +379,58 @@ void main() {
     expect(registry.calls, {'script:both': 1});
   });
 
+  test('manifest archive Lua cannot replace the requested Lua', () async {
+    final config = lua('addappid(440)\naddappid(441,1,"key")\n');
+    final bundled = lua('addappid(440)\naddappid(441,1,"different-key")\n');
+    final depot = manifest();
+    final archive = ZipEncoder().encode(
+      Archive()
+        ..addFile(
+          ArchiveFile(bundled.filename, bundled.bytes.length, bundled.bytes),
+        )
+        ..addFile(ArchiveFile(depot.filename, depot.bytes.length, depot.bytes)),
+    );
+    source(
+      'script:both',
+      {ContentCapability.lua, ContentCapability.manifestFiles},
+      ContentSourcePayload(
+        artifacts: [
+          ContentArtifact(
+            filename: '440.zip',
+            bytes: archive,
+            capability: ContentCapability.manifestFiles,
+          ),
+          config,
+        ],
+      ),
+    );
+    final bundle = await resolver.resolve(
+      440,
+      const ContentPlan(
+        luaSourceId: 'script:both',
+        manifestSourceId: 'script:both',
+      ),
+    );
+    expect(utf8.decode(bundle.lua!.bytes), contains('addappid(441,1,"key")'));
+    expect(bundle.manifestFiles.single.filename, depot.filename);
+    expect(bundle.manifestPins.single.manifestId, '9007199254740993');
+    expect(registry.calls, {'script:both': 1});
+  });
+
+  test('ambiguous unmarked Lua configurations are still rejected', () async {
+    await expectLater(
+      parse(
+        ContentSourcePayload(
+          artifacts: [
+            lua('addappid(440)\naddtoken(440,"1")'),
+            lua('addappid(440)\naddtoken(440,"2")'),
+          ],
+        ),
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('a dual-capability source can be used for Lua alone', () async {
     source('script:both', {
       ContentCapability.lua,

@@ -11,15 +11,10 @@ import 'content_models.dart';
 export 'content_models.dart';
 
 class ContentImportSelection {
-  const ContentImportSelection({
-    this.luaSourceId,
-    this.manifestSourceId,
-    this.manifestExplicit = false,
-  });
+  const ContentImportSelection({this.luaSourceId, this.manifestSourceId});
 
   final String? luaSourceId;
   final String? manifestSourceId;
-  final bool manifestExplicit;
 }
 
 class ContentSourceRegistry extends ChangeNotifier {
@@ -133,7 +128,6 @@ class ContentSourceRegistry extends ChangeNotifier {
       manifestSourceId: manifest is String && manifest.isNotEmpty
           ? manifest
           : null,
-      manifestExplicit: value['manifestExplicit'] == true,
     );
   }
 
@@ -141,7 +135,6 @@ class ContentSourceRegistry extends ChangeNotifier {
       settings.set('contentImportSelection', {
         'luaSourceId': selection.luaSourceId,
         'manifestSourceId': selection.manifestSourceId,
-        'manifestExplicit': selection.manifestExplicit,
       });
 
   Future<void> setEnabled(String id, bool enabled) async {

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
+import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -151,6 +152,123 @@ void main() {
       );
       preferences.dispose();
       client.close();
+    },
+  );
+
+  test(
+    'Heybox scraping gets localized names and images without calling Steam',
+    () async {
+      final requests = <Uri>[];
+      var englishName = 'Dota 2';
+      final client = MockClient((request) async {
+        requests.add(request.url);
+        expect(request.url.host, 'api.xiaoheihe.cn');
+        expect(request.url.queryParameters['appid'], '570');
+        return http.Response(
+          jsonEncode({
+            'status': 'ok',
+            'result': {
+              'name': '刀塔2',
+              'name_en': englishName,
+              'image': 'https://cdn.example.com/dota.jpg',
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final store = StoreService(
+        client: MockClient((_) async {
+          fail('Heybox scraping must not call Steam');
+        }),
+      );
+      final preferences = NetworkPreferences(settings, client: client);
+      addTearDown(client.close);
+      addTearDown(store.dispose);
+      addTearDown(preferences.dispose);
+      await settings.set('language', 'zh');
+      expect(await preferences.scrapeGame(570, store: store), (
+        name: '刀塔2',
+        coverUrl: 'https://cdn.example.com/dota.jpg',
+      ));
+      await settings.set('language', 'en');
+      expect((await preferences.scrapeGame(570, store: store)).name, 'Dota 2');
+      englishName = '';
+      expect((await preferences.scrapeGame(570, store: store)).name, '刀塔2');
+      expect(requests, hasLength(3));
+    },
+  );
+
+  test(
+    'image-only scraping gets names from Steam and keeps selected artwork',
+    () async {
+      final requested = <Uri>[];
+      final client = MockClient((request) async {
+        requested.add(request.url);
+        expect(request.url.host, 'store.steampowered.com');
+        return http.Response(
+          jsonEncode({
+            '440': {
+              'success': true,
+              'data': {
+                'name': 'Team Fortress 2',
+                'header_image': 'https://cdn.example.com/440.jpg',
+              },
+            },
+          }),
+          200,
+        );
+      });
+      final store = StoreService(client: client);
+      final preferences = NetworkPreferences(
+        settings,
+        client: MockClient((_) async {
+          fail('Image-only providers have no metadata endpoint');
+        }),
+      );
+      addTearDown(client.close);
+      addTearDown(store.dispose);
+      addTearDown(preferences.dispose);
+      for (final source in NetworkPreferences.coverSources.where(
+        (source) => !source.providesName || source.id == 'store',
+      )) {
+        await preferences.setCoverSource(source.id);
+        final result = await preferences.scrapeGame(440, store: store);
+        expect(result.name, 'Team Fortress 2');
+        expect(
+          result.coverUrl,
+          source.template?.replaceAll('{id}', '440') ??
+              'https://cdn.example.com/440.jpg',
+        );
+      }
+      expect(requested, hasLength(6));
+    },
+  );
+
+  test(
+    'a selected Heybox failure does not silently fetch Steam metadata',
+    () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'result': {'image': 'https://cdn.example.com/440.jpg'},
+          }),
+          200,
+        ),
+      );
+      final store = StoreService(
+        client: MockClient((_) async {
+          fail('A missing Heybox name must not trigger a hidden Steam request');
+        }),
+      );
+      final preferences = NetworkPreferences(settings, client: client);
+      addTearDown(client.close);
+      addTearDown(store.dispose);
+      addTearDown(preferences.dispose);
+      await expectLater(
+        preferences.scrapeGame(440, store: store),
+        throwsFormatException,
+      );
     },
   );
 

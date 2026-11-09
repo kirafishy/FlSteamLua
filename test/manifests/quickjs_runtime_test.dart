@@ -158,6 +158,10 @@ depotkeys：https://pan.invalid/current/depotkeys.json
           '440.zip',
         ]);
         expect((artifacts.first as Map)['content'], 'addappid(440)');
+        expect(artifacts.map((value) => (value as Map)['capability']), [
+          'lua',
+          'manifestFiles',
+        ]);
       },
     );
   }

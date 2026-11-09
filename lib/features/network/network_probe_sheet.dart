@@ -67,7 +67,7 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
         if (source.id != 'auto')
           _ProbeTarget(
             id: source.id,
-            label: source.label(context.l10n),
+            label: source.selectionLabel(context.l10n),
             selected: widget.preferences.coverSourceId == source.id,
           ),
     ],
@@ -91,10 +91,7 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
   };
 
   String get _footer => switch (widget.kind) {
-    NetworkProbeKind.covers =>
-      context
-          .l10n
-          .byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea,
+    NetworkProbeKind.covers => context.l10n.scrapeSourceDescription,
     NetworkProbeKind.mirrors =>
       context
           .l10n

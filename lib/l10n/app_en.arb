@@ -581,14 +581,29 @@
     }
   },
   "directGithub": "Direct GitHub",
-  "testCoverSources": "Test cover sources",
+  "testCoverSources": "Test scraping sources",
   "testGithubDownloadSources": "Test GitHub download sources",
   "testCancelled": "Test cancelled",
   "networkAndDownloadSources": "Network and download sources",
   "chooseCoverAndPublicDownloadSourcesForYourConnectionTestsShowCurrentResultsWithoutCha": "Choose cover and public download sources for your connection. Tests show current results without changing your preferences.",
-  "gameCovers": "Game covers",
+  "scrapeSource": "Scraping source",
   "preferredSource": "Preferred source",
-  "byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea": "By default, use the official image URL from game details. This preference affects artwork only, not Steam sign-in, Store APIs or content downloads.",
+  "scrapeSourceDescription": "Used for library names and images. Image-only sources use Steam for names; automatic mode follows the selected provider's capabilities.",
+  "scrapeNamesAndImages": "Names and images",
+  "scrapeImagesOnly": "Images only",
+  "scrapeSourceCapabilities": "{source} · {capabilities}",
+  "@scrapeSourceCapabilities": {
+    "placeholders": {
+      "source": {"type": "String"},
+      "capabilities": {"type": "String"}
+    }
+  },
+  "scrapeNameUnavailable": "{source} returned no game name",
+  "@scrapeNameUnavailable": {
+    "placeholders": {
+      "source": {"type": "String"}
+    }
+  },
   "githubDownloads": "GitHub downloads",
   "preferredPublicDownloadSource": "Preferred public download source",
   "customGithubMirror": "Custom GitHub mirror",

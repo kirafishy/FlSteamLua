@@ -106,7 +106,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
         ),
         children: [
           ui.generateSection(
-            title: context.l10n.gameCovers,
+            title: context.l10n.scrapeSource,
             items: [
               ui.ListItem<String>.options(
                 key: const ValueKey('cover-source-selector'),
@@ -119,7 +119,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 value: coverSource.id,
                 textBuilder: (id) => NetworkPreferences.coverSources
                     .firstWhere((source) => source.id == id)
-                    .label(context.l10n),
+                    .selectionLabel(context.l10n),
                 onChanged: busy
                     ? null
                     : (value) =>
@@ -136,9 +136,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 ),
               ),
             ],
-            footer: context
-                .l10n
-                .byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea,
+            footer: context.l10n.scrapeSourceDescription,
           ),
           ui.generateSection(
             title: context.l10n.githubDownloads,

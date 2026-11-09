@@ -2489,7 +2489,7 @@ abstract class AppLocalizations {
   /// No description provided for @testCoverSources.
   ///
   /// In en, this message translates to:
-  /// **'Test cover sources'**
+  /// **'Test scraping sources'**
   String get testCoverSources;
 
   /// No description provided for @testGithubDownloadSources.
@@ -2517,11 +2517,11 @@ abstract class AppLocalizations {
   String
   get chooseCoverAndPublicDownloadSourcesForYourConnectionTestsShowCurrentResultsWithoutCha;
 
-  /// No description provided for @gameCovers.
+  /// No description provided for @scrapeSource.
   ///
   /// In en, this message translates to:
-  /// **'Game covers'**
-  String get gameCovers;
+  /// **'Scraping source'**
+  String get scrapeSource;
 
   /// No description provided for @preferredSource.
   ///
@@ -2529,12 +2529,35 @@ abstract class AppLocalizations {
   /// **'Preferred source'**
   String get preferredSource;
 
-  /// No description provided for @byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea.
+  /// No description provided for @scrapeSourceDescription.
   ///
   /// In en, this message translates to:
-  /// **'By default, use the official image URL from game details. This preference affects artwork only, not Steam sign-in, Store APIs or content downloads.'**
-  String
-  get byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea;
+  /// **'Used for library names and images. Image-only sources use Steam for names; automatic mode follows the selected provider\'s capabilities.'**
+  String get scrapeSourceDescription;
+
+  /// No description provided for @scrapeNamesAndImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Names and images'**
+  String get scrapeNamesAndImages;
+
+  /// No description provided for @scrapeImagesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Images only'**
+  String get scrapeImagesOnly;
+
+  /// No description provided for @scrapeSourceCapabilities.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} · {capabilities}'**
+  String scrapeSourceCapabilities(String source, String capabilities);
+
+  /// No description provided for @scrapeNameUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} returned no game name'**
+  String scrapeNameUnavailable(String source);
 
   /// No description provided for @githubDownloads.
   ///

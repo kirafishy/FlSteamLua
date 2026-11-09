@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
 import '../../core/settings_store.dart';
+import '../store/store_service.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 
@@ -13,6 +14,13 @@ class NetworkCoverSource {
   const NetworkCoverSource(this.id, [this.template]);
   final String id;
   final String? template;
+
+  bool get providesName => id == 'store' || id == 'heybox' || id == 'auto';
+
+  String selectionLabel(AppLocalizations l10n) => l10n.scrapeSourceCapabilities(
+    label(l10n),
+    providesName ? l10n.scrapeNamesAndImages : l10n.scrapeImagesOnly,
+  );
 
   String label(AppLocalizations l10n) => switch (id) {
     'auto' => l10n.auto,
@@ -167,6 +175,35 @@ class NetworkPreferences {
   static String defaultCover(int appId) =>
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg';
 
+  Future<({String name, String coverUrl})> scrapeGame(
+    int appId, {
+    required StoreService store,
+    Future<void>? cancelled,
+  }) async {
+    final sourceId = coverSourceId == 'auto'
+        ? await (_autoCoverSource ??= _probeAutoCoverSource())
+        : coverSourceId;
+    if (sourceId == 'heybox') {
+      final data = await _coverMetadata(sourceId, appId, cancelled: cancelled);
+      final name = _gameName(data, sourceId);
+      if (name == null) {
+        final l10n = localizationsFor(settings.language);
+        throw FormatException(l10n.scrapeNameUnavailable(l10n.heyboxApi));
+      }
+      return (
+        name: name,
+        coverUrl: _metadataImage(data, sourceId) ?? defaultCover(appId),
+      );
+    }
+    final detail = await store.details(appId, cancelled: cancelled);
+    final source = coverSources.firstWhere((source) => source.id == sourceId);
+    return (
+      name: detail.name,
+      coverUrl:
+          source.template?.replaceAll('{id}', '$appId') ?? detail.headerImage,
+    );
+  }
+
   Future<List<String>> coverUrls(int appId, {String? fallback}) async {
     final original = fallback ?? defaultCover(appId);
     try {
@@ -180,6 +217,7 @@ class NetworkPreferences {
     String sourceId,
     int appId, {
     String? fallback,
+    bool verifyName = false,
   }) async {
     if (appId <= 0) throw const FormatException('Invalid AppID');
     final original = fallback ?? defaultCover(appId);
@@ -187,7 +225,12 @@ class NetworkPreferences {
       final selected = await (_autoCoverSource ??= _probeAutoCoverSource());
       if (selected != 'auto') {
         try {
-          return await _coverUrls(selected, appId, fallback: fallback);
+          return await _coverUrls(
+            selected,
+            appId,
+            fallback: fallback,
+            verifyName: verifyName,
+          );
         } on Exception {
           // The automatically chosen provider can go offline after probing.
         }
@@ -202,6 +245,23 @@ class NetworkPreferences {
       }.toList();
     }
     if (sourceId == 'direct') return _steamFallbacks(appId, original);
+    final data = await _coverMetadata(sourceId, appId);
+    if (verifyName && _gameName(data, sourceId) == null) {
+      final l10n = localizationsFor(settings.language);
+      throw FormatException(l10n.scrapeNameUnavailable(source.label(l10n)));
+    }
+    final image = _metadataImage(data, sourceId);
+    if (image == null) {
+      throw const FormatException('Cover provider returned no HTTPS image');
+    }
+    return {image, ..._steamFallbacks(appId, original)}.toList();
+  }
+
+  Future<Map<String, dynamic>> _coverMetadata(
+    String sourceId,
+    int appId, {
+    Future<void>? cancelled,
+  }) async {
     final Uri endpoint;
     if (sourceId == 'store') {
       endpoint = Uri.https('store.steampowered.com', '/api/appdetails', {
@@ -214,31 +274,66 @@ class NetworkPreferences {
         'appid': '$appId',
       });
     }
-    final response = await _client
-        .get(endpoint)
-        .timeout(const Duration(seconds: 8));
+    final abort = Completer<void>();
+    cancelled?.then((_) {
+      if (!abort.isCompleted) abort.complete();
+    });
+    late http.Response response;
+    try {
+      response = await _client
+          .send(
+            http.AbortableRequest('GET', endpoint, abortTrigger: abort.future),
+          )
+          .then(http.Response.fromStream)
+          .timeout(
+            const Duration(seconds: 8),
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('$sourceId metadata request timed out');
+            },
+          );
+    } on http.RequestAbortedException {
+      throw const StoreRequestCancelled();
+    }
     if (response.statusCode != 200) {
       throw http.ClientException(
         'Cover metadata HTTP ${response.statusCode}',
         endpoint,
       );
     }
-    final root = jsonDecode(response.body);
+    final root = jsonDecode(utf8.decode(response.bodyBytes));
     if (root is! Map) throw const FormatException('Invalid cover metadata');
     final dynamic value = sourceId == 'store'
         ? (root['$appId'] is Map ? root['$appId']['data'] : null)
         : root['result'];
-    final dynamic candidate = value is Map
-        ? value[sourceId == 'store' ? 'header_image' : 'image']
-        : null;
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Invalid game metadata');
+    }
+    return value;
+  }
+
+  String? _gameName(Map<String, dynamic> data, String sourceId) {
+    final keys =
+        sourceId == 'heybox' && steamLanguageFor(settings.language) == 'english'
+        ? const ['name_en', 'name']
+        : const ['name', 'name_en'];
+    for (final key in keys) {
+      final name = data[key];
+      if (name is String && name.trim().isNotEmpty) return name.trim();
+    }
+    return null;
+  }
+
+  static String? _metadataImage(Map<String, dynamic> data, String sourceId) {
+    final candidate = data[sourceId == 'store' ? 'header_image' : 'image'];
     final uri = candidate is String ? Uri.tryParse(candidate) : null;
     if (uri == null ||
         uri.scheme != 'https' ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty) {
-      throw const FormatException('Cover provider returned no HTTPS image');
+      return null;
     }
-    return {uri.toString(), ..._steamFallbacks(appId, original)}.toList();
+    return uri.toString();
   }
 
   static List<String> _steamFallbacks(int appId, String original) {
@@ -319,7 +414,7 @@ class NetworkPreferences {
       final watch = Stopwatch()..start();
       final label = source.label(localizationsFor(settings.language));
       try {
-        final urls = await _coverUrls(source.id, 440);
+        final urls = await _coverUrls(source.id, 440, verifyName: true);
         await _probe(Uri.parse(urls.first), image: true);
         results.add(
           NetworkProbeResult(
@@ -351,7 +446,7 @@ class NetworkPreferences {
     final watch = Stopwatch()..start();
     task?.checkCancelled();
     try {
-      final urls = await _coverUrls(sourceId, 440);
+      final urls = await _coverUrls(sourceId, 440, verifyName: true);
       await _probe(Uri.parse(urls.first), image: true);
       return NetworkProbeResult(
         sourceId: sourceId,

@@ -210,6 +210,7 @@ class ContentResolver {
             ContentArtifact(
               filename: name,
               bytes: bytes,
+              capability: artifact.capability,
               sourceId: artifact.sourceId,
             ),
           );
@@ -278,7 +279,10 @@ class ContentResolver {
     final pins = <ManifestPin>[if (wantManifest) ...payload.pins];
     for (final artifact in artifacts) {
       final extension = p.extension(artifact.filename).toLowerCase();
-      if (extension == '.lua' && wantLua) {
+      if (extension == '.lua' &&
+          wantLua &&
+          (artifact.capability == null ||
+              artifact.capability == ContentCapability.lua)) {
         final content = utf8.decode(artifact.bytes).replaceFirst('\ufeff', '');
         final code = _withoutComments(content);
         final applications = RegExp(
@@ -298,6 +302,8 @@ class ContentResolver {
         );
         pins.addAll(_luaPins(content, artifact.sourceId));
       } else if (extension == '.manifest' &&
+          (artifact.capability == null ||
+              artifact.capability == ContentCapability.manifestFiles) &&
           (requestedCapabilities.contains(ContentCapability.manifestFiles) ||
               includeManifestFiles)) {
         final manifest = DepotManifest.parse(artifact.bytes);
@@ -418,6 +424,7 @@ class ContentResolver {
             ContentArtifact(
               filename: file.name,
               bytes: file.content,
+              capability: artifact.capability,
               sourceId: artifact.sourceId,
             ),
             depth + 1,

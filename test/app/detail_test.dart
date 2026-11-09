@@ -23,6 +23,7 @@ class _Library extends LibraryService {
   int launches = 0;
   int installs = 0;
   int removals = 0;
+  int metadataWrites = 0;
   @override
   List<GameEntry> get games => List.unmodifiable(entries);
   @override
@@ -37,6 +38,20 @@ class _Library extends LibraryService {
         if (item.appId == game.appId) game else item,
     ];
     notifyListeners();
+  }
+
+  @override
+  Future<void> updateGameMetadata(
+    int appId, {
+    required String name,
+    String? coverUrl,
+  }) async {
+    metadataWrites++;
+    replace(
+      entries
+          .firstWhere((game) => game.appId == appId)
+          .copyWith(name: name, coverUrl: coverUrl),
+    );
   }
 
   @override
@@ -143,6 +158,36 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
   }
+
+  testWidgets('opening Steam details preserves the library scraping result', (
+    tester,
+  ) async {
+    largeView(tester);
+    services.fakeLibrary.replace(
+      game.copyWith(
+        name: '小黑盒名称',
+        coverUrl: 'https://example.invalid/heybox.jpg',
+      ),
+    );
+    await tester.pumpWidget(
+      app(
+        GameDetailPage(
+          services: services,
+          game: game,
+          onDestination: (_, _) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(services.fakeLibrary.metadataWrites, 0);
+    expect(services.fakeLibrary.games.single.name, '小黑盒名称');
+    expect(
+      services.fakeLibrary.games.single.coverUrl,
+      'https://example.invalid/heybox.jpg',
+    );
+    expect(find.text('A real fixture description.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'playtime displays Steam minutes as hours and preserves unknown',

@@ -3,6 +3,36 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.10] - 2026-11-10
+
+### 中文
+
+#### 新增
+
+- 增加 Gitee 一键发布脚本，支持本地加密保存发布令牌、自动打包提交及附件续传。
+
+#### 修复
+
+- 修复 Hubcap 与 Ryuu 同时返回 Lua 和清单压缩包时，压缩包内第二份 Lua 导致导入失败的问题。
+- Lua 来源同时提供清单时锁定同源清单；Lua-only 来源只显示纯清单来源。
+- 移除导入页重复的内嵌错误条，统一使用带详情的通知反馈。
+- 库页支持按刮削来源获取名称与图片；小黑盒可直接返回名称和图片，仅图片来源使用 Steam 获取名称。
+- 打开 Steam 游戏详情不再覆盖已刮削的库名称和图片。
+
+### English
+
+#### Added
+
+- Added a one-command Gitee release script with encrypted local credentials, build and commit orchestration, and resumable attachment uploads.
+
+#### Fixed
+
+- Fixed Hubcap and Ryuu imports failing when a manifest ZIP contained a second Lua configuration alongside the separately requested Lua.
+- Manifest selection is locked to a Lua source that also provides manifests; Lua-only sources show manifest-only providers.
+- Removed duplicate inline import error banners in favor of the shared notification with details.
+- Library metadata now follows the selected scraping source; Heybox supplies names and images directly, while image-only sources use Steam for names.
+- Opening Steam game details no longer overwrites scraped library names and images.
+
 ## [0.1.9] - 2026-11-09
 
 ### 中文

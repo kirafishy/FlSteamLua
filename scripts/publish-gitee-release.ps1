@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$env:GITEE_ACCESS_TOKEN) { throw 'Set GITEE_ACCESS_TOKEN with repository access before publishing.' }
+. (Join-Path $PSScriptRoot 'gitee-auth.ps1')
 if ($Repository -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { throw 'Repository must be owner/repository.' }
 if (!$Name) { $Name = "$($Repository.Split('/')[-1]) $Tag" }
 $notes = Get-Content -LiteralPath $NotesPath -Raw -Encoding utf8
@@ -23,7 +23,7 @@ if (@($artifacts.Name | Select-Object -Unique).Count -ne $artifacts.Count) {
     throw 'Release artifact names must be unique.'
 }
 $base = "https://gitee.com/api/v5/repos/$Repository"
-$headers = @{ Authorization = "Bearer $env:GITEE_ACCESS_TOKEN"; Accept = 'application/json' }
+$headers = Get-GiteePublishHeaders -Repository $Repository
 $encodedTag = [Uri]::EscapeDataString($Tag)
 # The tag must already be present on Gitee; publishing never creates a tag at an unrelated HEAD.
 git check-ref-format "refs/tags/$Tag"
@@ -54,7 +54,17 @@ do {
     $page++
 } while ($batch.Count -eq 100)
 foreach ($file in $artifacts) {
-    if ($existing.name -contains $file.Name) {
+    $published = @($existing | Where-Object { $_.name -eq $file.Name })
+    if ($published.Count) {
+        if ($published.Count -ne 1 -or $published[0].size -ne $file.Length) {
+            throw "Published attachment differs from the local file: $($file.Name). Use a new version."
+        }
+        if ($file.Extension -eq '.sha256') {
+            $remoteHash = Invoke-RestMethod -Uri $published[0].browser_download_url -TimeoutSec 30
+            if ($remoteHash.Trim() -ne (Get-Content -LiteralPath $file.FullName -Raw -Encoding utf8).Trim()) {
+                throw "Published checksum differs from the local file: $($file.Name). Use a new version."
+            }
+        }
         Write-Output "Already published: $($file.Name)"
         continue
     }

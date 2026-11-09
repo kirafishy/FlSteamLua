@@ -26,6 +26,7 @@ class ScriptContentSourceAdapter {
           ContentArtifact(
             filename: artifact.filename,
             bytes: artifact.bytes,
+            capability: artifact.capability,
             sourceId: 'script:$id',
           ),
       ],

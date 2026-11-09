@@ -94,6 +94,14 @@ explicit Lua, manifest-ID and manifest-file capabilities. Each import plan
 selects its own sources. Subscriptions have no global active state; cached
 keys and app metadata are isolated by source ID.
 
+The import form locks manifests to the selected Lua source when it also provides
+manifest IDs or files. Otherwise, only manifest-only sources are selectable.
+Scripts returning separate Lua and manifest archives can tag each artifact with
+`capability: "lua"` or `capability: "manifestFiles"`. The resolver preserves that
+scope through nested archives; a manifest archive's bundled Lua cannot replace
+the requested Lua. Untagged complete archives remain valid, while multiple
+unscoped Lua configurations for one game are rejected as ambiguous.
+
 `ContentResolver` prepares and validates source artifacts, merges manifest pins
 and constructs final Lua without executing it. `ContentImportService` previews
 targets, backs up and stages changes, commits the bundle, rolls back failures

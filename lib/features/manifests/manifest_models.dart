@@ -71,11 +71,13 @@ class ManifestArtifact {
   const ManifestArtifact({
     required this.filename,
     required this.bytes,
+    this.capability,
     this.contentType = 'application/octet-stream',
     this.logs = const [],
   });
   final String filename;
   final Uint8List bytes;
+  final ContentCapability? capability;
   final String contentType;
   final List<String> logs;
 }

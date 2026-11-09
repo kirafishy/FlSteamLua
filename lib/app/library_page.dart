@@ -262,17 +262,20 @@ class _LibraryPageState extends State<LibraryPage> {
           task.checkCancelled();
           if (!mounted) throw const StoreRequestCancelled();
           final game = candidates[i];
+          var name = game.name;
           try {
-            final detail = await widget.services.store.details(
+            final detail = await widget.services.network.scrapeGame(
               game.appId,
+              store: widget.services.store,
               cancelled: _metadataCancellation.future,
             );
+            name = detail.name;
             if (!mounted) return;
             if (_library.games.any((entry) => entry.appId == game.appId)) {
               await _library.updateGameMetadata(
                 game.appId,
                 name: detail.name,
-                coverUrl: detail.headerImage,
+                coverUrl: detail.coverUrl,
               );
             }
             _metadataErrors.remove(game.appId);
@@ -283,7 +286,7 @@ class _LibraryPageState extends State<LibraryPage> {
             _metadataErrors[game.appId] = '$error';
           }
           task.report(
-            '${game.appId}: ${errors[game.appId] ?? game.name}',
+            '${game.appId}: ${errors[game.appId] ?? name}',
             (i + 1) / candidates.length,
           );
         }

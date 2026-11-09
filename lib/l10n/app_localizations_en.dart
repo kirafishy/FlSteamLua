@@ -1323,7 +1323,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get directGithub => 'Direct GitHub';
 
   @override
-  String get testCoverSources => 'Test cover sources';
+  String get testCoverSources => 'Test scraping sources';
 
   @override
   String get testGithubDownloadSources => 'Test GitHub download sources';
@@ -1340,15 +1340,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose cover and public download sources for your connection. Tests show current results without changing your preferences.';
 
   @override
-  String get gameCovers => 'Game covers';
+  String get scrapeSource => 'Scraping source';
 
   @override
   String get preferredSource => 'Preferred source';
 
   @override
-  String
-  get byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea =>
-      'By default, use the official image URL from game details. This preference affects artwork only, not Steam sign-in, Store APIs or content downloads.';
+  String get scrapeSourceDescription =>
+      'Used for library names and images. Image-only sources use Steam for names; automatic mode follows the selected provider\'s capabilities.';
+
+  @override
+  String get scrapeNamesAndImages => 'Names and images';
+
+  @override
+  String get scrapeImagesOnly => 'Images only';
+
+  @override
+  String scrapeSourceCapabilities(String source, String capabilities) {
+    return '$source · $capabilities';
+  }
+
+  @override
+  String scrapeNameUnavailable(String source) {
+    return '$source returned no game name';
+  }
 
   @override
   String get githubDownloads => 'GitHub downloads';

@@ -74,6 +74,19 @@ class _LocalResolver extends ContentResolver {
   }
 }
 
+class _FailingResolver extends ContentResolver {
+  _FailingResolver(super.registry);
+
+  @override
+  Future<ContentBundle> resolve(
+    int appId,
+    ContentPlan plan, {
+    bool pinManifests = false,
+    bool refreshMetadata = true,
+    TaskContext? task,
+  }) async => throw const FormatException('Fixture preview failure');
+}
+
 class _FailingImporter extends ContentImportService {
   _FailingImporter(LibraryService library) : super(library: library);
   @override
@@ -124,7 +137,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<void> mount(WidgetTester tester) async {
+  Future<void> mount(WidgetTester tester, {ContentResolver? resolver}) async {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -134,13 +147,15 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         theme: ui.buildAppTheme(),
         home: Scaffold(
-          body: ContentImportDialog(
-            registry: registry,
-            resolver: ContentResolver(registry),
-            importer: ContentImportService(library: library),
-            tasks: tasks,
-            appId: 440,
-            gameName: 'Test game',
+          body: ui.StatusManager(
+            child: ContentImportDialog(
+              registry: registry,
+              resolver: resolver ?? ContentResolver(registry),
+              importer: ContentImportService(library: library),
+              tasks: tasks,
+              appId: 440,
+              gameName: 'Test game',
+            ),
           ),
         ),
       ),
@@ -162,11 +177,7 @@ void main() {
       'subscription:lua',
       'script:both',
     ]);
-    expect(fields.last.options.map((item) => item.$1), [
-      '',
-      'script:both',
-      'script:manifest',
-    ]);
+    expect(fields.last.options.map((item) => item.$1), ['', 'script:manifest']);
     final preview = tester.widget<TextButton>(
       find.widgetWithText(TextButton, 'Preview content'),
     );
@@ -183,7 +194,6 @@ void main() {
         const ContentImportSelection(
           luaSourceId: 'script:both',
           manifestSourceId: 'script:both',
-          manifestExplicit: true,
         ),
       ),
     );
@@ -196,11 +206,13 @@ void main() {
         .toList();
     expect(fields.first.value, 'script:both');
     expect(fields.last.value, 'script:both');
+    expect(fields.last.enabled, isFalse);
+    expect(fields.last.onChanged, isNull);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'dual capability source defaults to itself but manifest selection can be cleared',
+    'combined sources lock manifests and Lua-only sources allow only manifest-only providers',
     (tester) async {
       await mount(tester);
       final lua = find.byKey(const ValueKey('content-import-lua-source'));
@@ -215,13 +227,16 @@ void main() {
           .toList();
       expect(fields.first.value, 'script:both');
       expect(fields.last.value, 'script:both');
+      expect(fields.last.enabled, isFalse);
+      expect(fields.last.options.map((item) => item.$1), ['script:both']);
       await tester.tap(
         find.byKey(const ValueKey('content-import-manifest-source')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('None; let Steam or the kernel retrieve manifests').last,
-      );
+      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      await tester.tap(lua);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lua provider').last);
       await tester.pumpAndSettle();
       fields = tester
           .widgetList<ui.FormRowSelect<String>>(
@@ -229,8 +244,71 @@ void main() {
           )
           .toList();
       expect(fields.last.value, '');
+      expect(fields.last.enabled, isTrue);
+      expect(fields.last.options.map((item) => item.$1), [
+        '',
+        'script:manifest',
+      ]);
+      await tester.tap(
+        find.byKey(const ValueKey('content-import-manifest-source')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manifest only').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ui.FormRowSelect<String>>(
+              find.byKey(const ValueKey('content-import-manifest-source')),
+            )
+            .value,
+        'script:manifest',
+      );
       expect(tasks.tasks, isEmpty);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final luaSource in ['subscription:lua', 'script:both']) {
+    testWidgets('stored manifest choice respects capabilities for $luaSource', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => registry.rememberImportSelection(
+          ContentImportSelection(
+            luaSourceId: luaSource,
+            manifestSourceId: luaSource == 'script:both'
+                ? 'script:manifest'
+                : 'script:both',
+          ),
+        ),
+      );
+      await mount(tester);
+      final field = tester.widget<ui.FormRowSelect<String>>(
+        find.byKey(const ValueKey('content-import-manifest-source')),
+      );
+      expect(field.value, luaSource == 'script:both' ? 'script:both' : '');
+      expect(field.enabled, luaSource != 'script:both');
+    });
+  }
+
+  testWidgets(
+    'preview errors use one notification with details and allow retry',
+    (tester) async {
+      await tester.runAsync(
+        () => registry.rememberImportSelection(
+          const ContentImportSelection(luaSourceId: 'subscription:lua'),
+        ),
+      );
+      await mount(tester, resolver: _FailingResolver(registry));
+      await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+      await tester.pumpAndSettle();
+      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      expect(form.error, isNull);
+      expect(form.canSave, isTrue);
+      expect(find.textContaining('invalid'), findsOneWidget);
+      expect(find.text('Details'), findsOneWidget);
+      expect(tasks.tasks.single.status, TaskStatus.failed);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
@@ -247,11 +325,13 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         theme: ui.buildAppTheme(),
         home: Scaffold(
-          body: LocalContentImportDialog(
-            resolver: _LocalResolver(registry, cancelSecond: cancelSecond),
-            importer: _FailingImporter(library),
-            tasks: tasks,
-            paths: const ['fixture.zip'],
+          body: ui.StatusManager(
+            child: LocalContentImportDialog(
+              resolver: _LocalResolver(registry, cancelSecond: cancelSecond),
+              importer: _FailingImporter(library),
+              tasks: tasks,
+              paths: const ['fixture.zip'],
+            ),
           ),
         ),
       ),
@@ -285,9 +365,13 @@ void main() {
       );
       expect(
         find.textContaining('The operation could not finish'),
-        findsAtLeastNWidgets(1),
+        findsOneWidget,
       );
+      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      expect(form.error, isNull);
+      expect(form.canSave, isTrue);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 }

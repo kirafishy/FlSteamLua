@@ -2,7 +2,8 @@
 
 ## Version contract
 
-`pubspec.yaml`, `CHANGELOG.md` and the annotated Git tag must use the same
+`pubspec.yaml`, the default `appVersion` in `lib/core/app_release.dart`,
+`CHANGELOG.md` and the annotated Git tag must use the same
 version:
 
 - `pubspec.yaml`: `version: 0.2.0+2`
@@ -46,7 +47,58 @@ instead of the complete UI-heavy suite. Presentation-only tests are kept out of
 the release path; run `./scripts/build-release.ps1 -FullTests` when a complete
 local regression run is required.
 
-## Tag and publish
+## One-command Gitee release
+
+Use PowerShell 7 with Flutter, Dart, Go, Git, Visual Studio C++ and Inno Setup
+available, as required by `build-release.ps1`.
+
+Set up API authentication once. Create a repository-level token at
+[Gitee personal tokens](https://gitee.com/profile/personal_access_tokens), select
+only this repository and the `projects` scope, then run:
+
+```powershell
+pwsh -File ./scripts/set-gitee-token.ps1
+```
+
+The prompt hides the token. The script checks repository write access and saves
+it with Windows DPAPI under
+`%LOCALAPPDATA%/FlSteamLua/publishing/LoyDgIk-FlSteamLua.credential.xml`.
+It is outside the checkout and can only be decrypted by this Windows user on
+this machine. Re-run setup to replace an expired or revoked token.
+`GITEE_ACCESS_TOKEN` can also be supplied by the calling environment and takes
+precedence over the saved credential.
+
+Update the version and changelog, review the working tree, then publish:
+
+```powershell
+pwsh -File ./scripts/release-gitee.ps1 -Commit
+```
+
+`-Commit` includes all current tracked and untracked, non-ignored changes in the
+release commit. Omit it if the changes have already been committed. Use
+`-CommitMessage '...'` for a custom message. The version is read from
+`pubspec.yaml`; an optional `-Version` must match it.
+
+The command checks authentication and the Gitee branch, runs the existing local
+build/checks, verifies all three packages and their SHA-256 sidecars, commits
+when requested, atomically pushes the current branch and annotated tag, and
+publishes the changelog and six attachments through the API. No browser or
+Gitee Go pipeline is used for subsequent releases.
+
+If an upload is interrupted, resume the same release without rebuilding:
+
+```powershell
+pwsh -File ./scripts/release-gitee.ps1 -SkipBuild
+```
+
+Resume verifies the local checksums and that the corresponding source archive
+matches the checkout. Existing tags must point to the current commit. Uploaded
+files are retained; missing attachments are uploaded. A conflicting size or
+checksum stops publication instead of replacing an existing release artifact.
+`-SkipChecks` is for a build whose required checks have already passed locally;
+the default runs the release checks.
+
+## Individual steps
 
 Commit the version and changelog changes and push the branch to Gitee, then run:
 
@@ -60,9 +112,9 @@ The tag script refuses a dirty tree, a mismatched version, an existing tag or a
 missing changelog section. It creates the annotated tag and pushes it to
 `gitee` by default; non-Gitee push destinations are rejected.
 
-The publisher requires PowerShell 7 and a `GITEE_ACCESS_TOKEN` environment
-variable with repository access. Keep the token outside source files and Git
-configuration. Git authentication and this API token serve different purposes.
+The publisher uses the same saved credential or `GITEE_ACCESS_TOKEN` as the
+one-command entry point. Git SSH authentication and the API token serve
+different purposes.
 
 The publisher checks that the tag exists on Gitee, creates its release and
 uploads attachments. Running it again uploads missing attachments without

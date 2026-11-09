@@ -1296,7 +1296,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get directGithub => 'GitHub 直连';
 
   @override
-  String get testCoverSources => '测试封面来源';
+  String get testCoverSources => '测试刮削来源';
 
   @override
   String get testGithubDownloadSources => '测试 GitHub 下载来源';
@@ -1313,15 +1313,30 @@ class AppLocalizationsZh extends AppLocalizations {
       '按当前网络选择封面和公开下载来源。测速只显示本次结果，不会自动更改偏好。';
 
   @override
-  String get gameCovers => '游戏封面';
+  String get scrapeSource => '刮削来源';
 
   @override
   String get preferredSource => '首选来源';
 
   @override
-  String
-  get byDefaultUseTheOfficialImageUrlFromGameDetailsThisPreferenceAffectsArtworkOnlyNotStea =>
-      '默认使用游戏详情返回的官方图片地址。封面来源只影响图片，不影响 Steam 登录、商店接口或内容下载。';
+  String get scrapeSourceDescription =>
+      '用于库名称与图片。仅图片来源使用 Steam 获取名称；自动模式按实际来源处理。';
+
+  @override
+  String get scrapeNamesAndImages => '名称、图片';
+
+  @override
+  String get scrapeImagesOnly => '仅图片';
+
+  @override
+  String scrapeSourceCapabilities(String source, String capabilities) {
+    return '$source · $capabilities';
+  }
+
+  @override
+  String scrapeNameUnavailable(String source) {
+    return '$source 未返回游戏名称';
+  }
 
   @override
   String get githubDownloads => 'GitHub 下载';
