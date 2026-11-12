@@ -59,13 +59,13 @@ class _PreferencesPageState extends State<PreferencesPage> {
   Widget build(BuildContext context) {
     final controller = widget.controller;
     return ui.CommonScaffold(
-      title: context.l10n.backgroundAndSteamPreferences,
+      title: context.l10n.backgroundAndStartupPreferences,
       isLoading: _saving,
       actions: [
         ui.DashboardIconButton(
           key: const ValueKey('refresh-preference-state'),
           glyph: ui.AppGlyphs.refresh,
-          tooltip: context.l10n.readSteamAndStartupState,
+          tooltip: context.l10n.refreshStartupState,
           onPressed: _saving
               ? null
               : () => _save(controller.refreshPlatformState),
@@ -153,7 +153,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
           if (controller.updateError != null)
             _errorCard('${controller.updateError}'),
           ui.generateSection(
-            title: context.l10n.startupAndSteam,
+            title: context.l10n.startup,
             items: [
               ui.ListItem.toggle(
                 key: const ValueKey('startup-switch'),
@@ -164,23 +164,6 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) =>
                           _save(() => controller.setStartupEnabled(value)),
               ),
-              ui.ListItem.toggle(
-                key: const ValueKey('steam-offline-switch'),
-                title: Text(context.l10n.steamOfflineMode),
-                value: controller.offlineEnabled ?? false,
-                onChanged: _saving || controller.offlineEnabled == null
-                    ? null
-                    : (value) => _save(() => controller.setOfflineMode(value)),
-              ),
-              if (controller.offlineEnabled == null)
-                ui.ListItem<void>(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.info),
-                  title: Text(
-                    context
-                        .l10n
-                        .noRecentSteamAccountWasReadSignInToSteamThenRefreshTheState,
-                  ),
-                ),
             ],
           ),
           if (_error != null) _errorCard(_error!),

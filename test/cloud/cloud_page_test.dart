@@ -57,6 +57,7 @@ void main() {
         await paths.initialize();
         settings = SettingsStore(paths);
         await settings.set('language', 'en');
+        await settings.set('steamPath', p.join(directory.path, 'steam'));
         final avatar = File(p.join(directory.path, 'avatar.png'));
         await File('assets/branding/app.png').copy(avatar.path);
         library = _AvatarLibrary(
@@ -81,6 +82,18 @@ void main() {
         final other = File(p.join(service.syncPath, '123', '570', 'save.dat'));
         await other.parent.create(recursive: true);
         await other.writeAsString('save');
+        final cache = File(
+          p.join(
+            settings.steamPath,
+            'cloud_redirect',
+            'storage',
+            '123',
+            '440',
+            'save.dat',
+          ),
+        );
+        await cache.parent.create(recursive: true);
+        await cache.writeAsString('cache');
         await service.refresh();
       });
 
@@ -123,6 +136,9 @@ void main() {
         expect(service.lastError, isNull);
         expect(find.textContaining('Team Fortress'), findsWidgets);
         expect(find.text('Dota'), findsNothing);
+        expect(find.textContaining('Plugin relay cache'), findsNothing);
+        expect(find.textContaining('Storage profile'), findsNothing);
+        expect(find.textContaining('Last saved ·'), findsOneWidget);
         final browsingTitle = find.text(
           'Browsing · Current core configuration',
         );
@@ -186,8 +202,31 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('cloud-game-440-123')).last);
         await tester.pumpAndSettle();
         expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
-        expect(find.text('Export repository copy'), findsOneWidget);
+        expect(find.text('Repositories'), findsOneWidget);
+        expect(find.text('Folder repository'), findsNothing);
+        expect(find.text('Local'), findsWidgets);
+        expect(find.text('Plugin relay cache'), findsWidgets);
+        expect(find.textContaining('Storage profile'), findsNothing);
+        expect(find.textContaining('Last saved ·'), findsWidgets);
         expect(find.text('View files'), findsWidgets);
+        expect(find.text('Export repository copy'), findsNothing);
+        final repositoryCard = find.byKey(const ValueKey('cloud-save-folder'));
+        expect(
+          find.descendant(of: repositoryCard, matching: find.text('Local')),
+          findsOneWidget,
+        );
+        final repositoryActions = tester
+            .widget<ui.ContextMenuRegion>(repositoryCard)
+            .menuItems!;
+        expect(
+          repositoryActions.map((item) => item.label),
+          containsAll([
+            'Open folder',
+            'Back up selected save location',
+            'Export repository copy',
+            'Preview deletion',
+          ]),
+        );
         Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
         await tester.pumpAndSettle();
 

@@ -27,6 +27,7 @@ class AchievementsPage extends StatefulWidget {
 }
 
 class _AchievementsPageState extends State<AchievementsPage> {
+  static const _listFadeExtent = 24.0;
   final _gameSearch = TextEditingController();
   final _achievementSearch = TextEditingController();
   final _statsSearch = TextEditingController();
@@ -185,7 +186,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
     Widget fadeList(Widget child) => service.hasChanges
         ? ui.FadeEdge(
             key: const ValueKey('achievement-game-list-fade'),
-            extent: 24,
+            extent: _listFadeExtent,
             child: child,
           )
         : child;
@@ -687,7 +688,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     Expanded(
                       child: ui.FadeEdge(
                         key: const ValueKey('achievement-list-fade'),
-                        extent: 24,
+                        extent: _listFadeExtent,
                         child: IndexedStack(
                           index: _segment,
                           children: [
@@ -705,7 +706,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                       : ListView.builder(
                                           padding: const EdgeInsets.fromLTRB(
                                             16,
-                                            0,
+                                            _listFadeExtent,
                                             16,
                                             24,
                                           ),
@@ -828,7 +829,12 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                               ui.NullStatusIllustration.data,
                                         )
                                       : ListView.builder(
-                                          padding: const EdgeInsets.all(16),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            _listFadeExtent,
+                                            16,
+                                            24,
+                                          ),
                                           itemCount: stats.length,
                                           itemBuilder: (context, index) {
                                             final stat = stats[index];

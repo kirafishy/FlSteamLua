@@ -147,6 +147,11 @@ void main() {
       find.byKey(const ValueKey('disable-steam-forced-update')),
       findsOneWidget,
     );
+    expect(find.byKey(const ValueKey('steam-offline-switch')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('lua-directories-settings')),
+      findsNothing,
+    );
     await editPath(
       tester,
       'steam-path-field',
@@ -193,6 +198,15 @@ void main() {
         await services.settings.set('minimizeToTray', true);
       });
       await render(tester);
+      expect(find.text('常规'), findsOneWidget);
+      expect(find.text('通用'), findsOneWidget);
+      expect(find.text('Steam 客户端'), findsOneWidget);
+      expect(find.text('后台与启动'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('lua-directories-settings')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('自动刷新、更新检查、开机启动'), findsNothing);
       await reveal(tester, find.text('主题'));
       await tester.tap(find.text('主题'));
       await tester.pump();
@@ -202,6 +216,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('general-settings')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.byKey(const ValueKey('lua-directories-settings')),
+        findsNothing,
+      );
       final sidebar = tester.widget<ui.CommonSwitch>(
         find.descendant(
           of: find.byKey(const ValueKey('sidebar-switch')),

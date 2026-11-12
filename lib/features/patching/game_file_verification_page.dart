@@ -16,11 +16,13 @@ class GameFileVerificationPage extends StatefulWidget {
     required this.game,
     required this.tools,
     required this.tasks,
+    this.verificationService,
   });
 
   final GameEntry game;
   final ToolsService tools;
   final TaskCenter tasks;
+  final GameFileVerificationService? verificationService;
 
   @override
   State<GameFileVerificationPage> createState() =>
@@ -39,13 +41,12 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
   @override
   void initState() {
     super.initState();
-    _service = GameFileVerificationService(tools: widget.tools);
+    _service =
+        widget.verificationService ??
+        GameFileVerificationService(tools: widget.tools);
     _searchState = ui.AppBarSearchState(
       onSearch: (value) => setState(() => _query = value),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _run();
-    });
   }
 
   Future<void> _run() async {
@@ -62,6 +63,8 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
       );
       if (!mounted) return;
       setState(() => _result = result);
+    } on TaskCancelled {
+      // Cancellation is a completed user action, not a verification failure.
     } catch (error) {
       if (!mounted) return;
       ui.showAppError(context, error);
@@ -108,102 +111,138 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
           icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
         ),
       ],
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          28 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          ui.generateSection(
-            title: texts.verificationTarget,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 20),
-                title: Text(
-                  widget.game.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  widget.game.installPath ?? texts.gameDirectoryUnavailable,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: ui.MetaChip(
-                  label: widget.game.isInstalled
-                      ? texts.installed
-                      : texts.notInstalled,
-                ),
-              ),
-            ],
-          ),
-          if (result != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _summary(result),
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.pageContentTopInset,
+              16,
+              0,
             ),
-            if (result.warnings.isNotEmpty)
-              ui.generateSection(
-                title: texts.manifestNotes,
-                items: [
-                  for (final warning in result.warnings)
-                    ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(
-                        ui.AppGlyphs.warning,
-                        size: 20,
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ui.generateSection(
+                    title: texts.verificationTarget,
+                    items: [
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.profiles,
+                          size: 20,
+                        ),
+                        title: Text(
+                          widget.game.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          widget.game.installPath ??
+                              texts.gameDirectoryUnavailable,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: ui.MetaChip(
+                          label: widget.game.isInstalled
+                              ? texts.installed
+                              : texts.notInstalled,
+                        ),
                       ),
-                      title: Text(
-                        warning,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+                    ],
+                  ),
+                  if (result != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: _summary(result),
+                    ),
+                    if (result.warnings.isNotEmpty)
+                      ui.generateSection(
+                        title: texts.manifestNotes,
+                        items: [
+                          for (final warning in result.warnings)
+                            ui.DecorationListItem(
+                              leading: const ui.GlyphIcon(
+                                ui.AppGlyphs.warning,
+                                size: 20,
+                              ),
+                              title: Text(
+                                warning,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        footer: texts.manifestVerificationWarning,
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: ui.SegmentedControl<_VerificationFilter>(
+                        segments: [
+                          (_VerificationFilter.all, texts.allFiles),
+                          (_VerificationFilter.issues, texts.issuesOnly),
+                          (
+                            _VerificationFilter.unexpected,
+                            texts.unexpectedFiles,
+                          ),
+                        ],
+                        value: _filter,
+                        onChanged: (value) => setState(() => _filter = value),
+                      ),
+                    ),
+                    if (filtered.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: ui.NullStatus(
+                          label: texts.noMatchingFiles,
+                          illustration: ui.NullStatusIllustration.search,
+                        ),
+                      ),
+                  ] else if (!_busy && _error == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 28),
+                      child: ui.NullStatus(
+                        label: texts.verifyGameFiles,
+                        description: texts.verificationEmptyDescription,
+                        illustration: ui.NullStatusIllustration.steam,
+                        action: ui.TonalButton(
+                          glyph: ui.AppGlyphs.verified,
+                          label: texts.startVerification,
+                          onPressed: _run,
+                        ),
                       ),
                     ),
                 ],
-                footer: texts.manifestVerificationWarning,
-              ),
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: ui.SegmentedControl<_VerificationFilter>(
-                segments: [
-                  (_VerificationFilter.all, texts.allFiles),
-                  (_VerificationFilter.issues, texts.issuesOnly),
-                  (_VerificationFilter.unexpected, texts.unexpectedFiles),
-                ],
-                value: _filter,
-                onChanged: (value) => setState(() => _filter = value),
               ),
             ),
-            if (filtered.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 24),
-                child: ui.NullStatus(
-                  label: texts.noMatchingFiles,
-                  illustration: ui.NullStatusIllustration.search,
+          ),
+          if (result != null && filtered.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: ui.ListHeader(title: texts.verificationResults),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: filtered.length,
+                itemBuilder: (context, index) => ui.ItemPositionProvider(
+                  position: ui.ItemPosition.get(index, filtered.length),
+                  child: _fileRow(filtered[index]),
                 ),
-              )
-            else
-              ui.generateSection(
-                title: texts.verificationResults,
-                items: [for (final file in filtered) _fileRow(file)],
-                footer:
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: ui.ListFooter(
+                text:
                     '${texts.unexpectedFilesHint}\n${texts.unverifiedFilesHint}',
               ),
-          ] else if (!_busy && _error == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 28),
-              child: ui.NullStatus(
-                label: texts.verifyGameFiles,
-                description: texts.verificationEmptyDescription,
-                illustration: ui.NullStatusIllustration.steam,
-                action: ui.TonalButton(
-                  glyph: ui.AppGlyphs.verified,
-                  label: texts.startVerification,
-                  onPressed: _run,
-                ),
-              ),
             ),
+          ],
+          SliverToBoxAdapter(
+            child: SizedBox(height: 28 + MediaQuery.paddingOf(context).bottom),
+          ),
         ],
       ),
     );

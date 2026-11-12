@@ -137,7 +137,11 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  Future<void> mount(WidgetTester tester, {ContentResolver? resolver}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    ContentResolver? resolver,
+    String? initialLuaSourceId,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -155,6 +159,7 @@ void main() {
               tasks: tasks,
               appId: 440,
               gameName: 'Test game',
+              initialLuaSourceId: initialLuaSourceId,
             ),
           ),
         ),
@@ -208,6 +213,26 @@ void main() {
     expect(fields.last.value, 'script:both');
     expect(fields.last.enabled, isFalse);
     expect(fields.last.onChanged, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('direct entry source overrides remembered import selection', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => registry.rememberImportSelection(
+        const ContentImportSelection(
+          luaSourceId: 'script:both',
+          manifestSourceId: 'script:both',
+        ),
+      ),
+    );
+    await mount(tester, initialLuaSourceId: 'subscription:lua');
+
+    final lua = tester.widget<ui.FormRowSelect<String>>(
+      find.byKey(const ValueKey('content-import-lua-source')),
+    );
+    expect(lua.value, 'subscription:lua');
     expect(tester.takeException(), isNull);
   });
 

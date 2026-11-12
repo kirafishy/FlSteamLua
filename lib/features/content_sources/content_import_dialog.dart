@@ -29,6 +29,7 @@ Future<ContentImportResult?> showContentImportDialog(
   required TaskCenter tasks,
   required int appId,
   required String gameName,
+  String? initialLuaSourceId,
   List<ContentImportDlcOption> dlcOptions = const [],
 }) async {
   final result = await ui.showFormSheet<ContentImportResult>(
@@ -40,6 +41,7 @@ Future<ContentImportResult?> showContentImportDialog(
       tasks: tasks,
       appId: appId,
       gameName: gameName,
+      initialLuaSourceId: initialLuaSourceId,
       dlcOptions: dlcOptions,
     ),
   );
@@ -74,6 +76,7 @@ class ContentImportDialog extends StatefulWidget {
     required this.tasks,
     required this.appId,
     required this.gameName,
+    this.initialLuaSourceId,
     this.dlcOptions = const [],
   });
   final ContentSourceRegistry registry;
@@ -82,6 +85,7 @@ class ContentImportDialog extends StatefulWidget {
   final TaskCenter tasks;
   final int appId;
   final String gameName;
+  final String? initialLuaSourceId;
   final List<ContentImportDlcOption> dlcOptions;
 
   @override
@@ -136,7 +140,11 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       final readySources = luaSources
           .where((source) => source.configurationComplete)
           .toList();
+      final requestedLua = luaSources
+          .where((source) => source.id == widget.initialLuaSourceId)
+          .firstOrNull;
       final rememberedLua =
+          requestedLua ??
           luaSources
               .where((source) => source.id == remembered?.luaSourceId)
               .firstOrNull ??

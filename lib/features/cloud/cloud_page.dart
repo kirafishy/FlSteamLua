@@ -7,6 +7,7 @@ import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
+import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../patching/ticket_authorization.dart';
 import '../library/library_service.dart';
@@ -16,6 +17,22 @@ import 'cloud_backups_sheet.dart';
 import 'cloud_storage_page.dart';
 import 'cloud_redirect_plugin_page.dart';
 import 'cloud_workflows.dart';
+
+DateTime? _latestCloudSaveAt(Iterable<CloudSave> saves) {
+  DateTime? latest;
+  for (final save in saves) {
+    final modifiedAt = save.modifiedAt;
+    if (modifiedAt != null && (latest == null || modifiedAt.isAfter(latest))) {
+      latest = modifiedAt;
+    }
+  }
+  return latest;
+}
+
+String _formatCloudSaveAt(BuildContext context, DateTime? value) =>
+    value == null
+    ? context.l10n.notRecorded
+    : value.toLocal().toString().split('.').first;
 
 class CloudPage extends StatefulWidget {
   const CloudPage({
@@ -368,7 +385,15 @@ class _CloudPageState extends State<CloudPage> {
                   leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
                   title: Text(_gameName(row.key.$1)),
                   subtitle: Text(
-                    '${row.key.$2} · ${row.value.map((v) => cloudLocationName(context, v.location.name)).join(' / ')}',
+                    [
+                      if (row.value.any(
+                        (v) => v.location != CloudSaveLocation.cache,
+                      ))
+                        '${row.key.$2} · ${row.value.where((v) => v.location != CloudSaveLocation.cache).map((v) => cloudLocationName(context, v.location.name)).join(' / ')}'
+                      else
+                        row.key.$2,
+                      '${context.l10n.cloudLastSaved} · ${_formatCloudSaveAt(context, _latestCloudSaveAt(row.value))}',
+                    ].join('\n'),
                   ),
                   trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
                   onPressed: () => _showGame(row.key.$1, row.key.$2),
@@ -431,6 +456,125 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
             v.storageId == service.browsingStorageId,
       )
       .toList();
+
+  String _locationTag(BuildContext context, CloudSave save) =>
+      switch (save.location) {
+        CloudSaveLocation.folder => context.l10n.local,
+        CloudSaveLocation.remote => context.l10n.remote,
+        CloudSaveLocation.cache => context.l10n.cloudPluginCache,
+      };
+
+  ui.Glyph _locationGlyph(CloudSave save) => switch (save.location) {
+    CloudSaveLocation.folder => ui.AppGlyphs.resources,
+    CloudSaveLocation.remote => ui.AppGlyphs.cloudSync,
+    CloudSaveLocation.cache => ui.AppGlyphs.memory,
+  };
+
+  bool _canPull(CloudSave save) =>
+      save.isRemote &&
+      save.storageId == service.activeStorageId &&
+      service.status.pluginInstalled;
+
+  List<ui.CommonPopupMenuItem> _saveMenu(
+    BuildContext context,
+    CloudSave save,
+    bool busy,
+  ) => [
+    if (!save.isRemote)
+      ui.CommonPopupMenuItem(
+        label: context.l10n.openFolder,
+        glyph: ui.AppGlyphs.openExternal,
+        onPressed: busy ? null : () => _action('open', save),
+      ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.backUpThisGame,
+      glyph: ui.AppGlyphs.upload,
+      onPressed: busy ? null : () => _action('backup', save),
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloudExportRepository,
+      glyph: ui.AppGlyphs.export,
+      onPressed: busy ? null : () => _action('export', save),
+    ),
+    if (save.isRemote)
+      ui.CommonPopupMenuItem(
+        label: context.l10n.cloudPull,
+        subtitle: save.storageId == service.activeStorageId
+            ? context.l10n.cloudPullHint
+            : context.l10n.cloudSyncActiveOnly,
+        glyph: ui.AppGlyphs.cloudDownload,
+        onPressed: busy || !_canPull(save) ? null : () => _action('pull', save),
+      ),
+    if (save.location == CloudSaveLocation.folder &&
+        service.provider != 'folder')
+      ui.CommonPopupMenuItem(
+        label: context.l10n.cloudRepositoryCopy,
+        glyph: ui.AppGlyphs.sync,
+        onPressed: busy ? null : () => _action('upload', save),
+      ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.previewDeletion,
+      glyph: ui.AppGlyphs.delete,
+      danger: true,
+      onPressed: busy ? null : () => _action('delete', save),
+    ),
+  ];
+
+  Widget _saveCard(BuildContext context, CloudSave save, bool busy) {
+    final error = service.locationErrors[save.id];
+    final sync = service.syncResults[save.id];
+    return ui.ContextMenuRegion(
+      key: ValueKey('cloud-save-${save.location.name}'),
+      menuItems: _saveMenu(context, save, busy),
+      child: ui.DecorationListItem(
+        leading: ui.GlyphIcon(_locationGlyph(save), size: 20),
+        title: SelectableText(save.path),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              save.detailsLoaded
+                  ? '${save.fileCount} ${context.l10n.files} · ${formatStorageBytes(save.size)}'
+                  : context.l10n.cloudLoadFiles,
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ui.MetaChip(label: _locationTag(context, save)),
+                ui.MetaChip(
+                  label:
+                      '${context.l10n.cloudLastSaved} · ${_formatCloudSaveAt(context, save.modifiedAt)}',
+                ),
+              ],
+            ),
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${context.l10n.failed} · $error',
+                  style: ui.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: context.colorScheme.error),
+                ),
+              ),
+            if (sync != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${context.l10n.cloudSyncVerified} · '
+                  '${sync.at.toLocal().toString().split('.').first}',
+                ),
+              ),
+          ],
+        ),
+        onPressed: busy ? null : () => _action('files', save),
+        trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+      ),
+    );
+  }
+
   Future<void> _action(String action, CloudSave save) async {
     setState(() => _busy = true);
     try {
@@ -590,10 +734,19 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
   @override
   Widget build(BuildContext context) {
     final saves = _saves;
+    final repositories =
+        saves.where((v) => v.location != CloudSaveLocation.cache).toList()
+          ..sort((a, b) {
+            final location = a.location.index.compareTo(b.location.index);
+            return location == 0 ? a.path.compareTo(b.path) : location;
+          });
+    final caches =
+        saves.where((v) => v.location == CloudSaveLocation.cache).toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
     final local =
-        saves.where((v) => v.location == CloudSaveLocation.cache).firstOrNull ??
-        saves.where((v) => !v.isRemote).firstOrNull;
-    final remote = saves.where((v) => v.isRemote).firstOrNull;
+        repositories.where((v) => !v.isRemote).firstOrNull ??
+        caches.firstOrNull;
+    final remote = repositories.where((v) => v.isRemote).firstOrNull;
     final busy = _busy || service.busy;
     return ui.SideSheetScaffold(
       title: widget.name,
@@ -631,70 +784,18 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
           ),
           if (saves.isEmpty)
             ui.NullStatus(label: context.l10n.noRedirectedSavesFound),
-          for (final save in saves)
+          if (repositories.isNotEmpty)
             ui.generateSection(
-              title: cloudLocationName(context, save.location.name),
+              title: context.l10n.cloudRepositoryGroup,
               items: [
-                ui.DecorationListItem(
-                  title: SelectableText(save.path),
-                  subtitle: Text(
-                    save.detailsLoaded
-                        ? '${save.fileCount} ${context.l10n.files} · ${formatStorageBytes(save.size)}'
-                        : context.l10n.cloudLoadFiles,
-                  ),
-                  onPressed: busy ? null : () => _action('files', save),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
-                ),
-                if (service.locationErrors[save.id] != null)
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.failed),
-                    subtitle: Text(service.locationErrors[save.id]!),
-                  ),
-                if (service.syncResults[save.id] != null)
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.cloudSyncVerified),
-                    subtitle: Text(
-                      '${service.syncResults[save.id]!.at.toLocal()}',
-                    ),
-                  ),
-                if (!save.isRemote)
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.openFolder),
-                    onPressed: busy ? null : () => _action('open', save),
-                  ),
-                ui.DecorationListItem(
-                  title: Text(context.l10n.backUpThisGame),
-                  onPressed: busy ? null : () => _action('backup', save),
-                ),
-                ui.DecorationListItem(
-                  title: Text(context.l10n.cloudExportRepository),
-                  onPressed: busy ? null : () => _action('export', save),
-                ),
-                if (save.isRemote)
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.cloudPull),
-                    subtitle: Text(
-                      save.storageId != service.activeStorageId
-                          ? context.l10n.cloudSyncActiveOnly
-                          : context.l10n.cloudPullHint,
-                    ),
-                    onPressed:
-                        busy ||
-                            save.storageId != service.activeStorageId ||
-                            !service.status.pluginInstalled
-                        ? null
-                        : () => _action('pull', save),
-                  ),
-                if (save.location == CloudSaveLocation.folder &&
-                    service.provider != 'folder')
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.cloudRepositoryCopy),
-                    onPressed: busy ? null : () => _action('upload', save),
-                  ),
-                ui.DecorationListItem(
-                  title: Text(context.l10n.previewDeletion),
-                  onPressed: busy ? null : () => _action('delete', save),
-                ),
+                for (final save in repositories) _saveCard(context, save, busy),
+              ],
+            ),
+          if (caches.isNotEmpty)
+            ui.generateSection(
+              title: context.l10n.cloudPluginCache,
+              items: [
+                for (final save in caches) _saveCard(context, save, busy),
               ],
             ),
           if (local != null && remote != null)

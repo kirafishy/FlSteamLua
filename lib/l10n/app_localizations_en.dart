@@ -461,10 +461,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get luaLibrary => 'Lua library';
 
   @override
+  String get lua => 'Lua';
+
+  @override
+  String get manifests => 'Manifests';
+
+  @override
   String get steamGames => 'Steam games';
 
   @override
   String get searchGameNamesOrAppid => 'Search game names or AppID';
+
+  @override
+  String get gameNameOrAppId => 'Game name or AppID';
+
+  @override
+  String get directContentEntry => 'Direct content access';
+
+  @override
+  String get appIdOrStoreLink => 'AppID or Steam store link';
+
+  @override
+  String get invalidDirectAppId =>
+      'Enter a numeric AppID or a store.steampowered.com/app link.';
+
+  @override
+  String appIdFallback(String appId) {
+    return 'AppID $appId';
+  }
 
   @override
   String get rescan => 'Rescan';
@@ -1335,6 +1359,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get networkAndDownloadSources => 'Network and download sources';
 
   @override
+  String get proxySettings => 'Proxy';
+
+  @override
+  String get dartHttpProxy => 'Dart HTTP proxy';
+
+  @override
+  String get followWindowsProxy => 'Follow Windows system proxy';
+
+  @override
+  String get manualProxy => 'Manual proxy';
+
+  @override
+  String get directConnection => 'No proxy (direct)';
+
+  @override
+  String get proxyUrl => 'Proxy URL';
+
+  @override
+  String get proxyUrlHint =>
+      'Use an http:// or https:// proxy, for example http://127.0.0.1:7890.';
+
+  @override
+  String get proxySettingsDescription =>
+      'System mode reads the current Windows proxy configuration. Manual mode applies one HTTP proxy to Dart requests. Direct mode bypasses proxies entirely.';
+
+  @override
   String
   get chooseCoverAndPublicDownloadSourcesForYourConnectionTestsShowCurrentResultsWithoutCha =>
       'Choose cover and public download sources for your connection. Tests show current results without changing your preferences.';
@@ -2078,11 +2128,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setFriendPresence => 'Set friend presence';
 
   @override
-  String get backgroundAndSteamPreferences =>
-      'Background and Steam preferences';
+  String get backgroundAndStartupPreferences => 'Background and startup';
 
   @override
-  String get readSteamAndStartupState => 'Read Steam and startup state';
+  String get refreshStartupState => 'Refresh startup state';
+
+  @override
+  String get refreshSteamState => 'Refresh Steam state';
 
   @override
   String get automaticTasks => 'Automatic tasks';
@@ -2158,7 +2210,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'View release notes and downloads in Settings.';
 
   @override
-  String get startupAndSteam => 'Startup and Steam';
+  String get startup => 'Startup';
+
+  @override
+  String get steamState => 'Steam state';
 
   @override
   String get launchFlsteamluaAtSignIn => 'Launch FlSteamLua at sign-in';
@@ -3199,7 +3254,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Make your game companion feel at home.';
 
   @override
-  String get steamAndGameFiles => 'Steam and game files';
+  String get steamClientSettings => 'Steam client';
 
   @override
   String get steamInstallationFolder => 'Steam installation folder';
@@ -3299,10 +3354,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restartSteam => 'Restart Steam';
-
-  @override
-  String get automaticRefreshUpdateChecksFriendPresenceStartupAndOfflineMode =>
-      'Automatic refresh, update checks, startup and offline mode.';
 
   @override
   String get downloadsKernelAndAccount => 'Downloads, kernel and account';
@@ -3735,6 +3786,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteColorTip => 'Delete this custom color?';
+
+  @override
+  String get generalGroup => 'General';
 
   @override
   String get general => 'General';
@@ -4710,10 +4764,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get configurationEnabled => 'Enabled in configuration';
 
   @override
-  String get cloudPluginCache => 'Plugin local cache';
+  String get cloudPluginCache => 'Plugin relay cache';
 
   @override
   String get cloudFolderRepository => 'Folder repository';
+
+  @override
+  String get cloudRepositoryGroup => 'Repositories';
+
+  @override
+  String get cloudLastSaved => 'Last saved';
 
   @override
   String get cloudConfigurationSavedRestart =>
@@ -5208,7 +5268,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Core sync completed; cache metadata verified';
 
   @override
-  String get cloudCompare => 'Compare repository manifests';
+  String get cloudCompare => 'Compare local and remote inventories';
 
   @override
   String get cloudLocalOnly => 'Local only';

@@ -505,6 +505,15 @@ class _LibraryPageState extends State<LibraryPage> {
   List<ui.CommonPopupMenuItem> _menuItems(GameEntry game) {
     final luaActions = [
       if (game.hasLua)
+        _menuItem('edit', game, context.l10n.editLua, ui.AppGlyphs.edit),
+      if (game.hasLua)
+        _menuItem(
+          'toggle',
+          game,
+          game.luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
+          game.luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
+        ),
+      if (game.hasLua)
         _menuItem('export', game, context.l10n.exportLua, ui.AppGlyphs.export),
       if (game.hasLua)
         _menuItem(
@@ -513,6 +522,8 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.openLuaFolder,
           ui.AppGlyphs.resources,
         ),
+    ];
+    final manifestActions = [
       if (game.hasLua)
         _menuItem(
           'pin-latest',
@@ -527,21 +538,22 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.pinInstalledVersion,
           ui.AppGlyphs.pin,
         ),
-      if (game.hasLua)
+      if (game.hasLua && game.versionPinned)
         _menuItem(
           'unpin',
           game,
           context.l10n.unpinVersion,
           ui.AppGlyphs.lockOpen,
         ),
+      if (game.isInstalled)
+        _menuItem(
+          'clear-manifests',
+          game,
+          context.l10n.clearDownloadedManifests,
+          ui.AppGlyphs.delete,
+        ),
     ];
-    final managementActions = [
-      _menuItem(
-        'clear-manifests',
-        game,
-        context.l10n.clearDownloadedManifests,
-        ui.AppGlyphs.delete,
-      ),
+    final gameToolActions = [
       if (widget.onDestination != null) ...[
         if (game.hasLua)
           _menuItem(
@@ -574,18 +586,6 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.gamePatchDownload,
           ui.AppGlyphs.cloudDownload,
         ),
-        _menuItem(
-          'lua_extraction',
-          game,
-          context.l10n.luaExtraction,
-          ui.AppGlyphs.export,
-        ),
-        _menuItem(
-          'denuvo_extraction',
-          game,
-          context.l10n.denuvoTicketExtraction,
-          ui.AppGlyphs.key,
-        ),
         _menuItem('trainers', game, context.l10n.trainers, ui.AppGlyphs.tools),
       ],
     ];
@@ -604,27 +604,24 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.lanSendToLan,
           ui.AppGlyphs.send,
         ),
-      _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
-      if (game.hasLua)
+      if (widget.onDestination != null) ...[
         _menuItem(
-          'delete',
+          'lua_extraction',
           game,
-          context.l10n.deleteLua,
-          ui.AppGlyphs.delete,
-          danger: true,
+          context.l10n.luaExtraction,
+          ui.AppGlyphs.export,
         ),
+        _menuItem(
+          'denuvo_extraction',
+          game,
+          context.l10n.denuvoTicketExtraction,
+          ui.AppGlyphs.key,
+        ),
+      ],
+      _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
     ];
     return [
       _menuItem('detail', game, context.l10n.gameDetails, ui.AppGlyphs.info),
-      if (game.hasLua) ...[
-        _menuItem('edit', game, context.l10n.editLua, ui.AppGlyphs.edit),
-        _menuItem(
-          'toggle',
-          game,
-          game.luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
-          game.luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
-        ),
-      ],
       _menuItem(
         'favorite',
         game,
@@ -633,21 +630,35 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
       if (luaActions.isNotEmpty)
         ui.CommonPopupMenuItem(
-          label: context.l10n.luaLibrary,
+          label: context.l10n.lua,
           glyph: ui.AppGlyphs.code,
           subItems: luaActions,
         ),
-      if (managementActions.isNotEmpty)
+      if (manifestActions.isNotEmpty)
         ui.CommonPopupMenuItem(
-          label: context.l10n.gameManagement,
+          label: context.l10n.manifests,
+          glyph: ui.AppGlyphs.layers,
+          subItems: manifestActions,
+        ),
+      if (gameToolActions.isNotEmpty)
+        ui.CommonPopupMenuItem(
+          label: context.l10n.gameTools,
           glyph: ui.AppGlyphs.tools,
-          subItems: managementActions,
+          subItems: gameToolActions,
         ),
       if (moreActions.isNotEmpty)
         ui.CommonPopupMenuItem(
           label: context.l10n.more,
           glyph: ui.AppGlyphs.more,
           subItems: moreActions,
+        ),
+      if (game.hasLua)
+        _menuItem(
+          'delete',
+          game,
+          context.l10n.deleteLua,
+          ui.AppGlyphs.delete,
+          danger: true,
         ),
     ];
   }
@@ -920,7 +931,12 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         title: Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          'AppID ${game.appId} · ${game.hasLua ? (game.luaEnabled ? context.l10n.luaEnabled : context.l10n.luaDisabled2) : context.l10n.installed}${game.isRunning ? ' · ${context.l10n.running}' : ''}',
+          [
+            'AppID ${game.appId}',
+            if (game.isInstalled) context.l10n.installed,
+            if (game.versionPinned) context.l10n.versionPinned,
+            if (game.isRunning) context.l10n.running,
+          ].join(' · '),
         ),
         trailing: _actions(game),
         onTap: () =>
@@ -1243,10 +1259,11 @@ class _LibraryPageState extends State<LibraryPage> {
   Widget _content(List<GameEntry> games, {required double topPadding}) =>
       switch (_view) {
         'table' => _table(games, topPadding: topPadding),
-        'list' => ListView.builder(
+        'list' => ListView.separated(
           key: PageStorageKey('library-$_scope-list'),
           padding: EdgeInsets.fromLTRB(0, topPadding, 0, 24),
           itemCount: games.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (_, index) => _listTile(games[index]),
         ),
         _ => GridView.builder(
@@ -1513,7 +1530,7 @@ class GameCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: SizedBox(
-                width: 146,
+                width: 176,
                 height: 96,
                 child: _GameImage(game: game, settings: settings),
               ),

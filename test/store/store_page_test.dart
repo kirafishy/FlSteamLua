@@ -56,6 +56,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final service = _PagedStoreService();
+    var directEntries = 0;
     addTearDown(service.dispose);
 
     await tester.pumpWidget(
@@ -63,7 +64,11 @@ void main() {
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: StorePage(service: service, onOpenGame: (_) {}),
+        home: StorePage(
+          service: service,
+          onOpenGame: (_) {},
+          onDirectEntry: () => directEntries++,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -71,7 +76,24 @@ void main() {
     expect(service.offsets, [0, 25]);
     expect(find.text('First game'), findsOneWidget);
     expect(find.text('Second page 0'), findsOneWidget);
+    expect(find.text('Details'), findsNothing);
+    expect(find.textContaining('of 60 games'), findsNothing);
+    final imageSize = tester.getSize(
+      find.byKey(const ValueKey('store-card-image-1')),
+    );
+    final cardSize = tester.getSize(find.byKey(const ValueKey('store-card-1')));
+    expect(imageSize.width, greaterThan(230));
+    expect(imageSize.height, closeTo(cardSize.height, .01));
+    expect(imageSize.width / cardSize.width, closeTo(.48, .01));
+    final fade = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('store-card-image-fade-1')),
+    );
+    final gradient = (fade.decoration as BoxDecoration).gradient!;
+    expect(gradient.colors.first.a, 0);
+    expect(gradient.colors.last.a, 1);
     expect(find.byKey(const ValueKey('store-region-menu')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('store-direct-entry')));
+    expect(directEntries, 1);
     expect(find.byKey(const ValueKey('store-adult-content')), findsOneWidget);
     expect(find.byType(PageProgressCapsule), findsOneWidget);
     expect(find.text('2 / 3'), findsOneWidget);

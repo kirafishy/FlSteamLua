@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
 import '../../ui/context.dart';
+import '../../ui/surface.dart';
 import '../network/network_cover_image.dart';
 import 'store_service.dart';
 import '../../ui/localization.dart';
@@ -15,12 +16,14 @@ class StorePage extends StatefulWidget {
     required this.service,
     required this.onOpenGame,
     this.onAddGame,
+    this.onDirectEntry,
     this.language = 'zh',
   });
 
   final StoreService service;
   final ValueChanged<GameEntry> onOpenGame;
   final Future<void> Function(GameEntry)? onAddGame;
+  final VoidCallback? onDirectEntry;
   final String language;
 
   @override
@@ -245,6 +248,13 @@ class _StorePageState extends State<StorePage>
       searchState: _searchState,
       searchHint: context.l10n.searchGameTitles,
       actions: [
+        if (widget.onDirectEntry != null)
+          ui.DashboardIconButton(
+            key: const ValueKey('store-direct-entry'),
+            glyph: ui.AppGlyphs.importFile,
+            tooltip: context.l10n.directContentEntry,
+            onPressed: widget.onDirectEntry,
+          ),
         ui.CommonPopupBox(
           key: const ValueKey('store-region-menu'),
           targetBuilder: (open) => ui.DashboardIconButton(
@@ -451,26 +461,18 @@ class _StorePageState extends State<StorePage>
       key: const PageStorageKey('store-grid'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.only(top: 4 + topPadding, bottom: 16),
-          sliver: SliverToBoxAdapter(
-            child: Text(
-              context.l10n.ofGames(
-                (_items.length).toString(),
-                (_total).toString(),
-              ),
+          padding: EdgeInsets.only(top: 4 + topPadding),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 600,
+              mainAxisExtent:
+                  136 + (MediaQuery.textScalerOf(context).scale(100) - 100),
+              crossAxisSpacing: 16,
+              mainAxisSpacing: 16,
             ),
+            itemCount: _items.length,
+            itemBuilder: (context, index) => _card(context, _items[index]),
           ),
-        ),
-        SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 560,
-            mainAxisExtent:
-                164 + (MediaQuery.textScalerOf(context).scale(100) - 100),
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-          ),
-          itemCount: _items.length,
-          itemBuilder: (context, index) => _card(context, _items[index]),
         ),
         SliverPadding(
           padding: EdgeInsets.only(top: 24, bottom: _totalPages > 1 ? 76 : 24),
@@ -488,101 +490,129 @@ class _StorePageState extends State<StorePage>
 
   Widget _card(BuildContext context, StoreGame game) {
     return ui.CommonCard(
+      key: ValueKey('store-card-${game.appId}'),
       radius: 26,
+      padding: EdgeInsets.zero,
       onPressed: () => widget.onOpenGame(game.toGameEntry()),
       enterActionsOnRight: true,
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                width: 146,
-                height: 96,
-                child: widget.service.settings == null
-                    ? ui.AppImage(
-                        url: game.headerImage,
-                        fit: BoxFit.cover,
-                        placeholderGlyph: ui.AppGlyphs.photos,
-                      )
-                    : NetworkCoverImage(
-                        settings: widget.service.settings!,
-                        appId: game.appId,
-                        url: game.headerImage,
-                        fit: BoxFit.cover,
-                        excludeFromSemantics: true,
-                        errorBuilder: (_, _, _) => _storeImageFallback(context),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final imageWidth = (constraints.maxWidth * .48)
+              .clamp(160.0, 300.0)
+              .toDouble();
+          final cardSurface = context.surfaceLevel.colorOf(context.colorScheme);
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                key: ValueKey('store-card-image-${game.appId}'),
+                width: imageWidth,
+                height: constraints.maxHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    widget.service.settings == null
+                        ? ui.AppImage(
+                            url: game.headerImage,
+                            fit: BoxFit.cover,
+                            placeholderGlyph: ui.AppGlyphs.photos,
+                          )
+                        : NetworkCoverImage(
+                            settings: widget.service.settings!,
+                            appId: game.appId,
+                            url: game.headerImage,
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) =>
+                                _storeImageFallback(context),
+                          ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      width: 56,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          key: ValueKey('store-card-image-fade-${game.appId}'),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                cardSurface.withValues(alpha: 0),
+                                cardSurface,
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    game.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.AppTextStyle.headline.of(
-                      context,
-                      emphasized: true,
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    game.isFree
-                        ? context.l10n.free
-                        : game.priceText.isEmpty
-                        ? context.l10n.viewStorePrice
-                        : game.priceText,
-                    style: ui.AppTextStyle.subheadline
-                        .of(context, emphasized: true)
-                        .copyWith(color: context.colorScheme.primary),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'AppID ${game.appId}',
-                          style: ui.AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(
-                                color: context.colorScheme.onSurfaceVariant,
-                              ),
+                      Text(
+                        game.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.AppTextStyle.headline.of(
+                          context,
+                          emphasized: true,
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => widget.onOpenGame(game.toGameEntry()),
-                        child: Text(context.l10n.details),
+                      const SizedBox(height: 4),
+                      Text(
+                        game.isFree
+                            ? context.l10n.free
+                            : game.priceText.isEmpty
+                            ? context.l10n.viewStorePrice
+                            : game.priceText,
+                        style: ui.AppTextStyle.subheadline
+                            .of(context, emphasized: true)
+                            .copyWith(color: context.colorScheme.primary),
                       ),
-                      if (widget.onAddGame != null)
-                        IconButton(
-                          tooltip: context.l10n.addToLibrary,
-                          onPressed: _adding.contains(game.appId)
-                              ? null
-                              : () => _add(game),
-                          icon: _adding.contains(game.appId)
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: ui.CommonCircleLoading(size: 16),
-                                )
-                              : const ui.GlyphIcon(
-                                  ui.AppGlyphs.addCircle,
-                                  size: 20,
-                                ),
-                        ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'AppID ${game.appId}',
+                              style: ui.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(
+                                    color: context.colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                          if (widget.onAddGame != null)
+                            IconButton(
+                              tooltip: context.l10n.addToLibrary,
+                              onPressed: _adding.contains(game.appId)
+                                  ? null
+                                  : () => _add(game),
+                              icon: _adding.contains(game.appId)
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: ui.CommonCircleLoading(size: 16),
+                                    )
+                                  : const ui.GlyphIcon(
+                                      ui.AppGlyphs.addCircle,
+                                      size: 20,
+                                    ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
   }

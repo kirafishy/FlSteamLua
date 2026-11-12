@@ -301,6 +301,87 @@ void main() {
   );
 
   test(
+    'repository comparison reads canonical cloud state when manifest is absent',
+    () async {
+      final same = utf8.encode('same');
+      final localOnly = utf8.encode('local only');
+      final remoteOnly = utf8.encode('remote only');
+      final localChanged = utf8.encode('local version');
+      final remoteChanged = utf8.encode('remote version');
+      final localPath = p.join(temp.path, 'local-repository', '123', '440');
+      await write(
+        p.join(localPath, 'manifest.cloudredirect'),
+        jsonEncode({
+          'same': {
+            'sha': sha1.convert(same).toString(),
+            'size': same.length,
+            'ts': 1,
+          },
+          'local-only': {
+            'sha': sha1.convert(localOnly).toString(),
+            'size': localOnly.length,
+            'ts': 2,
+          },
+          'changed': {
+            'sha': sha1.convert(localChanged).toString(),
+            'size': localChanged.length,
+            'ts': 3,
+          },
+        }),
+      );
+      final store = ObjectStore()
+        ..files['123/440/state.cloudredirect'] = utf8.encode(
+          jsonEncode({
+            'v': 1,
+            'cn': 5,
+            'files': {
+              'same': {
+                'sha': sha1.convert(same).toString(),
+                'size': same.length,
+                'ts': 1,
+                'ps': 1,
+                'pt': 3,
+                'root': 0,
+                'machine': 0,
+              },
+              'remote-only': {
+                'sha': sha1.convert(remoteOnly).toString(),
+                'size': remoteOnly.length,
+                'ts': 2,
+              },
+              'changed': {
+                'sha': sha1.convert(remoteChanged).toString(),
+                'size': remoteChanged.length,
+                'ts': 3,
+              },
+            },
+          }),
+        );
+      service.dispose();
+      service = create(remote: store);
+      await service.configureProvider('s3', s3('compare'));
+      final local = CloudSave(
+        appId: 440,
+        accountId: '123',
+        path: localPath,
+        location: CloudSaveLocation.folder,
+      );
+      final remote = CloudSave(
+        appId: 440,
+        accountId: '123',
+        path: '123/440',
+        location: CloudSaveLocation.remote,
+        storageId: service.activeStorageId,
+      );
+
+      final result = await service.compareRepository(local, remote);
+      expect(result.localOnly, ['local-only']);
+      expect(result.remoteOnly, ['remote-only']);
+      expect(result.changed, ['changed']);
+    },
+  );
+
+  test(
     'notes, checksum verification and pinned retention survive reload',
     () async {
       final file = await write(

@@ -345,25 +345,71 @@ extension CloudBackupOperations on CloudService {
     ({List<String> localOnly, List<String> remoteOnly, List<String> changed})
   >
   compareRepository(CloudSave local, CloudSave remote) async {
-    Future<Map<String, dynamic>> manifest(CloudSave save) async {
-      final bytes = save.isRemote
-          ? await (await remoteFor(
-              save.storageId,
-            )).read('${save.path}/manifest.cloudredirect')
-          : await File(
-              p.join(save.path, 'manifest.cloudredirect'),
-            ).readAsBytes();
-      final data = jsonDecode(utf8.decode(bytes));
-      if (data is! Map<String, dynamic> ||
-          data.values.any(
-            (v) => v is! Map || v['sha'] is! String || v['size'] is! num,
-          )) {
+    Future<Map<String, dynamic>> inventory(CloudSave save) async {
+      final candidates = save.isRemote
+          ? const [
+              'state.cloudredirect',
+              'manifest.cloudredirect',
+              'manifest.dat',
+            ]
+          : const [
+              'manifest.cloudredirect',
+              'state.cloudredirect',
+              'manifest.dat',
+            ];
+      String? selected;
+      final List<int> bytes;
+      if (save.isRemote) {
+        final store = await remoteFor(save.storageId);
+        final names = {
+          for (final entry in await store.list(save.path))
+            if (!entry.isDirectory) remoteName(entry.path),
+        };
+        selected = candidates.where(names.contains).firstOrNull;
+        if (selected == null) {
+          throw FormatException(_l10n.cloudSyncMetadataMissing);
+        }
+        bytes = await store.read(joinRemotePath(save.path, selected));
+      } else {
+        final directory = Directory(save.path);
+        selected = candidates
+            .where((name) => File(p.join(directory.path, name)).existsSync())
+            .firstOrNull;
+        if (selected == null) {
+          throw FormatException(_l10n.cloudSyncMetadataMissing);
+        }
+        bytes = await File(p.join(directory.path, selected)).readAsBytes();
+      }
+
+      final decoded = jsonDecode(utf8.decode(bytes));
+      final metadataName = selected;
+      final data = metadataName == 'state.cloudredirect' && decoded is Map
+          ? decoded['files']
+          : decoded;
+      if (data is! Map) {
         throw FormatException(_l10n.cloudSyncMetadataMissing);
       }
-      return data;
+      final result = <String, dynamic>{};
+      for (final entry in data.entries) {
+        final name = entry.key;
+        final value = entry.value;
+        if (name is! String ||
+            value is! Map ||
+            value['sha'] is! String ||
+            !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(value['sha'] as String) ||
+            value['size'] is! num) {
+          throw FormatException(_l10n.cloudSyncMetadataMissing);
+        }
+        result[name] = {
+          'sha': (value['sha'] as String).toLowerCase(),
+          'size': (value['size'] as num).toInt(),
+          'ts': (value['ts'] as num?)?.toInt() ?? 0,
+        };
+      }
+      return result;
     }
 
-    final a = await manifest(local), b = await manifest(remote);
+    final a = await inventory(local), b = await inventory(remote);
     return (
       localOnly: a.keys.where((key) => !b.containsKey(key)).toList(),
       remoteOnly: b.keys.where((key) => !a.containsKey(key)).toList(),

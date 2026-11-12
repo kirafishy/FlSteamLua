@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
+import 'package:fl_steam_lua/features/network/network_proxy.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -405,6 +406,56 @@ void main() {
       preferences.dispose();
     },
   );
+
+  test('Dart proxy modes resolve system manual and direct routes', () async {
+    final uri = Uri.parse('https://example.com/file');
+    expect(
+      DartProxySettings.findProxyFor(
+        settings,
+        uri,
+        systemResolver: (_) => 'PROXY 127.0.0.1:7890',
+      ),
+      'PROXY 127.0.0.1:7890',
+    );
+
+    await DartProxySettings.setManualProxy(settings, '127.0.0.1:7891');
+    await DartProxySettings.setMode(settings, DartProxyMode.manual);
+    expect(DartProxySettings.manualProxyFor(settings), contains(':7891'));
+    expect(
+      DartProxySettings.findProxyFor(settings, uri),
+      'PROXY 127.0.0.1:7891',
+    );
+
+    await DartProxySettings.setMode(settings, DartProxyMode.direct);
+    expect(
+      DartProxySettings.findProxyFor(
+        settings,
+        uri,
+        systemResolver: (_) => 'PROXY ignored.example:8080',
+      ),
+      'DIRECT',
+    );
+  });
+
+  test('manual Dart proxy rejects unsupported or unsafe URLs', () {
+    expect(DartProxySettings.normalizeManualProxy('127.0.0.1:7890'), isNotNull);
+    expect(
+      DartProxySettings.normalizeManualProxy('https://proxy.example:443'),
+      'https://proxy.example',
+    );
+    expect(
+      DartProxySettings.normalizeManualProxy('socks5://127.0.0.1:7890'),
+      isNull,
+    );
+    expect(
+      DartProxySettings.normalizeManualProxy('http://user:pass@127.0.0.1:7890'),
+      isNull,
+    );
+    expect(
+      DartProxySettings.normalizeManualProxy('http://127.0.0.1:7890/path'),
+      isNull,
+    );
+  });
 
   test(
     'latency tests report HTTP failure and never change selected options',

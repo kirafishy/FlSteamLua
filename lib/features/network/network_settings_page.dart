@@ -4,6 +4,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
 import 'network_preferences.dart';
+import 'network_proxy.dart';
 import 'network_probe_sheet.dart';
 import '../../ui/localization.dart';
 
@@ -89,6 +90,47 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     await _save(() => _preferences.setMirror(value));
   }
 
+  String _proxyModeLabel(BuildContext context, DartProxyMode mode) =>
+      switch (mode) {
+        DartProxyMode.system => context.l10n.followWindowsProxy,
+        DartProxyMode.manual => context.l10n.manualProxy,
+        DartProxyMode.direct => context.l10n.directConnection,
+      };
+
+  Future<void> _selectProxyMode(String? value) async {
+    if (value == null) return;
+    final mode = DartProxyMode.values.firstWhere((mode) => mode.name == value);
+    if (mode == DartProxyMode.manual &&
+        DartProxySettings.normalizeManualProxy(_preferences.manualProxy) ==
+            null) {
+      await _editManualProxy(activate: true);
+      return;
+    }
+    await _save(() => _preferences.setProxyMode(mode));
+  }
+
+  Future<void> _editManualProxy({bool activate = false}) async {
+    final value = await ui.showFlDialog<String>(
+      context: context,
+      builder: (context) => ui.InputDialog(
+        title: context.l10n.proxyUrl,
+        value: _preferences.manualProxy,
+        hintText: context.l10n.proxyUrlHint,
+      ),
+    );
+    if (value == null || !mounted) return;
+    if (DartProxySettings.normalizeManualProxy(value) == null) {
+      setState(() => _error = context.l10n.proxyUrlHint);
+      return;
+    }
+    await _save(() async {
+      await _preferences.setManualProxy(value);
+      if (activate) {
+        await _preferences.setProxyMode(DartProxyMode.manual);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final busy = _saving;
@@ -105,6 +147,41 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
+          ui.generateSection(
+            title: context.l10n.proxySettings,
+            items: [
+              ui.ListItem<String>.options(
+                key: const ValueKey('proxy-mode-selector'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.link, size: 20),
+                title: Text(context.l10n.dartHttpProxy),
+                options: [for (final mode in DartProxyMode.values) mode.name],
+                value: _preferences.proxyMode.name,
+                textBuilder: (value) => _proxyModeLabel(
+                  context,
+                  DartProxyMode.values.firstWhere((mode) => mode.name == value),
+                ),
+                onChanged: busy ? null : _selectProxyMode,
+              ),
+              if (_preferences.proxyMode == DartProxyMode.manual)
+                ui.ListItem<void>(
+                  key: const ValueKey('manual-proxy-url'),
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.settings, size: 20),
+                  title: Text(context.l10n.proxyUrl),
+                  subtitle: Text(
+                    _preferences.manualProxy.isEmpty
+                        ? context.l10n.notConfigured
+                        : _preferences.manualProxy,
+                  ),
+                  onTap: busy ? null : _editManualProxy,
+                  trailing: IconButton(
+                    tooltip: context.l10n.edit,
+                    onPressed: busy ? null : _editManualProxy,
+                    icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 18),
+                  ),
+                ),
+            ],
+            footer: context.l10n.proxySettingsDescription,
+          ),
           ui.generateSection(
             title: context.l10n.scrapeSource,
             items: [

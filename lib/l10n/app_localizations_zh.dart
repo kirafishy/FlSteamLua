@@ -453,10 +453,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get luaLibrary => 'Lua 库';
 
   @override
+  String get lua => 'Lua';
+
+  @override
+  String get manifests => '清单';
+
+  @override
   String get steamGames => 'Steam 游戏库';
 
   @override
   String get searchGameNamesOrAppid => '搜索游戏名称或 AppID';
+
+  @override
+  String get gameNameOrAppId => '游戏名或 AppID';
+
+  @override
+  String get directContentEntry => '直接获取内容';
+
+  @override
+  String get appIdOrStoreLink => 'AppID 或 Steam 商店链接';
+
+  @override
+  String get invalidDirectAppId =>
+      '请输入纯数字 AppID，或 store.steampowered.com/app 链接。';
+
+  @override
+  String appIdFallback(String appId) {
+    return 'AppID $appId';
+  }
 
   @override
   String get rescan => '重新扫描';
@@ -1308,6 +1332,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get networkAndDownloadSources => '网络与下载来源';
 
   @override
+  String get proxySettings => '代理设置';
+
+  @override
+  String get dartHttpProxy => 'Dart HTTP 代理';
+
+  @override
+  String get followWindowsProxy => '跟随 Windows 系统代理';
+
+  @override
+  String get manualProxy => '手动代理';
+
+  @override
+  String get directConnection => '不使用代理（直连）';
+
+  @override
+  String get proxyUrl => '代理地址';
+
+  @override
+  String get proxyUrlHint => '支持 http:// 或 https://，例如 http://127.0.0.1:7890。';
+
+  @override
+  String get proxySettingsDescription =>
+      '系统模式读取当前 Windows 代理配置；手动模式为 Dart 请求指定一个 HTTP 代理；直连模式完全绕过代理。';
+
+  @override
   String
   get chooseCoverAndPublicDownloadSourcesForYourConnectionTestsShowCurrentResultsWithoutCha =>
       '按当前网络选择封面和公开下载来源。测速只显示本次结果，不会自动更改偏好。';
@@ -2029,10 +2078,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get setFriendPresence => '设置好友广播';
 
   @override
-  String get backgroundAndSteamPreferences => '后台与 Steam 偏好';
+  String get backgroundAndStartupPreferences => '后台与启动';
 
   @override
-  String get readSteamAndStartupState => '重新读取 Steam 与启动状态';
+  String get refreshStartupState => '刷新启动状态';
+
+  @override
+  String get refreshSteamState => '刷新 Steam 状态';
 
   @override
   String get automaticTasks => '自动任务';
@@ -2103,7 +2155,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get viewReleaseNotesAndDownloadsInSettings => '返回设置查看发布说明与下载。';
 
   @override
-  String get startupAndSteam => '启动与 Steam';
+  String get startup => '启动';
+
+  @override
+  String get steamState => 'Steam 状态';
 
   @override
   String get launchFlsteamluaAtSignIn => '开机启动 FlSteamLua';
@@ -3113,7 +3168,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get makeYourGameCompanionFeelAtHome => '让游戏工具按你的习惯工作。';
 
   @override
-  String get steamAndGameFiles => 'Steam 与游戏文件';
+  String get steamClientSettings => 'Steam 客户端';
 
   @override
   String get steamInstallationFolder => 'Steam 安装目录';
@@ -3210,10 +3265,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restartSteam => '重启 Steam';
-
-  @override
-  String get automaticRefreshUpdateChecksFriendPresenceStartupAndOfflineMode =>
-      '自动刷新、更新检查、开机启动与离线模式。';
 
   @override
   String get downloadsKernelAndAccount => '下载、内核与账号';
@@ -3643,6 +3694,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteColorTip => '删除这个自定义颜色？';
+
+  @override
+  String get generalGroup => '常规';
 
   @override
   String get general => '通用';
@@ -4581,10 +4635,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get configurationEnabled => '配置已启用';
 
   @override
-  String get cloudPluginCache => '插件本地缓存';
+  String get cloudPluginCache => '插件中转缓存';
 
   @override
   String get cloudFolderRepository => '文件夹仓库';
+
+  @override
+  String get cloudRepositoryGroup => '仓库';
+
+  @override
+  String get cloudLastSaved => '上次存档';
 
   @override
   String get cloudConfigurationSavedRestart => '配置已保存；请重启 Steam 后使用。';
@@ -5031,7 +5091,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudSyncVerified => '核心同步已完成，缓存元数据已校验';
 
   @override
-  String get cloudCompare => '比较仓库清单';
+  String get cloudCompare => '比较本地与远端清单';
 
   @override
   String get cloudLocalOnly => '仅本地';

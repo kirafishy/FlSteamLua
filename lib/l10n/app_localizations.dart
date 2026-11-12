@@ -921,6 +921,18 @@ abstract class AppLocalizations {
   /// **'Lua library'**
   String get luaLibrary;
 
+  /// No description provided for @lua.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua'**
+  String get lua;
+
+  /// No description provided for @manifests.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifests'**
+  String get manifests;
+
   /// No description provided for @steamGames.
   ///
   /// In en, this message translates to:
@@ -932,6 +944,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search game names or AppID'**
   String get searchGameNamesOrAppid;
+
+  /// No description provided for @gameNameOrAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Game name or AppID'**
+  String get gameNameOrAppId;
+
+  /// No description provided for @directContentEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct content access'**
+  String get directContentEntry;
+
+  /// No description provided for @appIdOrStoreLink.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID or Steam store link'**
+  String get appIdOrStoreLink;
+
+  /// No description provided for @invalidDirectAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a numeric AppID or a store.steampowered.com/app link.'**
+  String get invalidDirectAppId;
+
+  /// No description provided for @appIdFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID {appId}'**
+  String appIdFallback(String appId);
 
   /// No description provided for @rescan.
   ///
@@ -2510,6 +2552,54 @@ abstract class AppLocalizations {
   /// **'Network and download sources'**
   String get networkAndDownloadSources;
 
+  /// No description provided for @proxySettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy'**
+  String get proxySettings;
+
+  /// No description provided for @dartHttpProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Dart HTTP proxy'**
+  String get dartHttpProxy;
+
+  /// No description provided for @followWindowsProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow Windows system proxy'**
+  String get followWindowsProxy;
+
+  /// No description provided for @manualProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual proxy'**
+  String get manualProxy;
+
+  /// No description provided for @directConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'No proxy (direct)'**
+  String get directConnection;
+
+  /// No description provided for @proxyUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy URL'**
+  String get proxyUrl;
+
+  /// No description provided for @proxyUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an http:// or https:// proxy, for example http://127.0.0.1:7890.'**
+  String get proxyUrlHint;
+
+  /// No description provided for @proxySettingsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'System mode reads the current Windows proxy configuration. Manual mode applies one HTTP proxy to Dart requests. Direct mode bypasses proxies entirely.'**
+  String get proxySettingsDescription;
+
   /// No description provided for @chooseCoverAndPublicDownloadSourcesForYourConnectionTestsShowCurrentResultsWithoutCha.
   ///
   /// In en, this message translates to:
@@ -3810,17 +3900,23 @@ abstract class AppLocalizations {
   /// **'Set friend presence'**
   String get setFriendPresence;
 
-  /// No description provided for @backgroundAndSteamPreferences.
+  /// No description provided for @backgroundAndStartupPreferences.
   ///
   /// In en, this message translates to:
-  /// **'Background and Steam preferences'**
-  String get backgroundAndSteamPreferences;
+  /// **'Background and startup'**
+  String get backgroundAndStartupPreferences;
 
-  /// No description provided for @readSteamAndStartupState.
+  /// No description provided for @refreshStartupState.
   ///
   /// In en, this message translates to:
-  /// **'Read Steam and startup state'**
-  String get readSteamAndStartupState;
+  /// **'Refresh startup state'**
+  String get refreshStartupState;
+
+  /// No description provided for @refreshSteamState.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh Steam state'**
+  String get refreshSteamState;
 
   /// No description provided for @automaticTasks.
   ///
@@ -3933,11 +4029,17 @@ abstract class AppLocalizations {
   /// **'View release notes and downloads in Settings.'**
   String get viewReleaseNotesAndDownloadsInSettings;
 
-  /// No description provided for @startupAndSteam.
+  /// No description provided for @startup.
   ///
   /// In en, this message translates to:
-  /// **'Startup and Steam'**
-  String get startupAndSteam;
+  /// **'Startup'**
+  String get startup;
+
+  /// No description provided for @steamState.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam state'**
+  String get steamState;
 
   /// No description provided for @launchFlsteamluaAtSignIn.
   ///
@@ -5872,11 +5974,11 @@ abstract class AppLocalizations {
   /// **'Make your game companion feel at home.'**
   String get makeYourGameCompanionFeelAtHome;
 
-  /// No description provided for @steamAndGameFiles.
+  /// No description provided for @steamClientSettings.
   ///
   /// In en, this message translates to:
-  /// **'Steam and game files'**
-  String get steamAndGameFiles;
+  /// **'Steam client'**
+  String get steamClientSettings;
 
   /// No description provided for @steamInstallationFolder.
   ///
@@ -6063,12 +6165,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restart Steam'**
   String get restartSteam;
-
-  /// No description provided for @automaticRefreshUpdateChecksFriendPresenceStartupAndOfflineMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic refresh, update checks, startup and offline mode.'**
-  String get automaticRefreshUpdateChecksFriendPresenceStartupAndOfflineMode;
 
   /// No description provided for @downloadsKernelAndAccount.
   ///
@@ -6859,6 +6955,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete this custom color?'**
   String get deleteColorTip;
+
+  /// No description provided for @generalGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get generalGroup;
 
   /// No description provided for @general.
   ///
@@ -8599,7 +8701,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudPluginCache.
   ///
   /// In en, this message translates to:
-  /// **'Plugin local cache'**
+  /// **'Plugin relay cache'**
   String get cloudPluginCache;
 
   /// No description provided for @cloudFolderRepository.
@@ -8607,6 +8709,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Folder repository'**
   String get cloudFolderRepository;
+
+  /// No description provided for @cloudRepositoryGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Repositories'**
+  String get cloudRepositoryGroup;
+
+  /// No description provided for @cloudLastSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Last saved'**
+  String get cloudLastSaved;
 
   /// No description provided for @cloudConfigurationSavedRestart.
   ///
@@ -9445,7 +9559,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudCompare.
   ///
   /// In en, this message translates to:
-  /// **'Compare repository manifests'**
+  /// **'Compare local and remote inventories'**
   String get cloudCompare;
 
   /// No description provided for @cloudLocalOnly.

@@ -63,7 +63,7 @@ class SettingsPage extends StatelessWidget {
         ),
         children: [
           ui.generateSection(
-            title: context.l10n.settings,
+            title: context.l10n.generalGroup,
             items: [
               _SettingsRow(
                 key: const ValueKey('quick-start-settings'),
@@ -102,8 +102,24 @@ class SettingsPage extends StatelessWidget {
               _SettingsRow(
                 key: const ValueKey('steam-file-settings'),
                 glyph: ui.AppGlyphs.resources,
-                title: context.l10n.steamAndGameFiles,
+                title: context.l10n.steamClientSettings,
                 onPressed: () => onOpenPage(SteamFilesPage(services: services)),
+              ),
+              _SettingsRow(
+                key: const ValueKey('lua-directories-settings'),
+                glyph: ui.AppGlyphs.code,
+                title: context.l10n.luaDirectories,
+                onPressed: settings.steamPath.isEmpty
+                    ? null
+                    : () => onOpenPage(
+                        LuaDirectoriesPage(
+                          steamPath: settings.steamPath,
+                          onSaved: () async {
+                            await services.library.scan();
+                            await services.lanTransfer.refreshDirectories();
+                          },
+                        ),
+                      ),
               ),
               _SettingsRow(
                 key: const ValueKey('data-management-settings'),
@@ -113,9 +129,6 @@ class SettingsPage extends StatelessWidget {
                     onOpenPage(DataManagementPage(services: services)),
               ),
             ],
-            footer: context
-                .l10n
-                .automaticRefreshUpdateChecksFriendPresenceStartupAndOfflineMode,
           ),
           ui.generateSection(
             title: context.l10n.coreAndPlugins,
@@ -170,7 +183,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _SettingsRow(
                 glyph: ui.AppGlyphs.sliders,
-                title: context.l10n.backgroundAndSteamPreferences,
+                title: context.l10n.backgroundAndStartupPreferences,
                 onPressed: () => onOpenPage(
                   PreferencesPage(
                     controller: services.preferences,
@@ -210,7 +223,7 @@ class _SettingsRow extends StatelessWidget {
   final ui.Glyph glyph;
   final String title;
   final Widget? subtitle;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) => ui.ListItem<void>(
@@ -290,20 +303,28 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
       const SteamUpdateControlSettings();
   bool _updatesLoaded = false;
   bool _updatesBusy = false;
+  bool _preferenceBusy = false;
 
   SettingsStore get settings => widget.services.settings;
+  PreferencesController get preferences => widget.services.preferences;
 
   @override
   void initState() {
     super.initState();
     _steamPath = TextEditingController(text: settings.steamPath);
+    preferences.addListener(_preferencesChanged);
     unawaited(_loadUpdateControl());
   }
 
   @override
   void dispose() {
+    preferences.removeListener(_preferencesChanged);
     _steamPath.dispose();
     super.dispose();
+  }
+
+  void _preferencesChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _pickDirectory(TextEditingController controller) async {
@@ -413,10 +434,40 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     }
   }
 
+  Future<void> _refreshPreferences() async {
+    if (_preferenceBusy) return;
+    setState(() => _preferenceBusy = true);
+    try {
+      await preferences.refreshPlatformState();
+    } finally {
+      if (mounted) setState(() => _preferenceBusy = false);
+    }
+  }
+
+  Future<void> _setOfflineMode(bool value) async {
+    if (_preferenceBusy || preferences.offlineEnabled == null) return;
+    setState(() => _preferenceBusy = true);
+    try {
+      await preferences.setOfflineMode(value);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _preferenceBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ui.CommonScaffold(
-    title: context.l10n.steamAndGameFiles,
-    isLoading: _saving || _updatesBusy,
+    title: context.l10n.steamClientSettings,
+    isLoading: _saving || _updatesBusy || _preferenceBusy,
+    actions: [
+      ui.DashboardIconButton(
+        key: const ValueKey('refresh-steam-state'),
+        glyph: ui.AppGlyphs.refresh,
+        tooltip: context.l10n.refreshSteamState,
+        onPressed: _preferenceBusy ? null : _refreshPreferences,
+      ),
+    ],
     body: ListView(
       padding: EdgeInsets.fromLTRB(
         16,
@@ -477,29 +528,38 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
             ),
           ),
         ui.generateSection(
+          title: context.l10n.steamState,
           items: [
-            ui.DecorationListItem(
-              key: const ValueKey('lua-directories-settings'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.code),
-              title: Text(context.l10n.luaDirectories),
-              onPressed: settings.steamPath.isEmpty
+            ui.ListItem.toggle(
+              key: const ValueKey('steam-offline-switch'),
+              leading: const ui.GlyphIcon(ui.AppGlyphs.vpn),
+              title: Text(context.l10n.steamOfflineMode),
+              value: preferences.offlineEnabled ?? false,
+              onChanged: _preferenceBusy || preferences.offlineEnabled == null
                   ? null
-                  : () => Navigator.of(context).push(
-                      ui.buildAppPageRoute(
-                        builder: (_) => LuaDirectoriesPage(
-                          steamPath: settings.steamPath,
-                          onSaved: () async {
-                            await widget.services.library.scan();
-                            await widget.services.lanTransfer
-                                .refreshDirectories();
-                          },
-                        ),
-                      ),
-                    ),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  : _setOfflineMode,
             ),
+            if (preferences.offlineEnabled == null)
+              ui.ListItem<void>(
+                leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                title: Text(
+                  context
+                      .l10n
+                      .noRecentSteamAccountWasReadSignInToSteamThenRefreshTheState,
+                ),
+              ),
           ],
         ),
+        if (preferences.platformError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ui.CommonCard(
+              isError: true,
+              inert: true,
+              padding: const EdgeInsets.all(16),
+              child: SelectableText('${preferences.platformError}'),
+            ),
+          ),
         ui.generateSection(
           title: context.l10n.steamUpdateControl,
           items: [

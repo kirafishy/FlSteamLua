@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/game_file_verification.dart';
 import 'package:fl_steam_lua/features/steam_protocol/manifest/depot_manifest.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
@@ -81,6 +82,12 @@ void main() {
 }
 ''',
       );
+      final taskProgress = TaskProgress('progress-fixture', 'Verify files');
+      final reportedProgress = <double>[];
+      final task = TaskContext(taskProgress, () {
+        final value = taskProgress.progress;
+        if (value != null) reportedProgress.add(value);
+      });
       final result = await GameFileVerificationService(tools: tools).verify(
         GameEntry(
           appId: 123,
@@ -89,6 +96,7 @@ void main() {
           libraryPath: p.join(temporary.path, 'steam'),
           isInstalled: true,
         ),
+        context: task,
       );
       expect(result.verifiedCount, 1);
       expect(result.missingCount, 1);
@@ -99,6 +107,8 @@ void main() {
         result.files.firstWhere((file) => file.path == 'unexpected.cfg').state,
         GameFileState.unexpected,
       );
+      expect(reportedProgress.toSet().length, greaterThan(2));
+      expect(reportedProgress.last, 1);
     } finally {
       tools.dispose();
       settings.dispose();
@@ -195,6 +205,74 @@ void main() {
     },
   );
 
+  test('verification finds manifests in the Steam root depotcache', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'flsteam-verification-root-cache-',
+    );
+    final library = p.join(temporary.path, 'steam');
+    final gameDirectory = await Directory(
+      p.join(library, 'steamapps', 'common', 'game'),
+    ).create(recursive: true);
+    final depotCache = await Directory(
+      p.join(library, 'depotcache'),
+    ).create(recursive: true);
+    final appPaths = AppPaths(p.join(temporary.path, 'app'));
+    final settings = SettingsStore(appPaths);
+    await settings.set('steamPath', library);
+    final tools = ToolsService(paths: appPaths, settings: settings);
+    try {
+      final content = utf8.encode('root depotcache file');
+      await File(p.join(gameDirectory.path, 'game.dll')).writeAsBytes(content);
+      final manifest = DepotManifest(
+        depotId: 456,
+        manifestGid: BigInt.from(789),
+        files: [
+          DepotManifestFile(
+            fileName: 'game.dll',
+            size: content.length,
+            flags: 0,
+            sha: sha1.convert(content).bytes,
+          ),
+        ],
+      );
+      await File(
+        p.join(depotCache.path, '456_789.manifest'),
+      ).writeAsBytes(manifest.toBytes());
+      await File(
+        p.join(library, 'steamapps', 'appmanifest_123.acf'),
+      ).writeAsString('''
+"AppState"
+{
+  "appid" "123"
+  "InstalledDepots"
+  {
+    "456"
+    {
+      "manifest" "789"
+    }
+  }
+}
+''');
+
+      final result = await GameFileVerificationService(tools: tools).verify(
+        GameEntry(
+          appId: 123,
+          name: 'Fixture',
+          installPath: gameDirectory.path,
+          libraryPath: library,
+          isInstalled: true,
+        ),
+      );
+      expect(result.manifestCount, 1);
+      expect(result.verifiedCount, 1);
+      expect(result.warnings, isEmpty);
+    } finally {
+      tools.dispose();
+      settings.dispose();
+      await temporary.delete(recursive: true);
+    }
+  });
+
   test('missing manifests fall back to an unverified file inventory', () async {
     final temporary = await Directory.systemTemp.createTemp(
       'flsteam-verification-fallback-',
@@ -236,6 +314,76 @@ void main() {
       expect(result.unverifiedCount, 1);
       expect(result.files.single.state, GameFileState.unverified);
       expect(result.warnings.join('\n'), contains('file inventory only'));
+    } finally {
+      tools.dispose();
+      settings.dispose();
+      await temporary.delete(recursive: true);
+    }
+  });
+
+  test('verification observes task cancellation before scanning', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'flsteam-verification-cancel-',
+    );
+    final library = p.join(temporary.path, 'steam');
+    final gameDirectory = await Directory(
+      p.join(library, 'steamapps', 'common', 'game'),
+    ).create(recursive: true);
+    final depotCache = await Directory(
+      p.join(library, 'steamapps', 'depotcache'),
+    ).create(recursive: true);
+    final content = utf8.encode('cancel fixture');
+    await File(p.join(gameDirectory.path, 'game.dll')).writeAsBytes(content);
+    final manifest = DepotManifest(
+      depotId: 456,
+      manifestGid: BigInt.from(789),
+      files: [
+        DepotManifestFile(
+          fileName: 'game.dll',
+          size: content.length,
+          flags: 0,
+          sha: sha1.convert(content).bytes,
+        ),
+      ],
+    );
+    await File(
+      p.join(depotCache.path, '456_789.manifest'),
+    ).writeAsBytes(manifest.toBytes());
+    await File(
+      p.join(library, 'steamapps', 'appmanifest_123.acf'),
+    ).writeAsString('''
+"AppState"
+{
+  "appid" "123"
+  "InstalledDepots"
+  {
+    "456"
+    {
+      "manifest" "789"
+    }
+  }
+}
+''');
+    final appPaths = AppPaths(p.join(temporary.path, 'app'));
+    final settings = SettingsStore(appPaths);
+    final tools = ToolsService(paths: appPaths, settings: settings);
+    final progress = TaskProgress('cancel-fixture', 'Verify game files');
+    progress.cancellationRequested = true;
+    final task = TaskContext(progress, () {});
+    try {
+      await expectLater(
+        GameFileVerificationService(tools: tools).verify(
+          GameEntry(
+            appId: 123,
+            name: 'Fixture',
+            installPath: gameDirectory.path,
+            libraryPath: library,
+            isInstalled: true,
+          ),
+          context: task,
+        ),
+        throwsA(isA<TaskCancelled>()),
+      );
     } finally {
       tools.dispose();
       settings.dispose();

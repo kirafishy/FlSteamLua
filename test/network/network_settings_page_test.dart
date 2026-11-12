@@ -5,6 +5,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
+import 'package:fl_steam_lua/features/network/network_proxy.dart';
 import 'package:fl_steam_lua/features/network/network_settings_page.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -43,8 +44,29 @@ void main() {
     expect(find.text('网络与下载来源'), findsOneWidget);
     expect(find.text('刮削来源'), findsOneWidget);
     expect(find.byKey(const ValueKey('cover-source-selector')), findsOneWidget);
+    expect(find.byKey(const ValueKey('proxy-mode-selector')), findsOneWidget);
+    expect(DartProxySettings.modeFor(settings), DartProxyMode.system);
     expect(tasks.tasks, isEmpty);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('proxy-mode-selector')));
+    await tester.pumpAndSettle();
+    final proxyMenu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    expect(
+      proxyMenu.items.map((item) => item.label),
+      containsAll(['跟随 Windows 系统代理', '手动代理', '不使用代理（直连）']),
+    );
+    await tester.runAsync(() async {
+      proxyMenu.items
+          .singleWhere((item) => item.label == '不使用代理（直连）')
+          .onPressed!();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await tester.pumpAndSettle();
+    expect(DartProxySettings.modeFor(settings), DartProxyMode.direct);
 
     final selected = NetworkPreferences.coverSources.last;
     await tester.tap(find.byKey(const ValueKey('cover-source-selector')));

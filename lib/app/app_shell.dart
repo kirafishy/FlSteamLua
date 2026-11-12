@@ -22,6 +22,7 @@ import '../features/tools/tools_page.dart';
 import '../features/tools/steam_extraction_pages.dart';
 import '../features/tools/online/online_pages.dart';
 import '../features/content_sources/content_import_dialog.dart';
+import '../features/content_sources/direct_content_entry_dialog.dart';
 import '../features/content_sources/content_sources_page.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
@@ -481,16 +482,22 @@ class _AppShellState extends State<AppShell> {
       ),
   ];
 
-  Future<void> _addStoreGame(GameEntry game) async {
+  Future<void> _addStoreGame(
+    GameEntry game, {
+    String? initialLuaSourceId,
+    bool resolveStoreDetails = true,
+  }) async {
     if (services.settings.steamPath.isEmpty) {
       await _steamFiles();
       if (!mounted || services.settings.steamPath.isEmpty) return;
     }
     StoreGameDetails? details;
-    try {
-      details = await services.store.details(game.appId);
-    } on Object {
-      details = null;
+    if (resolveStoreDetails) {
+      try {
+        details = await services.store.details(game.appId);
+      } on Object {
+        details = null;
+      }
     }
     if (!mounted) return;
     final result = await showContentImportDialog(
@@ -501,18 +508,27 @@ class _AppShellState extends State<AppShell> {
       tasks: services.tasks,
       appId: game.appId,
       gameName: game.name,
+      initialLuaSourceId: initialLuaSourceId,
       dlcOptions: [
         for (final id in details?.dlcIds ?? const <int>[])
           ContentImportDlcOption(appId: id, name: 'DLC $id'),
       ],
     );
-    if (result != null && result.written.isNotEmpty) {
+    if (result != null &&
+        result.written.isNotEmpty &&
+        (game.coverUrl ?? '').isNotEmpty) {
       await services.library.updateGameMetadata(
         game.appId,
         name: game.name,
         coverUrl: game.coverUrl,
       );
     }
+  }
+
+  Future<void> _directContentEntry() async {
+    final selection = await showDirectContentEntryDialog(context);
+    if (selection == null || !mounted) return;
+    await _addStoreGame(selection.game, resolveStoreDetails: false);
   }
 
   Widget _page(int index) => switch (index) {
@@ -540,6 +556,7 @@ class _AppShellState extends State<AppShell> {
         ui.buildAppPageRoute(builder: (_) => _detail(game)),
       ),
       onAddGame: _addStoreGame,
+      onDirectEntry: _directContentEntry,
     ),
     3 => AchievementsPage(
       service: services.achievements,

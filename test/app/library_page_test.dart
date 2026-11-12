@@ -166,6 +166,7 @@ void main() {
           .widgetList<NetworkCoverImage>(find.byType(NetworkCoverImage))
           .firstWhere((image) => image.appId == 10);
       expect(luaCover.url, 'https://example.test/10.jpg');
+      expect(tester.getSize(find.byWidget(luaCover)).width, 176);
       expect(find.text('Lua Adventure'), findsOneWidget);
       expect(find.text('Version pinned'), findsOneWidget);
       await selectScope(tester, 'Steam games');
@@ -254,31 +255,100 @@ void main() {
     tester,
   ) async {
     await mount(tester);
+    final sharedCard = find.byWidgetPredicate(
+      (widget) => widget is GameCard && widget.game.appId == 20,
+    );
     final card = find.ancestor(
-      of: find.text('Lua Adventure'),
+      of: sharedCard,
       matching: find.byType(ui.ContextMenuRegion),
     );
     final contextItems = tester.widget<ui.ContextMenuRegion>(card).menuItems!;
+    Iterable<String> labelsOf(Iterable<ui.CommonPopupMenuItem> items) sync* {
+      for (final item in items) {
+        yield item.label;
+        yield* labelsOf(item.subItems);
+      }
+    }
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(
+      labelsOf(contextItems),
+      containsAll([
+        l10n.gameDetails,
+        l10n.favorite,
+        l10n.editLua,
+        l10n.enableLua,
+        l10n.exportLua,
+        l10n.openLuaFolder,
+        l10n.pinLatestPublicVersion,
+        l10n.pinInstalledVersion,
+        l10n.clearDownloadedManifests,
+        l10n.dlcManagementAndAnalysis,
+        l10n.manageGameSaves,
+        l10n.editAchievements,
+        l10n.patchSettings,
+        l10n.gamePatchDownload,
+        l10n.trainers,
+        l10n.openGameFolder,
+        l10n.lanSendToLan,
+        l10n.luaExtraction,
+        l10n.denuvoTicketExtraction,
+        l10n.copyAppid,
+        l10n.deleteLua,
+      ]),
+      reason: 'Every action from the pre-grouping menu must stay reachable.',
+    );
+    final pinnedCard = find.byWidgetPredicate(
+      (widget) => widget is GameCard && widget.game.appId == 10,
+    );
+    final pinnedMenu = tester.widget<ui.ContextMenuRegion>(
+      find.ancestor(
+        of: pinnedCard,
+        matching: find.byType(ui.ContextMenuRegion),
+      ),
+    );
+    expect(labelsOf(pinnedMenu.menuItems!), contains(l10n.unpinVersion));
     expect(contextItems.length, lessThanOrEqualTo(7));
     expect(
       contextItems.map((item) => item.label),
-      containsAll(['Lua library', 'Game management', 'More']),
+      containsAll([l10n.lua, l10n.manifests, l10n.gameTools, l10n.more]),
+    );
+    final luaMenu = contextItems.singleWhere((item) => item.label == l10n.lua);
+    expect(
+      luaMenu.subItems.map((item) => item.label),
+      containsAll([l10n.editLua, l10n.exportLua, l10n.openLuaFolder]),
+    );
+    final manifestMenu = contextItems.singleWhere(
+      (item) => item.label == l10n.manifests,
+    );
+    expect(
+      manifestMenu.subItems.map((item) => item.label),
+      containsAll([
+        l10n.pinLatestPublicVersion,
+        l10n.pinInstalledVersion,
+        l10n.clearDownloadedManifests,
+      ]),
     );
     final contextManagement = contextItems.singleWhere(
-      (item) => item.label == 'Game management',
+      (item) => item.label == 'Game tools',
     );
     expect(
       contextManagement.subItems.map((item) => item.label),
-      contains('Clear Steam manifest cache'),
+      contains('Manage game saves'),
     );
+    expect(
+      contextItems.last.label,
+      'Delete Lua',
+      reason: 'Destructive actions stay visible at the top level.',
+    );
+    expect(contextItems.last.danger, isTrue);
     final saveAction = contextManagement.subItems.singleWhere(
       (item) => item.label == 'Manage game saves',
     );
     saveAction.onPressed!();
-    expect(destinations, [('cloud', 10)]);
+    expect(destinations, [('cloud', 20)]);
     destinations.clear();
-    final origin =
-        tester.getTopLeft(find.byType(GameCard).first) + const Offset(70, 60);
+    final origin = tester.getTopLeft(sharedCard) + const Offset(70, 60);
     await tester.tapAt(origin, buttons: kSecondaryMouseButton);
     await settle(tester);
     final menu = tester.widget<ui.CommonPopupMenu>(
@@ -289,11 +359,11 @@ void main() {
       contextItems.map((item) => item.label),
     );
     final action = menu.items
-        .singleWhere((item) => item.label == 'Game management')
+        .singleWhere((item) => item.label == 'Game tools')
         .subItems
         .singleWhere((item) => item.label == 'Manage game saves');
     action.onPressed!();
-    expect(destinations, [('cloud', 10)]);
+    expect(destinations, [('cloud', 20)]);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -393,6 +463,11 @@ void main() {
     await settle(tester);
     expect(find.byType(GameCard), findsNothing);
     expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.textContaining('Lua enabled'), findsNothing);
+    expect(find.text('AppID 10 · Version pinned'), findsOneWidget);
+    final firstTile = tester.getRect(find.byType(ListTile).at(0));
+    final secondTile = tester.getRect(find.byType(ListTile).at(1));
+    expect(secondTile.top - firstTile.bottom, closeTo(12, .1));
 
     await openSearch(tester);
     await tester.enterText(find.byType(TextField).first, 'no such game');

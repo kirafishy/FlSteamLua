@@ -9,6 +9,7 @@ import '../../core/settings_store.dart';
 import '../store/store_service.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
+import 'network_proxy.dart';
 
 class NetworkCoverSource {
   const NetworkCoverSource(this.id, [this.template]);
@@ -51,7 +52,7 @@ class NetworkProbeResult {
 
 class NetworkPreferences {
   NetworkPreferences(this.settings, {http.Client? client})
-    : _client = client ?? http.Client(),
+    : _client = client ?? NetworkHttpClient(settings: settings),
       _ownsClient = client == null;
 
   final SettingsStore settings;
@@ -121,6 +122,16 @@ class NetworkPreferences {
     }
     return selection;
   }
+
+  DartProxyMode get proxyMode => DartProxySettings.modeFor(settings);
+
+  String get manualProxy => DartProxySettings.manualProxyFor(settings);
+
+  Future<void> setProxyMode(DartProxyMode mode) =>
+      DartProxySettings.setMode(settings, mode);
+
+  Future<void> setManualProxy(String value) =>
+      DartProxySettings.setManualProxy(settings, value);
 
   List<String> get mirrorTargets => [
     ...mirrorHosts,

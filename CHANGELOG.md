@@ -3,6 +3,46 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.11] - 2026-11-13
+
+### 中文
+
+#### 新增
+
+- 网络设置新增代理模式：默认跟随 Windows 系统代理，可手动配置 HTTP/HTTPS 代理地址，也可选择完全直连。
+- 商店页新增“直接获取内容”入口：输入 AppID 或 Steam 商店链接自动提取 AppID，不查询 Steam，直接进入入库弹窗。
+- 云存档主页显示上次存档时间；侧边栏统一为“仓库 / 插件中转缓存”分组，仓库操作移入卡片右键菜单。
+- 云存档清单对比兼容新版 `state.cloudredirect`，修复远端缺少旧清单时对比不可用的问题。
+- “插件本地缓存”更名为“插件中转缓存”。
+
+#### 改进
+
+- 游戏文件校验改为后台执行，界面不再卡死；进度按阶段更新并支持取消。
+- 优化校验算法：单次扫描目录，按大小快速排除，并发处理需要哈希的文件。
+- 商店卡片图片贴合圆角、右侧增加透明渐变，移除卡片内“详细”按钮与顶部数量行。
+- 库卡片右键菜单拆分为“Lua / 清单”分组；列表模式增加卡片间距，副标题改为显示安装、版本固定与运行状态。
+- 设置页分组调整：首个分组改为“常规”，Lua 目录移到设置首页，“Steam 与游戏文件”更名为“Steam 客户端”，Steam 离线模式归入该页；后台偏好页更名为“后台与启动”。
+- 成就列表顶部增加与透明过渡一致的避让空间，避免首项被遮挡。
+
+### English
+
+#### Added
+
+- Added proxy modes to Network settings: follow the Windows system proxy, configure a manual HTTP/HTTPS proxy, or bypass proxies with direct connections.
+- Added Direct Content Access to the Store page. Enter an AppID or paste a Steam store link, then open the content import flow without querying Steam.
+- Cloud saves now show the last save time on the home page; repositories and the plugin relay cache are grouped in the side sheet with right-click actions.
+- Repository comparison supports the new `state.cloudredirect` metadata and no longer fails when the legacy manifest is absent.
+- Renamed “Plugin local cache” to “Plugin relay cache”.
+
+#### Improved
+
+- Game file verification now runs off the UI thread with phase-based progress and cooperative cancellation.
+- Verification scans the directory once, rejects size mismatches early, and hashes matching files concurrently.
+- Store cards align the image with the card corners, add a transparent edge gradient, and remove redundant detail buttons and count rows.
+- Library context menus split Lua and manifest actions into separate groups; list mode gains row spacing and more meaningful subtitles.
+- Settings now group the first row set as General, move Lua directories to the top-level settings page, rename the Steam page to Steam Client, and move Steam offline mode and background preferences accordingly.
+- Achievement lists reserve space for the top fade so the first row is no longer covered.
+
 ## [0.1.10] - 2026-11-10
 
 ### 中文

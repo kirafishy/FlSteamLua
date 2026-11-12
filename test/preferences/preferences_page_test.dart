@@ -129,7 +129,7 @@ void main() {
     'preference switches save real settings and use the injected startup action',
     (tester) async {
       await render(tester, const Size(1000, 1000));
-      expect(find.text('后台与 Steam 偏好'), findsOneWidget);
+      expect(find.text('后台与启动'), findsOneWidget);
       expect(commands.map((arguments) => arguments.first), ['query']);
       expect(tasks.tasks, isEmpty);
       await changeSwitch(tester, 'auto-library-refresh', false);
@@ -160,30 +160,16 @@ void main() {
     },
   );
 
-  testWidgets('English compact layout keeps the Steam preferences reachable', (
+  testWidgets('English compact layout keeps automatic tasks reachable', (
     tester,
   ) async {
     await tester.runAsync(() => settings.set('language', 'en'));
     await render(tester, const Size(600, 700));
-    expect(find.text('Background and Steam preferences'), findsOneWidget);
+    expect(find.text('Background and startup'), findsOneWidget);
     expect(find.text('Refresh the library automatically'), findsOneWidget);
     await reveal(tester, find.byKey(const ValueKey('auto-key-cache-update')));
     expect(find.text('Update key subscriptions automatically'), findsOneWidget);
-    await reveal(tester, find.byKey(const ValueKey('steam-offline-switch')));
-    expect(find.text('Steam offline mode'), findsOneWidget);
-    final offline = tester.widget<ui.CommonSwitch>(
-      find.descendant(
-        of: find.byKey(const ValueKey('steam-offline-switch')),
-        matching: find.byType(ui.CommonSwitch),
-      ),
-    );
-    expect(offline.onChanged, isNull);
-    expect(
-      find.text(
-        'No recent Steam account was read. Sign in to Steam, then refresh the state.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('steam-offline-switch')), findsNothing);
     expect(commands.map((arguments) => arguments.first), ['query']);
     expect(tasks.tasks, isEmpty);
     expect(tester.takeException(), isNull);

@@ -190,6 +190,15 @@ void main() {
         find.byKey(const ValueKey('achievement-list-fade')),
         findsOneWidget,
       );
+      final achievementList = tester.widget<ListView>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('achievement-list-fade')),
+              matching: find.byType(ListView),
+            )
+            .first,
+      );
+      expect((achievementList.padding! as EdgeInsets).top, 24);
       final save = tester.widget<ui.DashboardIconButton>(
         find.byKey(const ValueKey('achievement-save')),
       );

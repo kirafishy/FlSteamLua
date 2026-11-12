@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +17,7 @@ import '../features/lan_transfer/lan_transfer_service.dart';
 import '../features/library/library_service.dart';
 import '../features/manifests/manifest_source_service.dart';
 import '../features/network/network_preferences.dart';
+import '../features/network/network_proxy.dart';
 import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
@@ -29,6 +32,11 @@ final appServicesProvider = Provider<AppServices>((ref) {
 class AppServices extends ChangeNotifier {
   AppServices(this.paths) {
     settings = SettingsStore(paths);
+    _httpOverrides = AppHttpOverrides(
+      settings,
+      previous: HttpOverrides.current,
+    );
+    HttpOverrides.global = _httpOverrides;
     store = StoreService(settings: settings);
     network = NetworkPreferences(settings);
     library = LibraryService(paths: paths, settings: settings);
@@ -138,6 +146,7 @@ class AppServices extends ChangeNotifier {
   final TaskCenter tasks = TaskCenter();
   late final StoreService store;
   late final NetworkPreferences network;
+  late final AppHttpOverrides _httpOverrides;
   final AchievementService achievements = AchievementService();
   bool initialized = false;
   final List<String> startupErrors = [];
@@ -248,6 +257,9 @@ class AppServices extends ChangeNotifier {
     store.dispose();
     network.dispose();
     tasks.dispose();
+    if (HttpOverrides.current == _httpOverrides) {
+      HttpOverrides.global = _httpOverrides.previous;
+    }
     settings.dispose();
     super.dispose();
   }
