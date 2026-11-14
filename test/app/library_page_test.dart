@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_editor_page.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
+import 'package:fl_steam_lua/features/patching/cw_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
@@ -381,7 +382,9 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('Drop to import Lua, manifests or archives'),
+        find.text(
+          'Drop to import Lua, manifests, archives or authorization files',
+        ),
         findsOneWidget,
       );
       target.onDragExited!(
@@ -392,7 +395,9 @@ void main() {
       );
       await tester.pump();
       expect(
-        find.text('Drop to import Lua, manifests or archives'),
+        find.text(
+          'Drop to import Lua, manifests, archives or authorization files',
+        ),
         findsNothing,
       );
       expect(tester.takeException(), isNull);
@@ -400,9 +405,10 @@ void main() {
     },
   );
 
-  testWidgets(
-    'ticket drag import opens authorization instead of content import',
-    (tester) async {
+  for (final cw in [false, true]) {
+    testWidgets('${cw ? 'CW' : 'TXT'} ticket drag import opens authorization', (
+      tester,
+    ) async {
       final app = Uint8List(24);
       ByteData.sublistView(app)
         ..setUint32(8, 1234, Endian.little)
@@ -413,8 +419,12 @@ void main() {
         appTicket: app,
         eTicket: Uint8List.fromList([1, 2, 3]),
       );
-      final file = File(p.join(temp.path, 'tickets.txt'));
-      await tester.runAsync(() => file.writeAsString(ticket.exportText()));
+      final file = File(p.join(temp.path, cw ? '480.cw' : 'tickets.txt'));
+      await tester.runAsync(
+        () => cw
+            ? file.writeAsBytes(CwAuthorizationFile.encode(ticket))
+            : file.writeAsString(ticket.exportText()),
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -442,11 +452,20 @@ void main() {
       );
       await settle(tester);
       expect(find.byType(TicketPage), findsOneWidget);
-      expect(find.text('Ticket management'), findsWidgets);
+      expect(find.text('Authorization'), findsWidgets);
       expect(find.text('AppID 480'), findsWidgets);
+      expect(find.byKey(const ValueKey('apply-ticket')), findsOneWidget);
+      expect(find.text('Use authorization'), findsNothing);
+      expect(find.byKey(const ValueKey('import-ticket')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ticket-tools-menu')), findsOneWidget);
+      expect(find.text('Ticket actions'), findsNothing);
+      if (cw) expect(find.text('CloudRedirect CW 3.0'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ticket-tools-menu')));
+      await settle(tester);
+      expect(find.text('Export as CW authorization'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+    });
+  }
 
   testWidgets('toolbar switches view and search empty state', (tester) async {
     await mount(tester);

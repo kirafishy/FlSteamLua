@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
@@ -15,7 +18,9 @@ import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import 'cw_authorization.dart';
 import 'ticket_authorization.dart';
+import 'ticket_authorization_record.dart';
 
 class TicketPage extends StatefulWidget {
   const TicketPage({
@@ -47,10 +52,11 @@ class TicketPage extends StatefulWidget {
 
 class _TicketPageState extends State<TicketPage> {
   late final TicketAuthorizationStore _store;
+  late final TicketAuthorizationRecordStore _recordStore;
   AuthorizationTicket? _ticket;
-  List<int> _saved = const [];
   bool? _luaFound;
   bool _busy = false;
+  bool _dragging = false;
   late final LibraryService _library;
   SteamProcessActions get _steam =>
       widget.steamProcess ?? _library.processActions;
@@ -58,34 +64,47 @@ class _TicketPageState extends State<TicketPage> {
   String? _currentAccount;
   String? _warning;
   List<TicketCredentialBackup> _credentialBackups = [];
+  List<TicketAuthorizationRecord> _records = const [];
 
   @override
   void initState() {
     super.initState();
     _store = widget.store ?? TicketAuthorizationStore(paths: widget.paths);
+    _recordStore = TicketAuthorizationRecordStore(paths: widget.paths);
     _library = LibraryService(paths: widget.paths, settings: widget.settings);
     _ticket = widget.initialTicket;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_loadSaved());
+      unawaited(_loadCredentialBackups());
+      unawaited(_loadRecords());
       if (_ticket case final ticket?) {
         unawaited(_refreshContext(ticket));
       }
     });
   }
 
-  Future<void> _loadSaved() async {
+  Future<void> _loadCredentialBackups() async {
     try {
-      final saved = await _store.list();
       final backups = await _store.credentialBackups();
       if (mounted) {
-        setState(() {
-          _saved = saved;
-          _credentialBackups = backups;
-        });
+        setState(() => _credentialBackups = backups);
       }
     } catch (error) {
       if (mounted) ui.showAppError(context, _errorText(error));
+    }
+  }
+
+  Future<void> _loadRecords() async {
+    try {
+      final records = await _recordStore.load();
+      if (mounted) setState(() => _records = records);
+    } catch (_) {
+      if (mounted) {
+        ui.showAppError(
+          context,
+          FormatException(context.l10n.ticketRecordLoadFailed),
+        );
+      }
     }
   }
 
@@ -114,10 +133,6 @@ class _TicketPageState extends State<TicketPage> {
     }
   }
 
-  Future<bool> _confirm(String title, String message) async =>
-      await ui.AppDialogs.confirm(context, title: title, message: message) ??
-      false;
-
   GameEntry? _matchingGame(int appId) =>
       widget.games.where((game) => game.appId == appId).firstOrNull ??
       (widget.game?.appId == appId ? widget.game : null);
@@ -133,16 +148,25 @@ class _TicketPageState extends State<TicketPage> {
   String _errorText(Object error) {
     final texts = context.l10n;
     if (error is TicketLuaCleanupException) return texts.ticketLuaManualCleanup;
-    return error is TicketOperationException
-        ? switch (error.failure) {
-            TicketOperationFailure.stalePreview => texts.ticketPreviewChanged,
-            TicketOperationFailure.luaChanged => texts.ticketLuaChanged,
-            TicketOperationFailure.invalidBackup => texts.ticketInvalidBackup,
-            TicketOperationFailure.verification => texts.ticketWriteNotVerified,
-            TicketOperationFailure.rollback => texts.ticketRollbackIncomplete,
-            TicketOperationFailure.busy => texts.ticketOperationBusy,
-          }
-        : '$error';
+    if (error is CwAuthorizationException) {
+      return switch (error.failure) {
+        CwAuthorizationFailure.decrypt => texts.ticketCwDecryptFailed,
+        CwAuthorizationFailure.unsupportedVersion =>
+          texts.ticketCwUnsupportedVersion,
+        CwAuthorizationFailure.invalidFile => texts.ticketCwInvalidFile,
+      };
+    }
+    if (error is TicketOperationException) {
+      return switch (error.failure) {
+        TicketOperationFailure.stalePreview => texts.ticketPreviewChanged,
+        TicketOperationFailure.luaChanged => texts.ticketLuaChanged,
+        TicketOperationFailure.invalidBackup => texts.ticketInvalidBackup,
+        TicketOperationFailure.verification => texts.ticketWriteNotVerified,
+        TicketOperationFailure.rollback => texts.ticketRollbackIncomplete,
+        TicketOperationFailure.busy => texts.ticketOperationBusy,
+      };
+    }
+    return '$error';
   }
 
   Future<TicketApplyPlan> _readPlan(AuthorizationTicket ticket) async {
@@ -187,8 +211,40 @@ class _TicketPageState extends State<TicketPage> {
   }
 
   Future<void> _refresh() async {
-    await _loadSaved();
+    await _loadCredentialBackups();
+    await _loadRecords();
     if (_ticket case final ticket?) await _refreshContext(ticket);
+  }
+
+  Future<void> _recordApplied(
+    AuthorizationTicket ticket, {
+    required TicketIdentityUpdate identityUpdate,
+  }) async {
+    try {
+      await _recordStore.add(
+        TicketAuthorizationRecord(
+          appId: ticket.appId,
+          gameName: _gameName(ticket.appId),
+          steamId: ticket.steamId.toString(),
+          source: ticket.source,
+          appliedAt: DateTime.now().toUtc(),
+          identitySynchronized: identityUpdate == TicketIdentityUpdate.ticket,
+          formatVersion: ticket.formatVersion,
+          ticketCreatedAt: ticket.createdAt,
+          ticketExpiresAt: ticket.expiresAt,
+          steamAccount: _currentAccount,
+        ),
+      );
+      await _loadRecords();
+    } catch (_) {
+      if (mounted) {
+        ui.showAppFeedback(
+          context,
+          context.l10n.ticketRecordWriteFailed,
+          level: ui.MessageLevel.warning,
+        );
+      }
+    }
   }
 
   Future<void> _setTicket(AuthorizationTicket ticket) async {
@@ -203,20 +259,43 @@ class _TicketPageState extends State<TicketPage> {
   }
 
   Future<void> _import() async {
-    final texts = context.l10n;
     final selected = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['txt'],
+      allowedExtensions: authorizationTicketExtensions,
     );
     final path = selected?.files.single.path;
     if (path == null) return;
+    await _importPaths([path]);
+  }
+
+  Future<void> _importPaths(List<String> paths) async {
+    if (_busy) return;
+    final texts = context.l10n;
+    if (paths.length != 1) {
+      ui.showAppError(
+        context,
+        FormatException(texts.importOneTicketFileAtATime),
+      );
+      return;
+    }
+    final path = paths.single;
+    if (!isAuthorizationTicketFile(path)) {
+      ui.showAppError(
+        context,
+        FormatException(texts.ticketFileTypeUnsupported),
+      );
+      return;
+    }
     await _run(texts.validateTicketFile, (task) async {
       final file = File(path);
       if (await file.length() > 2 * 1024 * 1024) {
         throw const FormatException('Ticket file exceeds 2 MiB');
       }
       task.checkCancelled();
-      final ticket = AuthorizationTicket.parse(await file.readAsString());
+      final ticket = parseAuthorizationTicketFile(
+        path,
+        await file.readAsBytes(),
+      );
       await _setTicket(ticket);
     });
   }
@@ -229,23 +308,24 @@ class _TicketPageState extends State<TicketPage> {
       final plan = await _readPlan(ticket);
       final stopSteam = plan.lua.isNotEmpty && await _steam.isRunning();
       if (!mounted) return;
-      final synchronize = await showTicketApplySheet(
+      final identityUpdate = await showTicketApplySheet(
         context,
         plan: plan,
         currentAccount: _currentAccount,
         stopSteam: stopSteam,
       );
-      if (synchronize == null || !mounted) return;
+      if (identityUpdate == null || !mounted) return;
       await _run(texts.applyTicket, (task) async {
         task.checkCancelled();
         if (stopSteam) await _steam.stop();
         final result = await _store.apply(
           ticket,
-          synchronizeIdentity: synchronize,
+          identityUpdate: identityUpdate,
           plan: plan,
         );
+        await _recordApplied(ticket, identityUpdate: identityUpdate);
         await _refreshContext(ticket);
-        await _loadSaved();
+        await _loadCredentialBackups();
         if (!mounted) return;
         ui.showAppSuccess(context, texts.ticketWrittenVerified);
         if (result.identityMismatch) {
@@ -281,7 +361,7 @@ class _TicketPageState extends State<TicketPage> {
           if (stopSteam) await _steam.stop();
           await _store.restoreCredentials(plan);
           if (_ticket != null) await _refreshContext(_ticket!);
-          await _loadSaved();
+          await _loadCredentialBackups();
         },
         successMessage: texts.ticketCredentialsRestored,
       );
@@ -290,248 +370,290 @@ class _TicketPageState extends State<TicketPage> {
     }
   }
 
-  Future<void> _saveBackup() async {
-    final ticket = _ticket;
-    if (ticket == null) return;
-    await _run(context.l10n.saveTicketBackup, (task) => _store.save(ticket));
-    await _loadSaved();
-  }
-
-  Future<void> _export() async {
+  Future<void> _export({required bool cw}) async {
     final ticket = _ticket;
     if (ticket == null) return;
     final texts = context.l10n;
     final path = await FilePicker.platform.saveFile(
-      dialogTitle: texts.exportPlaintextTicket,
-      fileName: 'tickets.txt',
+      dialogTitle: cw ? texts.exportCwTicket : texts.exportPlaintextTicket,
+      fileName: cw ? '${ticket.appId}.cw' : 'tickets.txt',
     );
     if (path == null) return;
     await _run(texts.exportTicket, (task) async {
       task.checkCancelled();
-      await File(path).writeAsString(ticket.exportText(), flush: true);
+      final bytes = cw
+          ? CwAuthorizationFile.encode(ticket)
+          : utf8.encode(ticket.exportText());
+      await File(path).writeAsBytes(bytes, flush: true);
     });
   }
 
-  Future<void> _loadSavedTicket(int appId) async {
-    try {
-      final ticket = await _store.load(appId);
-      await _setTicket(ticket);
-    } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
-    }
+  String _formatDateTime(DateTime value) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return DateFormat.yMMMd(locale).add_Hm().format(value.toLocal());
   }
 
-  Future<void> _deleteSavedTicket(int appId) async {
-    final texts = context.l10n;
-    if (!await _confirm(texts.deleteTicketBackup, 'AppID $appId')) return;
-    await _run(texts.deleteTicketBackup, (task) async {
-      task.checkCancelled();
-      await _store.delete(appId);
-    });
-    await _loadSaved();
+  Widget _recordRow(AppLocalizations texts, TicketAuthorizationRecord record) {
+    final source = record.source == AuthorizationTicketSource.cw
+        ? texts.ticketSourceCw(record.formatVersion ?? '3.0')
+        : texts.ticketSourceText;
+    return ui.DecorationListItem(
+      key: ValueKey(
+        'authorization-record-${record.appId}-'
+        '${record.appliedAt.microsecondsSinceEpoch}',
+      ),
+      leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+      title: Text(record.gameName),
+      subtitle: Text(
+        '${texts.ticketRecordSummary(_formatDateTime(record.appliedAt), source, record.appId.toString())}\n'
+        '${texts.ticketRecordOwner(record.steamId)}',
+      ),
+      trailing: ui.MetaChip(label: texts.ticketRecordApplied),
+    );
   }
+
+  Widget _toolsMenu(AppLocalizations texts) => ui.CommonPopupBox(
+    key: const ValueKey('ticket-tools-menu'),
+    targetBuilder: (open) => ui.DashboardIconButton(
+      tooltip: texts.ticketTools,
+      onPressed: _busy ? null : open,
+      glyph: ui.AppGlyphs.tools,
+    ),
+    popupBuilder: (_) => ui.CommonPopupMenu(
+      items: [
+        ui.CommonPopupMenuItem(
+          glyph: ui.AppGlyphs.export,
+          label: texts.exportPlaintextFile,
+          section: ui.CommonPopupMenuSection(title: texts.ticketExport),
+          onPressed: _busy || _ticket == null ? null : () => _export(cw: false),
+        ),
+        ui.CommonPopupMenuItem(
+          glyph: ui.AppGlyphs.export,
+          label: texts.exportCwTicket,
+          onPressed: _busy || _ticket == null ? null : () => _export(cw: true),
+        ),
+        if (_credentialBackups.isNotEmpty)
+          ui.CommonPopupMenuItem(
+            glyph: ui.AppGlyphs.undo,
+            label: texts.restorePreApplyCredentials,
+            section: ui.CommonPopupMenuSection(title: texts.ticketRecovery),
+            subItems: [
+              for (final backup in _credentialBackups)
+                ui.CommonPopupMenuItem(
+                  label: _gameName(backup.appId),
+                  subtitle: _formatDateTime(backup.createdAt),
+                  onPressed: _busy ? null : () => _restore(backup),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final ticket = _ticket;
     final game = ticket == null ? null : _matchingGame(ticket.appId);
+    final expiresAt = ticket?.expiresAt;
+    final cwExpired =
+        ticket?.source == AuthorizationTicketSource.cw &&
+        expiresAt != null &&
+        expiresAt.isBefore(DateTime.now().toUtc());
+    final warningRows = <Widget>[
+      if (_warning != null)
+        ui.DecorationListItem(
+          key: const ValueKey('ticket-identity-warning'),
+          leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+          title: Text(texts.ticketIdentityWarningLabel),
+          subtitle: Text(_warning!),
+        ),
+      if (cwExpired)
+        ui.DecorationListItem(
+          key: const ValueKey('ticket-cw-expired-warning'),
+          leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+          title: Text(texts.ticketCwExpiredLabel),
+          subtitle: Text(texts.ticketCwExpired(_formatDateTime(expiresAt))),
+        ),
+    ];
     return ui.CommonScaffold(
       title: texts.authorizationTickets,
       isLoading: _busy,
       actions: [
         ui.DashboardIconButton(
-          tooltip: texts.importTicketsTxt,
-          onPressed: _busy ? null : _import,
-          glyph: ui.AppGlyphs.importFile,
-        ),
-        ui.DashboardIconButton(
           tooltip: texts.refresh,
           onPressed: _busy ? null : _refresh,
           glyph: ui.AppGlyphs.refresh,
         ),
-      ],
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          28 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          ui.generateSection(
-            title: texts.authorizationTickets,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.importFile, size: 20),
-                title: Text(texts.importTicketsTxt),
-                subtitle: Text(texts.authorizationTicketDescription),
-                onPressed: _busy ? null : _import,
-              ),
-              if (ticket != null)
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
-                  title: Text(_gameName(ticket.appId)),
-                  subtitle: Text(
-                    'AppID ${ticket.appId} · '
-                    'AppTicket ${ticket.appTicket.length} bytes · '
-                    'ETicket ${ticket.eTicket.length} bytes',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: ui.MetaChip(label: texts.load),
-                ),
-              if (ticket != null && _luaFound != null)
-                ui.DecorationListItem(
-                  leading: ui.GlyphIcon(
-                    _luaFound! ? ui.AppGlyphs.checkCircle : ui.AppGlyphs.code,
-                    size: 20,
-                  ),
-                  title: Text(texts.matchingLua),
-                  subtitle: Text(
-                    _luaFound!
-                        ? '${texts.matchingLuaFound}${game?.luaPath == null ? '' : '\n${game!.luaPath}'}'
-                        : texts.matchingLuaMissing,
-                  ),
-                ),
-            ],
+        _toolsMenu(texts),
+        Tooltip(
+          message: texts.importTicketFile,
+          child: ui.TonalButton(
+            key: const ValueKey('import-ticket'),
+            size: ui.TonalButtonSize.compact,
+            glyph: ui.AppGlyphs.importFile,
+            label: texts.import,
+            onPressed: _busy ? null : _import,
           ),
-          if (ticket != null) ...[
-            ui.generateSection(
-              items: [
-                ui.DecorationListItem(
-                  title: Text(texts.currentSteamLoginAccount),
-                  subtitle: Text(
-                    _currentAccount ?? texts.ticketAccountUnavailable,
-                  ),
-                ),
-                ui.DecorationListItem(
-                  title: Text(texts.ticketOwnerAccount),
-                  subtitle: Text(ticket.steamId.toString()),
-                ),
-                ui.DecorationListItem(
-                  title: Text(texts.cachedAuthorizationIdentity),
-                  subtitle: Text(
-                    _plan == null
-                        ? texts.ticketAccountUnavailable
-                        : _plan!.before.steamId ?? texts.ticketIdentityNotSet,
-                  ),
-                ),
-              ],
-            ),
-            if (_warning != null)
-              ui.LogRecordCard(
-                key: const ValueKey('ticket-identity-warning'),
-                time: '',
-                level: texts.ticketIdentityWarningLabel,
-                message: _warning!,
-                tone: ui.RecordTone.warning,
+        ),
+      ],
+      trailingAction: ui.DashboardIconButton(
+        key: const ValueKey('apply-ticket'),
+        tooltip: texts.useAuthorization,
+        glyph: ui.AppGlyphs.checkCircle,
+        selected: _plan != null,
+        iconSize: 20,
+        onPressed: _busy || _plan == null ? null : _apply,
+      ),
+      body: DropTarget(
+        onDragEntered: (_) {
+          if (!_busy) setState(() => _dragging = true);
+        },
+        onDragExited: (_) => setState(() => _dragging = false),
+        onDragDone: (details) {
+          setState(() => _dragging = false);
+          unawaited(
+            _importPaths(details.files.map((file) => file.path).toList()),
+          );
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                ui.pageContentTopInset,
+                16,
+                28 + MediaQuery.paddingOf(context).bottom,
               ),
-            if (_plan != null && _plan!.lua.isNotEmpty)
-              ui.generateSection(
-                title: texts.ticketLuaCleanup,
-                items: [
-                  for (final edit in _plan!.lua)
-                    ui.DecorationListItem(
-                      title: Text(p.basename(edit.path)),
-                      subtitle: Text(
-                        texts.ticketLuaRemovalCount(
-                          edit.statements.length.toString(),
-                        ),
+              children: [
+                if (ticket == null && _records.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: ui.NullStatus(
+                      label: texts.noActiveAuthorization,
+                      illustration: ui.NullStatusIllustration.data,
+                      action: ui.TonalButton(
+                        key: const ValueKey('empty-import-ticket'),
+                        size: ui.TonalButtonSize.bar,
+                        glyph: ui.AppGlyphs.importFile,
+                        label: texts.importTicketFile,
+                        onPressed: _busy ? null : _import,
                       ),
                     ),
-                ],
-              ),
-          ],
-          if (ticket != null)
-            ui.generateSection(
-              title: texts.ticketActions,
-              items: [
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(
-                    ui.AppGlyphs.checkCircle,
-                    size: 20,
-                  ),
-                  key: const ValueKey('apply-ticket'),
-                  title: Text(texts.applyTicketPreserveIdentity),
-                  subtitle: Text(
-                    texts
-                        .thisReplacesExistingAppticketAndEticketValuesForThisGame,
-                  ),
-                  onPressed: _busy || _plan == null ? null : _apply,
-                ),
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.cloudSync, size: 20),
-                  title: Text(texts.saveTicketBackup),
-                  onPressed: _busy ? null : _saveBackup,
-                ),
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.export, size: 20),
-                  title: Text(texts.exportPlaintextFile),
-                  onPressed: _busy ? null : _export,
-                ),
-              ],
-            ),
-          if (_credentialBackups.isNotEmpty)
-            ui.generateSection(
-              title: texts.restorePreApplyCredentials,
-              items: [
-                for (final backup in _credentialBackups)
-                  ui.DecorationListItem(
-                    key: ValueKey('restore-credentials-${backup.path}'),
-                    title: Text(_gameName(backup.appId)),
-                    subtitle: Text(backup.createdAt.toLocal().toString()),
-                    onPressed: _busy ? null : () => _restore(backup),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.undo),
-                  ),
-              ],
-            ),
-          if (_saved.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 22),
-              child: ui.NullStatus(
-                label: texts.noSavedTickets,
-                illustration: ui.NullStatusIllustration.data,
-              ),
-            )
-          else
-            ui.generateSection(
-              title: texts.encryptedBackups,
-              items: [
-                for (final appId in _saved)
-                  ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
-                    title: Text(_gameName(appId)),
-                    subtitle: Text('AppID $appId'),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: texts.loadTicket,
-                          onPressed: _busy
-                              ? null
-                              : () => _loadSavedTicket(appId),
-                          icon: const ui.GlyphIcon(
-                            ui.AppGlyphs.openExternal,
-                            size: 18,
+                  )
+                else if (ticket != null) ...[
+                  ui.generateSection(
+                    title: texts.authorizationInformation,
+                    items: [
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+                        title: Text(_gameName(ticket.appId)),
+                        subtitle: Text(
+                          'AppID ${ticket.appId} · '
+                          'AppTicket ${ticket.appTicket.length} bytes · '
+                          'ETicket ${ticket.eTicket.length} bytes',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ui.DecorationListItem(
+                        title: Text(texts.currentSteamLoginAccount),
+                        subtitle: Text(
+                          _currentAccount ?? texts.ticketAccountUnavailable,
+                        ),
+                      ),
+                      ui.DecorationListItem(
+                        title: Text(texts.ticketOwnerAccount),
+                        subtitle: Text(ticket.steamId.toString()),
+                      ),
+                      ui.DecorationListItem(
+                        title: Text(texts.cachedAuthorizationIdentity),
+                        subtitle: Text(
+                          _plan == null
+                              ? texts.ticketAccountUnavailable
+                              : _plan!.before.steamId ??
+                                    texts.ticketIdentityNotSet,
+                        ),
+                      ),
+                      if (_luaFound != null)
+                        ui.DecorationListItem(
+                          leading: ui.GlyphIcon(
+                            _luaFound!
+                                ? ui.AppGlyphs.checkCircle
+                                : ui.AppGlyphs.code,
+                            size: 20,
+                          ),
+                          title: Text(texts.matchingLua),
+                          subtitle: Text(
+                            _luaFound!
+                                ? '${texts.matchingLuaFound}${game?.luaPath == null ? '' : '\n${game!.luaPath}'}'
+                                : texts.matchingLuaMissing,
                           ),
                         ),
-                        IconButton(
-                          tooltip: texts.deleteEncryptedBackup,
-                          onPressed: _busy
-                              ? null
-                              : () => _deleteSavedTicket(appId),
-                          icon: const ui.GlyphIcon(
-                            ui.AppGlyphs.delete,
-                            size: 18,
+                    ],
+                  ),
+                  if (ticket.source == AuthorizationTicketSource.cw)
+                    ui.generateSection(
+                      title: texts.ticketCwMetadata,
+                      items: [
+                        ui.DecorationListItem(
+                          title: Text(texts.ticketSourceFormat),
+                          subtitle: Text(
+                            texts.ticketSourceCw(ticket.formatVersion ?? '3.0'),
                           ),
                         ),
+                        if (ticket.createdAt != null &&
+                            ticket.expiresAt != null)
+                          ui.DecorationListItem(
+                            title: Text(texts.ticketValidity),
+                            subtitle: Text(
+                              texts.ticketCwTimeRange(
+                                _formatDateTime(ticket.createdAt!),
+                                _formatDateTime(ticket.expiresAt!),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
+                  if (warningRows.isNotEmpty)
+                    ui.generateSection(
+                      title: texts.ticketWarnings,
+                      items: warningRows,
+                    ),
+                  if (_plan != null && _plan!.lua.isNotEmpty)
+                    ui.generateSection(
+                      title: texts.ticketLuaCleanup,
+                      items: [
+                        for (final edit in _plan!.lua)
+                          ui.DecorationListItem(
+                            title: Text(p.basename(edit.path)),
+                            subtitle: Text(
+                              texts.ticketLuaRemovalCount(
+                                edit.statements.length.toString(),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+                if (_records.isNotEmpty)
+                  ui.generateSection(
+                    title: texts.ticketRecords,
+                    items: [
+                      for (final record in _records) _recordRow(texts, record),
+                    ],
                   ),
               ],
             ),
-        ],
+            if (_dragging)
+              Positioned.fill(
+                child: ui.FileDropOverlay(
+                  message: texts.dropAuthorizationTicketFile,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

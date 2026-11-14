@@ -186,7 +186,7 @@
   "installedGamesAreReadFromSteamAppmanifestFilesLuaConfigurationsAreInTheFirstTab": "读取 Steam appmanifest 安装记录；Lua 配置位于第一个标签页。",
   "importLua": "导入 Lua",
   "chooseASteamFolderFirst": "先选择 Steam 目录",
-  "dropToImportLuaManifestsOrArchives": "松开以导入 Lua、清单或压缩包",
+  "dropToImportLuaManifestsOrArchives": "松开以导入 Lua、清单、压缩包或授权文件",
   "owned": "账号拥有",
   "tasks": "任务",
   "clearCompleted": "清除已结束任务",
@@ -372,9 +372,18 @@
   "coreAndPlugins": "内核与核心插件",
   "downloadsAndNetwork": "下载与网络",
   "cloudRedirectPlugin": "CloudRedirect 云存档插件",
+  "cloudRedirectUpdateAvailable": "CloudRedirect 有新版本",
+  "cloudRedirectVersion": "最新版本：{version}",
   "pluginManagement": "插件管理",
   "installOrUpdatePlugin": "安装或更新插件",
   "cloudRedirectPluginDescription": "由 OpenSteamTool 在 Steam 进程内加载，为入库游戏重定向云存档。",
+  "@cloudRedirectVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "kernelIntegration": "内核集成",
   "openSteamtoolCore": "OpenSteamTool 内核",
   "actions": "操作",
@@ -470,11 +479,10 @@
   "goldbergSettings": "Goldberg 设置",
   "goldbergDescription": "为此游戏下载、部署并配置 Goldberg 模拟器。",
   "goldbergSettingsFooter": "仅提供标准化的 Goldberg 部署；其他补丁包保持手动处理。",
-  "authorizationTicketDescription": "导入并校验票据，默认保留现有授权身份。",
+  "authorizationTicketDescription": "导入并校验 FlSteamLua TXT 或 CW 授权文件，默认保留现有授权身份。",
   "matchingLua": "对应 Lua",
   "matchingLuaFound": "已找到此游戏对应的 Lua 文件。",
   "matchingLuaMissing": "未找到对应 Lua 文件，仍可继续应用票据。",
-  "ticketActions": "授权操作",
   "networkSource": "网络来源",
   "selectedPatch": "已选择",
   "loadPatches": "加载补丁表",
@@ -764,26 +772,33 @@
   "importConfiguration": "导入配置",
   "existingConfigurationWillBeBackedUpBeforeReplacementContinue": "覆盖已有配置前将生成备份。继续？",
   "importGoldbergConfiguration": "导入 Goldberg 配置",
-  "authorizationTickets": "票据管理",
+  "authorizationTickets": "授权",
   "authorization": "授权",
-  "denuvoAuthorization": "D 加密票据管理",
-  "denuvoAuthorizationDescription": "提取、备份并管理 AppTicket 与 ETicket，授权身份由用户明确选择。",
-  "importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW": "导入 tickets.txt 后校验 AppID 和票据长度。本地备份使用当前 Windows 用户的 DPAPI 加密；只有点击写入时才修改 Steam 注册表。",
-  "importTicketsTxt": "导入 tickets.txt",
-  "importOneTicketFileAtATime": "请一次只导入一个 tickets.txt 文件。",
+  "authorizationInformation": "授权信息",
+  "noActiveAuthorization": "尚未导入授权文件。",
+  "ticketWarnings": "注意事项",
+  "ticketTools": "票据工具",
+  "ticketExport": "导出",
+  "ticketRecovery": "凭据回滚",
+  "useAuthorization": "使用授权",
+  "ticketRecords": "记录",
+  "ticketRecordApplied": "已使用",
+  "ticketRecordSummary": "{time} · {source} · AppID {appId}",
+  "ticketRecordOwner": "授权账号 {steamId}",
+  "ticketRecordWriteFailed": "授权已完成，但使用记录写入失败。",
+  "ticketRecordLoadFailed": "授权记录无法读取，记录文件可能已损坏。",
+  "ticketSourceText": "FlSteamLua TXT",
+  "denuvoAuthorization": "D 加密授权",
+  "denuvoAuthorizationDescription": "提取、导入并管理 AppTicket、ETicket 与使用记录，支持 TXT/CW 授权文件；授权身份由用户明确选择。",
+  "importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW": "导入 TXT 或 CW 授权文件后校验 AppID、授权身份和票据长度。应用时会自动加密备份将被替换的凭据；只有点击写入时才修改 Steam 注册表。",
+  "importTicketFile": "导入票据文件",
+  "importOneTicketFileAtATime": "请一次只导入一个票据文件。",
+  "dropAuthorizationTicketFile": "松开以导入授权文件",
+  "ticketFileTypeUnsupported": "仅支持导入 TXT 或 CW 授权文件。",
   "applyToSteam": "写入 Steam",
-  "saveTicketBackup": "保存加密票据备份",
-  "encryptedBackup": "加密备份",
   "exportPlaintextFile": "导出明文文件",
-  "encryptedBackups": "加密备份",
-  "noSavedTickets": "尚未保存授权资料。",
-  "loadTicket": "读取授权资料",
-  "load": "读取",
-  "deleteEncryptedBackup": "删除加密备份",
-  "deleteTicketBackup": "删除授权备份",
   "validateTicketFile": "校验授权资料",
   "applySteamTicket": "应用票据",
-  "thisReplacesExistingAppticketAndEticketValuesForThisGame": "将备份并替换此游戏的两张票据，默认保留缓存授权身份。",
   "applyTicket": "写入票据",
   "exportPlaintextTicket": "导出明文授权",
   "exportTicket": "导出授权资料",
@@ -1764,10 +1779,30 @@
   "currentSteamLoginAccount": "当前 Steam 登录账号",
   "ticketOwnerAccount": "票据所属账号",
   "cachedAuthorizationIdentity": "此游戏缓存的授权身份",
+  "ticketCwMetadata": "CW 授权信息",
+  "ticketSourceFormat": "授权文件格式",
+  "ticketSourceCw": "CloudRedirect CW {version}",
+  "ticketValidity": "授权有效期",
+  "ticketCwTimeRange": "{created} 创建 · {expires} 到期",
+  "ticketCwExpiredLabel": "CW 授权已过期",
+  "ticketCwExpired": "该 CW 授权已于 {expires} 到期。票据仍可导入，但能否完成授权需要实际启动游戏验证。",
+  "ticketCwDecryptFailed": "无法解密 CW 授权文件。文件可能已损坏或使用了不兼容的加密格式。",
+  "ticketCwUnsupportedVersion": "不支持此 CW 授权文件的版本。",
+  "ticketCwInvalidFile": "CW 授权文件格式无效，缺少或无法校验 AppID、SteamID 与票据数据。",
+  "exportCwTicket": "导出为 CW 授权文件",
+  "ticketExportFormat": "提取文件格式",
+  "ticketFormatTxt": "TXT 明文",
+  "ticketFormatCw": "CW 加密",
+  "ticketExtractionFormatDescription": "TXT 便于查看；CW 使用 AES-256 加密，适合在 FlSteamLua 与其他兼容工具之间传递，有效期为 30 分钟。",
   "ticketIdentityNotSet": "未设置",
   "ticketAccountUnavailable": "未登录或暂无法读取",
   "applyTicketPreserveIdentity": "应用票据，保留现有身份",
+  "ticketIdentityAction": "授权身份处理",
+  "ticketIdentityPreserve": "保留现有缓存身份",
+  "ticketIdentityPreserveDescription": "只替换两张票据，不修改注册表中的 SteamID。",
   "syncAuthorizationIdentity": "同时将授权身份设为 {steamId}",
+  "ticketIdentityClear": "清除缓存授权身份",
+  "ticketIdentityClearDescription": "删除注册表中的 SteamID，让内核根据本次票据确定身份。这可能影响按 SteamID 分目录的存档。",
   "ticketIdentitySaveWarning": "修改授权身份可能影响按 SteamID 分目录的游戏存档。",
   "ticketCachedIdentityWarning": "缓存授权身份与票据所属账号不一致。保留现有身份可能影响授权；是否完成授权需要实际启动游戏验证。",
   "ticketIdentityWarningLabel": "身份差异",
@@ -1786,6 +1821,50 @@
   "ticketWriteNotVerified": "凭据读回校验失败，已尝试恢复原值。",
   "ticketRollbackIncomplete": "操作失败且未能完整回滚，请使用加密备份恢复整组凭据与 Lua。",
   "ticketOperationBusy": "另一项凭据操作尚未完成。",
+  "@ticketRecordSummary": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketRecordOwner": {
+    "placeholders": {
+      "steamId": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketSourceCw": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketCwTimeRange": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      },
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketCwExpired": {
+    "placeholders": {
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
   "@syncAuthorizationIdentity": {
     "placeholders": {
       "steamId": {

@@ -29,6 +29,7 @@ class CloudPluginStatus {
     this.size = 0,
     this.modifiedAt,
     this.version,
+    this.managedVersion,
   });
 
   final bool installed;
@@ -37,6 +38,7 @@ class CloudPluginStatus {
   final int size;
   final DateTime? modifiedAt;
   final String? version;
+  final String? managedVersion;
 }
 
 enum CloudSaveLocation { folder, cache, remote }

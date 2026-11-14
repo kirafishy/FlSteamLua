@@ -23,6 +23,7 @@ export 'elastic_press.dart';
 export 'edge_fade.dart';
 export 'fade_box.dart';
 export 'feedback.dart';
+export 'file_drop_overlay.dart';
 export 'filled_input_theme.dart';
 export 'foot_bar.dart';
 export 'font.dart';

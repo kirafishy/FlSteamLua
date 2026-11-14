@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ class CloudRedirectPluginPage extends StatefulWidget {
 
 class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   CloudPluginStatus? _status;
+  String? _latestVersion;
   bool _busy = false;
   String? _error;
 
@@ -47,8 +49,18 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       await widget.service.refresh(includeRemote: false);
       final status = await widget.service.inspectPlugin();
       if (mounted) setState(() => _status = status);
+      unawaited(_loadLatestVersion());
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
+    }
+  }
+
+  Future<void> _loadLatestVersion() async {
+    try {
+      final version = await widget.service.latestPluginVersion();
+      if (mounted) setState(() => _latestVersion = version);
+    } catch (_) {
+      if (mounted) setState(() => _latestVersion = null);
     }
   }
 
@@ -229,6 +241,10 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    final updateAvailable =
+        status?.installed == true &&
+        _latestVersion != null &&
+        status?.managedVersion != _latestVersion;
     return ui.CommonScaffold(
       title: context.l10n.cloudRedirectPlugin,
       isLoading: _busy,
@@ -264,7 +280,9 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
                 title: Text(context.l10n.cloudRedirectPlugin),
                 subtitle: Text(
-                  status?.version ?? context.l10n.cloudNotRuntimeVerified,
+                  status?.managedVersion ??
+                      status?.version ??
+                      context.l10n.cloudNotRuntimeVerified,
                 ),
                 onPressed: status?.installed == true ? _details : null,
                 trailing: status == null
@@ -286,6 +304,23 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                   trailing: ui.CommonSwitch(
                     value: status.enabled,
                     onChanged: _busy || !status.installed ? null : _toggle,
+                  ),
+                ),
+              if (updateAvailable)
+                ui.DecorationListItem(
+                  key: const ValueKey('cloud-redirect-update'),
+                  leading: const ui.GlyphIcon(
+                    ui.AppGlyphs.cloudDownload,
+                    size: 20,
+                  ),
+                  title: Text(context.l10n.cloudRedirectUpdateAvailable),
+                  subtitle: Text(
+                    context.l10n.cloudRedirectVersion(_latestVersion!),
+                  ),
+                  onPressed: _busy ? null : _installOrUpdate,
+                  trailing: const ui.GlyphIcon(
+                    ui.AppGlyphs.chevronForward,
+                    size: 18,
                   ),
                 ),
             ],

@@ -13,6 +13,7 @@ import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../achievements/achievement_service.dart';
+import '../patching/cw_authorization.dart';
 import '../patching/ticket_authorization.dart';
 import '../patching/ticket_page.dart';
 import '../steam_protocol/steam_protocol_service.dart';
@@ -452,18 +453,16 @@ class DenuvoExtractionPage extends StatefulWidget {
 
 class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
   late final TextEditingController _appId;
-  late final TicketAuthorizationStore _tickets;
   final List<_ExtractionLog> _logs = [];
   String? _resultFile;
   AuthorizationTicket? _resultTicket;
   bool _busy = false;
-  bool _saveEncrypted = true;
+  bool _exportCw = false;
 
   @override
   void initState() {
     super.initState();
     _appId = TextEditingController(text: widget.game?.appId.toString() ?? '');
-    _tickets = TicketAuthorizationStore(paths: widget.paths);
   }
 
   @override
@@ -512,11 +511,22 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
           eTicket: base64Decode(tickets.encryptedTicketBase64),
         );
         final file = File(
-          widget.paths.file(p.join('cache', 'denuvo', '$id', 'tickets.txt')),
+          widget.paths.file(
+            p.join(
+              'cache',
+              'denuvo',
+              '$id',
+              _exportCw ? '$id.cw' : 'tickets.txt',
+            ),
+          ),
         );
         await file.parent.create(recursive: true);
-        await file.writeAsString(ticket.exportText(), flush: true);
-        if (_saveEncrypted) await _tickets.save(ticket);
+        await file.writeAsBytes(
+          _exportCw
+              ? CwAuthorizationFile.encode(ticket)
+              : utf8.encode(ticket.exportText()),
+          flush: true,
+        );
         return (path: file.path, ticket: ticket);
       }, appId: id);
       if (!mounted) return;
@@ -665,17 +675,32 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(texts.saveTicketBackup),
-                    const Spacer(),
-                    ui.CommonSwitch(
-                      value: _saveEncrypted,
-                      onChanged: _busy
-                          ? null
-                          : (value) => setState(() => _saveEncrypted = value),
-                    ),
-                  ],
+                Text(
+                  texts.ticketExportFormat,
+                  style: ui.AppTextStyle.subheadline.of(
+                    context,
+                    emphasized: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                IgnorePointer(
+                  ignoring: _busy,
+                  child: ui.SegmentedControl<bool>(
+                    key: const ValueKey('ticket-extraction-format'),
+                    segments: [
+                      (false, texts.ticketFormatTxt),
+                      (true, texts.ticketFormatCw),
+                    ],
+                    value: _exportCw,
+                    onChanged: (value) => setState(() => _exportCw = value),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  texts.ticketExtractionFormatDescription,
+                  style: ui.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: context.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 18),
                 Align(

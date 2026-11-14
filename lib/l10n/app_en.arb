@@ -284,7 +284,7 @@
   "installedGamesAreReadFromSteamAppmanifestFilesLuaConfigurationsAreInTheFirstTab": "Installed games are read from Steam appmanifest files. Lua configurations are in the first tab.",
   "importLua": "Import Lua",
   "chooseASteamFolderFirst": "Choose a Steam folder first",
-  "dropToImportLuaManifestsOrArchives": "Drop to import Lua, manifests or archives",
+  "dropToImportLuaManifestsOrArchives": "Drop to import Lua, manifests, archives or authorization files",
   "owned": "Owned",
   "tasks": "Tasks",
   "clearCompleted": "Clear finished tasks",
@@ -515,9 +515,18 @@
   "coreAndPlugins": "Core and plugins",
   "downloadsAndNetwork": "Downloads and network",
   "cloudRedirectPlugin": "CloudRedirect save plugin",
+  "cloudRedirectUpdateAvailable": "CloudRedirect update available",
+  "cloudRedirectVersion": "Latest version: {version}",
   "pluginManagement": "Plugin management",
   "installOrUpdatePlugin": "Install or update plugin",
   "cloudRedirectPluginDescription": "Loaded by OpenSteamTool inside Steam to redirect cloud saves for added games.",
+  "@cloudRedirectVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "kernelIntegration": "Kernel integration",
   "openSteamtoolCore": "OpenSteamTool core",
   "actions": "Actions",
@@ -648,11 +657,10 @@
   "goldbergSettings": "Goldberg settings",
   "goldbergDescription": "Download, deploy and configure the Goldberg emulator for this game.",
   "goldbergSettingsFooter": "Only the standardized Goldberg deployment is automated. Generic patch archives remain manual.",
-  "authorizationTicketDescription": "Import and verify tickets while preserving the existing authorization identity by default.",
+  "authorizationTicketDescription": "Import and verify FlSteamLua TXT or CW authorization files while preserving the existing identity by default.",
   "matchingLua": "Matching Lua",
   "matchingLuaFound": "A matching Lua file was found for this game.",
   "matchingLuaMissing": "No matching Lua file was found. The ticket can still be applied.",
-  "ticketActions": "Ticket actions",
   "networkSource": "Network source",
   "selectedPatch": "Selected",
   "loadPatches": "Load patches",
@@ -942,26 +950,33 @@
   "importConfiguration": "Import configuration",
   "existingConfigurationWillBeBackedUpBeforeReplacementContinue": "Existing configuration will be backed up before replacement. Continue?",
   "importGoldbergConfiguration": "Import Goldberg configuration",
-  "authorizationTickets": "Ticket management",
+  "authorizationTickets": "Authorization",
   "authorization": "Authorization",
-  "denuvoAuthorization": "Denuvo ticket management",
-  "denuvoAuthorizationDescription": "Extract, back up and manage AppTicket and ETicket. Changing authorization identity requires an explicit selection.",
-  "importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW": "Imported tickets.txt files are checked for AppID and payload lengths. Local backups use current-user Windows DPAPI; the Steam registry changes only when you apply a ticket.",
-  "importTicketsTxt": "Import tickets.txt",
-  "importOneTicketFileAtATime": "Import one tickets.txt file at a time.",
+  "authorizationInformation": "Authorization details",
+  "noActiveAuthorization": "No authorization file is loaded.",
+  "ticketWarnings": "Attention",
+  "ticketTools": "Ticket tools",
+  "ticketExport": "Export",
+  "ticketRecovery": "Credential rollback",
+  "useAuthorization": "Use authorization",
+  "ticketRecords": "Records",
+  "ticketRecordApplied": "Applied",
+  "ticketRecordSummary": "{time} · {source} · AppID {appId}",
+  "ticketRecordOwner": "Authorization account {steamId}",
+  "ticketRecordWriteFailed": "Authorization was applied, but the usage record could not be saved.",
+  "ticketRecordLoadFailed": "Authorization records could not be read. The record file may be damaged.",
+  "ticketSourceText": "FlSteamLua TXT",
+  "denuvoAuthorization": "Denuvo authorization",
+  "denuvoAuthorizationDescription": "Extract, import and manage AppTicket, ETicket and usage records in TXT or CW authorization files. Changing authorization identity requires an explicit selection.",
+  "importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW": "Imported TXT or CW authorization files are checked for AppID, identity and payload lengths. Applying a ticket automatically creates an encrypted backup of the credentials being replaced; the Steam registry changes only on apply.",
+  "importTicketFile": "Import ticket file",
+  "importOneTicketFileAtATime": "Import one ticket file at a time.",
+  "dropAuthorizationTicketFile": "Drop to import an authorization file",
+  "ticketFileTypeUnsupported": "Only TXT or CW authorization files are supported.",
   "applyToSteam": "Apply to Steam",
-  "saveTicketBackup": "Save encrypted ticket backup",
-  "encryptedBackup": "Encrypted backup",
   "exportPlaintextFile": "Export plaintext file",
-  "encryptedBackups": "Encrypted backups",
-  "noSavedTickets": "No saved tickets.",
-  "loadTicket": "Load ticket",
-  "load": "Load",
-  "deleteEncryptedBackup": "Delete encrypted backup",
-  "deleteTicketBackup": "Delete ticket backup",
   "validateTicketFile": "Validate ticket file",
   "applySteamTicket": "Apply tickets",
-  "thisReplacesExistingAppticketAndEticketValuesForThisGame": "Back up and replace the two tickets for this game, preserving its cached authorization identity by default.",
   "applyTicket": "Write tickets",
   "exportPlaintextTicket": "Export plaintext ticket",
   "exportTicket": "Export ticket",
@@ -2122,10 +2137,30 @@
   "currentSteamLoginAccount": "Current Steam account",
   "ticketOwnerAccount": "Ticket owner",
   "cachedAuthorizationIdentity": "Cached authorization identity for this game",
+  "ticketCwMetadata": "CW authorization",
+  "ticketSourceFormat": "Authorization file format",
+  "ticketSourceCw": "CloudRedirect CW {version}",
+  "ticketValidity": "Authorization window",
+  "ticketCwTimeRange": "Created {created} · expires {expires}",
+  "ticketCwExpiredLabel": "CW authorization expired",
+  "ticketCwExpired": "This CW authorization expired on {expires}. The tickets can still be imported, but only starting the game can confirm whether authorization succeeds.",
+  "ticketCwDecryptFailed": "The CW authorization file could not be decrypted. It may be damaged or use an incompatible encryption format.",
+  "ticketCwUnsupportedVersion": "This CW authorization file version is not supported.",
+  "ticketCwInvalidFile": "The CW authorization file is invalid or its AppID, SteamID and ticket data could not be verified.",
+  "exportCwTicket": "Export as CW authorization",
+  "ticketExportFormat": "Extracted file format",
+  "ticketFormatTxt": "TXT plaintext",
+  "ticketFormatCw": "CW encrypted",
+  "ticketExtractionFormatDescription": "TXT is easy to inspect. CW uses AES-256 encryption for transfer to FlSteamLua and compatible tools and is valid for 30 minutes.",
   "ticketIdentityNotSet": "Not set",
   "ticketAccountUnavailable": "Not signed in or unavailable",
   "applyTicketPreserveIdentity": "Apply tickets, preserve identity",
+  "ticketIdentityAction": "Authorization identity",
+  "ticketIdentityPreserve": "Preserve cached identity",
+  "ticketIdentityPreserveDescription": "Replace only the two tickets without changing the registry SteamID.",
   "syncAuthorizationIdentity": "Also set authorization identity to {steamId}",
+  "ticketIdentityClear": "Clear cached authorization identity",
+  "ticketIdentityClearDescription": "Delete the registry SteamID so the core derives identity from this ticket. This may affect saves stored in SteamID-specific directories.",
   "ticketIdentitySaveWarning": "Changing the authorization identity may affect game saves stored in SteamID-specific directories.",
   "ticketCachedIdentityWarning": "The cached authorization identity differs from the ticket owner. Preserving it may affect authorization; only starting the game can confirm authorization.",
   "ticketIdentityWarningLabel": "Identity mismatch",
@@ -2144,6 +2179,50 @@
   "ticketWriteNotVerified": "Credential read-back verification failed; restoration of the previous values was attempted.",
   "ticketRollbackIncomplete": "The operation failed and rollback was incomplete. Restore the full credential set and Lua files from the encrypted backup.",
   "ticketOperationBusy": "Another credential operation is still running.",
+  "@ticketRecordSummary": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "source": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketRecordOwner": {
+    "placeholders": {
+      "steamId": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketSourceCw": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketCwTimeRange": {
+    "placeholders": {
+      "created": {
+        "type": "String"
+      },
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
+  "@ticketCwExpired": {
+    "placeholders": {
+      "expires": {
+        "type": "String"
+      }
+    }
+  },
   "@syncAuthorizationIdentity": {
     "placeholders": {
       "steamId": {

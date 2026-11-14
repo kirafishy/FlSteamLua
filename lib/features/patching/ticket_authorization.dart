@@ -19,10 +19,18 @@ class AuthorizationTicket {
     required this.steamId,
     required this.appTicket,
     required this.eTicket,
+    this.source = AuthorizationTicketSource.text,
+    this.formatVersion,
+    this.createdAt,
+    this.expiresAt,
   });
   final int appId;
   final BigInt steamId;
   final Uint8List appTicket, eTicket;
+  final AuthorizationTicketSource source;
+  final String? formatVersion;
+  final DateTime? createdAt;
+  final DateTime? expiresAt;
 
   String exportText() =>
       'appid: $appId\nappticket (${appTicket.length} bytes): ${_hex(appTicket)}\neticket (${eTicket.length} bytes): ${_hex(eTicket)}\n';
@@ -91,18 +99,23 @@ class AuthorizationTicket {
         'Ticket file requires AppID, AppTicket and ETicket',
       );
     }
-    if (app.length < 20 || encrypted.isEmpty) {
+    return _validated(appId: appId, appTicket: app, eTicket: encrypted);
+  }
+
+  static AuthorizationTicket _validated({
+    required int appId,
+    required Uint8List appTicket,
+    required Uint8List eTicket,
+    AuthorizationTicketSource source = AuthorizationTicketSource.text,
+    String? formatVersion,
+    DateTime? createdAt,
+    DateTime? expiresAt,
+  }) {
+    if (appTicket.length < 20 || eTicket.isEmpty) {
       throw const FormatException('Ticket payload is too short');
     }
-    final data = ByteData.sublistView(app);
-    var embedded = false;
-    for (var offset = 0; offset + 4 <= app.length; offset += 4) {
-      if (data.getUint32(offset, Endian.little) == appId) {
-        embedded = true;
-        break;
-      }
-    }
-    if (!embedded) {
+    final data = ByteData.sublistView(appTicket);
+    if (_locateEmbeddedAppId(data, appTicket.length, appId) < 0) {
       throw const FormatException(
         'AppTicket does not contain the declared AppID',
       );
@@ -116,14 +129,60 @@ class AuthorizationTicket {
     return AuthorizationTicket(
       appId: appId,
       steamId: steamId,
-      appTicket: app,
-      eTicket: encrypted,
+      appTicket: Uint8List.fromList(appTicket),
+      eTicket: Uint8List.fromList(eTicket),
+      source: source,
+      formatVersion: formatVersion,
+      createdAt: createdAt,
+      expiresAt: expiresAt,
     );
   }
+
+  static int _locateEmbeddedAppId(ByteData data, int length, int appId) {
+    if (length >= 8) {
+      final offset = data.getUint32(0, Endian.little);
+      final declaredLength = data.getUint32(4, Endian.little);
+      if (declaredLength == 4 &&
+          offset <= length - 4 &&
+          data.getUint32(offset, Endian.little) == appId) {
+        return offset;
+      }
+    }
+    if (length >= 20 && data.getUint32(16, Endian.little) == appId) {
+      return 16;
+    }
+    for (var offset = 0; offset <= length - 4; offset++) {
+      if (offset != 16 && data.getUint32(offset, Endian.little) == appId) {
+        return offset;
+      }
+    }
+    return -1;
+  }
+
+  static AuthorizationTicket fromCw({
+    required int appId,
+    required Uint8List appTicket,
+    required Uint8List eTicket,
+    required String formatVersion,
+    required DateTime createdAt,
+    required DateTime expiresAt,
+  }) => _validated(
+    appId: appId,
+    appTicket: appTicket,
+    eTicket: eTicket,
+    source: AuthorizationTicketSource.cw,
+    formatVersion: formatVersion,
+    createdAt: createdAt,
+    expiresAt: expiresAt,
+  );
 
   static String _hex(Uint8List bytes) =>
       bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
 }
+
+enum AuthorizationTicketSource { text, cw }
+
+enum TicketIdentityUpdate { preserve, ticket, clear }
 
 abstract interface class TicketRegistry {
   Map<String, Uint8List?> read(int appId);
@@ -251,51 +310,6 @@ class TicketAuthorizationStore {
   final Future<void> Function(File, List<int>) _writeFile;
   bool _mutating = false;
 
-  Future<void> save(AuthorizationTicket ticket) async {
-    final file = File(
-      paths.file(p.join('data', 'tickets', '${ticket.appId}.json')),
-    );
-    await file.parent.create(recursive: true);
-    final encrypted = _protect(ticket.exportText());
-    await file.writeAsString(
-      jsonEncode({
-        'version': 1,
-        'appId': ticket.appId,
-        'steamId': ticket.steamId.toString(),
-        'savedAt': DateTime.now().toUtc().toIso8601String(),
-        'payload': encrypted,
-      }),
-      flush: true,
-    );
-  }
-
-  Future<List<int>> list() async {
-    final directory = paths.directory(p.join('data', 'tickets'));
-    if (!await directory.exists()) return [];
-    final result = <int>[];
-    await for (final file in directory.list()) {
-      if (file is! File || p.extension(file.path) != '.json') continue;
-      final appId = int.tryParse(p.basenameWithoutExtension(file.path));
-      if (appId != null) result.add(appId);
-    }
-    return result..sort();
-  }
-
-  Future<AuthorizationTicket> load(int appId) async {
-    final json = jsonDecode(
-      await File(
-        paths.file(p.join('data', 'tickets', '$appId.json')),
-      ).readAsString(),
-    );
-    if (json is! Map || json['appId'] != appId || json['payload'] is! String) {
-      throw const FormatException('Invalid saved ticket');
-    }
-    return AuthorizationTicket.parse(_unprotect(json['payload'] as String));
-  }
-
-  Future<void> delete(int appId) =>
-      File(paths.file(p.join('data', 'tickets', '$appId.json'))).delete();
-
   TicketCredentials credentials(int appId) {
     final tickets = registry.read(appId);
     return TicketCredentials(
@@ -329,7 +343,7 @@ class TicketAuthorizationStore {
 
   Future<TicketApplyResult> apply(
     AuthorizationTicket ticket, {
-    bool synchronizeIdentity = false,
+    TicketIdentityUpdate identityUpdate = TicketIdentityUpdate.preserve,
     TicketApplyPlan? plan,
   }) => _exclusive(() async {
     final ready = plan ?? await prepare(ticket);
@@ -347,16 +361,19 @@ class TicketAuthorizationStore {
     final next = TicketCredentials(
       appTicket: ticket.appTicket,
       eTicket: ticket.eTicket,
-      steamId: synchronizeIdentity
-          ? ticket.steamId.toString()
-          : ready.before.steamId,
+      steamId: switch (identityUpdate) {
+        TicketIdentityUpdate.preserve => ready.before.steamId,
+        TicketIdentityUpdate.ticket => ticket.steamId.toString(),
+        TicketIdentityUpdate.clear => null,
+      },
     );
+    final modifyIdentity = identityUpdate != TicketIdentityUpdate.preserve;
     await _replace(
       ticket.appId,
       ready.before,
       next,
       ready.lua,
-      modifyIdentity: synchronizeIdentity,
+      modifyIdentity: modifyIdentity,
     );
     return TicketApplyResult(
       backup: backup,

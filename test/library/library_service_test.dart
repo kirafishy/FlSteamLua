@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:ffi/ffi.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
@@ -9,6 +10,8 @@ import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:win32/win32.dart'
+    show FILE_ATTRIBUTE_READONLY, GetFileAttributes;
 
 void main() {
   late Directory fixture;
@@ -690,6 +693,25 @@ void main() {
     expect(content, contains('OtherSetting=keep'));
     expect(content, contains('BootStrapperForceSelfUpdate=disable'));
     expect(content, isNot(contains('BootStrapperInhibitAll')));
+    if (Platform.isWindows) {
+      int attributes() {
+        final path = config.path.toNativeUtf16();
+        try {
+          return GetFileAttributes(path);
+        } finally {
+          calloc.free(path);
+        }
+      }
+
+      expect(attributes() & FILE_ATTRIBUTE_READONLY, isNot(0));
+      final restored = await library.setSteamUpdateControl(
+        const SteamUpdateControlSettings(),
+      );
+      expect(restored.disableUpdateCheck, isFalse);
+      expect(restored.disableForcedUpdate, isFalse);
+      expect(attributes() & FILE_ATTRIBUTE_READONLY, 0);
+      expect(await config.readAsString(), contains('OtherSetting=keep'));
+    }
   });
 
   test('Steam lifecycle actions start, stop and restart the client', () async {

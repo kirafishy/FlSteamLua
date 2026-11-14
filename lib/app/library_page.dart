@@ -5,7 +5,6 @@ import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
 
 import '../core/game_entry.dart';
 import '../core/settings_store.dart';
@@ -14,7 +13,7 @@ import '../features/content_sources/content_import_dialog.dart';
 import '../features/library/lua_editor_page.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/network/network_cover_image.dart';
-import '../features/patching/ticket_authorization.dart';
+import '../features/patching/cw_authorization.dart';
 import '../features/patching/ticket_page.dart';
 import '../features/store/store_service.dart';
 import '../ui/ui.dart' as ui;
@@ -45,13 +44,11 @@ Future<void> importLibraryFiles(
           'tar',
           'tgz',
           'gz',
-          'txt',
+          ...authorizationTicketExtensions,
         ],
       ))?.paths.whereType<String>().toList();
   if (sources == null || sources.isEmpty || !context.mounted) return;
-  final ticketSources = sources
-      .where((path) => p.extension(path).toLowerCase() == '.txt')
-      .toList();
+  final ticketSources = sources.where(isAuthorizationTicketFile).toList();
   if (ticketSources.isNotEmpty) {
     if (sources.length != 1) {
       ui.showAppError(
@@ -65,7 +62,10 @@ Future<void> importLibraryFiles(
       if (ticketFile.lengthSync() > 2 * 1024 * 1024) {
         throw const FormatException('Ticket file exceeds 2 MiB');
       }
-      final ticket = AuthorizationTicket.parse(ticketFile.readAsStringSync());
+      final ticket = parseAuthorizationTicketFile(
+        ticketFile.path,
+        ticketFile.readAsBytesSync(),
+      );
       if (!context.mounted) return;
       final game =
           services.library.games
@@ -86,7 +86,19 @@ Future<void> importLibraryFiles(
         ),
       );
     } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
+      if (!context.mounted) return;
+      if (error is CwAuthorizationException) {
+        final texts = context.l10n;
+        final message = switch (error.failure) {
+          CwAuthorizationFailure.decrypt => texts.ticketCwDecryptFailed,
+          CwAuthorizationFailure.unsupportedVersion =>
+            texts.ticketCwUnsupportedVersion,
+          CwAuthorizationFailure.invalidFile => texts.ticketCwInvalidFile,
+        };
+        ui.showAppError(context, FormatException(message));
+      } else {
+        ui.showAppError(context, error);
+      }
     }
     return;
   }
@@ -1340,7 +1352,6 @@ class _LibraryPageState extends State<LibraryPage> {
       final scopeGames = _scopeGames(library);
       final games = _filtered(library);
       final filtering = _search.text.trim().isNotEmpty || _filter != 'all';
-      final colors = Theme.of(context).colorScheme;
       return ui.CommonScaffold(
         title: _scope == 0 ? context.l10n.luaLibrary : context.l10n.steamGames,
         titleMenuItems: [
@@ -1447,42 +1458,12 @@ class _LibraryPageState extends State<LibraryPage> {
                       ),
                       if (_dragging)
                         Positioned.fill(
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.primaryContainer.withValues(
-                                  alpha: .95,
-                                ),
-                                border: Border.all(
-                                  color: colors.primary,
-                                  width: 2,
-                                ),
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              child: Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    ui.GlyphIcon(
-                                      ui.AppGlyphs.upload,
-                                      size: 44,
-                                      color: colors.primary,
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      library.steamPath == null
-                                          ? context.l10n.chooseASteamFolderFirst
-                                          : context
-                                                .l10n
-                                                .dropToImportLuaManifestsOrArchives,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleLarge,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: ui.FileDropOverlay(
+                            message: library.steamPath == null
+                                ? context.l10n.chooseASteamFolderFirst
+                                : context
+                                      .l10n
+                                      .dropToImportLuaManifestsOrArchives,
                           ),
                         ),
                     ],

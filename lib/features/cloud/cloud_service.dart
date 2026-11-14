@@ -75,6 +75,7 @@ class CloudService extends ChangeNotifier {
   final RemoteStore? _remoteOverride;
   late final CloudCredentialStore credentials;
   late final CloudOAuth oauth;
+  static final _pluginMetadataFile = 'data/cloud-redirect-plugin.json';
   static const providers = [
     'folder',
     'gdrive',
@@ -467,7 +468,19 @@ class CloudService extends ChangeNotifier {
     final tokenPaths = Map<String, dynamic>.from(
       config['token_paths'] as Map? ?? {},
     );
-    if (selected != 'folder') tokenPaths[selected] = credentials.path(selected);
+    if (selected != 'folder') {
+      for (final provider in const [
+        'gdrive',
+        'onedrive',
+        'r2',
+        's3',
+        'webdav',
+      ]) {
+        if (provider == selected || tokenPaths.containsKey(provider)) {
+          tokenPaths[provider] = credentials.path(provider);
+        }
+      }
+    }
     await _writeConfig({
       'provider': selected,
       'sync_path': syncPath,
@@ -514,6 +527,7 @@ class CloudService extends ChangeNotifier {
       );
     }
     final stat = await file.stat();
+    final metadata = await _readPluginMetadata();
     return CloudPluginStatus(
       installed: true,
       enabled: _tomlValue(config.$2, 'cloud', 'enabled') == 'true',
@@ -521,7 +535,34 @@ class CloudService extends ChangeNotifier {
       size: stat.size,
       modifiedAt: stat.modified,
       version: await _pluginVersion(file),
+      managedVersion: metadata?['tag'] as String?,
     );
+  }
+
+  Future<String> latestPluginVersion() async {
+    final response = await client
+        .get(
+          Uri.parse(
+            'https://api.github.com/repos/huanyuejue/CloudRedirect/'
+            'releases/latest',
+          ),
+          headers: const {
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'FlSteamLua',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'CloudRedirect release lookup HTTP ${response.statusCode}',
+      );
+    }
+    final value = jsonDecode(utf8.decode(response.bodyBytes));
+    final tag = value is Map ? value['tag_name'] : null;
+    if (tag is! String || tag.trim().isEmpty) {
+      throw const FormatException('Invalid CloudRedirect release response');
+    }
+    return tag.trim();
   }
 
   DateTime? _versionStamp;
@@ -588,8 +629,11 @@ class CloudService extends ChangeNotifier {
       throw StateError('Select a valid Steam directory first');
     }
     context?.report('Downloading CloudRedirect native library');
-    const base =
-        'https://github.com/huanyuejue/CloudRedirect/releases/latest/download';
+    final tag = await latestPluginVersion();
+    final encodedTag = Uri.encodeComponent(tag);
+    final base =
+        'https://github.com/huanyuejue/CloudRedirect/releases/download/'
+        '$encodedTag';
     final checksums = await client
         .get(Uri.parse('$base/cloud_redirect.dll.sha256'))
         .timeout(const Duration(seconds: 30));
@@ -630,6 +674,16 @@ class CloudService extends ChangeNotifier {
       await existing.copy(backup.path);
     }
     await atomicWrite(existing, response.bodyBytes);
+    await atomicWrite(
+      File(paths.file(_pluginMetadataFile)),
+      utf8.encode(
+        jsonEncode({
+          'tag': tag,
+          'sha256': expected,
+          'installedAt': DateTime.now().toUtc().toIso8601String(),
+        }),
+      ),
+    );
     await Directory(syncPath).create(recursive: true);
     await _writeConfig({
       'provider': provider,
@@ -637,6 +691,16 @@ class CloudService extends ChangeNotifier {
       'auto_update_dll': false,
     });
     await refresh(includeRemote: false);
+  }
+
+  Future<Map<String, dynamic>?> _readPluginMetadata() async {
+    final file = File(paths.file(_pluginMetadataFile));
+    if (!await file.exists()) return null;
+    final value = jsonDecode(await file.readAsString());
+    if (value is! Map<String, dynamic> || value['tag'] is! String) {
+      return null;
+    }
+    return value;
   }
 
   Future<void> enableRedirect({TaskContext? context}) async {

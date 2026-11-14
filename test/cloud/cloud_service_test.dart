@@ -281,16 +281,27 @@ void main() {
           jsonDecode(await config.readAsString()) as Map<String, dynamic>;
       expect(current['other_native_key'], 42);
       expect(current['token_paths']['s3'], service.credentials.path('s3'));
+      (current['token_paths'] as Map<String, dynamic>)['s3'] =
+          r'Z:\missing-user\s3_credentials.json';
+      await config.writeAsString(jsonEncode(current));
+      await service.loadProfiles();
+      expect(
+        (await service.storageValues('current'))['secret_access_key'],
+        'secret',
+      );
     },
   );
 
   test('enable validates DLL checksum and preserves unrelated TOML', () async {
     final bytes = [77, 90, 1, 2, 3];
-    final client = MockClient(
-      (request) async => request.url.path.endsWith('.sha256')
+    final client = MockClient((request) async {
+      if (request.url.host == 'api.github.com') {
+        return http.Response(jsonEncode({'tag_name': 'v2.0.0'}), 200);
+      }
+      return request.url.path.endsWith('.sha256')
           ? http.Response('${sha256.convert(bytes)} cloud_redirect.dll', 200)
-          : http.Response.bytes(bytes, 200),
-    );
+          : http.Response.bytes(bytes, 200);
+    });
     final other = CloudService(
       paths: paths,
       settings: settings,
@@ -319,6 +330,7 @@ void main() {
     expect(installed.installed, isTrue);
     expect(installed.enabled, isTrue);
     expect(installed.size, bytes.length);
+    expect(installed.managedVersion, 'v2.0.0');
     await other.disableRedirect();
     expect(other.status.enabled, isFalse);
     await other.removePlugin();
@@ -332,11 +344,14 @@ void main() {
     final other = CloudService(
       paths: paths,
       settings: settings,
-      client: MockClient(
-        (request) async => request.url.path.endsWith('.sha256')
+      client: MockClient((request) async {
+        if (request.url.host == 'api.github.com') {
+          return http.Response(jsonEncode({'tag_name': 'v2.0.0'}), 200);
+        }
+        return request.url.path.endsWith('.sha256')
             ? http.Response('0' * 64, 200)
-            : http.Response.bytes([77, 90], 200),
-      ),
+            : http.Response.bytes([77, 90], 200);
+      }),
       configDirectory: service.configDirectory,
       credentialCodec: codec,
     );

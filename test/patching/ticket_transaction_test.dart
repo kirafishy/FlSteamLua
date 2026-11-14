@@ -99,7 +99,10 @@ void main() {
     () async {
       registry.values['AppTicket'] = Uint8List.fromList([1, 2, 3]);
       registry.steamId = null;
-      final result = await store.apply(ticket, synchronizeIdentity: true);
+      final result = await store.apply(
+        ticket,
+        identityUpdate: TicketIdentityUpdate.ticket,
+      );
       expect(registry.steamId, '222');
       expect(result.identityMismatch, isFalse);
       final reloaded = TicketAuthorizationStore(
@@ -119,6 +122,31 @@ void main() {
     },
   );
 
+  test(
+    'explicit identity clear removes SteamID and restores it as one set',
+    () async {
+      registry.values['AppTicket'] = Uint8List.fromList([1, 2, 3]);
+      registry.values['ETicket'] = Uint8List.fromList([4]);
+      registry.steamId = '111';
+      final applied = await store.apply(
+        ticket,
+        identityUpdate: TicketIdentityUpdate.clear,
+      );
+
+      expect(registry.steamId, isNull);
+      expect(registry.values['AppTicket'], ticket.appTicket);
+      expect(registry.values['ETicket'], ticket.eTicket);
+      expect(applied.identityMismatch, isFalse);
+
+      await store.restoreCredentials(
+        await store.prepareRestore(applied.backup),
+      );
+      expect(registry.steamId, '111');
+      expect(registry.values['AppTicket'], [1, 2, 3]);
+      expect(registry.values['ETicket'], [4]);
+    },
+  );
+
   for (final failedValue in ['AppTicket', 'ETicket', 'SteamID']) {
     test(
       'failure after mutating $failedValue rolls back the entire modified set',
@@ -128,7 +156,7 @@ void main() {
         final before = store.credentials(480);
         registry.failAfter = failedValue;
         await expectLater(
-          store.apply(ticket, synchronizeIdentity: true),
+          store.apply(ticket, identityUpdate: TicketIdentityUpdate.ticket),
           throwsStateError,
         );
         expect(store.credentials(480).matches(before), isTrue);
@@ -165,7 +193,7 @@ void main() {
       ]);
       final applied = await store.apply(
         ticket,
-        synchronizeIdentity: true,
+        identityUpdate: TicketIdentityUpdate.ticket,
         plan: plan,
       );
       final cleaned = await file.readAsString();
@@ -240,7 +268,10 @@ void main() {
     () async {
       registry.steamId = '111';
       registry.values['ETicket'] = Uint8List.fromList([1]);
-      final applied = await store.apply(ticket, synchronizeIdentity: true);
+      final applied = await store.apply(
+        ticket,
+        identityUpdate: TicketIdentityUpdate.ticket,
+      );
       final current = store.credentials(480);
       final restore = await store.prepareRestore(applied.backup);
       registry.failAfter = 'SteamID';
@@ -257,7 +288,10 @@ void main() {
         utf8.encode('original-ticket-secret'),
       );
       final native = TicketAuthorizationStore(paths: paths, registry: registry);
-      final result = await native.apply(ticket, synchronizeIdentity: true);
+      final result = await native.apply(
+        ticket,
+        identityUpdate: TicketIdentityUpdate.ticket,
+      );
       final saved = await File(result.backup.path).readAsString();
       expect(saved, isNot(contains('original-ticket-secret')));
       expect(saved, isNot(contains('SteamID')));

@@ -62,11 +62,11 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Authorization'), findsOneWidget);
-      expect(find.text('Denuvo ticket management'), findsOneWidget);
+      expect(find.text('Denuvo authorization'), findsOneWidget);
       expect(find.text('Denuvo ticket extraction'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Denuvo ticket management'));
-      await tester.tap(find.text('Denuvo ticket management'));
+      await tester.ensureVisible(find.text('Denuvo authorization'));
+      await tester.tap(find.text('Denuvo authorization'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(TicketPage), findsOneWidget);

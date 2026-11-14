@@ -4,10 +4,17 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:win32/win32.dart' show WindowsException;
+import 'package:win32/win32.dart'
+    show
+        FILE_ATTRIBUTE_READONLY,
+        GetFileAttributes,
+        GetLastError,
+        SetFileAttributes,
+        WindowsException;
 import 'package:win32_registry/win32_registry.dart';
 
 import '../../core/app_paths.dart';
@@ -1040,11 +1047,54 @@ class LibraryService extends ChangeNotifier {
     final exists = await file.exists();
     final source = exists ? await file.readAsString() : '';
     final updated = SteamUpdateConfig.rewrite(source, value);
-    if (exists) await _backup(file);
-    if (exists || updated.trim().isNotEmpty) {
-      await _atomicWrite(file, utf8.encode(updated));
+    final wasReadOnly = exists && await _isFileReadOnly(file);
+    try {
+      if (exists) await _backup(file);
+      if (exists || updated.trim().isNotEmpty) {
+        if (exists) await _setFileReadOnly(file, false);
+        await _atomicWrite(file, utf8.encode(updated));
+        await _setFileReadOnly(
+          file,
+          value.disableUpdateCheck || value.disableForcedUpdate,
+        );
+      }
+    } catch (_) {
+      if (wasReadOnly && await file.exists()) {
+        await _setFileReadOnly(file, true);
+      }
+      rethrow;
     }
     return readSteamUpdateControl();
+  }
+
+  static Future<bool> _isFileReadOnly(File file) async {
+    if (!Platform.isWindows || !await file.exists()) return false;
+    final path = file.path.toNativeUtf16();
+    try {
+      final attributes = GetFileAttributes(path);
+      if (attributes == -1) throw WindowsException(GetLastError());
+      return attributes & FILE_ATTRIBUTE_READONLY != 0;
+    } finally {
+      calloc.free(path);
+    }
+  }
+
+  static Future<void> _setFileReadOnly(File file, bool readOnly) async {
+    if (!Platform.isWindows || !await file.exists()) return;
+    final path = file.path.toNativeUtf16();
+    try {
+      final current = GetFileAttributes(path);
+      if (current == -1) throw WindowsException(GetLastError());
+      final next = readOnly
+          ? current | FILE_ATTRIBUTE_READONLY
+          : current & ~FILE_ATTRIBUTE_READONLY;
+      if (next == current) return;
+      if (SetFileAttributes(path, next) == 0) {
+        throw WindowsException(GetLastError());
+      }
+    } finally {
+      calloc.free(path);
+    }
   }
 
   String? avatarPath(SteamLocalAccount account) {

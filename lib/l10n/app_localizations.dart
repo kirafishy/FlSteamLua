@@ -1186,7 +1186,7 @@ abstract class AppLocalizations {
   /// No description provided for @dropToImportLuaManifestsOrArchives.
   ///
   /// In en, this message translates to:
-  /// **'Drop to import Lua, manifests or archives'**
+  /// **'Drop to import Lua, manifests, archives or authorization files'**
   String get dropToImportLuaManifestsOrArchives;
 
   /// No description provided for @owned.
@@ -2190,6 +2190,18 @@ abstract class AppLocalizations {
   /// **'CloudRedirect save plugin'**
   String get cloudRedirectPlugin;
 
+  /// No description provided for @cloudRedirectUpdateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'CloudRedirect update available'**
+  String get cloudRedirectUpdateAvailable;
+
+  /// No description provided for @cloudRedirectVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest version: {version}'**
+  String cloudRedirectVersion(String version);
+
   /// No description provided for @pluginManagement.
   ///
   /// In en, this message translates to:
@@ -2786,7 +2798,7 @@ abstract class AppLocalizations {
   /// No description provided for @authorizationTicketDescription.
   ///
   /// In en, this message translates to:
-  /// **'Import and verify tickets while preserving the existing authorization identity by default.'**
+  /// **'Import and verify FlSteamLua TXT or CW authorization files while preserving the existing identity by default.'**
   String get authorizationTicketDescription;
 
   /// No description provided for @matchingLua.
@@ -2806,12 +2818,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matching Lua file was found. The ticket can still be applied.'**
   String get matchingLuaMissing;
-
-  /// No description provided for @ticketActions.
-  ///
-  /// In en, this message translates to:
-  /// **'Ticket actions'**
-  String get ticketActions;
 
   /// No description provided for @networkSource.
   ///
@@ -3728,7 +3734,7 @@ abstract class AppLocalizations {
   /// No description provided for @authorizationTickets.
   ///
   /// In en, this message translates to:
-  /// **'Ticket management'**
+  /// **'Authorization'**
   String get authorizationTickets;
 
   /// No description provided for @authorization.
@@ -3737,36 +3743,132 @@ abstract class AppLocalizations {
   /// **'Authorization'**
   String get authorization;
 
+  /// No description provided for @authorizationInformation.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization details'**
+  String get authorizationInformation;
+
+  /// No description provided for @noActiveAuthorization.
+  ///
+  /// In en, this message translates to:
+  /// **'No authorization file is loaded.'**
+  String get noActiveAuthorization;
+
+  /// No description provided for @ticketWarnings.
+  ///
+  /// In en, this message translates to:
+  /// **'Attention'**
+  String get ticketWarnings;
+
+  /// No description provided for @ticketTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket tools'**
+  String get ticketTools;
+
+  /// No description provided for @ticketExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export'**
+  String get ticketExport;
+
+  /// No description provided for @ticketRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Credential rollback'**
+  String get ticketRecovery;
+
+  /// No description provided for @useAuthorization.
+  ///
+  /// In en, this message translates to:
+  /// **'Use authorization'**
+  String get useAuthorization;
+
+  /// No description provided for @ticketRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Records'**
+  String get ticketRecords;
+
+  /// No description provided for @ticketRecordApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied'**
+  String get ticketRecordApplied;
+
+  /// No description provided for @ticketRecordSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · {source} · AppID {appId}'**
+  String ticketRecordSummary(String time, String source, String appId);
+
+  /// No description provided for @ticketRecordOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization account {steamId}'**
+  String ticketRecordOwner(String steamId);
+
+  /// No description provided for @ticketRecordWriteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization was applied, but the usage record could not be saved.'**
+  String get ticketRecordWriteFailed;
+
+  /// No description provided for @ticketRecordLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization records could not be read. The record file may be damaged.'**
+  String get ticketRecordLoadFailed;
+
+  /// No description provided for @ticketSourceText.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua TXT'**
+  String get ticketSourceText;
+
   /// No description provided for @denuvoAuthorization.
   ///
   /// In en, this message translates to:
-  /// **'Denuvo ticket management'**
+  /// **'Denuvo authorization'**
   String get denuvoAuthorization;
 
   /// No description provided for @denuvoAuthorizationDescription.
   ///
   /// In en, this message translates to:
-  /// **'Extract, back up and manage AppTicket and ETicket. Changing authorization identity requires an explicit selection.'**
+  /// **'Extract, import and manage AppTicket, ETicket and usage records in TXT or CW authorization files. Changing authorization identity requires an explicit selection.'**
   String get denuvoAuthorizationDescription;
 
   /// No description provided for @importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW.
   ///
   /// In en, this message translates to:
-  /// **'Imported tickets.txt files are checked for AppID and payload lengths. Local backups use current-user Windows DPAPI; the Steam registry changes only when you apply a ticket.'**
+  /// **'Imported TXT or CW authorization files are checked for AppID, identity and payload lengths. Applying a ticket automatically creates an encrypted backup of the credentials being replaced; the Steam registry changes only on apply.'**
   String
   get importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW;
 
-  /// No description provided for @importTicketsTxt.
+  /// No description provided for @importTicketFile.
   ///
   /// In en, this message translates to:
-  /// **'Import tickets.txt'**
-  String get importTicketsTxt;
+  /// **'Import ticket file'**
+  String get importTicketFile;
 
   /// No description provided for @importOneTicketFileAtATime.
   ///
   /// In en, this message translates to:
-  /// **'Import one tickets.txt file at a time.'**
+  /// **'Import one ticket file at a time.'**
   String get importOneTicketFileAtATime;
+
+  /// No description provided for @dropAuthorizationTicketFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop to import an authorization file'**
+  String get dropAuthorizationTicketFile;
+
+  /// No description provided for @ticketFileTypeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Only TXT or CW authorization files are supported.'**
+  String get ticketFileTypeUnsupported;
 
   /// No description provided for @applyToSteam.
   ///
@@ -3774,59 +3876,11 @@ abstract class AppLocalizations {
   /// **'Apply to Steam'**
   String get applyToSteam;
 
-  /// No description provided for @saveTicketBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'Save encrypted ticket backup'**
-  String get saveTicketBackup;
-
-  /// No description provided for @encryptedBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted backup'**
-  String get encryptedBackup;
-
   /// No description provided for @exportPlaintextFile.
   ///
   /// In en, this message translates to:
   /// **'Export plaintext file'**
   String get exportPlaintextFile;
-
-  /// No description provided for @encryptedBackups.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted backups'**
-  String get encryptedBackups;
-
-  /// No description provided for @noSavedTickets.
-  ///
-  /// In en, this message translates to:
-  /// **'No saved tickets.'**
-  String get noSavedTickets;
-
-  /// No description provided for @loadTicket.
-  ///
-  /// In en, this message translates to:
-  /// **'Load ticket'**
-  String get loadTicket;
-
-  /// No description provided for @load.
-  ///
-  /// In en, this message translates to:
-  /// **'Load'**
-  String get load;
-
-  /// No description provided for @deleteEncryptedBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete encrypted backup'**
-  String get deleteEncryptedBackup;
-
-  /// No description provided for @deleteTicketBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete ticket backup'**
-  String get deleteTicketBackup;
 
   /// No description provided for @validateTicketFile.
   ///
@@ -3839,12 +3893,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Apply tickets'**
   String get applySteamTicket;
-
-  /// No description provided for @thisReplacesExistingAppticketAndEticketValuesForThisGame.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up and replace the two tickets for this game, preserving its cached authorization identity by default.'**
-  String get thisReplacesExistingAppticketAndEticketValuesForThisGame;
 
   /// No description provided for @applyTicket.
   ///
@@ -8818,6 +8866,96 @@ abstract class AppLocalizations {
   /// **'Cached authorization identity for this game'**
   String get cachedAuthorizationIdentity;
 
+  /// No description provided for @ticketCwMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'CW authorization'**
+  String get ticketCwMetadata;
+
+  /// No description provided for @ticketSourceFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization file format'**
+  String get ticketSourceFormat;
+
+  /// No description provided for @ticketSourceCw.
+  ///
+  /// In en, this message translates to:
+  /// **'CloudRedirect CW {version}'**
+  String ticketSourceCw(String version);
+
+  /// No description provided for @ticketValidity.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization window'**
+  String get ticketValidity;
+
+  /// No description provided for @ticketCwTimeRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Created {created} · expires {expires}'**
+  String ticketCwTimeRange(String created, String expires);
+
+  /// No description provided for @ticketCwExpiredLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'CW authorization expired'**
+  String get ticketCwExpiredLabel;
+
+  /// No description provided for @ticketCwExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This CW authorization expired on {expires}. The tickets can still be imported, but only starting the game can confirm whether authorization succeeds.'**
+  String ticketCwExpired(String expires);
+
+  /// No description provided for @ticketCwDecryptFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The CW authorization file could not be decrypted. It may be damaged or use an incompatible encryption format.'**
+  String get ticketCwDecryptFailed;
+
+  /// No description provided for @ticketCwUnsupportedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'This CW authorization file version is not supported.'**
+  String get ticketCwUnsupportedVersion;
+
+  /// No description provided for @ticketCwInvalidFile.
+  ///
+  /// In en, this message translates to:
+  /// **'The CW authorization file is invalid or its AppID, SteamID and ticket data could not be verified.'**
+  String get ticketCwInvalidFile;
+
+  /// No description provided for @exportCwTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Export as CW authorization'**
+  String get exportCwTicket;
+
+  /// No description provided for @ticketExportFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracted file format'**
+  String get ticketExportFormat;
+
+  /// No description provided for @ticketFormatTxt.
+  ///
+  /// In en, this message translates to:
+  /// **'TXT plaintext'**
+  String get ticketFormatTxt;
+
+  /// No description provided for @ticketFormatCw.
+  ///
+  /// In en, this message translates to:
+  /// **'CW encrypted'**
+  String get ticketFormatCw;
+
+  /// No description provided for @ticketExtractionFormatDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'TXT is easy to inspect. CW uses AES-256 encryption for transfer to FlSteamLua and compatible tools and is valid for 30 minutes.'**
+  String get ticketExtractionFormatDescription;
+
   /// No description provided for @ticketIdentityNotSet.
   ///
   /// In en, this message translates to:
@@ -8836,11 +8974,41 @@ abstract class AppLocalizations {
   /// **'Apply tickets, preserve identity'**
   String get applyTicketPreserveIdentity;
 
+  /// No description provided for @ticketIdentityAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization identity'**
+  String get ticketIdentityAction;
+
+  /// No description provided for @ticketIdentityPreserve.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserve cached identity'**
+  String get ticketIdentityPreserve;
+
+  /// No description provided for @ticketIdentityPreserveDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace only the two tickets without changing the registry SteamID.'**
+  String get ticketIdentityPreserveDescription;
+
   /// No description provided for @syncAuthorizationIdentity.
   ///
   /// In en, this message translates to:
   /// **'Also set authorization identity to {steamId}'**
   String syncAuthorizationIdentity(String steamId);
+
+  /// No description provided for @ticketIdentityClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear cached authorization identity'**
+  String get ticketIdentityClear;
+
+  /// No description provided for @ticketIdentityClearDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the registry SteamID so the core derives identity from this ticket. This may affect saves stored in SteamID-specific directories.'**
+  String get ticketIdentityClearDescription;
 
   /// No description provided for @ticketIdentitySaveWarning.
   ///

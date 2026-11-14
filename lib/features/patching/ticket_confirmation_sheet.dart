@@ -5,12 +5,12 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import 'ticket_authorization.dart';
 
-Future<bool?> showTicketApplySheet(
+Future<TicketIdentityUpdate?> showTicketApplySheet(
   BuildContext context, {
   required TicketApplyPlan plan,
   required String? currentAccount,
   required bool stopSteam,
-}) => ui.showModalSideSheet<bool>(
+}) => ui.showModalSideSheet<TicketIdentityUpdate>(
   context: context,
   builder: (_) => _TicketApplySheet(
     plan: plan,
@@ -33,7 +33,25 @@ class _TicketApplySheet extends StatefulWidget {
 }
 
 class _TicketApplySheetState extends State<_TicketApplySheet> {
-  bool _synchronize = false;
+  var _identityUpdate = TicketIdentityUpdate.preserve;
+
+  Widget _identityOption({
+    required TicketIdentityUpdate value,
+    required String title,
+    required String description,
+  }) => ui.DecorationListItem(
+    key: ValueKey('ticket-identity-${value.name}'),
+    leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+    title: Text(title),
+    subtitle: Text(description),
+    onPressed: () => setState(() => _identityUpdate = value),
+    trailing: ui.CommonCheckBox(
+      value: _identityUpdate == value,
+      isCircle: true,
+      onChanged: (_) => setState(() => _identityUpdate = value),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
@@ -45,7 +63,7 @@ class _TicketApplySheetState extends State<_TicketApplySheet> {
           key: const ValueKey('confirm-ticket-apply'),
           tooltip: texts.applyTicket,
           icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
-          onPressed: () => Navigator.pop(context, _synchronize),
+          onPressed: () => Navigator.pop(context, _identityUpdate),
         ),
       ],
       body: ListView(
@@ -74,24 +92,34 @@ class _TicketApplySheetState extends State<_TicketApplySheet> {
                   plan.before.steamId ?? texts.ticketIdentityNotSet,
                 ),
               ),
-              if (plan.before.effectiveSteamId != plan.ticket.steamId)
-                ui.ListItem.toggle(
-                  key: const ValueKey('sync-ticket-identity'),
-                  title: Text(
-                    texts.syncAuthorizationIdentity(
-                      plan.ticket.steamId.toString(),
-                    ),
-                  ),
-                  subtitle: Text(texts.ticketIdentitySaveWarning),
-                  value: _synchronize,
-                  onChanged: (value) => setState(() => _synchronize = value),
+            ],
+            footer: texts.ticketApplyBackupDescription,
+          ),
+          ui.generateSection(
+            title: texts.ticketIdentityAction,
+            items: [
+              _identityOption(
+                value: TicketIdentityUpdate.preserve,
+                title: texts.ticketIdentityPreserve,
+                description: texts.ticketIdentityPreserveDescription,
+              ),
+              _identityOption(
+                value: TicketIdentityUpdate.ticket,
+                title: texts.syncAuthorizationIdentity(
+                  plan.ticket.steamId.toString(),
+                ),
+                description: texts.ticketIdentitySaveWarning,
+              ),
+              if (plan.before.steamId != null)
+                _identityOption(
+                  value: TicketIdentityUpdate.clear,
+                  title: texts.ticketIdentityClear,
+                  description: texts.ticketIdentityClearDescription,
                 ),
             ],
-            footer:
-                '${_synchronize ? texts.syncAuthorizationIdentity(plan.ticket.steamId.toString()) : texts.applyTicketPreserveIdentity}\n${texts.ticketApplyBackupDescription}',
           ),
           if (plan.before.identityMismatch(plan.ticket.steamId) &&
-              !_synchronize)
+              _identityUpdate == TicketIdentityUpdate.preserve)
             ui.LogRecordCard(
               time: '',
               level: texts.ticketIdentityWarningLabel,

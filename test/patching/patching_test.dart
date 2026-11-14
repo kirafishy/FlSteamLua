@@ -7,8 +7,10 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/emulator_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_config.dart';
+import 'package:fl_steam_lua/features/patching/cw_authorization.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
+import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -208,6 +210,120 @@ void main() {
     },
   );
 
+  test('ticket parser supports descriptor and unaligned AppID offsets', () {
+    final app = Uint8List(64);
+    final data = ByteData.sublistView(app)
+      ..setUint32(0, 50, Endian.little)
+      ..setUint32(4, 4, Endian.little)
+      ..setUint32(8, 1234, Endian.little)
+      ..setUint32(50, 4115450, Endian.little);
+    final ticket = AuthorizationTicket(
+      appId: 4115450,
+      steamId: BigInt.from(1234),
+      appTicket: app,
+      eTicket: Uint8List.fromList([1]),
+    );
+    expect(AuthorizationTicket.parse(ticket.exportText()).appId, 4115450);
+
+    data
+      ..setUint32(0, 0, Endian.little)
+      ..setUint32(4, 0, Endian.little);
+    expect(AuthorizationTicket.parse(ticket.exportText()).appId, 4115450);
+  });
+
+  test('CW v3 authorization files round-trip without plaintext tickets', () {
+    final app = Uint8List(24);
+    ByteData.sublistView(app)
+      ..setUint32(8, 222, Endian.little)
+      ..setUint32(16, 480, Endian.little);
+    final source = AuthorizationTicket(
+      appId: 480,
+      steamId: BigInt.from(222),
+      appTicket: app,
+      eTicket: Uint8List.fromList([8, 9, 10]),
+    );
+    final encoded = CwAuthorizationFile.encode(
+      source,
+      createdAt: DateTime.utc(2026, 11, 14),
+      iv: Uint8List.fromList(List.generate(16, (index) => index)),
+    );
+    final parsed = parseAuthorizationTicketFile('480.cw', encoded);
+
+    expect(encoded.length % 16, 0);
+    expect(
+      utf8.decode(encoded, allowMalformed: true),
+      isNot(contains('appticket')),
+    );
+    expect(parsed.appId, 480);
+    expect(parsed.steamId, BigInt.from(222));
+    expect(parsed.appTicket, app);
+    expect(parsed.eTicket, [8, 9, 10]);
+    expect(parsed.source, AuthorizationTicketSource.cw);
+    expect(parsed.formatVersion, '3.0');
+    expect(parsed.createdAt, DateTime.utc(2026, 11, 14));
+    expect(
+      parsed.expiresAt,
+      DateTime.utc(2026, 11, 14).add(const Duration(minutes: 30)),
+    );
+  });
+
+  test('CW parser rejects truncated and damaged authorization files', () {
+    expect(
+      () => CwAuthorizationFile.parse(Uint8List(32)),
+      throwsA(
+        isA<CwAuthorizationException>().having(
+          (error) => error.failure,
+          'failure',
+          CwAuthorizationFailure.invalidFile,
+        ),
+      ),
+    );
+    expect(
+      () => CwAuthorizationFile.parse(
+        Uint8List.fromList(List.generate(64, (index) => index)),
+      ),
+      throwsA(
+        isA<CwAuthorizationException>().having(
+          (error) => error.failure,
+          'failure',
+          CwAuthorizationFailure.decrypt,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'authorization records persist metadata without credential payloads',
+    () async {
+      final store = TicketAuthorizationRecordStore(paths: paths, maxRecords: 2);
+      final base = DateTime.utc(2026, 11, 14, 12);
+      for (var appId = 480; appId < 483; appId++) {
+        await store.add(
+          TicketAuthorizationRecord(
+            appId: appId,
+            gameName: 'Game $appId',
+            steamId: '76561198000000000',
+            source: AuthorizationTicketSource.cw,
+            appliedAt: base.add(Duration(minutes: appId - 480)),
+            identitySynchronized: false,
+            formatVersion: '3.0',
+            ticketCreatedAt: base,
+            ticketExpiresAt: base.add(const Duration(minutes: 30)),
+          ),
+        );
+      }
+      final records = await TicketAuthorizationRecordStore(paths: paths).load();
+      expect(records.map((record) => record.appId), [482, 481]);
+      final json = await File(
+        paths.file('data/authorization-records.json'),
+      ).readAsString();
+      expect(json, isNot(contains('AppTicket')));
+      expect(json, isNot(contains('ETicket')));
+      expect(json, isNot(contains('app_ticket')));
+      expect(json, isNot(contains('ticketHex')));
+    },
+  );
+
   test('ticket registry write failure restores both prior values', () async {
     final registry = _FakeRegistry();
     final store = TicketAuthorizationStore(
@@ -247,31 +363,6 @@ void main() {
       ),
     );
     expect(registry.steamId, '123');
-  });
-
-  test('saved ticket backup roundtrips through injected codec', () async {
-    final app = Uint8List(24);
-    ByteData.sublistView(app)
-      ..setUint32(8, 1234, Endian.little)
-      ..setUint32(16, 480, Endian.little);
-    final store = TicketAuthorizationStore(
-      paths: paths,
-      registry: _FakeRegistry(),
-      protect: (text) => base64Encode(utf8.encode(text)),
-      unprotect: (text) => utf8.decode(base64Decode(text)),
-    );
-    await store.save(
-      AuthorizationTicket(
-        appId: 480,
-        steamId: BigInt.from(1234),
-        appTicket: app,
-        eTicket: Uint8List.fromList([1]),
-      ),
-    );
-    expect(await store.list(), [480]);
-    expect((await store.load(480)).appId, 480);
-    await store.delete(480);
-    expect(await store.list(), isEmpty);
   });
 
   test('release selection excludes draft/debug and preserves digest', () async {

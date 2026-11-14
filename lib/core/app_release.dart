@@ -1,4 +1,4 @@
-const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.11');
+const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '0.1.12');
 
 const appRepository = 'LoyDgIk/FlSteamLua';
 const appGiteeRepository = 'https://gitee.com/$appRepository';

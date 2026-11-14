@@ -7,6 +7,7 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
+import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -18,9 +19,9 @@ import 'ticket_transaction_test.dart'
     show FixtureTicketRegistry, base64EncodeString, base64DecodeString;
 
 void main() {
-  for (final synchronize in [false, true]) {
+  for (final identityUpdate in TicketIdentityUpdate.values) {
     testWidgets(
-      'one confirmation applies tickets with explicit identity choice $synchronize',
+      'one confirmation applies tickets with identity action ${identityUpdate.name}',
       (tester) async {
         late Directory root;
         late AppPaths paths;
@@ -104,62 +105,80 @@ void main() {
             findsOneWidget,
           );
           final apply = find.byKey(const ValueKey('apply-ticket'));
-          await tester.ensureVisible(apply);
           expect(
-            tester.widget<ui.DecorationListItem>(apply).onPressed,
+            tester.widget<ui.DashboardIconButton>(apply).onPressed,
             isNotNull,
           );
           await tester.runAsync(() async {
-            tester.widget<ui.DecorationListItem>(apply).onPressed!();
+            tester.widget<ui.DashboardIconButton>(apply).onPressed!();
             await Future<void>.delayed(const Duration(milliseconds: 100));
           });
           await waitIo();
           expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
           expect(find.textContaining('old-secret'), findsNothing);
-          expect(find.textContaining('setAppTicket(480, …)'), findsOneWidget);
-          final toggle = tester.widget<ui.CommonSwitch>(
+          final preserve = tester.widget<ui.CommonCheckBox>(
             find.descendant(
-              of: find.byKey(const ValueKey('sync-ticket-identity')),
-              matching: find.byType(ui.CommonSwitch),
+              of: find.byKey(const ValueKey('ticket-identity-preserve')),
+              matching: find.byType(ui.CommonCheckBox),
             ),
           );
-          expect(toggle.value, isFalse);
+          expect(preserve.value, isTrue);
           expect(registry.writes, isEmpty);
-          if (synchronize) {
-            toggle.onChanged!(true);
+          if (identityUpdate != TicketIdentityUpdate.preserve) {
+            final identityOption = find.byKey(
+              ValueKey('ticket-identity-${identityUpdate.name}'),
+            );
+            await tester.ensureVisible(identityOption);
+            await tester.pumpAndSettle();
+            await tester.tap(identityOption);
             await tester.pump();
           }
           await tester.tap(find.byKey(const ValueKey('confirm-ticket-apply')));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
           await waitIo();
-          expect(registry.steamId, synchronize ? '222' : '111');
+          expect(registry.steamId, switch (identityUpdate) {
+            TicketIdentityUpdate.preserve => '111',
+            TicketIdentityUpdate.ticket => '222',
+            TicketIdentityUpdate.clear => null,
+          });
           expect(registry.values['ETicket'], [8]);
           expect(stops, 1);
           expect(find.byType(ui.SideSheetScaffold), findsNothing);
           expect(
             find.byKey(const ValueKey('ticket-identity-warning')),
-            synchronize ? findsNothing : findsOneWidget,
+            identityUpdate == TicketIdentityUpdate.preserve
+                ? findsOneWidget
+                : findsNothing,
           );
           expect(tasks.tasks.single.status, TaskStatus.succeeded);
+          final records = (await tester.runAsync(
+            () => TicketAuthorizationRecordStore(paths: paths).load(),
+          ))!;
+          expect(records, hasLength(1));
+          expect(records.single.appId, 480);
+          expect(
+            records.single.identitySynchronized,
+            identityUpdate == TicketIdentityUpdate.ticket,
+          );
+          expect(find.text('Records'), findsOneWidget);
+          expect(find.text('Applied'), findsOneWidget);
           expect(
             (await tester.runAsync(lua.readAsString))!,
             isNot(contains('setAppTicket')),
           );
-          if (synchronize) {
-            final restore = find
-                .byWidgetPredicate(
-                  (widget) =>
-                      widget is ui.DecorationListItem &&
-                      widget.key is ValueKey<String> &&
-                      (widget.key! as ValueKey<String>).value.startsWith(
-                        'restore-credentials-',
-                      ),
-                )
-                .first;
-            await tester.ensureVisible(restore);
+          if (identityUpdate != TicketIdentityUpdate.preserve) {
+            await tester.tap(find.byKey(const ValueKey('ticket-tools-menu')));
+            await tester.pump(const Duration(milliseconds: 400));
+            final menu = tester.widget<ui.CommonPopupMenu>(
+              find.byType(ui.CommonPopupMenu),
+            );
+            final restore = menu.items.singleWhere(
+              (item) => item.label == 'Restore previous credentials',
+            );
+            expect(restore.subItems, hasLength(1));
             await tester.runAsync(() async {
-              tester.widget<ui.DecorationListItem>(restore).onPressed!();
+              restore.subItems.single.onPressed!();
               await Future<void>.delayed(const Duration(milliseconds: 100));
             });
             await waitIo();

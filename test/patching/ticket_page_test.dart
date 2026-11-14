@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
@@ -50,11 +51,36 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Denuvo ticket extraction'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('ticket-extraction-format')),
+        findsOneWidget,
+      );
+      expect(find.text('TXT plaintext'), findsOneWidget);
+      expect(find.text('CW encrypted'), findsOneWidget);
       await tester.tap(find.byTooltip('Open authorization page'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(TicketPage), findsOneWidget);
-      expect(find.text('Ticket management'), findsWidgets);
+      expect(find.text('Authorization'), findsWidgets);
+      expect(find.byKey(const ValueKey('empty-import-ticket')), findsOneWidget);
+      expect(find.text('Import ticket file'), findsOneWidget);
+      final drop = tester.widget<DropTarget>(find.byType(DropTarget));
+      drop.onDragEntered!(
+        DropEventDetails(
+          localPosition: Offset.zero,
+          globalPosition: Offset.zero,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Drop to import an authorization file'), findsOneWidget);
+      drop.onDragExited!(
+        DropEventDetails(
+          localPosition: Offset.zero,
+          globalPosition: Offset.zero,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Drop to import an authorization file'), findsNothing);
     } finally {
       await tester.pumpWidget(const SizedBox());
       achievements.dispose();

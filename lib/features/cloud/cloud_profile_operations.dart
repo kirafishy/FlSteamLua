@@ -51,6 +51,19 @@ extension CloudProfileOperations on CloudService {
   String _profileToken(String id) =>
       p.join(configDirectory, 'profiles', '$id.json');
 
+  Future<String> _nativeTokenPath(
+    String provider,
+    Map<String, dynamic> config,
+  ) async {
+    final registered =
+        (config['token_paths'] as Map?)?[provider] as String? ??
+        config['token_path'] as String?;
+    if (registered != null && await File(registered).exists()) {
+      return registered;
+    }
+    return credentials.path(provider);
+  }
+
   Future<void> _saveProfiles() => atomicWrite(
     _profilesFile,
     utf8.encode(
@@ -63,13 +76,11 @@ extension CloudProfileOperations on CloudService {
     if (profile.provider == 'folder') return {'folder': profile.folder};
     if (_nativeCurrent(id)) {
       final cfg = await _readConfig();
-      final token =
-          (cfg['token_paths'] as Map?)?[profile.provider] as String? ??
-          cfg['token_path'] as String?;
+      final token = await _nativeTokenPath(profile.provider, cfg);
       return await CloudCredentialStore(
             configDirectory,
             credentials.codec,
-            overrides: {profile.provider: ?token},
+            overrides: {profile.provider: token},
           ).read(profile.provider) ??
           {};
     }
@@ -167,9 +178,7 @@ extension CloudProfileOperations on CloudService {
       persist: (values) async {
         final cfg = await _readConfig();
         final token = _nativeCurrent(id)
-            ? ((cfg['token_paths'] as Map?)?[profile.provider] as String? ??
-                  cfg['token_path'] as String? ??
-                  credentials.path(profile.provider))
+            ? await _nativeTokenPath(profile.provider, cfg)
             : _profileToken(id);
         await CloudCredentialStore(
           configDirectory,

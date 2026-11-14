@@ -3,6 +3,68 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.12] - 2026-11-14
+
+### 中文
+
+#### 新增
+
+- 授权页支持导入和导出 CloudRedirect CW 3.0 加密授权文件，并自动区分 TXT、CW 格式。
+- 授权页支持拖入授权文件；Lua 库页面也可直接拖入 TXT、CW 授权文件并打开授权页面。
+- 原“授权备份”调整为用户可见的“授权记录”，仅保存游戏、AppID、账号、来源、应用时间和有效期，不保存票据凭据。
+- CW 授权信息现在展示授权文件格式、创建时间及有效期；过期授权会明确提示仍需实际启动游戏验证。
+
+#### 改进
+
+- 授权票据写入默认只替换 `AppTicket` 和 `ETicket`，保留当前缓存的 SteamID，避免导入票据时意外改变游戏存档身份。
+- 授权确认页集中展示当前 Steam 登录账号、票据所属账号和此游戏缓存的授权身份。
+- 身份不一致时可显式选择保留现有身份、同步为票据身份或清除缓存身份，并提示身份变化可能影响按 SteamID 区分的游戏存档。
+- 应用授权前会加密备份该 AppID 原有的 `AppTicket`、`ETicket` 和 SteamID；任一写入失败时整组恢复，不只恢复部分凭据。
+- 应用前检测目标 Lua 中的旧 `setAppTicket`、`setETicket`，经确认并备份 Lua 后清理，防止核心热加载旧票据。
+- 授权页的工具操作集中到二级菜单，“使用授权”保留为右上角独立强调按钮，并在加载和写入期间保持与商店页一致的状态着色。
+- CloudRedirect 管理页可识别已安装插件版本与维护支线最新版本，并在有更新时显示独立更新入口。
+- CloudRedirect 更新改为按固定版本标签下载并记录版本、SHA-256 和安装时间，不再依赖会移动的 `latest/download` 地址。
+- 切换云存储或迁移到其他机器后，失效的旧凭据路径会自动切换为当前用户的 CloudRedirect 凭据路径。
+- 开启禁止 Steam 自动更新或强制更新后，`Steam.cfg` 会同步设置为只读；关闭对应选项时恢复正常写入权限。
+- 停用内核时同时处理 `dwmapi.dll` 与 `version.dll` 两类注入入口，并清理重复残留文件，避免旧入口继续生效。
+
+#### 修复
+
+- 改进授权票据 AppID 解析，兼容非默认描述符偏移、非对齐位置及需要回退扫描的票据，降低 AppID 识别错误。
+- 同步 `huanyuejue/OpenSteamTool` 维护支线至上游 `1.5.5.4` 的改动，本地 OST 合入后构建版本为 `1.5.5.5`。
+- OST `1.5.5.5` 包含家庭共享 Lua 入库、SteamStub 退出码 54、家庭库归属显示和 Lua 来源镜像等维护支线修正。
+- 保留首次 Depot License 处理完成后再进入 Beta License 回退的修复，避免过早回退导致授权或下载状态异常。
+
+### English
+
+#### Added
+
+- The authorization page can now import and export CloudRedirect CW 3.0 encrypted authorization files and automatically distinguishes TXT and CW formats.
+- Authorization files can be dragged into the authorization page; the Lua library can also accept dragged TXT and CW files and open the authorization page directly.
+- The former authorization backup module is now a user-facing authorization record containing game metadata, AppID, account, source, applied time and expiry time without storing credential payloads.
+- CW authorization details now show the file format, creation time and expiry time, with an explicit warning when the authorization has expired.
+
+#### Improved
+
+- Applying a ticket now replaces only `AppTicket` and `ETicket` by default while preserving the cached SteamID, preventing accidental save-identity changes.
+- The confirmation sheet shows the current Steam account, ticket owner and cached authorization identity together for the selected game.
+- Identity mismatches can be handled explicitly by preserving the current identity, synchronizing to the ticket owner or clearing the cached identity, with a warning about SteamID-based save folders.
+- Before applying, the previous `AppTicket`, `ETicket` and SteamID are encrypted as one backup set and restored together if any write fails.
+- Existing `setAppTicket` and `setETicket` statements in the target Lua are detected, previewed and removed after confirmation and backup.
+- Authorization tools are grouped in a secondary menu, while Use Authorization remains a separate emphasized toolbar action and retains its selected color during loading and writes.
+- CloudRedirect management now detects the installed plugin tag and the latest maintained-branch release, with a dedicated update row when they differ.
+- CloudRedirect updates use a pinned release tag and record the version, SHA-256 and installation time instead of relying on a moving `latest/download` URL.
+- Missing credential paths left by provider changes or machine migrations now fall back to the current user's CloudRedirect credential location.
+- Enabling Steam's update-blocking options now marks `Steam.cfg` read-only and restores writable access when those options are disabled.
+- Disabling the kernel now reconciles both `dwmapi.dll` and `version.dll` injection entries and removes stale duplicates that could remain active.
+
+#### Fixed
+
+- Authorization ticket AppID detection now supports descriptor offsets, unaligned values and fallback scanning, reducing incorrect AppID detection.
+- Synced the maintained `huanyuejue/OpenSteamTool` branch through upstream `1.5.5.4`; the merged local OST build is now identified as `1.5.5.5`.
+- OST `1.5.5.5` includes maintained-branch fixes for family-sharing Lua entry, SteamStub exit code 54, family-library ownership display and Lua source mirrors.
+- Preserved the fix that waits for initial Depot License processing before falling back to a Beta License.
+
 ## [0.1.11] - 2026-11-13
 
 ### 中文

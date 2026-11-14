@@ -378,6 +378,34 @@ void main() {
     expect(service.installed.entryState, InjectionEntryState.version);
   });
 
+  test(
+    'disable turns off every active injection entry and enable normalizes',
+    () async {
+      final package = await importFull('full.zip', 'one');
+      await service.switchTo(package);
+      await service.setInjectionMode(InjectionMode.version);
+      await File(
+        p.join(steam.path, 'dwmapi.dll.disabled'),
+      ).rename(p.join(steam.path, 'dwmapi.dll'));
+
+      expect(await service.setEnabled(false), 4);
+      expect(
+        await File(p.join(steam.path, 'version.dll.off')).exists(),
+        isTrue,
+      );
+      expect(await File(p.join(steam.path, 'dwmapi.dll.off')).exists(), isTrue);
+      expect(service.installed.enabled, isFalse);
+
+      expect(await service.setEnabled(true), 3);
+      expect(await File(p.join(steam.path, 'version.dll')).exists(), isTrue);
+      expect(
+        await File(p.join(steam.path, 'dwmapi.dll.disabled')).exists(),
+        isTrue,
+      );
+      expect(service.installed.entryState, InjectionEntryState.version);
+    },
+  );
+
   test('refuses file mutations while Steam is running', () async {
     final package = await importFull('full.zip', 'one');
     service.dispose();

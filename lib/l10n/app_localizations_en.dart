@@ -603,7 +603,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dropToImportLuaManifestsOrArchives =>
-      'Drop to import Lua, manifests or archives';
+      'Drop to import Lua, manifests, archives or authorization files';
 
   @override
   String get owned => 'Owned';
@@ -1159,6 +1159,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudRedirectPlugin => 'CloudRedirect save plugin';
 
   @override
+  String get cloudRedirectUpdateAvailable => 'CloudRedirect update available';
+
+  @override
+  String cloudRedirectVersion(String version) {
+    return 'Latest version: $version';
+  }
+
+  @override
   String get pluginManagement => 'Plugin management';
 
   @override
@@ -1494,7 +1502,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authorizationTicketDescription =>
-      'Import and verify tickets while preserving the existing authorization identity by default.';
+      'Import and verify FlSteamLua TXT or CW authorization files while preserving the existing identity by default.';
 
   @override
   String get matchingLua => 'Matching Lua';
@@ -1505,9 +1513,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get matchingLuaMissing =>
       'No matching Lua file was found. The ticket can still be applied.';
-
-  @override
-  String get ticketActions => 'Ticket actions';
 
   @override
   String get networkSource => 'Network source';
@@ -2035,69 +2040,96 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importGoldbergConfiguration => 'Import Goldberg configuration';
 
   @override
-  String get authorizationTickets => 'Ticket management';
+  String get authorizationTickets => 'Authorization';
 
   @override
   String get authorization => 'Authorization';
 
   @override
-  String get denuvoAuthorization => 'Denuvo ticket management';
+  String get authorizationInformation => 'Authorization details';
+
+  @override
+  String get noActiveAuthorization => 'No authorization file is loaded.';
+
+  @override
+  String get ticketWarnings => 'Attention';
+
+  @override
+  String get ticketTools => 'Ticket tools';
+
+  @override
+  String get ticketExport => 'Export';
+
+  @override
+  String get ticketRecovery => 'Credential rollback';
+
+  @override
+  String get useAuthorization => 'Use authorization';
+
+  @override
+  String get ticketRecords => 'Records';
+
+  @override
+  String get ticketRecordApplied => 'Applied';
+
+  @override
+  String ticketRecordSummary(String time, String source, String appId) {
+    return '$time · $source · AppID $appId';
+  }
+
+  @override
+  String ticketRecordOwner(String steamId) {
+    return 'Authorization account $steamId';
+  }
+
+  @override
+  String get ticketRecordWriteFailed =>
+      'Authorization was applied, but the usage record could not be saved.';
+
+  @override
+  String get ticketRecordLoadFailed =>
+      'Authorization records could not be read. The record file may be damaged.';
+
+  @override
+  String get ticketSourceText => 'FlSteamLua TXT';
+
+  @override
+  String get denuvoAuthorization => 'Denuvo authorization';
 
   @override
   String get denuvoAuthorizationDescription =>
-      'Extract, back up and manage AppTicket and ETicket. Changing authorization identity requires an explicit selection.';
+      'Extract, import and manage AppTicket, ETicket and usage records in TXT or CW authorization files. Changing authorization identity requires an explicit selection.';
 
   @override
   String
   get importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW =>
-      'Imported tickets.txt files are checked for AppID and payload lengths. Local backups use current-user Windows DPAPI; the Steam registry changes only when you apply a ticket.';
+      'Imported TXT or CW authorization files are checked for AppID, identity and payload lengths. Applying a ticket automatically creates an encrypted backup of the credentials being replaced; the Steam registry changes only on apply.';
 
   @override
-  String get importTicketsTxt => 'Import tickets.txt';
+  String get importTicketFile => 'Import ticket file';
 
   @override
-  String get importOneTicketFileAtATime =>
-      'Import one tickets.txt file at a time.';
+  String get importOneTicketFileAtATime => 'Import one ticket file at a time.';
+
+  @override
+  String get dropAuthorizationTicketFile =>
+      'Drop to import an authorization file';
+
+  @override
+  String get ticketFileTypeUnsupported =>
+      'Only TXT or CW authorization files are supported.';
 
   @override
   String get applyToSteam => 'Apply to Steam';
 
   @override
-  String get saveTicketBackup => 'Save encrypted ticket backup';
-
-  @override
-  String get encryptedBackup => 'Encrypted backup';
-
-  @override
   String get exportPlaintextFile => 'Export plaintext file';
-
-  @override
-  String get encryptedBackups => 'Encrypted backups';
-
-  @override
-  String get noSavedTickets => 'No saved tickets.';
-
-  @override
-  String get loadTicket => 'Load ticket';
-
-  @override
-  String get load => 'Load';
-
-  @override
-  String get deleteEncryptedBackup => 'Delete encrypted backup';
-
-  @override
-  String get deleteTicketBackup => 'Delete ticket backup';
 
   @override
   String get validateTicketFile => 'Validate ticket file';
 
   @override
   String get applySteamTicket => 'Apply tickets';
-
-  @override
-  String get thisReplacesExistingAppticketAndEticketValuesForThisGame =>
-      'Back up and replace the two tickets for this game, preserving its cached authorization identity by default.';
 
   @override
   String get applyTicket => 'Write tickets';
@@ -4832,6 +4864,61 @@ class AppLocalizationsEn extends AppLocalizations {
       'Cached authorization identity for this game';
 
   @override
+  String get ticketCwMetadata => 'CW authorization';
+
+  @override
+  String get ticketSourceFormat => 'Authorization file format';
+
+  @override
+  String ticketSourceCw(String version) {
+    return 'CloudRedirect CW $version';
+  }
+
+  @override
+  String get ticketValidity => 'Authorization window';
+
+  @override
+  String ticketCwTimeRange(String created, String expires) {
+    return 'Created $created · expires $expires';
+  }
+
+  @override
+  String get ticketCwExpiredLabel => 'CW authorization expired';
+
+  @override
+  String ticketCwExpired(String expires) {
+    return 'This CW authorization expired on $expires. The tickets can still be imported, but only starting the game can confirm whether authorization succeeds.';
+  }
+
+  @override
+  String get ticketCwDecryptFailed =>
+      'The CW authorization file could not be decrypted. It may be damaged or use an incompatible encryption format.';
+
+  @override
+  String get ticketCwUnsupportedVersion =>
+      'This CW authorization file version is not supported.';
+
+  @override
+  String get ticketCwInvalidFile =>
+      'The CW authorization file is invalid or its AppID, SteamID and ticket data could not be verified.';
+
+  @override
+  String get exportCwTicket => 'Export as CW authorization';
+
+  @override
+  String get ticketExportFormat => 'Extracted file format';
+
+  @override
+  String get ticketFormatTxt => 'TXT plaintext';
+
+  @override
+  String get ticketFormatCw => 'CW encrypted';
+
+  @override
+  String get ticketExtractionFormatDescription =>
+      'TXT is easy to inspect. CW uses AES-256 encryption for transfer to FlSteamLua and compatible tools and is valid for 30 minutes.';
+
+  @override
   String get ticketIdentityNotSet => 'Not set';
 
   @override
@@ -4841,9 +4928,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get applyTicketPreserveIdentity => 'Apply tickets, preserve identity';
 
   @override
+  String get ticketIdentityAction => 'Authorization identity';
+
+  @override
+  String get ticketIdentityPreserve => 'Preserve cached identity';
+
+  @override
+  String get ticketIdentityPreserveDescription =>
+      'Replace only the two tickets without changing the registry SteamID.';
+
+  @override
   String syncAuthorizationIdentity(String steamId) {
     return 'Also set authorization identity to $steamId';
   }
+
+  @override
+  String get ticketIdentityClear => 'Clear cached authorization identity';
+
+  @override
+  String get ticketIdentityClearDescription =>
+      'Delete the registry SteamID so the core derives identity from this ticket. This may affect saves stored in SteamID-specific directories.';
 
   @override
   String get ticketIdentitySaveWarning =>

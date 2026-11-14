@@ -594,7 +594,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chooseASteamFolderFirst => '先选择 Steam 目录';
 
   @override
-  String get dropToImportLuaManifestsOrArchives => '松开以导入 Lua、清单或压缩包';
+  String get dropToImportLuaManifestsOrArchives => '松开以导入 Lua、清单、压缩包或授权文件';
 
   @override
   String get owned => '账号拥有';
@@ -1135,6 +1135,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudRedirectPlugin => 'CloudRedirect 云存档插件';
 
   @override
+  String get cloudRedirectUpdateAvailable => 'CloudRedirect 有新版本';
+
+  @override
+  String cloudRedirectVersion(String version) {
+    return '最新版本：$version';
+  }
+
+  @override
   String get pluginManagement => '插件管理';
 
   @override
@@ -1459,7 +1467,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get goldbergSettingsFooter => '仅提供标准化的 Goldberg 部署；其他补丁包保持手动处理。';
 
   @override
-  String get authorizationTicketDescription => '导入并校验票据，默认保留现有授权身份。';
+  String get authorizationTicketDescription =>
+      '导入并校验 FlSteamLua TXT 或 CW 授权文件，默认保留现有授权身份。';
 
   @override
   String get matchingLua => '对应 Lua';
@@ -1469,9 +1478,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get matchingLuaMissing => '未找到对应 Lua 文件，仍可继续应用票据。';
-
-  @override
-  String get ticketActions => '授权操作';
 
   @override
   String get networkSource => '网络来源';
@@ -1986,68 +1992,92 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importGoldbergConfiguration => '导入 Goldberg 配置';
 
   @override
-  String get authorizationTickets => '票据管理';
+  String get authorizationTickets => '授权';
 
   @override
   String get authorization => '授权';
 
   @override
-  String get denuvoAuthorization => 'D 加密票据管理';
+  String get authorizationInformation => '授权信息';
+
+  @override
+  String get noActiveAuthorization => '尚未导入授权文件。';
+
+  @override
+  String get ticketWarnings => '注意事项';
+
+  @override
+  String get ticketTools => '票据工具';
+
+  @override
+  String get ticketExport => '导出';
+
+  @override
+  String get ticketRecovery => '凭据回滚';
+
+  @override
+  String get useAuthorization => '使用授权';
+
+  @override
+  String get ticketRecords => '记录';
+
+  @override
+  String get ticketRecordApplied => '已使用';
+
+  @override
+  String ticketRecordSummary(String time, String source, String appId) {
+    return '$time · $source · AppID $appId';
+  }
+
+  @override
+  String ticketRecordOwner(String steamId) {
+    return '授权账号 $steamId';
+  }
+
+  @override
+  String get ticketRecordWriteFailed => '授权已完成，但使用记录写入失败。';
+
+  @override
+  String get ticketRecordLoadFailed => '授权记录无法读取，记录文件可能已损坏。';
+
+  @override
+  String get ticketSourceText => 'FlSteamLua TXT';
+
+  @override
+  String get denuvoAuthorization => 'D 加密授权';
 
   @override
   String get denuvoAuthorizationDescription =>
-      '提取、备份并管理 AppTicket 与 ETicket，授权身份由用户明确选择。';
+      '提取、导入并管理 AppTicket、ETicket 与使用记录，支持 TXT/CW 授权文件；授权身份由用户明确选择。';
 
   @override
   String
   get importedTicketsTxtFilesAreCheckedForAppidAndPayloadLengthsLocalBackupsUseCurrentUserW =>
-      '导入 tickets.txt 后校验 AppID 和票据长度。本地备份使用当前 Windows 用户的 DPAPI 加密；只有点击写入时才修改 Steam 注册表。';
+      '导入 TXT 或 CW 授权文件后校验 AppID、授权身份和票据长度。应用时会自动加密备份将被替换的凭据；只有点击写入时才修改 Steam 注册表。';
 
   @override
-  String get importTicketsTxt => '导入 tickets.txt';
+  String get importTicketFile => '导入票据文件';
 
   @override
-  String get importOneTicketFileAtATime => '请一次只导入一个 tickets.txt 文件。';
+  String get importOneTicketFileAtATime => '请一次只导入一个票据文件。';
+
+  @override
+  String get dropAuthorizationTicketFile => '松开以导入授权文件';
+
+  @override
+  String get ticketFileTypeUnsupported => '仅支持导入 TXT 或 CW 授权文件。';
 
   @override
   String get applyToSteam => '写入 Steam';
 
   @override
-  String get saveTicketBackup => '保存加密票据备份';
-
-  @override
-  String get encryptedBackup => '加密备份';
-
-  @override
   String get exportPlaintextFile => '导出明文文件';
-
-  @override
-  String get encryptedBackups => '加密备份';
-
-  @override
-  String get noSavedTickets => '尚未保存授权资料。';
-
-  @override
-  String get loadTicket => '读取授权资料';
-
-  @override
-  String get load => '读取';
-
-  @override
-  String get deleteEncryptedBackup => '删除加密备份';
-
-  @override
-  String get deleteTicketBackup => '删除授权备份';
 
   @override
   String get validateTicketFile => '校验授权资料';
 
   @override
   String get applySteamTicket => '应用票据';
-
-  @override
-  String get thisReplacesExistingAppticketAndEticketValuesForThisGame =>
-      '将备份并替换此游戏的两张票据，默认保留缓存授权身份。';
 
   @override
   String get applyTicket => '写入票据';
@@ -4701,6 +4731,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cachedAuthorizationIdentity => '此游戏缓存的授权身份';
 
   @override
+  String get ticketCwMetadata => 'CW 授权信息';
+
+  @override
+  String get ticketSourceFormat => '授权文件格式';
+
+  @override
+  String ticketSourceCw(String version) {
+    return 'CloudRedirect CW $version';
+  }
+
+  @override
+  String get ticketValidity => '授权有效期';
+
+  @override
+  String ticketCwTimeRange(String created, String expires) {
+    return '$created 创建 · $expires 到期';
+  }
+
+  @override
+  String get ticketCwExpiredLabel => 'CW 授权已过期';
+
+  @override
+  String ticketCwExpired(String expires) {
+    return '该 CW 授权已于 $expires 到期。票据仍可导入，但能否完成授权需要实际启动游戏验证。';
+  }
+
+  @override
+  String get ticketCwDecryptFailed => '无法解密 CW 授权文件。文件可能已损坏或使用了不兼容的加密格式。';
+
+  @override
+  String get ticketCwUnsupportedVersion => '不支持此 CW 授权文件的版本。';
+
+  @override
+  String get ticketCwInvalidFile => 'CW 授权文件格式无效，缺少或无法校验 AppID、SteamID 与票据数据。';
+
+  @override
+  String get exportCwTicket => '导出为 CW 授权文件';
+
+  @override
+  String get ticketExportFormat => '提取文件格式';
+
+  @override
+  String get ticketFormatTxt => 'TXT 明文';
+
+  @override
+  String get ticketFormatCw => 'CW 加密';
+
+  @override
+  String get ticketExtractionFormatDescription =>
+      'TXT 便于查看；CW 使用 AES-256 加密，适合在 FlSteamLua 与其他兼容工具之间传递，有效期为 30 分钟。';
+
+  @override
   String get ticketIdentityNotSet => '未设置';
 
   @override
@@ -4710,9 +4792,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get applyTicketPreserveIdentity => '应用票据，保留现有身份';
 
   @override
+  String get ticketIdentityAction => '授权身份处理';
+
+  @override
+  String get ticketIdentityPreserve => '保留现有缓存身份';
+
+  @override
+  String get ticketIdentityPreserveDescription => '只替换两张票据，不修改注册表中的 SteamID。';
+
+  @override
   String syncAuthorizationIdentity(String steamId) {
     return '同时将授权身份设为 $steamId';
   }
+
+  @override
+  String get ticketIdentityClear => '清除缓存授权身份';
+
+  @override
+  String get ticketIdentityClearDescription =>
+      '删除注册表中的 SteamID，让内核根据本次票据确定身份。这可能影响按 SteamID 分目录的存档。';
 
   @override
   String get ticketIdentitySaveWarning => '修改授权身份可能影响按 SteamID 分目录的游戏存档。';

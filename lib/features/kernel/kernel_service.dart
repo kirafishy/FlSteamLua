@@ -852,6 +852,11 @@ class KernelService extends ChangeNotifier {
     final entryNames = mode == InjectionMode.version
         ? _versionEntryNames
         : _dwmapiEntryNames;
+    final allEntryNames = {
+      ...entryNames,
+      ..._versionEntryNames,
+      ..._dwmapiEntryNames,
+    }.toList();
     final backup = await _createBackup(
       steam,
       enabled ? 'Enable kernel' : 'Disable kernel',
@@ -863,7 +868,7 @@ class KernelService extends ChangeNotifier {
           : [
               'OpenSteamTool.dll',
               'xinput1_4.dll',
-              for (final name in entryNames)
+              for (final name in allEntryNames)
                 if (File(p.join(steam, _managedPath(name))).existsSync()) name,
             ];
       for (final name in targets) {
@@ -872,9 +877,13 @@ class KernelService extends ChangeNotifier {
         final to = File(p.join(steam, '$path${enabled ? '' : '.off'}'));
         if (!await from.exists()) continue;
         if (await to.exists()) {
-          throw StateError(
-            'Both ${p.basename(from.path)} and ${p.basename(to.path)} exist',
-          );
+          if (enabled) {
+            await from.delete();
+          } else {
+            await to.delete();
+          }
+          changed++;
+          if (enabled) continue;
         }
         await from.rename(to.path);
         changed++;
