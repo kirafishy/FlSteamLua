@@ -1002,6 +1002,57 @@ void main() {
     },
   );
 
+  test('Gitee release page avoids the rate-limited API', () async {
+    service.dispose();
+    final requested = <Uri>[];
+    service = KernelService(
+      paths: paths,
+      settings: settings,
+      isSteamRunning: () async => false,
+      client: MockClient((request) async {
+        requested.add(request.url);
+        if (request.url.path == '/LoyDgIk/OpenSteamTool/releases') {
+          return http.Response(
+            '''
+<div class="releases-layout">
+  <div class="release-tag-item" data-tag="v1.5.5.5">
+    <a class="title" href="/LoyDgIk/OpenSteamTool/releases/tag/v1.5.5.5">
+      OpenSteamTool v1.5.5.5
+    </a>
+    <textarea>Important update announcement</textarea>
+    <div class="releases-download-list">
+      <div class="item">
+        <a href="/LoyDgIk/OpenSteamTool/releases/download/v1.5.5.5/OpenSteamTool-1.5.5.5-Release.zip">
+          OpenSteamTool-1.5.5.5-Release.zip
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+''',
+            200,
+            headers: const {'content-type': 'text/html; charset=utf-8'},
+          );
+        }
+        return http.Response('rate limited', 403);
+      }),
+    );
+
+    await service.refresh();
+
+    expect(requested, hasLength(1));
+    expect(requested.single.path, '/LoyDgIk/OpenSteamTool/releases');
+    expect(service.warnings, isEmpty);
+    final package = service.packages.single;
+    expect(package.version, 'v1.5.5.5');
+    expect(package.releaseNotes, 'Important update announcement');
+    expect(
+      package.downloadUrl,
+      'https://gitee.com/LoyDgIk/OpenSteamTool/releases/download/'
+      'v1.5.5.5/OpenSteamTool-1.5.5.5-Release.zip',
+    );
+  });
+
   test(
     'release network failure leaves cached packages and explicit warning',
     () async {

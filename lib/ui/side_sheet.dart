@@ -428,11 +428,13 @@ class _SideSheetScaffoldState extends State<SideSheetScaffold>
           )!,
         ),
       if (!hidesBar)
-        for (final action in actions)
+        for (var index = 0; index < actions.length; index++) ...[
+          if (index > 0) const SizedBox(width: 12),
           FadeTransition(
             opacity: _actionsUnderSearch,
-            child: underSearch(action, _actionsUnderSearch),
+            child: underSearch(actions[index], _actionsUnderSearch),
           ),
+        ],
       const SizedBox(width: _sheetActionInset),
     ];
     return Stack(
@@ -518,15 +520,18 @@ class SideSheetHeaderButton extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onPressed,
+    this.selected = false,
   });
 
   final String tooltip;
   final Widget icon;
   final VoidCallback? onPressed;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final onGlass = GooSurface.of(context);
+    final colors = context.colorScheme;
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
@@ -534,9 +539,12 @@ class SideSheetHeaderButton extends StatelessWidget {
         minimumSize: const Size.square(_sheetButton),
         fixedSize: const Size.square(_sheetButton),
         padding: EdgeInsets.zero,
-        backgroundColor: onGlass
+        backgroundColor: selected
+            ? colors.primary
+            : onGlass
             ? Colors.transparent
-            : SurfaceLevel.card.colorOf(context.colorScheme),
+            : SurfaceLevel.card.colorOf(colors),
+        foregroundColor: selected ? colors.onPrimary : colors.onSurfaceVariant,
         shape: const CircleBorder(),
       ),
       icon: icon,

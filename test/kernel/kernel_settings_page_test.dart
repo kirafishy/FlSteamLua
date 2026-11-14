@@ -403,6 +403,15 @@ void main() {
     expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
     expect(service.packages, isNotEmpty, reason: service.warnings.join(' | '));
     expect(find.text('v2.0.0'), findsOneWidget);
+    Rect headerButtonRect(String tooltip) => tester.getRect(
+      find.ancestor(
+        of: find.byTooltip(tooltip),
+        matching: find.byType(IconButton),
+      ),
+    );
+    final refreshRect = headerButtonRect('Refresh');
+    final importRect = headerButtonRect('Import kernel package');
+    expect(importRect.left - refreshRect.right, greaterThanOrEqualTo(12));
     await tester.tap(find.text('v2.0.0'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Release notes'), findsOneWidget);

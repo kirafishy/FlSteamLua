@@ -3,6 +3,36 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.13] - 2026-11-14
+
+### 中文
+
+#### 改进
+
+- 应用更新发布侧栏将“下载更新”移到标题栏，并使用独立强调色按钮；更新说明正文不再被下载操作占用。
+- “可用更新”保持原有的选择菜单：应用更新打开应用发布侧栏，内核更新打开对应版本的确认弹窗，确认后可直接安装或切换。
+- 内核更新不再先跳转到内核管理页或可用内核列表。
+- 增加侧栏标题栏操作按钮之间的间距，刷新、导入等多按钮入口更易区分。
+
+#### 修复
+
+- Gitee 内核更新检查优先读取公开 Release 页面，避开匿名 API 的 `403 Rate Limit Exceeded`；页面解析失败时仍保留 API 回退。
+- 移除内核管理页底部的内联仓库警告位，失败信息继续通过现有通知反馈显示。
+
+### English
+
+#### Improved
+
+- Moved Download Update into the application release sheet toolbar as an emphasized action, leaving the release notes body free for content.
+- Kept the Available Updates selector: application updates open the release sheet, while kernel updates open the matching version confirmation and can be installed directly after confirmation.
+- Kernel updates no longer navigate to Kernel Management or the available-kernel list first.
+- Increased spacing between actions in side-sheet toolbars so refresh, import and related controls are easier to distinguish.
+
+#### Fixed
+
+- Gitee kernel update checks now read the public release page first, avoiding anonymous API `403 Rate Limit Exceeded` responses while retaining the API as a fallback.
+- Removed the inline repository warning slot from Kernel Management; failures continue to use the existing notification feedback.
+
 ## [0.1.12] - 2026-11-14
 
 ### 中文

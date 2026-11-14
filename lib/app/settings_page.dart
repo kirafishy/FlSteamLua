@@ -37,6 +37,80 @@ String _themeValue(BuildContext context, String theme) => switch (theme) {
   _ => context.l10n.followSystem,
 };
 
+Future<void> showApplicationUpdateFlow({
+  required BuildContext context,
+  required AppServices services,
+  required ApplicationRelease release,
+}) async {
+  final download = await ui.showModalSideSheet<bool>(
+    context: context,
+    builder: (_) => ReleaseSheet(release: release),
+  );
+  if (download != true || !context.mounted) return;
+  final service = UpdateService(
+    repository: services.settings.releaseRepository,
+    client: NetworkHttpClient(settings: services.settings),
+    closeClient: true,
+  );
+  try {
+    final file = await services.tasks.run(
+      context.l10n.downloadApplicationUpdate,
+      (task) => service.downloadRelease(
+        release,
+        services.paths.directory('downloads/updates'),
+        task: task,
+      ),
+    );
+    if (!context.mounted) return;
+    final installer =
+        Platform.isWindows && p.extension(file.path).toLowerCase() == '.exe';
+    if (installer) {
+      final install = await ui.showFlDialog<bool>(
+        context: context,
+        builder: (dialogContext) => ui.CommonDialog(
+          title: context.l10n.updateReadyTitle,
+          actions: [
+            ui.CommonDialogAction(
+              label: context.l10n.later,
+              onPressed: () => Navigator.pop(dialogContext, false),
+            ),
+            ui.CommonDialogAction(
+              label: context.l10n.installUpdateNow,
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+          ],
+          child: Text(context.l10n.updateReadyDescription),
+        ),
+      );
+      if (install == true && context.mounted) {
+        await Process.start(
+          file.path,
+          const [],
+          mode: ProcessStartMode.detached,
+        );
+        return;
+      }
+    }
+    if (context.mounted) {
+      ui.showAppFeedback(
+        context,
+        context.l10n.updateDownloaded(file.path),
+        level: ui.MessageLevel.success,
+        actionState: ui.MessageActionState(
+          actionText: context.l10n.openFolder2,
+          action: () => Process.start('explorer.exe', [
+            file.parent.path,
+          ], mode: ProcessStartMode.detached),
+        ),
+      );
+    }
+  } catch (error) {
+    if (context.mounted) ui.showAppError(context, error);
+  } finally {
+    service.dispose();
+  }
+}
+
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
@@ -664,78 +738,11 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   Future<void> _showRelease(ApplicationRelease release) async {
-    final download = await ui.showModalSideSheet<bool>(
+    await showApplicationUpdateFlow(
       context: context,
-      builder: (sheetContext) => ReleaseSheet(release: release),
+      services: widget.services,
+      release: release,
     );
-    if (download == true && mounted) {
-      await _downloadRelease(release);
-    }
-  }
-
-  Future<void> _downloadRelease(ApplicationRelease release) async {
-    final service = UpdateService(
-      repository: settings.releaseRepository,
-      client: NetworkHttpClient(settings: settings),
-      closeClient: true,
-    );
-    try {
-      final file = await widget.services.tasks.run(
-        context.l10n.downloadApplicationUpdate,
-        (task) => service.downloadRelease(
-          release,
-          widget.services.paths.directory('downloads/updates'),
-          task: task,
-        ),
-      );
-      if (!mounted) return;
-      final installer =
-          Platform.isWindows && p.extension(file.path).toLowerCase() == '.exe';
-      if (installer) {
-        final install = await ui.showFlDialog<bool>(
-          context: context,
-          builder: (dialogContext) => ui.CommonDialog(
-            title: context.l10n.updateReadyTitle,
-            actions: [
-              ui.CommonDialogAction(
-                label: context.l10n.later,
-                onPressed: () => Navigator.pop(dialogContext, false),
-              ),
-              ui.CommonDialogAction(
-                label: context.l10n.installUpdateNow,
-                onPressed: () => Navigator.pop(dialogContext, true),
-              ),
-            ],
-            child: Text(context.l10n.updateReadyDescription),
-          ),
-        );
-        if (install == true && mounted) {
-          await Process.start(
-            file.path,
-            const [],
-            mode: ProcessStartMode.detached,
-          );
-          return;
-        }
-      }
-      if (mounted) {
-        ui.showAppFeedback(
-          context,
-          context.l10n.updateDownloaded((file.path).toString()),
-          level: ui.MessageLevel.success,
-          actionState: ui.MessageActionState(
-            actionText: context.l10n.openFolder2,
-            action: () => Process.start('explorer.exe', [
-              file.parent.path,
-            ], mode: ProcessStartMode.detached),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) ui.showAppError(context, error);
-    } finally {
-      service.dispose();
-    }
   }
 
   Future<void> _showChangelogHistory() async {
@@ -998,6 +1005,14 @@ class ReleaseSheet extends StatelessWidget {
   Widget build(BuildContext context) => ui.SideSheetScaffold(
     title: 'FlSteamLua ${release.version}',
     actions: [
+      if (release.windowsAsset != null)
+        ui.SideSheetHeaderButton(
+          key: const ValueKey('download-update-sheet'),
+          tooltip: context.l10n.downloadUpdate,
+          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 20),
+          selected: true,
+          onPressed: () => Navigator.pop(context, true),
+        ),
       ui.SideSheetHeaderButton(
         tooltip: context.l10n.releasePage,
         icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 20),
@@ -1032,17 +1047,6 @@ class ReleaseSheet extends StatelessWidget {
               ? context.l10n.noReleaseNotesWereProvided
               : release.notes,
         ),
-        const SizedBox(height: 24),
-        if (release.windowsAsset != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: ui.TonalButton(
-              key: const ValueKey('download-update-sheet'),
-              glyph: ui.AppGlyphs.cloudDownload,
-              label: context.l10n.downloadUpdate,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ),
       ],
     ),
   );

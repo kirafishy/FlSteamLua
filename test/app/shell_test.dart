@@ -9,6 +9,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
+import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -158,6 +159,46 @@ void main() {
     }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('available updates open their side sheet directly', (
+    tester,
+  ) async {
+    services.preferences.updateRelease = ApplicationRelease(
+      version: 'v0.1.13',
+      url: Uri.parse(
+        'https://gitee.com/LoyDgIk/FlSteamLua/releases/tag/v0.1.13',
+      ),
+      notes: 'Release notes',
+      assets: [
+        ReleaseAsset(
+          name: 'FlSteamLua-0.1.13-windows-x64-setup.exe',
+          url: Uri.parse(
+            'https://gitee.com/LoyDgIk/FlSteamLua/releases/download/v0.1.13/FlSteamLua-0.1.13-windows-x64-setup.exe',
+          ),
+          size: 1,
+        ),
+      ],
+    );
+    services.preferences.notifyListeners();
+    await mount(tester);
+    await tapSidebar(tester, '可用更新');
+    await tester.pumpAndSettle();
+    final menu = tester.widget<CommonPopupMenu>(
+      find.byType(CommonPopupMenu),
+    );
+    final updateItem = menu.items.firstWhere(
+      (item) => item.label == 'FlSteamLua v0.1.13 可更新',
+    );
+    updateItem.onPressed!();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ReleaseSheet), findsOneWidget);
+    expect(find.byType(AboutPage), findsNothing);
+    final download = tester.widget<SideSheetHeaderButton>(
+      find.byKey(const ValueKey('download-update-sheet')),
+    );
+    expect(download.selected, isTrue);
   });
 
   testWidgets('task entry opens the shared side sheet framework', (

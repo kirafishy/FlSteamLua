@@ -20,7 +20,21 @@ import 'kernel_toml_channel_page.dart';
 import 'kernel_service.dart';
 import 'kernel_toml_sheet.dart';
 
-Future<bool> _confirmKernelSwitch(
+Future<void> showKernelPackagesSheet({
+  required BuildContext context,
+  required KernelService service,
+  required TaskCenter tasks,
+  SteamProcessActions? steamProcess,
+}) => ui.showModalSideSheet<void>(
+  context: context,
+  builder: (_) => _KernelPackagesSheet(
+    service: service,
+    tasks: tasks,
+    steamProcess: steamProcess,
+  ),
+);
+
+Future<bool> showKernelSwitchConfirmation(
   BuildContext context,
   KernelPackage package,
   String title,
@@ -193,13 +207,11 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   }
 
   Future<void> _showAvailablePackages() async {
-    await ui.showModalSideSheet<void>(
+    await showKernelPackagesSheet(
       context: context,
-      builder: (_) => _KernelPackagesSheet(
-        service: service,
-        tasks: widget.tasks,
-        steamProcess: widget.steamProcess,
-      ),
+      service: service,
+      tasks: widget.tasks,
+      steamProcess: widget.steamProcess,
     );
     if (mounted) setState(() {});
   }
@@ -272,7 +284,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     if (!mounted) return;
     _updateInfo = info;
     final package = info.package;
-    if (!await _confirmKernelSwitch(
+    if (!await showKernelSwitchConfirmation(
       context,
       package,
       localeText.installOrUpdateKernel,
@@ -285,7 +297,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   Future<void> _switch(KernelPackage package, {bool confirm = true}) async {
     final localeText = context.l10n;
     if (confirm &&
-        !await _confirmKernelSwitch(
+        !await showKernelSwitchConfirmation(
           context,
           package,
           localeText.switchKernel,
@@ -529,34 +541,6 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
         '${context.l10n.manifestModeBuiltIn} · '
             '${widget.settings.get<String>('kernelManifestProvider', '20770407')}',
     };
-  }
-
-  Widget _warning(BuildContext context, String message) {
-    final colors = context.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: ui.CommonCard(
-        inert: true,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        shape: ui.AppShape.md,
-        child: Row(
-          children: [
-            ui.GlyphIcon(
-              ui.AppGlyphs.warning,
-              size: 20,
-              color: colors.onTertiaryContainer,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SelectableText(
-                message,
-                style: TextStyle(color: colors.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -893,10 +877,6 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
           ui.ListFooter(
             text: '${localeText.repository}: ${service.repositoryRoot}',
           ),
-          if (service.warnings.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            for (final warning in service.warnings) _warning(context, warning),
-          ],
         ],
       ),
     );
@@ -987,7 +967,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
 
   Future<void> _switch(KernelPackage package) async {
     if (service.activePackageId == package.id || _busy) return;
-    final confirmed = await _confirmKernelSwitch(
+    final confirmed = await showKernelSwitchConfirmation(
       context,
       package,
       context.l10n.switchKernel,

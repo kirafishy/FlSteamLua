@@ -8,6 +8,7 @@ import 'dart:isolate';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
@@ -431,6 +432,13 @@ class KernelService extends ChangeNotifier {
     final source = ReleaseRepository.parse(slug);
     context?.report('Fetching kernel repository $slug');
     try {
+      if (source.host == RepositoryHost.gitee) {
+        try {
+          await _refreshGiteePage(source, slug, context: context);
+          notifyListeners();
+          return packages;
+        } catch (_) {}
+      }
       final repositoryResponse = await _client
           .get(source.api(), headers: source.headers)
           .timeout(const Duration(seconds: 30));
@@ -540,6 +548,97 @@ class KernelService extends ChangeNotifier {
     }
     notifyListeners();
     return packages;
+  }
+
+  Future<void> _refreshGiteePage(
+    ReleaseRepository source,
+    String slug, {
+    TaskContext? context,
+  }) async {
+    final response = await _client
+        .get(
+          source.releasesPage,
+          headers: const {'User-Agent': 'FlSteamLua', 'Accept': 'text/html'},
+        )
+        .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw HttpException(
+        'Repository ${response.statusCode}',
+        uri: source.releasesPage,
+      );
+    }
+    final document = html.parse(utf8.decode(response.bodyBytes));
+    final releases = document.querySelectorAll('.release-tag-item');
+    if (releases.isEmpty &&
+        document.querySelector('.releases-layout') == null) {
+      throw const FormatException('Invalid Gitee release page');
+    }
+    _repositoryInfo = KernelRepositoryInfo(
+      slug: slug,
+      fork: slug == kernelCommunityRepository,
+      defaultBranch: 'main',
+      archived: slug == kernelArchivedOfficialRepository,
+      parent: slug == kernelCommunityRepository
+          ? kernelArchivedOfficialRepository
+          : null,
+    );
+    _packages.removeWhere(
+      (package) =>
+          package.source == KernelSource.official &&
+          package.repository != null &&
+          package.repository != slug,
+    );
+    for (final release in releases) {
+      context?.checkCancelled();
+      final tag = release.attributes['data-tag'];
+      if (tag == null || tag.isEmpty) continue;
+      final links = release.querySelectorAll(
+        '.releases-download-list .item a[href]',
+      );
+      Uri? zipUrl;
+      String? zipName;
+      for (final link in links) {
+        final href = link.attributes['href'];
+        final name = link.text.trim();
+        final lower = name.toLowerCase();
+        if (href == null ||
+            !lower.endsWith('.zip') ||
+            lower.contains('source')) {
+          continue;
+        }
+        final parsed = Uri.tryParse(href);
+        final uri = parsed == null ? null : source.webUrl.resolveUri(parsed);
+        if (uri == null || !source.ownsReleaseAsset(uri)) continue;
+        if (zipUrl == null || lower.contains('-release')) {
+          zipUrl = uri;
+          zipName = name;
+        }
+        if (lower.contains('-release')) break;
+      }
+      if (zipUrl == null || zipName == null) continue;
+      final id = '${source.webUrl}@$tag';
+      if (_packages.any(
+        (package) =>
+            package.source == KernelSource.official &&
+            package.repository == slug &&
+            package.version == tag,
+      )) {
+        continue;
+      }
+      _packages.add(
+        KernelPackage(
+          id: id,
+          version: tag,
+          displayName: tag,
+          source: KernelSource.official,
+          repository: slug,
+          releaseNotes: release.querySelector('textarea')?.text.trim() ?? '',
+          downloadUrl: zipUrl.toString(),
+          releaseUrl: source.releasePage(tag).toString(),
+        ),
+      );
+    }
+    _sortPackages();
   }
 
   Future<KernelUpdateInfo?> checkForUpdate({TaskContext? context}) async {

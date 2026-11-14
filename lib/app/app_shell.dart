@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_entry.dart';
+import '../core/task_center.dart';
 import '../features/achievements/achievements_page.dart';
 import '../features/cloud/cloud_page.dart';
 import '../features/dlc_analysis/dlc_analysis_page.dart';
@@ -16,6 +17,7 @@ import '../features/patching/patching_page.dart';
 import '../features/patching/game_patch_download_page.dart';
 import '../features/steam_protocol/steam_account_page.dart';
 import '../features/steam_protocol/steam_avatar.dart';
+import '../features/steam/steam_close_action.dart';
 import '../features/store/store_page.dart';
 import '../features/store/store_service.dart';
 import '../features/tools/tools_page.dart';
@@ -24,6 +26,7 @@ import '../features/tools/online/online_pages.dart';
 import '../features/content_sources/content_import_dialog.dart';
 import '../features/content_sources/direct_content_entry_dialog.dart';
 import '../features/content_sources/content_sources_page.dart';
+import '../platform/desktop/update_service.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
 import 'dashboard_page.dart';
@@ -115,7 +118,7 @@ class _AppShellState extends State<AppShell> {
       _notifyUpdateOnce(
         'app:${appRelease.url}',
         context.l10n.applicationUpdateAvailable(appRelease.version),
-        _openAbout,
+        () => unawaited(_showApplicationUpdate(appRelease)),
         context.l10n.applicationUpdates,
       );
     }
@@ -124,7 +127,7 @@ class _AppShellState extends State<AppShell> {
       _notifyUpdateOnce(
         'kernel:${kernelInfo!.package.repository}:${kernelInfo.package.version}',
         context.l10n.kernelUpdateNotification(kernelInfo.package.version),
-        () => _openFeature('kernel'),
+        () => unawaited(_showKernelUpdate()),
         context.l10n.kernel,
       );
     }
@@ -304,7 +307,49 @@ class _AppShellState extends State<AppShell> {
 
   void _settings() => _select(6);
 
-  void _openAbout() => _push(AboutPage(services: services));
+  Future<void> _showApplicationUpdate(ApplicationRelease release) =>
+      showApplicationUpdateFlow(
+        context: context,
+        services: services,
+        release: release,
+      );
+
+  Future<void> _showKernelUpdate() async {
+    final info = services.kernel.updateInfo;
+    if (info?.hasUpdate != true || !mounted) return;
+    final package = info!.package;
+    if (!await showKernelSwitchConfirmation(
+          context,
+          package,
+          context.l10n.installOrUpdateKernel,
+        ) ||
+        !mounted ||
+        !await confirmAndStopSteam(context, services.library.processActions) ||
+        !mounted) {
+      return;
+    }
+    try {
+      final result = await services.tasks.run(
+        context.l10n.switchKernel,
+        (task) => services.kernel.switchTo(package, context: task),
+      );
+      if (!mounted) return;
+      if (!result.success) {
+        ui.showAppError(context, result.message);
+        return;
+      }
+      ui.showAppSuccess(context, result.message);
+      try {
+        await services.kernel.checkForUpdate();
+      } catch (_) {}
+    } on TaskCancelled {
+      if (mounted) {
+        ui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
 
   Future<void> _steamFiles() => _push(SteamFilesPage(services: services));
 
@@ -623,7 +668,7 @@ class _AppShellState extends State<AppShell> {
               ui.CommonPopupMenuItem(
                 label: context.l10n.applicationUpdateAvailable(release.version),
                 glyph: ui.AppGlyphs.cloudDownload,
-                onPressed: _openAbout,
+                onPressed: () => unawaited(_showApplicationUpdate(release)),
               ),
             if (hasKernelUpdate)
               ui.CommonPopupMenuItem(
@@ -631,7 +676,7 @@ class _AppShellState extends State<AppShell> {
                   kernel!.package.version,
                 ),
                 glyph: ui.AppGlyphs.memory,
-                onPressed: () => _openFeature('kernel'),
+                onPressed: () => unawaited(_showKernelUpdate()),
               ),
           ],
         ),

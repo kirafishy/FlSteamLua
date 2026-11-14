@@ -88,6 +88,7 @@ class ReleaseRepository {
   String get rawBase => host == RepositoryHost.gitee
       ? '$webUrl/raw'
       : 'https://raw.githubusercontent.com/$slug';
+  Uri get releasesPage => Uri.https(domain, '/$slug/releases');
 
   bool ownsReleaseAsset(Uri uri) {
     if (!_ownsUrl(uri)) return false;
