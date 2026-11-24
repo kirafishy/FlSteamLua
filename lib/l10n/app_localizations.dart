@@ -233,15 +233,14 @@ abstract class AppLocalizations {
   /// No description provided for @deleteLuaRecord.
   ///
   /// In en, this message translates to:
-  /// **'Delete Lua record?'**
+  /// **'Delete Lua?'**
   String get deleteLuaRecord;
 
-  /// No description provided for @onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst.
+  /// No description provided for @onlyThisLuaFileWillBeDeletedTheGameStaysInstalled.
   ///
   /// In en, this message translates to:
-  /// **'Only this Lua file is removed. The game stays installed, and a backup is saved first.'**
-  String
-  get onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst;
+  /// **'Only this Lua file will be deleted. The game stays installed.'**
+  String get onlyThisLuaFileWillBeDeletedTheGameStaysInstalled;
 
   /// No description provided for @cancel.
   ///
@@ -249,16 +248,10 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancel;
 
-  /// No description provided for @deleteRecord.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete record'**
-  String get deleteRecord;
-
   /// No description provided for @deleteLuaRecord2.
   ///
   /// In en, this message translates to:
-  /// **'Delete Lua record'**
+  /// **'Delete Lua'**
   String get deleteLuaRecord2;
 
   /// No description provided for @unfavorite.
@@ -703,19 +696,13 @@ abstract class AppLocalizations {
   /// **'Delete {targetsCount} Lua files?'**
   String deleteLuaFiles(String targetsCount);
 
-  /// No description provided for @luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept.
+  /// No description provided for @onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept.
   ///
   /// In en, this message translates to:
-  /// **'Lua files are backed up before deletion. Steam games and saves are kept.\n\n{value1}'**
-  String luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept(
+  /// **'Only the selected Lua files will be deleted. Steam games and saves are not affected.\n\n{value1}'**
+  String onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
     String value1,
   );
-
-  /// No description provided for @backUpAndDelete.
-  ///
-  /// In en, this message translates to:
-  /// **'Back up and delete'**
-  String get backUpAndDelete;
 
   /// No description provided for @gameDetails.
   ///
@@ -920,6 +907,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lua library'**
   String get luaLibrary;
+
+  /// No description provided for @gameLibraries.
+  ///
+  /// In en, this message translates to:
+  /// **'Game libraries'**
+  String get gameLibraries;
 
   /// No description provided for @lua.
   ///

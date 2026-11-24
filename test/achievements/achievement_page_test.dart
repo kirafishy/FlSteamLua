@@ -1,11 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_models.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/achievements/achievements_page.dart';
 import 'package:fl_steam_lua/features/achievements/worker_session.dart';
+import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/ui/theme.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -91,13 +97,32 @@ void main() {
   ];
   late AchievementService service;
   late List<_Worker> workers;
+  late Directory temp;
+  late SettingsStore settings;
   bool failFirstLoad = false;
   Completer<void>? nextLoadGate;
 
-  setUp(() {
+  setUp(() async {
     workers = [];
     failFirstLoad = false;
     nextLoadGate = null;
+    temp = await Directory.systemTemp.createTemp('fl-achievements-');
+    final paths = AppPaths(temp.path);
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    await settings.set('coverCdn', 'direct');
+    await settings.set('language', 'en');
+    final image = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0'
+      'IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAN'
+      'SURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
+    );
+    for (final game in games) {
+      final digest = sha256.convert(utf8.encode(game.imageUrl)).toString();
+      final file = File(paths.file('cache/covers/network-$digest.img'));
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(image, flush: true);
+    }
     service = AchievementService(
       sessionFactory: (appId, steamPath) async {
         final worker = _Worker(appId);
@@ -113,6 +138,8 @@ void main() {
   tearDown(() async {
     await service.close();
     service.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
   });
 
   Future<void> mount(
@@ -137,6 +164,7 @@ void main() {
             service: service,
             games: games,
             steamPath: 'C:/FixtureSteam',
+            settings: settings,
             selectedGame: selectedGame,
             language: 'en',
           ),
@@ -157,6 +185,10 @@ void main() {
         (widget.image as NetworkImage).url == url,
   );
 
+  Finder gameCover(String url) => find.byWidgetPredicate(
+    (widget) => widget is NetworkCoverImage && widget.url == url,
+  );
+
   Future<void> search(WidgetTester tester, String value) async {
     await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
     await tester.pumpAndSettle();
@@ -171,7 +203,7 @@ void main() {
       expect(find.byType(GridView), findsOneWidget);
       final grid = tester.widget<GridView>(find.byType(GridView));
       expect((grid.padding! as EdgeInsets).top, ui.pageContentTopInset);
-      expect(imageUrl(games.first.imageUrl), findsOneWidget);
+      expect(gameCover(games.first.imageUrl), findsOneWidget);
       await tester.tap(find.byTooltip('List view'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sort'));

@@ -351,7 +351,7 @@ void main() {
   });
 
   test(
-    'favorites persist in new app data and Lua deletion retains a backup',
+    'favorites persist in new app data and Lua deletion creates no backup',
     () async {
       await write(
         p.join(steam.path, 'config', 'lua', '10.lua'),
@@ -371,12 +371,8 @@ void main() {
       expect(data['10']['favorite'], isTrue);
       await library.deleteLua(10);
       expect(library.games, isEmpty);
-      final backups = await paths
-          .directory(p.join('backups', 'library'))
-          .list()
-          .toList();
-      expect(backups, hasLength(1));
-      expect(await File(backups.single.path).readAsString(), 'addappid(10)');
+      final backups = paths.directory(p.join('backups', 'library'));
+      expect(await backups.exists(), isFalse);
     },
   );
 
@@ -603,10 +599,8 @@ void main() {
       expect(removed.errors, isEmpty);
       expect(removed.written, hasLength(2));
       expect(library.games, isEmpty);
-      expect(
-        await paths.directory(p.join('backups', 'library')).list().length,
-        2,
-      );
+      final backups = paths.directory(p.join('backups', 'library'));
+      expect(await backups.exists(), isFalse);
     },
   );
 

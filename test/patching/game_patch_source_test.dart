@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/game_patch_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -71,6 +72,46 @@ not a patch line
         isTrue,
       );
     } finally {
+      service.close();
+      await temporary.delete(recursive: true);
+    }
+  });
+
+  test('download progress does not append duplicate task log lines', () async {
+    final temporary = await Directory.systemTemp.createTemp(
+      'flsteam-patch-progress-',
+    );
+    final paths = AppPaths(temporary.path);
+    final archive = Archive()
+      ..addFile(ArchiveFile('readme.txt', 8, utf8.encode('fixture!')));
+    final client = MockClient(
+      (request) async => http.Response.bytes(
+        ZipEncoder().encode(archive),
+        200,
+        headers: const {'content-type': 'application/zip'},
+      ),
+    );
+    final service = GamePatchSourceService(paths: paths, client: client);
+    final tasks = TaskCenter();
+    try {
+      await tasks.run(
+        'Download patch',
+        (context) => service.downloadAndExtract(
+          123,
+          GamePatchOption(
+            kind: GamePatchKind.vm,
+            buildId: '2626638',
+            url: Uri.parse('https://example.test/patch.zip'),
+          ),
+          context: context,
+        ),
+      );
+      final task = tasks.tasks.single;
+      expect(task.message, 'Downloading patch');
+      expect(task.progress, 1);
+      expect(task.logs, isEmpty);
+    } finally {
+      tasks.dispose();
       service.close();
       await temporary.delete(recursive: true);
     }

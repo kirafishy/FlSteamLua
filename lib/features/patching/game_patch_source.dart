@@ -181,7 +181,7 @@ class GamePatchSourceService {
             throw const FormatException('Patch archive exceeds 1 GiB');
           }
           sink.add(chunk);
-          context?.report(
+          context?.reportProgress(
             'Downloading patch',
             declared == 0 ? null : received / declared,
           );

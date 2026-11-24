@@ -682,6 +682,8 @@ class DashboardIconButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.selected = false,
+    this.selectedBackgroundColor,
+    this.selectedForegroundColor,
     this.icon,
     this.iconSize = 18,
   });
@@ -690,6 +692,8 @@ class DashboardIconButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onPressed;
   final bool selected;
+  final Color? selectedBackgroundColor;
+  final Color? selectedForegroundColor;
   final Widget? icon;
   final double iconSize;
 
@@ -703,7 +707,9 @@ class DashboardIconButton extends StatelessWidget {
       width: 40,
       height: 40,
       decoration: ShapeDecoration(
-        color: selected ? colorScheme.primary : Colors.transparent,
+        color: selected
+            ? selectedBackgroundColor ?? colorScheme.primary
+            : Colors.transparent,
         shape: const CircleBorder(),
       ),
       child: IconButton(
@@ -716,7 +722,7 @@ class DashboardIconButton extends StatelessWidget {
           fixedSize: const Size.square(40),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: selected
-              ? colorScheme.onPrimary
+              ? selectedForegroundColor ?? colorScheme.onPrimary
               : colorScheme.onSurfaceVariant,
           shape: const CircleBorder(),
         ),

@@ -239,6 +239,7 @@ class _AppShellState extends State<AppShell> {
                 service: services.achievements,
                 games: services.library.games,
                 steamPath: services.settings.steamPath,
+                settings: services.settings,
                 selectedGame: game,
                 language: services.settings.language,
               )
@@ -607,6 +608,7 @@ class _AppShellState extends State<AppShell> {
       service: services.achievements,
       games: services.library.games,
       steamPath: services.settings.steamPath,
+      settings: services.settings,
       language: services.settings.language,
     ),
     4 => CloudPage(

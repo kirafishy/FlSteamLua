@@ -203,14 +203,14 @@ class _GameDetailPageState extends State<GameDetailPage> {
             onPressed: () => Navigator.pop(context, false),
           ),
           ui.CommonDialogAction(
-            label: context.l10n.deleteRecord,
+            label: context.l10n.delete,
             onPressed: () => Navigator.pop(context, true),
           ),
         ],
         child: SizedBox(
           width: 440,
           child: Text(
-            '${context.l10n.onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst}\n\n${current.luaPath}',
+            '${context.l10n.onlyThisLuaFileWillBeDeletedTheGameStaysInstalled}\n\n${current.luaPath}',
           ),
         ),
       ),
@@ -544,7 +544,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   ),
                   ui.DecorationListItem(
                     leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
-                    title: Text(context.l10n.deleteRecord),
+                    title: Text(context.l10n.delete),
                     subtitle: SelectableText(current.luaPath!),
                     onPressed: _busy ? null : _deleteLua,
                     trailing: const ui.GlyphIcon(

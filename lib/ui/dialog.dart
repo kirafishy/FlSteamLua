@@ -655,42 +655,44 @@ class _AlertAction extends StatelessWidget {
       (false, Brightness.dark) => 1.0,
       _ => _pressedFillShare,
     };
-    return TextButtonTheme(
-      data: TextButtonThemeData(
-        style:
-            TextButton.styleFrom(
-              foregroundColor: foreground,
-              disabledForegroundColor: colorScheme.onSurface.withValues(
-                alpha: 0.38,
-              ),
-              textStyle: isDefault
-                  ? AppTextStyle.body.of(context, emphasized: true)
-                  : AppTextStyle.body
-                        .of(context)
-                        .copyWith(fontWeight: FontWeight.w500),
-              minimumSize: const Size(0, _actionHeight),
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              shape: AppShape.full,
-              visualDensity: VisualDensity.standard,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              splashFactory: NoSplash.splashFactory,
-            ).copyWith(
-              backgroundColor: WidgetStateProperty<Color?>.fromMap({
-                WidgetState.disabled: fill,
-                WidgetState.pressed: background.withValues(
-                  alpha: background.a * pressedShare,
-                ),
-                WidgetState.any: background,
-              }),
-              overlayColor: WidgetStateProperty<Color?>.fromMap({
-                WidgetState.focused: foreground.withValues(alpha: 0.1),
-                WidgetState.pressed: Colors.transparent,
-                WidgetState.hovered: foreground.withValues(alpha: 0.08),
-              }),
-              side: focusRingStyle(colorScheme, standsOff: isDefault).side,
+    final style =
+        TextButton.styleFrom(
+          foregroundColor: foreground,
+          disabledForegroundColor: colorScheme.onSurface.withValues(
+            alpha: 0.38,
+          ),
+          textStyle: isDefault
+              ? AppTextStyle.body.of(context, emphasized: true)
+              : AppTextStyle.body
+                    .of(context)
+                    .copyWith(fontWeight: FontWeight.w500),
+          minimumSize: const Size(0, _actionHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: AppShape.full,
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          splashFactory: NoSplash.splashFactory,
+        ).copyWith(
+          backgroundColor: WidgetStateProperty<Color?>.fromMap({
+            WidgetState.disabled: fill,
+            WidgetState.pressed: background.withValues(
+              alpha: background.a * pressedShare,
             ),
+            WidgetState.any: background,
+          }),
+          overlayColor: WidgetStateProperty<Color?>.fromMap({
+            WidgetState.focused: foreground.withValues(alpha: 0.1),
+            WidgetState.pressed: Colors.transparent,
+            WidgetState.hovered: foreground.withValues(alpha: 0.08),
+          }),
+          side: focusRingStyle(colorScheme, standsOff: isDefault).side,
+        );
+    return TextButtonTheme(
+      data: TextButtonThemeData(style: style),
+      child: FilledButtonTheme(
+        data: FilledButtonThemeData(style: style),
+        child: child,
       ),
-      child: child,
     );
   }
 }

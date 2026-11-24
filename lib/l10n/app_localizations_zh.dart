@@ -83,21 +83,17 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get deleteLuaRecord => '删除 Lua 记录？';
+  String get deleteLuaRecord => '删除 Lua？';
 
   @override
-  String
-  get onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst =>
-      '只删除此 Lua 文件，不会卸载游戏。删除前会保存备份。';
+  String get onlyThisLuaFileWillBeDeletedTheGameStaysInstalled =>
+      '仅删除此 Lua 文件，不会卸载游戏。';
 
   @override
   String get cancel => '取消';
 
   @override
-  String get deleteRecord => '删除记录';
-
-  @override
-  String get deleteLuaRecord2 => '删除 Lua 记录';
+  String get deleteLuaRecord2 => '删除 Lua';
 
   @override
   String get unfavorite => '取消收藏';
@@ -335,14 +331,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept(
+  String onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
     String value1,
   ) {
-    return '删除前会备份 Lua；Steam 游戏和存档不受影响。\n\n$value1';
+    return '仅删除选中的 Lua 文件，Steam 游戏与存档不受影响。\n\n$value1';
   }
-
-  @override
-  String get backUpAndDelete => '备份并删除';
 
   @override
   String get gameDetails => '游戏详情';
@@ -451,6 +444,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get luaLibrary => 'Lua 库';
+
+  @override
+  String get gameLibraries => '游戏库';
 
   @override
   String get lua => 'Lua';

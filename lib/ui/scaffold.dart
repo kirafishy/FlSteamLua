@@ -23,6 +23,7 @@ class CommonScaffold extends StatelessWidget {
     this.titleWidget,
     this.titleMenuItems = const [],
     this.actions = const [],
+    this.actionsKey,
     this.trailingAction,
     this.bottom,
     this.backgroundColor,
@@ -37,6 +38,7 @@ class CommonScaffold extends StatelessWidget {
   final Widget? titleWidget;
   final List<CommonPopupMenuItem> titleMenuItems;
   final List<Widget> actions;
+  final Object? actionsKey;
   final Widget? trailingAction;
   final PreferredSizeWidget? bottom;
   final Color? backgroundColor;
@@ -110,8 +112,46 @@ class CommonScaffold extends StatelessWidget {
                   : null,
               actions: actions,
               trailingAction: trailingAction,
-              actionsBuilder: (actions) =>
-                  CommonToolbarGroup(children: actions),
+              actionsBuilder: (actions) {
+                final group = CommonToolbarGroup(
+                  key: actionsKey == null ? null : ValueKey(actionsKey),
+                  children: actions,
+                );
+                if (actionsKey == null) return group;
+                final duration = context.motionDuration(
+                  const Duration(milliseconds: 260),
+                );
+                return AnimatedSwitcher(
+                  key: const ValueKey('scaffold-actions-switcher'),
+                  duration: duration,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerRight,
+                    children: [...previous, ?current],
+                  ),
+                  transitionBuilder: (child, animation) => SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(.06, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        alignment: Alignment.centerRight,
+                        scale: Tween<double>(begin: .9, end: 1).animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                  child: group,
+                );
+              },
               searchState: searchState,
               searchHint: searchHint,
             ),

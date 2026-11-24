@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import 'icons/icons.dart';
@@ -20,6 +22,7 @@ class AppImage extends StatelessWidget {
     this.headers,
     this.placeholder,
     this.placeholderGlyph = AppGlyphs.photos,
+    this.bytes,
     this.errorBuilder,
     this.loadingBuilder,
     this.frameBuilder,
@@ -43,6 +46,7 @@ class AppImage extends StatelessWidget {
   final Map<String, String>? headers;
   final Widget? placeholder;
   final Glyph placeholderGlyph;
+  final Uint8List? bytes;
   final ImageErrorWidgetBuilder? errorBuilder;
   final ImageLoadingBuilder? loadingBuilder;
   final ImageFrameBuilder? frameBuilder;
@@ -67,6 +71,22 @@ class AppImage extends StatelessWidget {
 
   Widget _buildImage(BuildContext context) {
     if (url.isEmpty) return _placeholder(context);
+    if (bytes case final cached?) {
+      return Image.memory(
+        cached,
+        width: width,
+        height: height,
+        fit: fit,
+        alignment: alignment,
+        color: color,
+        colorBlendMode: colorBlendMode,
+        cacheWidth: cacheWidth,
+        cacheHeight: cacheHeight,
+        excludeFromSemantics: excludeFromSemantics,
+        frameBuilder: frameBuilder,
+        errorBuilder: errorBuilder,
+      );
+    }
     return Image.network(
       url,
       width: width,

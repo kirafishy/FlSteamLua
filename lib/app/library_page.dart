@@ -229,6 +229,7 @@ class _LibraryPageState extends State<LibraryPage> {
       _scope = widget.initialTab;
       _filter = 'all';
       _selected.clear();
+      _selectionMode = false;
     }
     if (oldWidget.services.library != _library) {
       oldWidget.services.library.removeListener(_libraryChanged);
@@ -456,18 +457,18 @@ class _LibraryPageState extends State<LibraryPage> {
           title: localeText.deleteLuaFiles((targets.length).toString()),
           destructive: true,
           actions: [
-            TextButton(
+            ui.CommonDialogAction(
+              label: localeText.cancel,
               onPressed: () => Navigator.pop(context, false),
-              child: Text(localeText.cancel),
             ),
-            FilledButton(
+            ui.CommonDialogAction(
+              label: localeText.delete,
               onPressed: () => Navigator.pop(context, true),
-              child: Text(localeText.backUpAndDelete),
             ),
           ],
           child: Text(
             localeText
-                .luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept(
+                .onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
                   (targets.map((game) => game.name).join('\n')).toString(),
                 ),
           ),
@@ -791,84 +792,87 @@ class _LibraryPageState extends State<LibraryPage> {
     }
   }
 
-  Widget _actions(GameEntry game) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (_scope == 1) ...[
+  Widget _actions(GameEntry game) {
+    if (_selectionMode) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_scope == 1) ...[
+          ui.CommonPopupBox(
+            targetBuilder: (open) => IconButton(
+              key: ValueKey('online-launch-${game.appId}'),
+              tooltip: context.l10n.onlineLaunch,
+              onPressed: game.isRunning ? null : open,
+              icon: const ui.GlyphIcon(ui.AppGlyphs.connections, size: 19),
+            ),
+            popupBuilder: (_) => ui.CommonPopupMenu(
+              items: [
+                ui.CommonPopupMenuItem(
+                  label: context.l10n.onlineFixOnly,
+                  glyph: ui.AppGlyphs.connections,
+                  onPressed: () => showAction(
+                    context,
+                    () => _library.launch(
+                      game.appId,
+                      launchArguments: const ['-onlinefix'],
+                    ),
+                  ),
+                ),
+                ui.CommonPopupMenuItem(
+                  label: context.l10n.onlineFixWithRealAppId,
+                  glyph: ui.AppGlyphs.link,
+                  onPressed: () => showAction(
+                    context,
+                    () => _library.launch(
+                      game.appId,
+                      launchArguments: const ['-onlinefix', '-realappid'],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: (game.isRunning
+                ? context.l10n.stopGame
+                : context.l10n.launchGame),
+            icon: ui.GlyphIcon(
+              ui.AppGlyphs.playPause(game.isRunning ? 1 : 0),
+              size: 20,
+            ),
+            onPressed: () => showAction(
+              context,
+              () => game.isRunning
+                  ? _library.stop(game.appId)
+                  : _library.launch(game.appId),
+            ),
+          ),
+        ],
+        if (_scope == 0 && game.hasLua) ...[
+          IconButton(
+            tooltip: context.l10n.editLua,
+            icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 19),
+            onPressed: () => _action('edit', game),
+          ),
+          ui.CommonSwitch(
+            value: game.luaEnabled,
+            onChanged: (enabled) => showAction(
+              context,
+              () => _library.toggleLua(game.appId, enabled),
+            ),
+          ),
+        ],
         ui.CommonPopupBox(
           targetBuilder: (open) => IconButton(
-            key: ValueKey('online-launch-${game.appId}'),
-            tooltip: context.l10n.onlineLaunch,
-            onPressed: game.isRunning ? null : open,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.connections, size: 19),
+            tooltip: context.l10n.manage2((game.name).toString()),
+            onPressed: open,
+            icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
           ),
-          popupBuilder: (_) => ui.CommonPopupMenu(
-            items: [
-              ui.CommonPopupMenuItem(
-                label: context.l10n.onlineFixOnly,
-                glyph: ui.AppGlyphs.connections,
-                onPressed: () => showAction(
-                  context,
-                  () => _library.launch(
-                    game.appId,
-                    launchArguments: const ['-onlinefix'],
-                  ),
-                ),
-              ),
-              ui.CommonPopupMenuItem(
-                label: context.l10n.onlineFixWithRealAppId,
-                glyph: ui.AppGlyphs.link,
-                onPressed: () => showAction(
-                  context,
-                  () => _library.launch(
-                    game.appId,
-                    launchArguments: const ['-onlinefix', '-realappid'],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: (game.isRunning
-              ? context.l10n.stopGame
-              : context.l10n.launchGame),
-          icon: ui.GlyphIcon(
-            ui.AppGlyphs.playPause(game.isRunning ? 1 : 0),
-            size: 20,
-          ),
-          onPressed: () => showAction(
-            context,
-            () => game.isRunning
-                ? _library.stop(game.appId)
-                : _library.launch(game.appId),
-          ),
+          popupBuilder: (_) => ui.CommonPopupMenu(items: _menuItems(game)),
         ),
       ],
-      if (_scope == 0 && game.hasLua) ...[
-        IconButton(
-          tooltip: context.l10n.editLua,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 19),
-          onPressed: () => _action('edit', game),
-        ),
-        ui.CommonSwitch(
-          value: game.luaEnabled,
-          onChanged: (enabled) => showAction(
-            context,
-            () => _library.toggleLua(game.appId, enabled),
-          ),
-        ),
-      ],
-      ui.CommonPopupBox(
-        targetBuilder: (open) => IconButton(
-          tooltip: context.l10n.manage2((game.name).toString()),
-          onPressed: open,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
-        ),
-        popupBuilder: (_) => ui.CommonPopupMenu(items: _menuItems(game)),
-      ),
-    ],
-  );
+    );
+  }
 
   Widget _selectBox(GameEntry game) => Checkbox(
     value: _selected.contains(game.appId),
@@ -876,7 +880,7 @@ class _LibraryPageState extends State<LibraryPage> {
   );
 
   Widget _card(GameEntry game) => ui.ContextMenuRegion(
-    menuItems: _menuItems(game),
+    menuItems: _selectionMode ? const [] : _menuItems(game),
     child: Stack(
       children: [
         Positioned.fill(
@@ -884,7 +888,7 @@ class _LibraryPageState extends State<LibraryPage> {
             game: game,
             settings: widget.services.settings,
             detailBuilder: widget.detailBuilder,
-            onFavorite: () => _action('favorite', game),
+            onFavorite: _selectionMode ? null : () => _action('favorite', game),
             onTap: _selectionMode ? () => _toggleSelection(game) : null,
             footer: Row(
               children: [
@@ -921,7 +925,7 @@ class _LibraryPageState extends State<LibraryPage> {
   );
 
   Widget _listTile(GameEntry game) => ui.ContextMenuRegion(
-    menuItems: _menuItems(game),
+    menuItems: _selectionMode ? const [] : _menuItems(game),
     child: ui.CommonCard(
       child: ListTile(
         leading: Row(
@@ -959,7 +963,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _table(List<GameEntry> games, {required double topPadding}) =>
       SingleChildScrollView(
-        padding: EdgeInsets.only(top: topPadding),
+        padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
@@ -973,7 +977,7 @@ class _LibraryPageState extends State<LibraryPage> {
                   _scope == 0 ? context.l10n.luaFile : context.l10n.playtime,
                 ),
               ),
-              DataColumn(label: Text(context.l10n.manage)),
+              if (!_selectionMode) DataColumn(label: Text(context.l10n.manage)),
             ],
             rows: [
               for (final game in games)
@@ -992,7 +996,9 @@ class _LibraryPageState extends State<LibraryPage> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      onTap: () => _openDetails(game),
+                      onTap: () => _selectionMode
+                          ? _toggleSelection(game)
+                          : _openDetails(game),
                     ),
                     DataCell(Text('${game.appId}')),
                     DataCell(
@@ -1019,7 +1025,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                       ),
                     ),
-                    DataCell(_actions(game)),
+                    if (!_selectionMode) DataCell(_actions(game)),
                   ],
                 ),
             ],
@@ -1027,61 +1033,136 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       );
 
-  Widget _bulkBar(List<GameEntry> games) {
+  List<Widget> _batchActions(List<GameEntry> games) {
     final selected = games
         .where((game) => _selected.contains(game.appId))
         .toList();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            context.l10n.selected(
-              (selected.length).toString(),
-              (games.length).toString(),
-            ),
+    return [
+      ui.CommonPopupBox(
+        key: const ValueKey('library-batch-filter'),
+        targetBuilder: (open) => ui.DashboardIconButton(
+          glyph: ui.AppGlyphs.filter,
+          tooltip: context.l10n.filter,
+          onPressed: open,
+        ),
+        popupBuilder: (_) =>
+            ui.CommonPopupMenu(items: _filterItems(_scopeGames(_library))),
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-select-all'),
+        glyph: ui.AppGlyphs.selectAll,
+        tooltip: context.l10n.selectAllFiltered,
+        onPressed: selected.length == games.length
+            ? null
+            : () => setState(
+                () => _selected.addAll(games.map((game) => game.appId)),
+              ),
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-clear'),
+        glyph: ui.AppGlyphs.clearAll,
+        tooltip: context.l10n.clearSelection2,
+        onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-enable'),
+        glyph: ui.AppGlyphs.checkCircle,
+        tooltip: context.l10n.enableSelected,
+        onPressed: selected.any((game) => !game.luaEnabled)
+            ? () => _batch('enable', selected)
+            : null,
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-disable'),
+        glyph: ui.AppGlyphs.block,
+        tooltip: context.l10n.disableSelected,
+        onPressed: selected.any((game) => game.luaEnabled)
+            ? () => _batch('disable', selected)
+            : null,
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-export'),
+        glyph: ui.AppGlyphs.export,
+        tooltip: context.l10n.export,
+        onPressed: selected.isEmpty ? null : () => _export(selected),
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('library-batch-delete'),
+        glyph: ui.AppGlyphs.delete,
+        tooltip: context.l10n.deleteLua,
+        onPressed: selected.isEmpty ? null : () => _batch('delete', selected),
+      ),
+    ];
+  }
+
+  void _exitSelection() => setState(() {
+    _selectionMode = false;
+    _selected.clear();
+  });
+
+  Widget _selectionDone() => ui.DashboardIconButton(
+    key: const ValueKey('library-batch-done'),
+    glyph: ui.AppGlyphs.check,
+    tooltip: context.l10n.done,
+    selected: true,
+    selectedBackgroundColor: Theme.of(context).colorScheme.primaryContainer,
+    selectedForegroundColor: Theme.of(context).colorScheme.onPrimaryContainer,
+    onPressed: _exitSelection,
+  );
+
+  Widget _trailingAction(List<GameEntry> scopeGames) {
+    final duration = context.motionDuration(const Duration(milliseconds: 220));
+    return AnimatedSwitcher(
+      key: const ValueKey('library-trailing-switcher'),
+      duration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(.08, 0),
+          end: Offset.zero,
+        ).animate(animation),
+        child: FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(
+            alignment: Alignment.center,
+            scale: Tween<double>(begin: .86, end: 1).animate(animation),
+            child: child,
           ),
-          TextButton(
-            onPressed: () => setState(
-              () => _selected.addAll(games.map((game) => game.appId)),
-            ),
-            child: Text(context.l10n.selectAllFiltered),
-          ),
-          TextButton(
-            onPressed: () => setState(_selected.clear),
-            child: Text(context.l10n.clearSelection2),
-          ),
-          if (_scope == 0) ...[
-            OutlinedButton(
-              onPressed: selected.any((game) => !game.luaEnabled)
-                  ? () => _batch('enable', selected)
-                  : null,
-              child: Text(context.l10n.enableSelected),
-            ),
-            OutlinedButton(
-              onPressed: selected.any((game) => game.luaEnabled)
-                  ? () => _batch('disable', selected)
-                  : null,
-              child: Text(context.l10n.disableSelected),
-            ),
-            OutlinedButton(
-              onPressed: selected.isEmpty ? null : () => _export(selected),
-              child: Text(context.l10n.export),
-            ),
-            OutlinedButton(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => _batch('delete', selected),
-              child: Text(context.l10n.deleteLua),
-            ),
-          ],
-        ],
+        ),
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(_selectionMode ? 'selection' : 'normal'),
+        child: _selectionMode ? _selectionDone() : _moreMenu(scopeGames),
       ),
     );
   }
+
+  List<Widget> _normalActions(List<GameEntry> scopeGames) => [
+    const SupportAuthorButton(),
+    ui.CommonPopupBox(
+      key: const ValueKey('library-import-menu'),
+      targetBuilder: (open) => ui.TonalButton(
+        size: ui.TonalButtonSize.compact,
+        glyph: ui.AppGlyphs.add,
+        label: context.l10n.import,
+        onPressed: _importing ? null : open,
+      ),
+      popupBuilder: (_) => ui.CommonPopupMenu(
+        items: [
+          ui.CommonPopupMenuItem(
+            label: context.l10n.importFilesOrArchives,
+            onPressed: () => _import(null),
+          ),
+          ui.CommonPopupMenuItem(
+            label: context.l10n.importFolder,
+            onPressed: _importFolder,
+          ),
+        ],
+      ),
+    ),
+    _viewMenu(),
+  ];
 
   ui.Glyph _viewGlyph() => switch (_view) {
     'list' => ui.AppGlyphs.appsList,
@@ -1124,6 +1205,15 @@ class _LibraryPageState extends State<LibraryPage> {
     ('playtime', context.l10n.playtime),
   ];
 
+  List<ui.CommonPopupMenuItem> _filterItems(List<GameEntry> games) => [
+    for (final filter in _filterValues(games))
+      ui.CommonPopupMenuItem(
+        label: '${filter.$2}  ${filter.$3}',
+        checked: _filter == filter.$1,
+        onPressed: () => setState(() => _filter = filter.$1),
+      ),
+  ];
+
   Widget _viewMenu() => ui.CommonPopupBox(
     key: const ValueKey('library-view-menu'),
     targetBuilder: (open) => ui.DashboardIconButton(
@@ -1159,14 +1249,7 @@ class _LibraryPageState extends State<LibraryPage> {
         ui.CommonPopupMenuItem(
           label: context.l10n.filter,
           glyph: ui.AppGlyphs.filter,
-          subItems: [
-            for (final filter in _filterValues(scopeGames))
-              ui.CommonPopupMenuItem(
-                label: '${filter.$2}  ${filter.$3}',
-                checked: _filter == filter.$1,
-                onPressed: () => setState(() => _filter = filter.$1),
-              ),
-          ],
+          subItems: _filterItems(scopeGames),
         ),
         ui.CommonPopupMenuItem(
           label: context.l10n.sort,
@@ -1180,15 +1263,15 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
           ],
         ),
-        ui.CommonPopupMenuItem(
-          label: _selectionMode ? context.l10n.done : context.l10n.select,
-          glyph: ui.AppGlyphs.checkCircle,
-          checked: _selectionMode,
-          onPressed: () => setState(() {
-            _selectionMode = !_selectionMode;
-            if (!_selectionMode) _selected.clear();
-          }),
-        ),
+        if (_scope == 0)
+          ui.CommonPopupMenuItem(
+            label: context.l10n.select,
+            glyph: ui.AppGlyphs.checkCircle,
+            onPressed: () => setState(() {
+              _selectionMode = true;
+              _selected.clear();
+            }),
+          ),
         ui.CommonPopupMenuItem(
           label: context.l10n.rescan,
           glyph: ui.AppGlyphs.refresh,
@@ -1273,14 +1356,14 @@ class _LibraryPageState extends State<LibraryPage> {
         'table' => _table(games, topPadding: topPadding),
         'list' => ListView.separated(
           key: PageStorageKey('library-$_scope-list'),
-          padding: EdgeInsets.fromLTRB(0, topPadding, 0, 24),
+          padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
           itemCount: games.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (_, index) => _listTile(games[index]),
         ),
         _ => GridView.builder(
           key: PageStorageKey('library-$_scope-grid'),
-          padding: EdgeInsets.fromLTRB(0, topPadding, 0, 24),
+          padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 560,
             mainAxisExtent: 148,
@@ -1352,126 +1435,104 @@ class _LibraryPageState extends State<LibraryPage> {
       final scopeGames = _scopeGames(library);
       final games = _filtered(library);
       final filtering = _search.text.trim().isNotEmpty || _filter != 'all';
+      final selectedCount = games
+          .where((game) => _selected.contains(game.appId))
+          .length;
       return ui.CommonScaffold(
-        title: _scope == 0 ? context.l10n.luaLibrary : context.l10n.steamGames,
-        titleMenuItems: [
-          ui.CommonPopupMenuItem(
-            label: context.l10n.luaLibrary,
-            glyph: ui.AppGlyphs.code,
-            checked: _scope == 0,
-            onPressed: () => _selectScope(0),
-          ),
-          ui.CommonPopupMenuItem(
-            label: context.l10n.steamGames,
-            glyph: ui.AppGlyphs.profiles,
-            checked: _scope == 1,
-            onPressed: () => _selectScope(1),
-          ),
-        ],
-        isLoading: library.isScanning || _importing || _metadataBusy,
-        searchState: _searchState,
-        searchHint: context.l10n.searchGameNamesOrAppid,
-        trailingAction: _moreMenu(scopeGames),
-        actions: [
-          const SupportAuthorButton(),
-          ui.CommonPopupBox(
-            key: const ValueKey('library-import-menu'),
-            targetBuilder: (open) => ui.TonalButton(
-              size: ui.TonalButtonSize.compact,
-              glyph: ui.AppGlyphs.add,
-              label: context.l10n.import,
-              onPressed: _importing ? null : open,
-            ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
-              items: [
+        title: _selectionMode
+            ? context.l10n.selected('$selectedCount', '${games.length}')
+            : _scope == 0
+            ? context.l10n.luaLibrary
+            : context.l10n.steamGames,
+        titleMenuItems: _selectionMode
+            ? const []
+            : [
                 ui.CommonPopupMenuItem(
-                  label: context.l10n.importFilesOrArchives,
-                  onPressed: () => _import(null),
+                  label: context.l10n.luaLibrary,
+                  glyph: ui.AppGlyphs.code,
+                  checked: _scope == 0,
+                  onPressed: () => _selectScope(0),
                 ),
                 ui.CommonPopupMenuItem(
-                  label: context.l10n.importFolder,
-                  onPressed: _importFolder,
+                  label: context.l10n.steamGames,
+                  glyph: ui.AppGlyphs.profiles,
+                  checked: _scope == 1,
+                  onPressed: () => _selectScope(1),
                 ),
               ],
-            ),
-          ),
-          _viewMenu(),
-        ],
-        body: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            children: [
-              if (_selectionMode ||
-                  library.warnings.isNotEmpty ||
-                  _metadataErrors.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: ui.pageContentTopInset),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_selectionMode) _bulkBar(games),
-                      if (library.warnings.isNotEmpty ||
-                          _metadataErrors.isNotEmpty) ...[
-                        _warnings(library),
-                        const SizedBox(height: 12),
-                      ],
-                    ],
-                  ),
+        isLoading: library.isScanning || _importing || _metadataBusy,
+        actionsKey: _selectionMode ? 'library-batch' : 'library-normal',
+        searchState: _searchState,
+        searchHint: context.l10n.searchGameNamesOrAppid,
+        trailingAction: _trailingAction(scopeGames),
+        actions: _selectionMode
+            ? _batchActions(games)
+            : _normalActions(scopeGames),
+        body: Column(
+          children: [
+            if (library.warnings.isNotEmpty || _metadataErrors.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageContentTopInset,
+                  16,
+                  0,
                 ),
-              Expanded(
-                child: DropTarget(
-                  onDragEntered: (_) => setState(() => _dragging = true),
-                  onDragExited: (_) => setState(() => _dragging = false),
-                  onDragDone: (details) {
-                    setState(() => _dragging = false);
-                    if (library.steamPath != null) {
-                      _import(details.files.map((file) => file.path).toList());
-                    }
-                  },
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: ui.NullStatusSwitcher(
-                          isLoading:
-                              library.isScanning &&
-                              scopeGames.isEmpty &&
-                              !filtering,
-                          isEmpty: games.isEmpty,
-                          isSearching: filtering,
-                          nullStatus: _emptyStatus(library),
-                          searchStatus: ui.NullStatus(
-                            label: context.l10n.noSearchResults,
-                            illustration: ui.NullStatusIllustration.search,
-                          ),
-                          child: games.isEmpty
-                              ? const SizedBox.expand()
-                              : _content(
-                                  games,
-                                  topPadding:
-                                      _selectionMode ||
-                                          library.warnings.isNotEmpty ||
-                                          _metadataErrors.isNotEmpty
-                                      ? 0
-                                      : ui.pageContentTopInset,
-                                ),
-                        ),
-                      ),
-                      if (_dragging)
-                        Positioned.fill(
-                          child: ui.FileDropOverlay(
-                            message: library.steamPath == null
-                                ? context.l10n.chooseASteamFolderFirst
-                                : context
-                                      .l10n
-                                      .dropToImportLuaManifestsOrArchives,
-                          ),
-                        ),
-                    ],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_warnings(library), const SizedBox(height: 12)],
                 ),
               ),
-            ],
-          ),
+            Expanded(
+              child: DropTarget(
+                onDragEntered: (_) => setState(() => _dragging = true),
+                onDragExited: (_) => setState(() => _dragging = false),
+                onDragDone: (details) {
+                  setState(() => _dragging = false);
+                  if (library.steamPath != null) {
+                    _import(details.files.map((file) => file.path).toList());
+                  }
+                },
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ui.NullStatusSwitcher(
+                        isLoading:
+                            library.isScanning &&
+                            scopeGames.isEmpty &&
+                            !filtering,
+                        isEmpty: games.isEmpty,
+                        isSearching: filtering,
+                        nullStatus: _emptyStatus(library),
+                        searchStatus: ui.NullStatus(
+                          label: context.l10n.noSearchResults,
+                          illustration: ui.NullStatusIllustration.search,
+                        ),
+                        child: games.isEmpty
+                            ? const SizedBox.expand()
+                            : _content(
+                                games,
+                                topPadding:
+                                    library.warnings.isNotEmpty ||
+                                        _metadataErrors.isNotEmpty
+                                    ? 0
+                                    : ui.pageContentTopInset,
+                              ),
+                      ),
+                    ),
+                    if (_dragging)
+                      Positioned.fill(
+                        child: ui.FileDropOverlay(
+                          message: library.steamPath == null
+                              ? context.l10n.chooseASteamFolderFirst
+                              : context.l10n.dropToImportLuaManifestsOrArchives,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       );
     },

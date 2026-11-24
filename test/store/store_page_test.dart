@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _PagedStoreService extends StoreService {
   final offsets = <int>[];
+  final requests = <({String query, int offset})>[];
   bool failNextMore = false;
 
   @override
@@ -19,6 +20,7 @@ class _PagedStoreService extends StoreService {
     Future<void>? cancelled,
   }) async {
     offsets.add(offset);
+    requests.add((query: query, offset: offset));
     if (offset == 0) {
       return const StorePageResult(
         items: [StoreGame(appId: 1, name: 'First game', headerImage: '')],
@@ -132,6 +134,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.offsets, [0, 25, 25]);
     expect(find.text('Second page 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('store search waits for the final debounced query', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _PagedStoreService();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: StorePage(service: service, onOpenGame: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final initialRequests = service.requests.length;
+
+    await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
+    await tester.pumpAndSettle();
+    final field = find.byType(TextField).first;
+    await tester.enterText(field, 'a');
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(service.requests.length, initialRequests);
+
+    await tester.enterText(field, 'ab');
+    await tester.pump(const Duration(milliseconds: 799));
+    expect(service.requests.length, initialRequests);
+
+    await tester.pump(const Duration(milliseconds: 2));
+    await tester.pumpAndSettle();
+    expect(service.requests, contains((query: 'ab', offset: 0)));
+    expect(
+      service.requests.where(
+        (request) => request.query == 'a' && request.offset == 0,
+      ),
+      isEmpty,
+    );
     expect(tester.takeException(), isNull);
   });
 }

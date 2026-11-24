@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -322,6 +323,150 @@ class _DashboardPanel {
   final Widget child;
 }
 
+class _SteamClientCard extends StatefulWidget {
+  const _SteamClientCard({
+    required this.services,
+    required this.connected,
+    required this.onSettings,
+  });
+
+  final AppServices services;
+  final bool connected;
+  final VoidCallback onSettings;
+
+  @override
+  State<_SteamClientCard> createState() => _SteamClientCardState();
+}
+
+class _SteamClientCardState extends State<_SteamClientCard> {
+  Timer? _statusTimer;
+  bool? _running;
+  bool _checking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+    _statusTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refreshStatus(),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _SteamClientCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.connected != widget.connected) {
+      _refreshStatus();
+    }
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshStatus() async {
+    if (!widget.connected || _checking) return;
+    _checking = true;
+    try {
+      final running = await widget.services.library.processActions.isRunning();
+      if (mounted && _running != running) {
+        setState(() => _running = running);
+      }
+    } catch (_) {
+      if (mounted && _running != false) {
+        setState(() => _running = false);
+      }
+    } finally {
+      _checking = false;
+    }
+  }
+
+  Future<void> _toggleSteam() async {
+    if (!widget.connected) {
+      widget.onSettings();
+      return;
+    }
+    final running = _running == true;
+    await showAction(
+      context,
+      () => widget.services.tasks.run(
+        running ? context.l10n.stopSteam : context.l10n.startSteam,
+        (_) => running
+            ? widget.services.library.processActions.stop()
+            : widget.services.library.processActions.start(),
+      ),
+    );
+    if (mounted) await _refreshStatus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final running = widget.connected && _running == true;
+    final checking = widget.connected && _running == null;
+    final status = !widget.connected
+        ? context.l10n.steamIsNotConnected
+        : checking
+        ? context.l10n.steamClientChecking
+        : running
+        ? context.l10n.steamClientRunning
+        : context.l10n.steamClientNotRunning;
+    final actionLabel = !widget.connected
+        ? context.l10n.chooseSteamFolder
+        : checking
+        ? context.l10n.steamClientChecking
+        : running
+        ? context.l10n.stopSteam
+        : context.l10n.startSteam;
+    final actionGlyph = !widget.connected
+        ? ui.AppGlyphs.settings
+        : ui.AppGlyphs.playPause(running ? 1 : 0);
+    return ui.DashboardCard(
+      key: const ValueKey('dashboard-steam-launcher'),
+      semanticLabel: context.l10n.steamClient,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ui.DashboardCardHeader(
+            glyph: ui.AppGlyphs.status,
+            title: context.l10n.steamClient,
+            leading: [
+              ui.DashboardChip(
+                label: status,
+                tone: widget.connected
+                    ? running
+                          ? ui.DashboardChipTone.ok
+                          : ui.DashboardChipTone.idle
+                    : ui.DashboardChipTone.warn,
+                dot: running,
+              ),
+            ],
+          ),
+          const Spacer(),
+          Text(
+            status,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ui.DashboardText.figure(context, ui.AppTextStyle.title2),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: double.infinity,
+            child: ui.TonalButton(
+              size: ui.TonalButtonSize.section,
+              glyph: actionGlyph,
+              label: actionLabel,
+              onPressed: widget.connected && checking ? null : _toggleSteam,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PanelPlacement {
   const _PanelPlacement({required this.panel, required this.span});
 
@@ -456,16 +601,20 @@ class _DashboardContent {
   List<_DashboardPanel> _panels() => [
     _DashboardPanel(id: 'status', span: 2, height: 208, child: _statusCard()),
     _DashboardPanel(
-      id: 'lua',
+      id: 'library',
       span: 1,
       height: 164,
-      child: _libraryCard(luaCard: true),
+      child: _libraryOverviewCard(),
     ),
     _DashboardPanel(
-      id: 'steam',
+      id: 'steam_client',
       span: 1,
       height: 164,
-      child: _libraryCard(luaCard: false),
+      child: _SteamClientCard(
+        services: services,
+        connected: connected,
+        onSettings: onSettings,
+      ),
     ),
     _DashboardPanel(id: 'sources', span: 2, height: 176, child: _sourceCard()),
     _DashboardPanel(id: 'kernel', span: 1, height: 176, child: _kernelTile()),
@@ -770,45 +919,99 @@ class _DashboardContent {
     );
   }
 
-  Widget _libraryCard({required bool luaCard}) {
-    final count = luaCard ? lua.length : installed.length;
-    final detail = luaCard
-        ? context.l10n.enabled3('$enabledLua')
-        : context.l10n.running2('${running.length}');
-    final ratio = luaCard
-        ? (lua.isEmpty ? 0.0 : enabledLua / lua.length)
-        : (installed.isEmpty ? 0.0 : running.length / installed.length);
+  Widget _libraryOverviewCard() {
     return ui.DashboardCard(
-      key: ValueKey(
-        luaCard ? 'dashboard-lua-library' : 'dashboard-steam-library',
-      ),
-      onTap: () => onLibrary(luaCard ? 0 : 1),
-      semanticLabel: luaCard
-          ? context.l10n.luaLibrary
-          : context.l10n.steamLibrary,
+      key: const ValueKey('dashboard-library-overview'),
+      semanticLabel: context.l10n.gameLibraries,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ui.DashboardCardHeader(
-            glyph: luaCard ? ui.AppGlyphs.code : ui.AppGlyphs.profiles,
-            title: luaCard
-                ? context.l10n.luaLibrary
-                : context.l10n.steamLibrary,
-            chevron: true,
+            glyph: ui.AppGlyphs.profiles,
+            title: context.l10n.gameLibraries,
           ),
-          const Spacer(),
-          Text(
-            ui.dashboardCount(count),
-            style: ui.DashboardText.figure(context, ui.AppTextStyle.display),
+          const SizedBox(height: 10),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _libraryMetric(
+                    key: const ValueKey('dashboard-lua-library'),
+                    title: context.l10n.lua,
+                    count: lua.length,
+                    detail: context.l10n.enabled3('$enabledLua'),
+                    ratio: lua.isEmpty ? 0 : enabledLua / lua.length,
+                    onTap: () => onLibrary(0),
+                  ),
+                ),
+                const VerticalDivider(
+                  width: 16,
+                  thickness: 1,
+                  indent: 4,
+                  endIndent: 4,
+                ),
+                Expanded(
+                  child: _libraryMetric(
+                    key: const ValueKey('dashboard-steam-library'),
+                    title: context.l10n.steamGames,
+                    count: installed.length,
+                    detail: context.l10n.running2('${running.length}'),
+                    ratio: installed.isEmpty
+                        ? 0
+                        : running.length / installed.length,
+                    onTap: () => onLibrary(1),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(detail, style: ui.DashboardText.label(context)),
-          const SizedBox(height: 16),
-          ui.CommonProgressBar(value: ratio, height: 5),
         ],
       ),
     );
   }
+
+  Widget _libraryMetric({
+    required Key key,
+    required String title,
+    required int count,
+    required String detail,
+    required double ratio,
+    required VoidCallback onTap,
+  }) => ui.DashboardBlock(
+    key: key,
+    radius: 16,
+    color: Colors.transparent,
+    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+    onTap: onTap,
+    semanticLabel: title,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.DashboardText.rowTitle(context),
+        ),
+        const Spacer(),
+        Text(
+          ui.dashboardCount(count),
+          maxLines: 1,
+          style: ui.DashboardText.figure(context, ui.AppTextStyle.title1),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          detail,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.DashboardText.label(context),
+        ),
+        const SizedBox(height: 8),
+        ui.CommonProgressBar(value: ratio, height: 5),
+      ],
+    ),
+  );
 
   Widget _kernelTile() {
     final kernel = services.kernel.installed;

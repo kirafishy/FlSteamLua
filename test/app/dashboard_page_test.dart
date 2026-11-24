@@ -19,6 +19,9 @@ class _Library extends LibraryService {
   List<GameEntry> entries = [];
   final List<int> launched = [];
   final List<int> stopped = [];
+  bool steamRunning = false;
+  int steamStarts = 0;
+  int steamStops = 0;
 
   @override
   List<GameEntry> get games => entries;
@@ -31,6 +34,21 @@ class _Library extends LibraryService {
   }) async => launched.add(appId);
   @override
   Future<void> stop(int appId) async => stopped.add(appId);
+
+  @override
+  Future<bool> isSteamRunning() async => steamRunning;
+
+  @override
+  Future<void> startSteam() async {
+    steamStarts++;
+    steamRunning = true;
+  }
+
+  @override
+  Future<void> stopSteam() async {
+    steamStops++;
+    steamRunning = false;
+  }
 }
 
 class _Services extends AppServices {
@@ -100,7 +118,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('Lua and Steam cards select different library tabs', (
+  testWidgets('library overview selects tabs and the Steam card starts it', (
     tester,
   ) async {
     services.fixtureLibrary.entries = const [
@@ -109,10 +127,27 @@ void main() {
     ];
     final selected = <int>[];
     await mount(tester, onLibraryTab: selected.add);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('dashboard-library-overview')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('dashboard-lua-library')));
     await tester.tap(find.byKey(const ValueKey('dashboard-steam-library')));
     expect(selected, [0, 1]);
     expect(find.byType(ui.DashboardCard), findsNWidgets(11));
+    final steamLauncher = find.byKey(
+      const ValueKey('dashboard-steam-launcher'),
+    );
+    expect(steamLauncher, findsOneWidget);
+    await tester.runAsync(
+      () => tester.tap(
+        find.descendant(of: steamLauncher, matching: find.text('Start Steam')),
+      ),
+    );
+    await tester.pump();
+    expect(services.fixtureLibrary.steamStarts, 1);
+    expect(services.fixtureLibrary.steamRunning, isTrue);
     expect(find.text('Your games. Your progress.'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -240,7 +275,7 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    final steam = find.byKey(const ValueKey('dashboard-steam-library'));
+    final steam = find.byKey(const ValueKey('dashboard-steam-launcher'));
     final widthBefore = tester.getSize(steam).width;
     final settings = find.byTooltip('Settings');
     expect(settings, findsOneWidget);
@@ -252,11 +287,16 @@ void main() {
     );
     expect(find.byTooltip('Done'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('dashboard-panel-toggle-lua')));
+    await tester.tap(
+      find.byKey(const ValueKey('dashboard-panel-toggle-library')),
+    );
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('dashboard-lua-library')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dashboard-library-overview')),
+      findsNothing,
+    );
     expect(tester.getSize(steam).width, greaterThan(widthBefore));
   });
 }

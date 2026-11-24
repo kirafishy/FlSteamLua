@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
+import '../../core/settings_store.dart';
 import '../../ui/context.dart';
 import '../../ui/ui.dart' as ui;
+import '../network/network_cover_image.dart';
 import 'achievement_models.dart';
 import 'achievement_service.dart';
 import '../../ui/localization.dart';
@@ -13,12 +15,14 @@ class AchievementsPage extends StatefulWidget {
     required this.service,
     required this.games,
     required this.steamPath,
+    required this.settings,
     this.selectedGame,
     this.language = 'zh',
   });
   final AchievementService service;
   final List<GameEntry> games;
   final String steamPath;
+  final SettingsStore settings;
   final GameEntry? selectedGame;
   final String language;
 
@@ -156,13 +160,16 @@ class _AchievementsPageState extends State<AchievementsPage> {
     }
   }
 
-  Widget _cover(GameEntry game, {double? width, double? height}) => ui.AppImage(
-    url: game.imageUrl,
-    width: width,
-    height: height,
-    fit: BoxFit.cover,
+  Widget _cover(GameEntry game, {double? width, double? height}) => ClipRRect(
     borderRadius: BorderRadius.circular(8),
-    placeholderGlyph: ui.AppGlyphs.photos,
+    child: NetworkCoverImage(
+      settings: widget.settings,
+      appId: game.appId,
+      url: game.imageUrl,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+    ),
   );
 
   Widget _gameBrowser(BuildContext context, List<GameEntry> allGames) {
@@ -190,128 +197,118 @@ class _AchievementsPageState extends State<AchievementsPage> {
             child: child,
           )
         : child;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (service.hasChanges &&
-              service.game != null &&
-              service.data != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: ui.pageContentTopInset),
-              child: ui.generateGroup([
-                ui.DecorationListItem(
-                  key: const ValueKey('achievement-continue-editing'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.edit),
-                  title: Text(
-                    context.l10n.continueEditing(
-                      (service.game!.name).toString(),
-                    ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (service.hasChanges &&
+            service.game != null &&
+            service.data != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.pageContentTopInset,
+              16,
+              0,
+            ),
+            child: ui.generateGroup([
+              ui.DecorationListItem(
+                key: const ValueKey('achievement-continue-editing'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.edit),
+                title: Text(
+                  context.l10n.continueEditing((service.game!.name).toString()),
+                ),
+                subtitle: Text(
+                  '${service.pending.length + service.pendingStats.length} ${context.l10n.pendingChanges}',
+                ),
+                onPressed: busy ? null : () => _openGame(service.game!),
+                trailing: const ui.GlyphIcon(
+                  ui.AppGlyphs.chevronForward,
+                  size: 18,
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Expanded(
+          child: games.isEmpty
+              ? ui.NullStatus(
+                  label: allGames.isEmpty
+                      ? context.l10n.yourLibraryHasNoGamesYet
+                      : context.l10n.noMatchingGames,
+                  illustration: allGames.isEmpty
+                      ? ui.NullStatusIllustration.achievement
+                      : ui.NullStatusIllustration.search,
+                )
+              : _gameGrid
+              ? fadeList(
+                  GridView.builder(
+                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 280,
+                          childAspectRatio: 1.65,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                    itemCount: games.length,
+                    itemBuilder: (context, index) {
+                      final game = games[index];
+                      return ui.CommonCard(
+                        key: ValueKey('achievement-game-${game.appId}'),
+                        onPressed: busy ? null : () => _openGame(game),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: _cover(game)),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                              child: Text(
+                                game.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                              child: Text(
+                                'AppID ${game.appId}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                  subtitle: Text(
-                    '${service.pending.length + service.pendingStats.length} ${context.l10n.pendingChanges}',
-                  ),
-                  onPressed: busy ? null : () => _openGame(service.game!),
-                  trailing: const ui.GlyphIcon(
-                    ui.AppGlyphs.chevronForward,
-                    size: 18,
+                )
+              : fadeList(
+                  ListView.separated(
+                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
+                    itemCount: games.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final game = games[index];
+                      return ui.CommonCard(
+                        key: ValueKey('achievement-game-${game.appId}'),
+                        onPressed: busy ? null : () => _openGame(game),
+                        child: ui.ListItem(
+                          leading: _cover(game, width: 88, height: 42),
+                          title: Text(game.name),
+                          subtitle: Text('AppID ${game.appId}'),
+                          trailing: const ui.GlyphIcon(
+                            ui.AppGlyphs.chevronForward,
+                            size: 18,
+                          ),
+                          onTap: busy ? null : () => _openGame(game),
+                        ),
+                      );
+                    },
                   ),
                 ),
-              ]),
-            ),
-            const SizedBox(height: 16),
-          ],
-          Expanded(
-            child: games.isEmpty
-                ? ui.NullStatus(
-                    label: allGames.isEmpty
-                        ? context.l10n.yourLibraryHasNoGamesYet
-                        : context.l10n.noMatchingGames,
-                    illustration: allGames.isEmpty
-                        ? ui.NullStatusIllustration.achievement
-                        : ui.NullStatusIllustration.search,
-                  )
-                : _gameGrid
-                ? fadeList(
-                    GridView.builder(
-                      padding: EdgeInsets.fromLTRB(0, contentTopPadding, 0, 24),
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 280,
-                            childAspectRatio: 1.65,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12,
-                          ),
-                      itemCount: games.length,
-                      itemBuilder: (context, index) {
-                        final game = games[index];
-                        return ui.CommonCard(
-                          key: ValueKey('achievement-game-${game.appId}'),
-                          onPressed: busy ? null : () => _openGame(game),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: _cover(game)),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  10,
-                                  12,
-                                  2,
-                                ),
-                                child: Text(
-                                  game.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  0,
-                                  12,
-                                  10,
-                                ),
-                                child: Text(
-                                  'AppID ${game.appId}',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  )
-                : fadeList(
-                    ListView.separated(
-                      padding: EdgeInsets.fromLTRB(0, contentTopPadding, 0, 24),
-                      itemCount: games.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final game = games[index];
-                        return ui.CommonCard(
-                          key: ValueKey('achievement-game-${game.appId}'),
-                          onPressed: busy ? null : () => _openGame(game),
-                          child: ui.ListItem(
-                            leading: _cover(game, width: 88, height: 42),
-                            title: Text(game.name),
-                            subtitle: Text('AppID ${game.appId}'),
-                            trailing: const ui.GlyphIcon(
-                              ui.AppGlyphs.chevronForward,
-                              size: 18,
-                            ),
-                            onTap: busy ? null : () => _openGame(game),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

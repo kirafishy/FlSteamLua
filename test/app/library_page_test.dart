@@ -178,6 +178,116 @@ void main() {
     },
   );
 
+  testWidgets('batch mode replaces normal appbar tools with batch actions', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+    await settle(tester);
+    final menu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await settle(tester);
+
+    expect(find.text('Selected 0 / 2'), findsOneWidget);
+    final actionSwitcher = tester.widget<AnimatedSwitcher>(
+      find.byKey(const ValueKey('scaffold-actions-switcher')),
+    );
+    expect(actionSwitcher.duration.inMilliseconds, greaterThanOrEqualTo(0));
+    expect(
+      find.byKey(const ValueKey('library-trailing-switcher')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('library-batch-select-all')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('library-batch-filter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-batch-clear')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-batch-enable')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-batch-disable')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-batch-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-batch-delete')), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-import-menu')), findsNothing);
+    expect(find.byKey(const ValueKey('library-view-menu')), findsNothing);
+    expect(find.byKey(const ValueKey('library-more-menu')), findsNothing);
+    expect(find.byTooltip('Search'), findsOneWidget);
+    expect(find.byTooltip('Edit Lua'), findsNothing);
+    expect(find.text('Enable selected'), findsNothing);
+    final done = tester.widget<ui.DashboardIconButton>(
+      find.byKey(const ValueKey('library-batch-done')),
+    );
+    expect(done.selected, isTrue);
+    expect(done.selectedBackgroundColor, isNotNull);
+    expect(done.selectedForegroundColor, isNotNull);
+    expect(done.selectedBackgroundColor, isNot(done.selectedForegroundColor));
+
+    await tester.tap(find.byKey(const ValueKey('library-batch-select-all')));
+    await settle(tester);
+    expect(find.text('Selected 2 / 2'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('library-batch-delete')));
+    await settle(tester);
+    final deleteDialog = find.byType(ui.CommonDialog);
+    expect(deleteDialog, findsOneWidget);
+    expect(
+      find.descendant(
+        of: deleteDialog,
+        matching: find.text('Delete 2 Lua files?'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: deleteDialog, matching: find.text('Delete')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: deleteDialog,
+        matching: find.textContaining('backup', findRichText: true),
+      ),
+      findsNothing,
+    );
+    await tester.tap(
+      find.descendant(of: deleteDialog, matching: find.text('Cancel')),
+    );
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('library-batch-done')));
+    await settle(tester);
+    expect(find.text('Lua library'), findsOneWidget);
+    expect(find.byKey(const ValueKey('library-more-menu')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('batch mode keeps appbar search and filters visible results', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+    await settle(tester);
+    final menu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await settle(tester);
+
+    expect(find.byKey(const ValueKey('library-batch-filter')), findsOneWidget);
+    expect(find.byTooltip('Search'), findsOneWidget);
+    await openSearch(tester);
+    await tester.enterText(find.byType(TextField).first, 'Lua');
+    await settle(tester);
+    expect(find.text('Selected 0 / 1'), findsOneWidget);
+    expect(visibleIds(tester), {10});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'initial scope can open Steam directly and updates without replacing page state',
     (tester) async {

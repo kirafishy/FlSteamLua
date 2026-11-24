@@ -33,6 +33,7 @@ class StorePage extends StatefulWidget {
 class _StorePageState extends State<StorePage>
     with AutomaticKeepAliveClientMixin {
   static const _pageSize = 25;
+  static const _searchDebounceDelay = Duration(milliseconds: 800);
   static const _regions = [
     'CN',
     'HK',
@@ -79,7 +80,12 @@ class _StorePageState extends State<StorePage>
       onSearch: (query) {
         _search.text = query;
         _searchDebounce?.cancel();
-        _searchDebounce = Timer(const Duration(milliseconds: 350), _reload);
+        _generation++;
+        if (!(_cancel?.isCompleted ?? true)) _cancel!.complete();
+        _searchDebounce = Timer(
+          _searchDebounceDelay,
+          () => unawaited(_reload()),
+        );
       },
     );
     _scroll.addListener(_handleScroll);
@@ -94,7 +100,11 @@ class _StorePageState extends State<StorePage>
     if (oldWidget.service != widget.service) _reload();
   }
 
-  Future<void> _reload() => _loadPage(1);
+  Future<void> _reload() {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    return _loadPage(1);
+  }
 
   Future<void> _loadPage(int targetPage) async {
     final generation = ++_generation;
@@ -312,84 +322,83 @@ class _StorePageState extends State<StorePage>
           onPressed: _loading ? null : _toggleAdultContent,
         ),
       ],
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: [
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: ui.pageContentTopInset,
-                  bottom: 8,
-                ),
-                child: ui.CommonCard(
-                  isError: true,
-                  inert: true,
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      const ui.GlyphIcon(ui.AppGlyphs.wifiOff, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(_error!)),
-                      TextButton(
-                        onPressed: () => unawaited(_retry()),
-                        child: Text(context.l10n.retry),
-                      ),
-                    ],
-                  ),
-                ),
+      body: Column(
+        children: [
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                ui.pageContentTopInset,
+                16,
+                8,
               ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ui.NullStatusSwitcher(
-                      isLoading: _loading && _items.isEmpty,
-                      isEmpty: !_loading && _items.isEmpty,
-                      isSearching: _search.text.trim().isNotEmpty,
-                      nullStatus: ui.NullStatus(
-                        label: _error == null
-                            ? context.l10n.noMatchingGames2
-                            : context.l10n.storeUnavailable,
-                        illustration: ui.NullStatusIllustration.steam,
-                        action: FilledButton.icon(
-                          onPressed: _reload,
-                          icon: const ui.GlyphIcon(
-                            ui.AppGlyphs.refresh,
-                            size: 18,
-                          ),
-                          label: Text(context.l10n.reload3),
-                        ),
-                      ),
-                      searchStatus: ui.NullStatus(
-                        label: context.l10n.noMatchingGames2,
-                        illustration: ui.NullStatusIllustration.search,
-                      ),
-                      child: _content(
-                        context,
-                        topPadding: _error == null ? ui.pageContentTopInset : 0,
-                      ),
+              child: ui.CommonCard(
+                isError: true,
+                inert: true,
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const ui.GlyphIcon(ui.AppGlyphs.wifiOff, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_error!)),
+                    TextButton(
+                      onPressed: () => unawaited(_retry()),
+                      child: Text(context.l10n.retry),
                     ),
-                  ),
-                  if (_totalPages > 1 && _items.isNotEmpty)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 12,
-                      child: Center(
-                        child: ui.PageProgressCapsule(
-                          page: _page,
-                          totalPages: _totalPages,
-                          loading: _loadingMore,
-                          onPressed: () => unawaited(_showPageJump()),
-                        ),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ui.NullStatusSwitcher(
+                    isLoading: _loading && _items.isEmpty,
+                    isEmpty: !_loading && _items.isEmpty,
+                    isSearching: _search.text.trim().isNotEmpty,
+                    nullStatus: ui.NullStatus(
+                      label: _error == null
+                          ? context.l10n.noMatchingGames2
+                          : context.l10n.storeUnavailable,
+                      illustration: ui.NullStatusIllustration.steam,
+                      action: FilledButton.icon(
+                        onPressed: _reload,
+                        icon: const ui.GlyphIcon(
+                          ui.AppGlyphs.refresh,
+                          size: 18,
+                        ),
+                        label: Text(context.l10n.reload3),
+                      ),
+                    ),
+                    searchStatus: ui.NullStatus(
+                      label: context.l10n.noMatchingGames2,
+                      illustration: ui.NullStatusIllustration.search,
+                    ),
+                    child: _content(
+                      context,
+                      topPadding: _error == null ? ui.pageContentTopInset : 0,
+                    ),
+                  ),
+                ),
+                if (_totalPages > 1 && _items.isNotEmpty)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 12,
+                    child: Center(
+                      child: ui.PageProgressCapsule(
+                        page: _page,
+                        totalPages: _totalPages,
+                        loading: _loadingMore,
+                        onPressed: () => unawaited(_showPageJump()),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -461,7 +470,7 @@ class _StorePageState extends State<StorePage>
       key: const PageStorageKey('store-grid'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.only(top: 4 + topPadding),
+          padding: EdgeInsets.fromLTRB(16, 4 + topPadding, 16, 0),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 600,

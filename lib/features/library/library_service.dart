@@ -620,7 +620,6 @@ class LibraryService extends ChangeNotifier {
     TaskContext? context,
   }) => _batchLua(appIds, (game) async {
     final source = _luaFile(game.appId);
-    await _backup(source);
     await source.delete();
   }, context: context);
 
@@ -653,7 +652,6 @@ class LibraryService extends ChangeNotifier {
     final game = _game(appId);
     if (game.luaPath == null) throw StateError('No Lua file for App $appId');
     final source = File(game.luaPath!);
-    await _backup(source);
     await source.delete();
     await scan();
   }

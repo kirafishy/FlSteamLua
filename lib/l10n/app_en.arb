@@ -41,11 +41,10 @@
       }
     }
   },
-  "deleteLuaRecord": "Delete Lua record?",
-  "onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst": "Only this Lua file is removed. The game stays installed, and a backup is saved first.",
+  "deleteLuaRecord": "Delete Lua?",
+  "onlyThisLuaFileWillBeDeletedTheGameStaysInstalled": "Only this Lua file will be deleted. The game stays installed.",
   "cancel": "Cancel",
-  "deleteRecord": "Delete record",
-  "deleteLuaRecord2": "Delete Lua record",
+  "deleteLuaRecord2": "Delete Lua",
   "unfavorite": "Unfavorite",
   "favorite": "Favorite",
   "manage": "Manage",
@@ -160,15 +159,14 @@
       }
     }
   },
-  "luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept": "Lua files are backed up before deletion. Steam games and saves are kept.\n\n{value1}",
-  "@luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept": {
+  "onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept": "Only the selected Lua files will be deleted. Steam games and saves are not affected.\n\n{value1}",
+  "@onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept": {
     "placeholders": {
       "value1": {
         "type": "String"
       }
     }
   },
-  "backUpAndDelete": "Back up and delete",
   "gameDetails": "Game details",
   "editLua": "Edit Lua",
   "disableLua": "Disable Lua",
@@ -227,6 +225,7 @@
   "importFilesOrArchives": "Import files or archives",
   "importFolder": "Import folder",
   "luaLibrary": "Lua library",
+  "gameLibraries": "Game libraries",
   "lua": "Lua",
   "manifests": "Manifests",
   "steamGames": "Steam games",

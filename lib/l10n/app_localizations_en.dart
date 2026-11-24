@@ -86,21 +86,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get deleteLuaRecord => 'Delete Lua record?';
+  String get deleteLuaRecord => 'Delete Lua?';
 
   @override
-  String
-  get onlyThisLuaFileIsRemovedTheGameStaysInstalledAndABackupIsSavedFirst =>
-      'Only this Lua file is removed. The game stays installed, and a backup is saved first.';
+  String get onlyThisLuaFileWillBeDeletedTheGameStaysInstalled =>
+      'Only this Lua file will be deleted. The game stays installed.';
 
   @override
   String get cancel => 'Cancel';
 
   @override
-  String get deleteRecord => 'Delete record';
-
-  @override
-  String get deleteLuaRecord2 => 'Delete Lua record';
+  String get deleteLuaRecord2 => 'Delete Lua';
 
   @override
   String get unfavorite => 'Unfavorite';
@@ -342,14 +338,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String luaFilesAreBackedUpBeforeDeletionSteamGamesAndSavesAreKept(
+  String onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
     String value1,
   ) {
-    return 'Lua files are backed up before deletion. Steam games and saves are kept.\n\n$value1';
+    return 'Only the selected Lua files will be deleted. Steam games and saves are not affected.\n\n$value1';
   }
-
-  @override
-  String get backUpAndDelete => 'Back up and delete';
 
   @override
   String get gameDetails => 'Game details';
@@ -459,6 +452,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get luaLibrary => 'Lua library';
+
+  @override
+  String get gameLibraries => 'Game libraries';
 
   @override
   String get lua => 'Lua';
