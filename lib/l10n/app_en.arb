@@ -512,6 +512,28 @@
   "backUpAndRemove": "Back up and remove",
   "kernelManagement": "Kernel management",
   "coreAndPlugins": "Core and plugins",
+  "installationMode": "Installation mode",
+  "installationLocation": "Installation location",
+  "kernelInstallationDirectory": "Kernel installation directory",
+  "steamDirectoryInstallation": "Steam directory",
+  "steamDirectoryInstallationDescription": "Write the kernel, configuration and plugins inside the Steam directory and keep the current launch flow.",
+  "flSteamLuaDirectoryInstallation": "FlSteamLua directory",
+  "flSteamLuaDirectoryInstallationDescription": "Move the kernel, configuration and plugins into the ost directory inside FlSteamLua's local application data folder.",
+  "dedicatedLaunch": "Dedicated launch",
+  "dedicatedLaunchRequired": "Dedicated-directory mode requires Steam to be started by FlSteamLua or its dedicated shortcut. Starting steam.exe directly does not load the kernel or plugins.",
+  "createKernelLaunchShortcut": "Create Steam launch shortcut",
+  "createKernelLaunchShortcutDescription": "Create a desktop shortcut that starts Steam in dedicated-directory mode.",
+  "kernelLaunchShortcutCreated": "Launch shortcut created: {path}",
+  "@kernelLaunchShortcutCreated": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelInstallationChanged": "Installation mode changed",
+  "flSteamLuaDedicatedLaunch": "FlSteamLua dedicated launch",
+  "flSteamLuaDedicatedLaunchDescription": "FlSteamLua starts Steam suspended and injects OpenSteamTool from the dedicated directory without using dwmapi.dll or version.dll as a loader.",
   "downloadsAndNetwork": "Downloads and network",
   "cloudRedirectPlugin": "CloudRedirect save plugin",
   "cloudRedirectUpdateAvailable": "CloudRedirect update available",
@@ -1219,6 +1241,15 @@
   "browse": "Browse",
   "gameBindings": "Game bindings",
   "operationFailed": "Operation failed",
+  "startupConfiguration": "Startup configuration",
+  "startupConfigurationIncomplete": "{count} startup configuration steps did not finish. Open Details for the cause.",
+  "@startupConfigurationIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "chooseOutputFolder": "Choose output folder",
   "luaVdfConversion": "Lua / VDF conversion",
   "writesNewFilesWithoutOverwritingLuaToVdfRequiresAnAppid": "Writes new files without overwriting. Lua to VDF requires an AppID.",

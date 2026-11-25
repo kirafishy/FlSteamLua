@@ -2171,6 +2171,96 @@ abstract class AppLocalizations {
   /// **'Core and plugins'**
   String get coreAndPlugins;
 
+  /// No description provided for @installationMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation mode'**
+  String get installationMode;
+
+  /// No description provided for @installationLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation location'**
+  String get installationLocation;
+
+  /// No description provided for @kernelInstallationDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel installation directory'**
+  String get kernelInstallationDirectory;
+
+  /// No description provided for @steamDirectoryInstallation.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam directory'**
+  String get steamDirectoryInstallation;
+
+  /// No description provided for @steamDirectoryInstallationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Write the kernel, configuration and plugins inside the Steam directory and keep the current launch flow.'**
+  String get steamDirectoryInstallationDescription;
+
+  /// No description provided for @flSteamLuaDirectoryInstallation.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua directory'**
+  String get flSteamLuaDirectoryInstallation;
+
+  /// No description provided for @flSteamLuaDirectoryInstallationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the kernel, configuration and plugins into the ost directory inside FlSteamLua\'s local application data folder.'**
+  String get flSteamLuaDirectoryInstallationDescription;
+
+  /// No description provided for @dedicatedLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated launch'**
+  String get dedicatedLaunch;
+
+  /// No description provided for @dedicatedLaunchRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated-directory mode requires Steam to be started by FlSteamLua or its dedicated shortcut. Starting steam.exe directly does not load the kernel or plugins.'**
+  String get dedicatedLaunchRequired;
+
+  /// No description provided for @createKernelLaunchShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Steam launch shortcut'**
+  String get createKernelLaunchShortcut;
+
+  /// No description provided for @createKernelLaunchShortcutDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a desktop shortcut that starts Steam in dedicated-directory mode.'**
+  String get createKernelLaunchShortcutDescription;
+
+  /// No description provided for @kernelLaunchShortcutCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch shortcut created: {path}'**
+  String kernelLaunchShortcutCreated(String path);
+
+  /// No description provided for @kernelInstallationChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation mode changed'**
+  String get kernelInstallationChanged;
+
+  /// No description provided for @flSteamLuaDedicatedLaunch.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua dedicated launch'**
+  String get flSteamLuaDedicatedLaunch;
+
+  /// No description provided for @flSteamLuaDedicatedLaunchDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua starts Steam suspended and injects OpenSteamTool from the dedicated directory without using dwmapi.dll or version.dll as a loader.'**
+  String get flSteamLuaDedicatedLaunchDescription;
+
   /// No description provided for @downloadsAndNetwork.
   ///
   /// In en, this message translates to:
@@ -4999,6 +5089,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Operation failed'**
   String get operationFailed;
+
+  /// No description provided for @startupConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Startup configuration'**
+  String get startupConfiguration;
+
+  /// No description provided for @startupConfigurationIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} startup configuration steps did not finish. Open Details for the cause.'**
+  String startupConfigurationIncomplete(String count);
 
   /// No description provided for @chooseOutputFolder.
   ///

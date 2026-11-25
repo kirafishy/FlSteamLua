@@ -28,6 +28,12 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test('config updates create a missing installation directory', () async {
+    final missing = p.join(root.path, 'FlSteamLua', 'ost');
+    await KernelConfig(missing).update('diversion', {'enabled': true});
+    expect(await File(p.join(missing, 'opensteamtool.toml')).exists(), isTrue);
+  });
+
   test(
     'fresh core uses config/lua and imported Lua is in its load range',
     () async {

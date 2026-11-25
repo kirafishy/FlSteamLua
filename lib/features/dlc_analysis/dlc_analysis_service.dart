@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
+import '../kernel/kernel_install_paths.dart';
 import '../key_cache/key_cache_service.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 
@@ -283,7 +284,10 @@ class DlcAnalysisService {
       return file.path;
     }
     if (settings.steamPath.isEmpty) return null;
-    final roots = LuaDirectories(settings.steamPath).loadOrder.reversed;
+    final roots = LuaDirectories(
+      settings.steamPath,
+      configRoot: kernelInstallRootOf(settings),
+    ).loadOrder.reversed;
     for (final root in roots) {
       for (final candidate in [
         p.join(root, '$appId.lua'),

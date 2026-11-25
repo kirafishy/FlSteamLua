@@ -1149,6 +1149,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get coreAndPlugins => 'Core and plugins';
 
   @override
+  String get installationMode => 'Installation mode';
+
+  @override
+  String get installationLocation => 'Installation location';
+
+  @override
+  String get kernelInstallationDirectory => 'Kernel installation directory';
+
+  @override
+  String get steamDirectoryInstallation => 'Steam directory';
+
+  @override
+  String get steamDirectoryInstallationDescription =>
+      'Write the kernel, configuration and plugins inside the Steam directory and keep the current launch flow.';
+
+  @override
+  String get flSteamLuaDirectoryInstallation => 'FlSteamLua directory';
+
+  @override
+  String get flSteamLuaDirectoryInstallationDescription =>
+      'Move the kernel, configuration and plugins into the ost directory inside FlSteamLua\'s local application data folder.';
+
+  @override
+  String get dedicatedLaunch => 'Dedicated launch';
+
+  @override
+  String get dedicatedLaunchRequired =>
+      'Dedicated-directory mode requires Steam to be started by FlSteamLua or its dedicated shortcut. Starting steam.exe directly does not load the kernel or plugins.';
+
+  @override
+  String get createKernelLaunchShortcut => 'Create Steam launch shortcut';
+
+  @override
+  String get createKernelLaunchShortcutDescription =>
+      'Create a desktop shortcut that starts Steam in dedicated-directory mode.';
+
+  @override
+  String kernelLaunchShortcutCreated(String path) {
+    return 'Launch shortcut created: $path';
+  }
+
+  @override
+  String get kernelInstallationChanged => 'Installation mode changed';
+
+  @override
+  String get flSteamLuaDedicatedLaunch => 'FlSteamLua dedicated launch';
+
+  @override
+  String get flSteamLuaDedicatedLaunchDescription =>
+      'FlSteamLua starts Steam suspended and injects OpenSteamTool from the dedicated directory without using dwmapi.dll or version.dll as a loader.';
+
+  @override
   String get downloadsAndNetwork => 'Downloads and network';
 
   @override
@@ -2734,6 +2786,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get operationFailed => 'Operation failed';
+
+  @override
+  String get startupConfiguration => 'Startup configuration';
+
+  @override
+  String startupConfigurationIncomplete(String count) {
+    return '$count startup configuration steps did not finish. Open Details for the cause.';
+  }
 
   @override
   String get chooseOutputFolder => 'Choose output folder';

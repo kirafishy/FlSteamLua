@@ -71,6 +71,7 @@ begin
   KillApplicationProcess('steam_worker.exe');
   KillApplicationProcess('lan_transfer_engine.exe');
   KillApplicationProcess('cloud_sync_worker.exe');
+  KillApplicationProcess('dedicated_steam_launcher.exe');
   Sleep(300);
   Result := '';
 end;

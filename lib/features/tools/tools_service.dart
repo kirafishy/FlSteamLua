@@ -10,6 +10,7 @@ import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
+import '../kernel/kernel_install_paths.dart';
 import '../library/kv1.dart';
 import '../network/network_preferences.dart';
 import 'lua_vdf_converter.dart';
@@ -389,7 +390,10 @@ class ToolsService {
         final file = File(p.join(steam.path, relative));
         result.add(DiagnosticItem(relative, await file.exists(), file.path));
       }
-      for (final path in LuaDirectories(steam.path).loadOrder) {
+      for (final path in LuaDirectories(
+        steam.path,
+        configRoot: kernelInstallRootOf(settings),
+      ).loadOrder) {
         final lua = Directory(path);
         result.add(
           DiagnosticItem('Lua directory', await lua.exists(), lua.path),

@@ -1,0 +1,86 @@
+import 'dart:io';
+
+import 'package:fl_steam_lua/features/kernel/kernel_install_paths.dart';
+import 'package:fl_steam_lua/platform/windows/dedicated_steam_launcher.dart';
+import 'package:fl_steam_lua/platform/windows/dedicated_steam_shortcut.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  test('dedicated kernel root uses the local application data directory', () {
+    final localAppData = Platform.environment['LOCALAPPDATA'];
+    if (localAppData == null || localAppData.isEmpty) return;
+    expect(
+      defaultDedicatedKernelRoot(),
+      p.normalize(p.join(localAppData, 'FlSteamLua', 'ost')),
+    );
+  });
+
+  test('writes launch configuration and invokes the bundled helper', () async {
+    final root = await Directory.systemTemp.createTemp('fl-dedicated-launch-');
+    addTearDown(() => root.delete(recursive: true));
+    final app = Directory(p.join(root.path, 'app'))
+      ..createSync(recursive: true);
+    final steam = Directory(p.join(root.path, 'Steam'))
+      ..createSync(recursive: true);
+    final kernel = Directory(p.join(root.path, 'FlSteamLua'))
+      ..createSync(recursive: true);
+    File(p.join(steam.path, 'steam.exe')).writeAsStringSync('fixture');
+    File(p.join(kernel.path, 'OpenSteamTool.dll')).writeAsStringSync('kernel');
+    final helper = File(p.join(app.path, 'dedicated_steam_launcher.exe'))
+      ..writeAsStringSync('fixture');
+    final calls = <(String, List<String>)>[];
+    final launcher = DedicatedSteamLauncher(
+      executable: p.join(app.path, 'fl_steam_lua.exe'),
+      runner: (executable, arguments) async {
+        calls.add((executable, arguments));
+        return ProcessResult(1, 0, '', '');
+      },
+    );
+
+    await launcher.launch(steamRoot: steam.path, kernelRoot: kernel.path);
+    await launcher.launch(steamRoot: steam.path, kernelRoot: kernel.path);
+
+    expect(calls, hasLength(2));
+    expect(calls.every((call) => call.$1 == helper.path), isTrue);
+    expect(calls.every((call) => call.$2.isEmpty), isTrue);
+    final config = File(p.join(kernel.path, 'launch.ini')).readAsStringSync();
+    expect(config, contains('SteamRoot=${steam.path}'));
+    expect(config, contains('KernelRoot=${kernel.path}'));
+  });
+
+  test('shortcut targets the dedicated helper and carries its root', () async {
+    final root = await Directory.systemTemp.createTemp('fl-dedicated-link-');
+    addTearDown(() => root.delete(recursive: true));
+    final app = Directory(p.join(root.path, 'app'))
+      ..createSync(recursive: true);
+    final kernel = Directory(p.join(root.path, 'FlSteamLua'))
+      ..createSync(recursive: true);
+    final helper = File(p.join(app.path, 'dedicated_steam_launcher.exe'))
+      ..writeAsStringSync('fixture');
+    Map<String, String>? environment;
+    List<String>? arguments;
+    final shortcut = DedicatedSteamShortcut(
+      runner: (executable, args, env) async {
+        arguments = args;
+        environment = env;
+        return ProcessResult(
+          1,
+          0,
+          p.join(root.path, 'Desktop', 'FlSteamLua Steam.lnk'),
+          '',
+        );
+      },
+    );
+
+    final path = await shortcut.create(
+      appExecutable: p.join(app.path, 'fl_steam_lua.exe'),
+      kernelRoot: kernel.path,
+    );
+
+    expect(path, endsWith('FlSteamLua Steam.lnk'));
+    expect(arguments, contains('-Command'));
+    expect(environment?['FLSTEAM_LAUNCHER_TARGET'], helper.path);
+    expect(environment?['FLSTEAM_LAUNCHER_ROOT'], kernel.path);
+  });
+}

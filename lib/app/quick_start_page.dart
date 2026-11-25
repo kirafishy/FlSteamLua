@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../core/system_appearance.dart';
 import '../features/content_sources/content_sources_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
+import '../features/kernel/kernel_install_paths.dart';
 import '../features/library/lua_directories.dart';
 import '../features/library/lua_directories_page.dart';
 import '../features/network/network_settings_page.dart';
@@ -78,7 +79,12 @@ class _QuickStartPageState extends State<QuickStartPage> {
       final available =
           steamPath.isNotEmpty &&
           await File(p.join(steamPath, 'steam.exe')).exists();
-      final lua = available ? LuaDirectories(steamPath).read().first : null;
+      final lua = available
+          ? LuaDirectories(
+              steamPath,
+              configRoot: kernelInstallRootOf(services.settings),
+            ).read().first
+          : null;
       await services.kernel.loadLocal();
       if (!mounted) return;
       setState(() {

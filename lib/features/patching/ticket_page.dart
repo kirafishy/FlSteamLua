@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
+import '../kernel/kernel_install_paths.dart';
 import '../library/library_service.dart';
 import '../library/lua_directories.dart';
 import 'ticket_confirmation_sheet.dart';
@@ -174,7 +175,10 @@ class _TicketPageState extends State<TicketPage> {
     final explicit = _matchingGame(ticket.appId)?.luaPath;
     if (explicit != null) paths.add(explicit);
     if (widget.settings.steamPath.isNotEmpty) {
-      for (final root in LuaDirectories(widget.settings.steamPath).loadOrder) {
+      for (final root in LuaDirectories(
+        widget.settings.steamPath,
+        configRoot: kernelInstallRootOf(widget.settings),
+      ).loadOrder) {
         paths.add(p.join(root, '${ticket.appId}.lua'));
         paths.add(p.join(root, 'Disable', '${ticket.appId}.lua'));
       }

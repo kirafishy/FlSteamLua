@@ -6,8 +6,10 @@ import 'package:ffi/ffi.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/platform/windows/dedicated_steam_launcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:win32/win32.dart'
@@ -748,4 +750,56 @@ void main() {
     await lifecycle.processActions.stop();
     expect(await lifecycle.processActions.isRunning(), isFalse);
   });
+
+  test(
+    'dedicated mode starts Steam through the injector before URI actions',
+    () async {
+      final dedicatedRoot = Directory(
+        p.join(fixture.path, 'profile', 'FlSteamLua'),
+      );
+      await File(p.join(steam.path, 'steam.exe')).writeAsString('fixture');
+      await File(
+        p.join(dedicatedRoot.path, 'OpenSteamTool.dll'),
+      ).create(recursive: true);
+      final app = Directory(p.join(fixture.path, 'app-runtime'));
+      await app.create();
+      final helper = File(p.join(app.path, 'dedicated_steam_launcher.exe'));
+      await helper.writeAsString('fixture');
+      final launches = <String>[];
+      final launcher = DedicatedSteamLauncher(
+        executable: p.join(app.path, 'fl_steam_lua.exe'),
+        runner: (executable, arguments) async {
+          launches.add(executable);
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      library.dispose();
+      library = LibraryService(
+        paths: paths,
+        settings: settings,
+        dedicatedRoot: dedicatedRoot.path,
+        dedicatedLauncher: launcher,
+        processRunner: (command, args) async =>
+            ProcessResult(1, 0, <int>[], ''),
+        uriOpener: (uri) async {
+          opened.add(uri);
+          return true;
+        },
+      );
+      await settings.set(
+        'kernelInstallMode',
+        KernelInstallMode.dedicatedDirectory.name,
+      );
+
+      await library.install(42);
+
+      expect(launches, [helper.path]);
+      expect(opened.single.toString(), 'steam://install/42');
+      final config = await File(
+        p.join(dedicatedRoot.path, 'launch.ini'),
+      ).readAsString();
+      expect(config, contains('SteamRoot=${steam.path}'));
+      expect(config, contains('KernelRoot=${dedicatedRoot.path}'));
+    },
+  );
 }

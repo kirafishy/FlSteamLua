@@ -1125,6 +1125,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String get coreAndPlugins => '内核与核心插件';
 
   @override
+  String get installationMode => '安装方式';
+
+  @override
+  String get installationLocation => '安装位置';
+
+  @override
+  String get kernelInstallationDirectory => '内核安装目录';
+
+  @override
+  String get steamDirectoryInstallation => 'Steam 目录安装';
+
+  @override
+  String get steamDirectoryInstallationDescription =>
+      '把内核、配置和插件写入 Steam 安装目录，并保持当前的启动方式。';
+
+  @override
+  String get flSteamLuaDirectoryInstallation => 'FlSteamLua 专用目录安装';
+
+  @override
+  String get flSteamLuaDirectoryInstallationDescription =>
+      '把内核、配置和插件移出 Steam，统一安装到 FlSteamLua 本地应用数据目录下的 ost 子目录。';
+
+  @override
+  String get dedicatedLaunch => '专用启动';
+
+  @override
+  String get dedicatedLaunchRequired =>
+      '专用目录模式必须从 FlSteamLua 或专用快捷方式启动 Steam；直接运行 steam.exe 不会加载内核与插件。';
+
+  @override
+  String get createKernelLaunchShortcut => '创建 Steam 启动快捷方式';
+
+  @override
+  String get createKernelLaunchShortcutDescription =>
+      '在桌面创建快捷方式；以后可通过它直接按专用目录模式启动 Steam。';
+
+  @override
+  String kernelLaunchShortcutCreated(String path) {
+    return '已创建启动快捷方式：$path';
+  }
+
+  @override
+  String get kernelInstallationChanged => '安装方式已切换';
+
+  @override
+  String get flSteamLuaDedicatedLaunch => 'FlSteamLua 专用启动';
+
+  @override
+  String get flSteamLuaDedicatedLaunchDescription =>
+      'FlSteamLua 会以挂起状态启动 Steam，并从专用目录注入 OpenSteamTool，不使用 dwmapi.dll 或 version.dll 作为加载入口。';
+
+  @override
   String get downloadsAndNetwork => '下载与网络';
 
   @override
@@ -2667,6 +2719,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get operationFailed => '操作未完成';
+
+  @override
+  String get startupConfiguration => '启动配置';
+
+  @override
+  String startupConfigurationIncomplete(String count) {
+    return '启动时有 $count 项配置未能完成，可查看详情。';
+  }
 
   @override
   String get chooseOutputFolder => '选择输出目录';

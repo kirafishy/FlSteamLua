@@ -7,15 +7,17 @@ import '../kernel/kernel_config.dart';
 /// Ordered core paths. Index zero is the client's default write destination;
 /// the core also always loads config/lua after its configured paths.
 class LuaDirectories {
-  LuaDirectories(this.steamPath);
+  LuaDirectories(this.steamPath, {String? configRoot})
+    : configRoot = configRoot ?? steamPath;
 
   final String steamPath;
-  String get coreDefault => p.join(steamPath, 'config', 'lua');
+  final String configRoot;
+  String get coreDefault => p.join(configRoot, 'config', 'lua');
 
   /// User-configured paths from the core TOML. The fixed core directory is
   /// displayed separately and is never a reorderable custom entry.
   List<String> customPaths() {
-    final lua = KernelConfig(steamPath).readSync()['lua'];
+    final lua = KernelConfig(configRoot).readSync()['lua'];
     final raw = lua is Map ? lua['paths'] : null;
     if (raw == null || raw is List && raw.isEmpty) return const [];
     if (raw is! List ||
@@ -43,7 +45,7 @@ class LuaDirectories {
     final result = <String>[];
     for (final path in paths) {
       final full = p.normalize(
-        p.isAbsolute(path) ? path : p.join(steamPath, path),
+        p.isAbsolute(path) ? path : p.join(configRoot, path),
       );
       if (!result.any((other) => samePath(other, full))) result.add(full);
     }
@@ -60,7 +62,7 @@ class LuaDirectories {
     for (final path in normalized) {
       await Directory(path).create(recursive: true);
     }
-    await KernelConfig(steamPath).update('lua', {'paths': normalized});
+    await KernelConfig(configRoot).update('lua', {'paths': normalized});
   }
 
   static bool samePath(String a, String b) => p.equals(

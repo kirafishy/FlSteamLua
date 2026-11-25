@@ -99,7 +99,9 @@ class KernelRepositoryInfo {
 
 enum InjectionMode { dwmapi, version }
 
-enum InjectionEntryState { none, dwmapi, version, bothActive }
+enum KernelInstallMode { steamDirectory, dedicatedDirectory }
+
+enum InjectionEntryState { none, dwmapi, version, bothActive, external }
 
 enum KernelResidualCategory { openSteamTool, steamTools, tbBiao, steamConfig }
 

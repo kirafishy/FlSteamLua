@@ -22,6 +22,9 @@ import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
+import '../../platform/windows/dedicated_steam_launcher.dart';
+import '../kernel/kernel_install_paths.dart';
+import '../kernel/kernel_models.dart';
 import 'kv1.dart';
 import 'lua_directories.dart';
 import 'process_observer.dart';
@@ -80,11 +83,19 @@ class LibraryService extends ChangeNotifier {
     LibraryUriOpener? uriOpener,
     ProcessSnapshotReader? processSnapshotReader,
     ObservedProcessStopper? observedProcessStopper,
+    DedicatedSteamLauncher? dedicatedLauncher,
+    String? dedicatedRoot,
   }) : _run = processRunner ?? _runProcess,
        _startSteamProcess = processStarter ?? _startDetached,
        _open = uriOpener ?? _openUri,
        _readProcesses = processSnapshotReader ?? readRunningProcesses,
-       _stopObserved = observedProcessStopper ?? stopObservedProcess;
+       _stopObserved = observedProcessStopper ?? stopObservedProcess,
+       _dedicatedRoot = p.normalize(
+         p.absolute(dedicatedRoot ?? defaultDedicatedKernelRoot()),
+       ),
+       _dedicatedLauncher =
+           dedicatedLauncher ??
+           DedicatedSteamLauncher(executable: Platform.resolvedExecutable);
 
   final AppPaths paths;
   final SettingsStore settings;
@@ -93,6 +104,8 @@ class LibraryService extends ChangeNotifier {
   final LibraryUriOpener _open;
   final ProcessSnapshotReader _readProcesses;
   final ObservedProcessStopper _stopObserved;
+  final String _dedicatedRoot;
+  final DedicatedSteamLauncher _dedicatedLauncher;
   List<GameEntry> _games = [];
   List<SteamLocalAccount> _accounts = [];
   List<String> _warnings = [];
@@ -311,7 +324,7 @@ class LibraryService extends ChangeNotifier {
         return;
       }
       context?.report('Reading Steam libraries');
-      final luaRoots = LuaDirectories(root).loadOrder;
+      final luaRoots = _luaDirectories(root).loadOrder;
       final appRoot = paths.root;
       final result = await _scanInIsolate(root, luaRoots, appRoot);
       context?.checkCancelled();
@@ -539,7 +552,7 @@ class LibraryService extends ChangeNotifier {
 
   Future<void> openLuaDirectory({int? appId}) async {
     final directory = appId == null
-        ? LuaDirectories(await _requireSteam()).read().first
+        ? _luaDirectories(await _requireSteam()).read().first
         : p.dirname(_luaFile(appId).path);
     await Directory(directory).create(recursive: true);
     if (!await _open(Uri.directory(directory, windows: Platform.isWindows))) {
@@ -587,7 +600,7 @@ class LibraryService extends ChangeNotifier {
     final source = game.luaPath;
     if (source == null) throw StateError('No Lua file for App ${game.appId}');
     if (game.luaEnabled == enabled) return;
-    final root = LuaDirectories(
+    final root = _luaDirectories(
       await _requireSteam(),
     ).loadOrder.firstWhere((root) => p.isWithin(root, source));
     final relative = p.split(p.relative(source, from: root));
@@ -662,7 +675,7 @@ class LibraryService extends ChangeNotifier {
     TaskContext? context,
   }) async {
     final root = await _requireSteam();
-    final luaRoot = LuaDirectories(root).read().first;
+    final luaRoot = _luaDirectories(root).read().first;
     final written = <String>[];
     final skipped = <String>[];
     final errors = <String, String>{};
@@ -988,6 +1001,11 @@ class LibraryService extends ChangeNotifier {
   Future<void> install(int appId) => _launchSteamUri('steam://install/$appId');
 
   Future<void> _launchSteamUri(String uri) async {
+    if (Platform.isWindows &&
+        kernelInstallModeOf(settings) == KernelInstallMode.dedicatedDirectory &&
+        !await isSteamRunning()) {
+      await startSteam();
+    }
     if (!await _open(Uri.parse(uri))) {
       throw StateError('Steam could not handle $uri');
     }
@@ -1164,11 +1182,7 @@ class LibraryService extends ChangeNotifier {
     } finally {
       steamKey.close();
     }
-    await _startSteamProcess(
-      p.join(root, 'steam.exe'),
-      const [],
-      workingDirectory: root,
-    );
+    await startSteam();
   }
 
   Future<bool> isSteamRunning() async {
@@ -1197,6 +1211,16 @@ class LibraryService extends ChangeNotifier {
     }
     final root = await _requireSteam();
     if (await isSteamRunning()) return;
+    if (kernelInstallModeOf(settings) == KernelInstallMode.dedicatedDirectory) {
+      await _dedicatedLauncher.launch(
+        steamRoot: root,
+        kernelRoot: kernelInstallRootOf(
+          settings,
+          dedicatedRoot: _dedicatedRoot,
+        ),
+      );
+      return;
+    }
     await _startSteamProcess(
       p.join(root, 'steam.exe'),
       const [],
@@ -1267,11 +1291,7 @@ class LibraryService extends ChangeNotifier {
     } finally {
       key.close();
     }
-    await _startSteamProcess(
-      p.join(root, 'steam.exe'),
-      const [],
-      workingDirectory: root,
-    );
+    await startSteam();
   }
 
   Future<void> setOfflineMode(bool offline) async {
@@ -1302,9 +1322,14 @@ class LibraryService extends ChangeNotifier {
     return root;
   }
 
+  LuaDirectories _luaDirectories(String steam) => LuaDirectories(
+    steam,
+    configRoot: kernelInstallRootOf(settings, dedicatedRoot: _dedicatedRoot),
+  );
+
   Future<({String steam, String lua})> contentDirectories() async {
     final steam = await _requireSteam();
-    return (steam: steam, lua: LuaDirectories(steam).read().first);
+    return (steam: steam, lua: _luaDirectories(steam).read().first);
   }
 
   GameEntry _game(int appId) => _games.firstWhere(

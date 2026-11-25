@@ -432,17 +432,6 @@ class _SteamClientCardState extends State<_SteamClientCard> {
           ui.DashboardCardHeader(
             glyph: ui.AppGlyphs.status,
             title: context.l10n.steamClient,
-            leading: [
-              ui.DashboardChip(
-                label: status,
-                tone: widget.connected
-                    ? running
-                          ? ui.DashboardChipTone.ok
-                          : ui.DashboardChipTone.idle
-                    : ui.DashboardChipTone.warn,
-                dot: running,
-              ),
-            ],
           ),
           const Spacer(),
           Text(

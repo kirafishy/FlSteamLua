@@ -41,6 +41,7 @@ class CloudService extends ChangeNotifier {
     RemoteStore? remoteStore,
     CloudNativeRunner? nativeRunner,
     Future<List<RunningProcess>> Function()? processReader,
+    String Function()? kernelRoot,
   }) : client = client ?? http.Client(),
        configDirectory =
            configDirectory ??
@@ -50,7 +51,8 @@ class CloudService extends ChangeNotifier {
            ),
        _remoteOverride = remoteStore,
        _nativeRunner = nativeRunner ?? runCloudNativeSync,
-       _processReader = processReader ?? readRunningProcesses {
+       _processReader = processReader ?? readRunningProcesses,
+       _kernelRoot = kernelRoot ?? (() => settings.steamPath) {
     credentials = CloudCredentialStore(
       this.configDirectory,
       credentialCodec ??
@@ -97,6 +99,7 @@ class CloudService extends ChangeNotifier {
   bool loading = false;
   final CloudNativeRunner _nativeRunner;
   final Future<List<RunningProcess>> Function() _processReader;
+  final String Function() _kernelRoot;
   List<CloudStorageProfile> _profiles = [];
   String _activeStorageId = 'current';
   String? _browsingStorageId;
@@ -182,7 +185,8 @@ class CloudService extends ChangeNotifier {
     final pending =
         config['flsteamlua_changed_at'] != null &&
         (steam == null || oldPid == steam.pid);
-    final root = settings.steamPath;
+    final root = _kernelRoot().isNotEmpty ? _kernelRoot() : settings.steamPath;
+    final external = !p.equals(root, settings.steamPath);
     final dwm =
         File(p.join(root, 'dwmapi.dll')).existsSync() ||
         File(p.join(root, 'bin', 'dwmapi.dll')).existsSync();
@@ -199,7 +203,7 @@ class CloudService extends ChangeNotifier {
       coreReady:
           root.isNotEmpty &&
           File(p.join(root, 'OpenSteamTool.dll')).existsSync() &&
-          dwm != version,
+          (external || dwm != version),
     );
     await loadProfiles();
     notifyListeners();
@@ -241,9 +245,9 @@ class CloudService extends ChangeNotifier {
       final folderRoot = selected.provider == 'folder'
           ? selected.folder
           : syncPath;
-      final cacheRoot = settings.steamPath.isEmpty
+      final cacheRoot = _kernelRoot().isEmpty
           ? null
-          : p.join(settings.steamPath, 'cloud_redirect', 'storage');
+          : p.join(_kernelRoot(), 'cloud_redirect', 'storage');
       final local = await Isolate.run(
         () => [
           ..._scanLocalSaves(
@@ -509,7 +513,7 @@ class CloudService extends ChangeNotifier {
   Future<void> testConnection() async => (await _remote()).testConnection();
 
   Future<CloudPluginStatus> inspectPlugin() async {
-    if (settings.steamPath.isEmpty) {
+    if (_kernelRoot().isEmpty) {
       return const CloudPluginStatus(
         installed: false,
         enabled: false,
@@ -718,10 +722,11 @@ class CloudService extends ChangeNotifier {
   }
 
   Future<(File, String)> _readKernelConfig() async {
-    if (settings.steamPath.isEmpty) {
+    final root = _kernelRoot();
+    if (root.isEmpty) {
       throw StateError('Steam directory is not configured');
     }
-    final file = KernelConfig(settings.steamPath).file;
+    final file = KernelConfig(root).file;
     return (
       file,
       await file.exists() ? await file.readAsString(encoding: utf8) : '',
@@ -729,23 +734,19 @@ class CloudService extends ChangeNotifier {
   }
 
   String _pluginTarget(String toml) {
-    final steam = settings.steamPath;
+    final root = _kernelRoot();
     final library = _tomlValue(toml, 'cloud', 'library');
     return library == null
-        ? p.join(steam, 'cloud_redirect.dll')
+        ? p.join(root, 'cloud_redirect.dll')
         : p.isAbsolute(library)
         ? library
-        : p.join(steam, library);
+        : p.join(root, library);
   }
 
   Future<void> _setKernelEnabled(bool enabled) async {
-    await KernelConfig(
-      settings.steamPath,
-    ).update('cloud', {'enabled': enabled});
+    await KernelConfig(_kernelRoot()).update('cloud', {'enabled': enabled});
     await _writeConfig({});
-    final pin = File(
-      p.join(settings.steamPath, 'cloud_redirect', 'config.json'),
-    );
+    final pin = File(p.join(_kernelRoot(), 'cloud_redirect', 'config.json'));
     if (await pin.exists()) {
       final value = jsonDecode(await pin.readAsString());
       if (value is! Map<String, dynamic>) {
@@ -784,12 +785,8 @@ class CloudService extends ChangeNotifier {
     final folder = profile.provider == 'folder' ? profile.folder : syncPath;
     final roots = <String, String>{'sync': folder};
     if (settings.steamPath.isNotEmpty) {
-      roots['cache'] = p.join(settings.steamPath, 'cloud_redirect', 'storage');
-      roots['legacy-cache'] = p.join(
-        settings.steamPath,
-        'cloud_redirect',
-        'blobs',
-      );
+      roots['cache'] = p.join(_kernelRoot(), 'cloud_redirect', 'storage');
+      roots['legacy-cache'] = p.join(_kernelRoot(), 'cloud_redirect', 'blobs');
       roots['userdata'] = p.join(settings.steamPath, 'userdata');
     }
     final selectedKind = selection == null
@@ -1137,14 +1134,14 @@ class CloudService extends ChangeNotifier {
     return switch (kind) {
       'sync' => sourcePath ?? p.join(syncPath, account, '$appId'),
       'cache' => p.join(
-        settings.steamPath,
+        _kernelRoot(),
         'cloud_redirect',
         'storage',
         account,
         '$appId',
       ),
       'legacy-cache' => p.join(
-        settings.steamPath,
+        _kernelRoot(),
         'cloud_redirect',
         'blobs',
         account,

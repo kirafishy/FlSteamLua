@@ -518,6 +518,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
       switch (service.installed.entryState) {
         InjectionEntryState.dwmapi => 'dwmapi.dll',
         InjectionEntryState.version => 'version.dll',
+        InjectionEntryState.external => context.l10n.flSteamLuaDedicatedLaunch,
         InjectionEntryState.bothActive => context.l10n.kernelStateConflict,
         InjectionEntryState.none => context.l10n.none,
       };
@@ -547,7 +548,10 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   Widget build(BuildContext context) {
     final localeText = context.l10n;
     final installed = service.installed;
-    final canChangeEntry = installed.installed && !_busy;
+    final canChangeEntry =
+        installed.installed &&
+        !_busy &&
+        service.installMode == KernelInstallMode.steamDirectory;
     final updateText = _updateInfo == null
         ? null
         : _updateInfo!.hasUpdate
@@ -595,17 +599,17 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                 leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
                 title: Text(localeText.localFolder),
                 subtitle: SelectableText(
-                  widget.settings.steamPath.isEmpty
+                  service.installRoot.isEmpty
                       ? localeText.selectYourSteamFolderInSettingsFirst
-                      : widget.settings.steamPath,
+                      : service.installRoot,
                 ),
               ),
             ],
           ),
           FutureBuilder<bool>(
-            future: widget.settings.steamPath.isEmpty
+            future: service.installRoot.isEmpty
                 ? null
-                : FriendPresenceSettings().read(widget.settings.steamPath),
+                : FriendPresenceSettings().read(service.installRoot),
             builder: (context, snapshot) => ui.generateSection(
               footer: localeText.luaPresenceDescription,
               items: [
@@ -622,7 +626,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                       : (value) async {
                           try {
                             await FriendPresenceSettings().write(
-                              widget.settings.steamPath,
+                              service.installRoot,
                               value,
                             );
                             if (mounted) setState(() {});
@@ -634,37 +638,52 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
               ],
             ),
           ),
-          ui.generateSection(
-            title: localeText.injectionEntry,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.target),
-                title: const Text('dwmapi.dll'),
-                subtitle: Text(localeText.kernelEntryDwmapiDescription),
-                onPressed:
-                    canChangeEntry &&
-                        installed.entryState != InjectionEntryState.dwmapi
-                    ? () => _setInjectionMode(InjectionMode.dwmapi)
-                    : null,
-                trailing: installed.entryState == InjectionEntryState.dwmapi
-                    ? const ui.SelectionCheck()
-                    : null,
-              ),
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.target),
-                title: const Text('version.dll'),
-                subtitle: Text(localeText.kernelEntryVersionDescription),
-                onPressed:
-                    canChangeEntry &&
-                        installed.entryState != InjectionEntryState.version
-                    ? () => _setInjectionMode(InjectionMode.version)
-                    : null,
-                trailing: installed.entryState == InjectionEntryState.version
-                    ? const ui.SelectionCheck()
-                    : null,
-              ),
-            ],
-          ),
+          if (service.installMode == KernelInstallMode.steamDirectory)
+            ui.generateSection(
+              title: localeText.injectionEntry,
+              items: [
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  title: const Text('dwmapi.dll'),
+                  subtitle: Text(localeText.kernelEntryDwmapiDescription),
+                  onPressed:
+                      canChangeEntry &&
+                          installed.entryState != InjectionEntryState.dwmapi
+                      ? () => _setInjectionMode(InjectionMode.dwmapi)
+                      : null,
+                  trailing: installed.entryState == InjectionEntryState.dwmapi
+                      ? const ui.SelectionCheck()
+                      : null,
+                ),
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  title: const Text('version.dll'),
+                  subtitle: Text(localeText.kernelEntryVersionDescription),
+                  onPressed:
+                      canChangeEntry &&
+                          installed.entryState != InjectionEntryState.version
+                      ? () => _setInjectionMode(InjectionMode.version)
+                      : null,
+                  trailing: installed.entryState == InjectionEntryState.version
+                      ? const ui.SelectionCheck()
+                      : null,
+                ),
+              ],
+            )
+          else
+            ui.generateSection(
+              title: localeText.injectionEntry,
+              items: [
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  title: Text(localeText.flSteamLuaDedicatedLaunch),
+                  subtitle: Text(
+                    localeText.flSteamLuaDedicatedLaunchDescription,
+                  ),
+                  trailing: const ui.SelectionCheck(),
+                ),
+              ],
+            ),
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 4),
             child: ui.SegmentedControl<KernelSourceMode>(

@@ -3,6 +3,58 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.14] - 2026-11-25
+
+### 中文
+
+#### 新增
+
+- 新增安装方式设置，可在 Steam 目录和 `%LOCALAPPDATA%\FlSteamLua\ost` 专用目录之间切换。切换会迁移内核与 CloudRedirect 数据、同步 `diversion.enabled`、保留 Lua 路径和 CloudRedirect 相对路径，并在失败时恢复目标位置原文件。
+- 新增专用 Steam 启动器和桌面快捷方式。启动器会挂起 Steam 并注入外置 `OpenSteamTool.dll`，只为本次运行临时桥接公共内核需要读取的 TOML、数据和 CloudRedirect DLL，退出后恢复原文件及 `bin\diversion64.dll`。库页安装、启动游戏和 Steam URI 操作也会先经过该启动器。
+- 主页新增 Steam 客户端启动/停止卡片，并将 Lua 库与 Steam 游戏库合并为一张库概览卡片。
+- 库页新增批量模式。选择一个或多个条目后，工具栏切换为筛选、全选、清空、启用、禁用、导出和删除操作，搜索与筛选仍可继续使用。
+- 网络封面新增持久化磁盘缓存。封面在应用重启后可直接从缓存读取，并优先使用已保存封面地址，避免先显示中文封面再切换成英文封面；商店、游戏库和成就页共用该缓存。
+
+#### 改进
+
+- 当前安装根目录现在统一用于 CloudRedirect、Lua 扫描、DLC 分析、授权 Lua 查找、诊断和备份范围，本地 TOML 也会写入对应配置目录。
+- 库页的网格、列表和表格统一增加内容边距；批量模式下隐藏与批量操作无关的卡片按钮和右键菜单，普通工具栏与批量工具栏使用平滑切换动画。
+- 删除 Lua 不再创建无意义备份；单条和批量删除确认明确说明只删除 Lua 文件，不会卸载游戏或删除存档。
+- 商店搜索防抖从 350 毫秒调整为 800 毫秒，输入变化时会取消旧请求，减少逐字符搜索和旧结果覆盖新结果。
+- 成就页为顶部渐变预留空间，封面改用统一网络封面缓存；全局滚动条与内容之间增加间距。
+- 确认对话框的普通按钮与强调按钮采用一致尺寸和主题样式，较长操作文本不再挤压或改变按钮高度。
+
+#### 修复
+
+- 修复启动配置错误被固定内联卡片占用页面空间的问题。错误现在通过可关闭、可查看详情的统一反馈显示。
+- 修复补丁下载进度不断新增任务详情的问题，进度现在更新同一条任务状态。
+- 修复核心配置目标父目录不存在时，临时 TOML 无法写入的问题。
+
+### English
+
+#### Added
+
+- Added an installation mode selector for the Steam directory and the dedicated `%LOCALAPPDATA%\FlSteamLua\ost` directory. Switching migrates kernel files and CloudRedirect data, synchronizes `diversion.enabled`, preserves Lua and relative CloudRedirect paths, and restores conflicting target files after a failure.
+- Added a dedicated Steam launcher and desktop shortcut. It starts Steam suspended, injects the external `OpenSteamTool.dll`, and is also used before library install, game launch and Steam URI actions. It temporarily bridges only the TOML, data and CloudRedirect DLL required by the public kernel, then restores the original files and `bin\diversion64.dll` after Steam exits.
+- Added a Steam start/stop card to the dashboard and combined the Lua and Steam library metrics into one library overview card.
+- Added a library batch mode. Selecting one or more entries replaces the normal toolbar with filter, select-all, clear, enable, disable, export and delete actions while search and filtering remain available.
+- Added a persistent network cover cache. Covers survive application restarts and use the stored cover URL first so the UI no longer flashes a Chinese cover before switching to English; the store, game library and achievements reuse the cache.
+
+#### Improved
+
+- The selected installation root now consistently owns CloudRedirect, Lua scanning, DLC analysis, authorization Lua lookup, diagnostics and backup scope, and local TOML output follows the same root.
+- Library grid, list and table layouts now use consistent content margins. Batch mode hides unrelated card actions and context menus, while normal and batch toolbars transition smoothly.
+- Deleting Lua files no longer creates redundant backups. Single and batch confirmations now state that only Lua files are removed and Steam games and saves remain intact.
+- Store search debounce increased from 350 ms to 800 ms; input changes cancel the previous request, reducing per-keystroke requests and stale result updates.
+- Achievements reserve space for the top fade, reuse the shared cover cache, and scrollbars now keep additional spacing from page content.
+- Confirmation dialogs now give regular and emphasized actions a consistent size and theme, so long labels no longer squeeze or change button height.
+
+#### Fixed
+
+- Fixed startup configuration errors occupying the page through a permanent inline card. Errors now use dismissible feedback with a details dialog.
+- Fixed patch downloads creating a new task detail for every progress update. Progress now updates the same task status.
+- Fixed temporary TOML writes failing when the target configuration directory does not exist.
+
 ## [0.1.13] - 2026-11-14
 
 ### 中文

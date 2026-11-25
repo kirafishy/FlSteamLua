@@ -340,6 +340,41 @@ void main() {
     other.dispose();
   });
 
+  test('dedicated kernel root owns the CloudRedirect plugin', () async {
+    final dedicated = Directory(p.join(temp.path, 'profile', 'FlSteamLua'));
+    await File(
+      p.join(dedicated.path, 'opensteamtool.toml'),
+    ).create(recursive: true);
+    await File(p.join(dedicated.path, 'opensteamtool.toml')).writeAsString(
+      '[cloud]\nenabled = true\nlibrary = "cloud_redirect.dll"\n',
+    );
+    await File(
+      p.join(dedicated.path, 'OpenSteamTool.dll'),
+    ).writeAsString('kernel');
+    await File(
+      p.join(dedicated.path, 'cloud_redirect.dll'),
+    ).writeAsString('plugin');
+    final dedicatedService = CloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: p.join(temp.path, 'dedicated-config'),
+      credentialCodec: codec,
+      kernelRoot: () => dedicated.path,
+      processReader: () async => const [],
+      client: MockClient((_) async => http.Response('not found', 404)),
+    );
+    try {
+      final plugin = await dedicatedService.inspectPlugin();
+      expect(plugin.installed, isTrue);
+      expect(plugin.enabled, isTrue);
+      expect(plugin.path, p.join(dedicated.path, 'cloud_redirect.dll'));
+      await dedicatedService.refresh(includeRemote: false);
+      expect(dedicatedService.status.coreReady, isTrue);
+    } finally {
+      dedicatedService.dispose();
+    }
+  });
+
   test('bad DLL checksum does not deploy files or enable kernel', () async {
     final other = CloudService(
       paths: paths,

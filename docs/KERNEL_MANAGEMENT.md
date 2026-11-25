@@ -25,6 +25,18 @@ FlSteamLua 负责准备内核文件、注入入口和 Steam 侧配置；OpenStea
 
 内核使用一个活动注入入口，可在 `dwmapi.dll` 与 `version.dll` 之间切换。启用、禁用或修改入口都先写入恢复快照。
 
+## 专用目录安装
+
+安装方式可在 Steam 目录和 FlSteamLua 专用目录之间切换。专用目录固定为
+`%LOCALAPPDATA%\FlSteamLua\ost`，客户端负责迁移内核、Steam 数据模式文件与
+CloudRedirect 数据。
+
+公开 OpenSteamTool 构建仍从 `steam.exe` 所在目录读取 `opensteamtool.toml`、
+`config/lua` 和 `opensteamtool` 数据，因此专用模式由 FlSteamLua 的启动器挂起
+启动 Steam，再把专用目录中的运行配置临时桥接到 Steam 根目录。Steam 退出后，
+启动器恢复原文件并移除本次生成的分流副本。通过该模式使用时必须经 FlSteamLua
+或它创建的启动快捷方式启动 Steam。
+
 ## 兼容与修复
 
 客户端可读取 Steam DLL 指纹，选择清单请求码来源，并获取对应的 TOML 兼容文件。内核残留扫描会区分 OpenSteamTool、SteamTools、TB/BIAO 和 Steam 配置数据；清理前展示路径、类型、大小和可清理状态。

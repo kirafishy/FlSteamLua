@@ -14,6 +14,7 @@ import '../../platform/desktop/update_service.dart';
 import '../library/kv1.dart';
 import '../library/library_service.dart';
 import '../library/lua_directories.dart';
+import '../kernel/kernel_install_paths.dart';
 import '../network/network_preferences.dart';
 import '../../ui/localization.dart';
 
@@ -235,7 +236,10 @@ class PreferencesController extends ChangeNotifier {
       if (root != null && root.isNotEmpty) {
         targets[p.join(root, 'config')] = false;
         targets[p.join(root, 'steamapps')] = false;
-        for (final path in LuaDirectories(root).loadOrder) {
+        for (final path in LuaDirectories(
+          root,
+          configRoot: kernelInstallRootOf(settings),
+        ).loadOrder) {
           targets[path] = true;
         }
         targets[root] = false;

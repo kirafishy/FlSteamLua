@@ -85,7 +85,30 @@ class _AppShellState extends State<AppShell> {
     services.lanTransfer.addListener(_lanTransferChanged);
     services.preferences.addListener(_updateStateChanged);
     services.kernel.addListener(_updateStateChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _updateStateChanged());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _showStartupErrors();
+      _updateStateChanged();
+    });
+  }
+
+  void _showStartupErrors() {
+    final errors = List<String>.of(services.startupErrors);
+    if (errors.isEmpty) return;
+    services.startupErrors.clear();
+    ui.showAppFeedback(
+      context,
+      context.l10n.startupConfigurationIncomplete(errors.length.toString()),
+      level: ui.MessageLevel.error,
+      actionState: ui.MessageActionState(
+        actionText: context.l10n.details,
+        action: () => ui.AppDialogs.alert(
+          context,
+          title: context.l10n.startupConfiguration,
+          message: errors.join('\n'),
+        ),
+      ),
+    );
   }
 
   void _settingsChanged() {
@@ -938,31 +961,7 @@ class _AppShellState extends State<AppShell> {
     ],
   );
 
-  Widget _buildPageArea(BuildContext context) => Column(
-    children: [
-      if (services.startupErrors.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: ui.CommonCard(
-            isError: true,
-            inert: true,
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SelectableText(services.startupErrors.join('\n')),
-                ),
-                TextButton(
-                  onPressed: _settings,
-                  child: Text(context.l10n.settings),
-                ),
-              ],
-            ),
-          ),
-        ),
-      Expanded(child: _buildAnimatedPages(context)),
-    ],
-  );
+  Widget _buildPageArea(BuildContext context) => _buildAnimatedPages(context);
 
   Widget _buildAnimatedPages(BuildContext context) {
     final reduceMotion =

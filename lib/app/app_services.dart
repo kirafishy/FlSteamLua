@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,8 @@ import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
 import '../features/tools/tools_page.dart';
+import '../platform/windows/dedicated_steam_launcher.dart';
+import '../platform/windows/dedicated_steam_shortcut.dart';
 import 'trainer_lifecycle.dart';
 import '../ui/localization.dart';
 
@@ -39,7 +42,13 @@ class AppServices extends ChangeNotifier {
     HttpOverrides.global = _httpOverrides;
     store = StoreService(settings: settings);
     network = NetworkPreferences(settings);
-    library = LibraryService(paths: paths, settings: settings);
+    dedicatedSteamLauncher = DedicatedSteamLauncher();
+    dedicatedSteamShortcut = DedicatedSteamShortcut();
+    library = LibraryService(
+      paths: paths,
+      settings: settings,
+      dedicatedLauncher: dedicatedSteamLauncher,
+    );
     manifests = ManifestSourceService(paths: paths, settings: settings);
     keyCache = KeyCacheService(paths: paths, settings: settings);
     contentSources = ContentSourceRegistry(
@@ -50,6 +59,16 @@ class AppServices extends ChangeNotifier {
     kernel = KernelService(
       paths: paths,
       settings: settings,
+      createDedicatedShortcut: () async {
+        await dedicatedSteamLauncher.prepare(
+          steamRoot: kernel.steamRoot,
+          kernelRoot: kernel.installRoot,
+        );
+        return dedicatedSteamShortcut.create(
+          appExecutable: Platform.resolvedExecutable,
+          kernelRoot: kernel.installRoot,
+        );
+      },
       manifestCodeSources: () => contentSources.sources
           .where(
             (source) =>
@@ -83,7 +102,11 @@ class AppServices extends ChangeNotifier {
     );
     contentResolver = ContentResolver(contentSources);
     contentImporter = ContentImportService(library: library);
-    cloud = CloudService(paths: paths, settings: settings);
+    cloud = CloudService(
+      paths: paths,
+      settings: settings,
+      kernelRoot: () => kernel.installRoot,
+    );
     steam = SteamProtocolService(paths: paths, settings: settings);
     lanTransfer = LanTransferService(
       paths: paths,
@@ -146,6 +169,8 @@ class AppServices extends ChangeNotifier {
   final TaskCenter tasks = TaskCenter();
   late final StoreService store;
   late final NetworkPreferences network;
+  late final DedicatedSteamLauncher dedicatedSteamLauncher;
+  late final DedicatedSteamShortcut dedicatedSteamShortcut;
   late final AppHttpOverrides _httpOverrides;
   final AchievementService achievements = AchievementService();
   bool initialized = false;
@@ -161,6 +186,17 @@ class AppServices extends ChangeNotifier {
     if (RegExp(r'^[A-Z]{2}$').hasMatch(region)) {
       store.countryCode = region;
     }
+    unawaited(_syncDedicatedLaunchConfig());
+  }
+
+  Future<void> _syncDedicatedLaunchConfig() async {
+    if (kernel.installMode != KernelInstallMode.dedicatedDirectory) return;
+    try {
+      await dedicatedSteamLauncher.prepare(
+        steamRoot: kernel.steamRoot,
+        kernelRoot: kernel.installRoot,
+      );
+    } catch (_) {}
   }
 
   Future<void> initialize() async {

@@ -43,3 +43,12 @@ add_executable(cloud_sync_worker "cloud_sync_worker.cpp")
 apply_standard_settings(cloud_sync_worker)
 target_compile_definitions(cloud_sync_worker PRIVATE NOMINMAX)
 add_dependencies(${BINARY_NAME} cloud_sync_worker)
+
+add_executable(dedicated_steam_launcher WIN32
+  "dedicated_steam_launcher.cpp"
+  "dedicated_steam_launcher.rc"
+)
+apply_standard_settings(dedicated_steam_launcher)
+target_compile_definitions(dedicated_steam_launcher PRIVATE NOMINMAX)
+target_link_libraries(dedicated_steam_launcher PRIVATE "shell32.lib")
+add_dependencies(${BINARY_NAME} dedicated_steam_launcher)

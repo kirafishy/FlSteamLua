@@ -6,6 +6,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/features/content_sources/content_models.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/kernel/local_toml_builder.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -64,6 +65,117 @@ void main() {
     settings.dispose();
     await temp.delete(recursive: true);
   });
+
+  test(
+    'dedicated installation migrates managed files and uses external launch',
+    () async {
+      final dedicated = Directory(p.join(temp.path, 'profile', 'FlSteamLua'));
+      service.dispose();
+      service = KernelService(
+        paths: paths,
+        settings: settings,
+        dedicatedRoot: dedicated.path,
+        createDedicatedShortcut: () async => r'C:\Desktop\FlSteamLua Steam.lnk',
+        isSteamRunning: () async => false,
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
+      await service.loadLocal();
+      final package = await importFull('dedicated.zip', 'v1');
+      expect((await service.switchTo(package)).success, isTrue);
+      await KernelConfig(steam.path).update('lua', {
+        'paths': ['config/lua'],
+      });
+      await KernelConfig(
+        steam.path,
+      ).update('cloud', {'library': p.join(steam.path, 'cloud_redirect.dll')});
+      await File(
+        p.join(steam.path, 'opensteamtool', 'state.toml'),
+      ).create(recursive: true);
+      await File(
+        p.join(steam.path, 'cloud_redirect', 'storage', 'save.bin'),
+      ).create(recursive: true);
+      await File(p.join(steam.path, 'cloud_redirect.dll')).writeAsString('dll');
+
+      await service.setInstallMode(KernelInstallMode.dedicatedDirectory);
+
+      expect(service.installMode, KernelInstallMode.dedicatedDirectory);
+      expect(service.installRoot, dedicated.path);
+      expect(
+        await service.createDedicatedLaunchShortcut(),
+        r'C:\Desktop\FlSteamLua Steam.lnk',
+      );
+      expect(service.installed.installed, isTrue);
+      expect(service.installed.entryState, InjectionEntryState.external);
+      expect(
+        await File(p.join(steam.path, 'OpenSteamTool.dll')).exists(),
+        isFalse,
+      );
+      expect(
+        await File(p.join(dedicated.path, 'OpenSteamTool.dll')).exists(),
+        isTrue,
+      );
+      expect(
+        await File(
+          p.join(dedicated.path, 'opensteamtool', 'state.toml'),
+        ).exists(),
+        isTrue,
+      );
+      expect(
+        await File(
+          p.join(dedicated.path, 'cloud_redirect', 'storage', 'save.bin'),
+        ).exists(),
+        isTrue,
+      );
+      final luaPaths =
+          KernelConfig(dedicated.path).readSync()['lua']['paths'] as List;
+      expect(luaPaths, contains(p.join(steam.path, 'config', 'lua')));
+      expect(
+        KernelConfig(dedicated.path).readSync()['cloud']['library'],
+        'cloud_redirect.dll',
+      );
+      expect(
+        KernelConfig(dedicated.path).readSync()['diversion']['enabled'],
+        isTrue,
+      );
+
+      await File(
+        p.join(steam.path, 'opensteamtool', 'stale.toml'),
+      ).create(recursive: true);
+      await File(
+        p.join(steam.path, 'opensteamtool.toml'),
+      ).writeAsString('[stale]\nvalue = true\n');
+      await service.setInstallMode(KernelInstallMode.steamDirectory);
+      expect(service.installMode, KernelInstallMode.steamDirectory);
+      expect(
+        await File(p.join(steam.path, 'OpenSteamTool.dll')).exists(),
+        isTrue,
+      );
+      expect(
+        await File(p.join(dedicated.path, 'OpenSteamTool.dll')).exists(),
+        isFalse,
+      );
+      expect(
+        KernelConfig(steam.path).readSync()['diversion']['enabled'],
+        isFalse,
+      );
+      expect(
+        await File(p.join(steam.path, 'opensteamtool', 'stale.toml')).exists(),
+        isFalse,
+      );
+      final migrationBackups = Directory(
+        paths.file(p.join('backups', 'kernel-install-mode')),
+      );
+      final backup = await migrationBackups
+          .list()
+          .where((entry) => entry is Directory)
+          .cast<Directory>()
+          .single;
+      expect(
+        await File(p.join(backup.path, 'opensteamtool', 'stale.toml')).exists(),
+        isTrue,
+      );
+    },
+  );
 
   test(
     'repository source defaults to the maintained fork and accepts switches',
@@ -236,13 +348,14 @@ void main() {
         settings: settings,
         isSteamRunning: () async => false,
         client: MockClient((_) async => http.Response('missing', 404)),
-        localTomlBuilderRunner: ({required steamPath, onEvent}) async {
-          return const LocalTomlBuildReport(
-            clientSha: 'client',
-            uiSha: 'ui',
-            components: [],
-          );
-        },
+        localTomlBuilderRunner:
+            ({required steamPath, configRoot, onEvent}) async {
+              return const LocalTomlBuildReport(
+                clientSha: 'client',
+                uiSha: 'ui',
+                components: [],
+              );
+            },
       );
       await service.loadLocal();
 
@@ -917,29 +1030,30 @@ void main() {
       settings: settings,
       isSteamRunning: () async => false,
       client: MockClient((_) async => http.Response('', 500)),
-      localTomlBuilderRunner: ({required steamPath, onEvent}) async {
-        expect(steamPath, steam.path);
-        onEvent?.call(
-          const LocalTomlBuildEvent(
-            kind: LocalTomlBuildEventKind.completed,
-            resolved: 1,
-            total: 3,
-          ),
-        );
-        return const LocalTomlBuildReport(
-          clientSha: 'client',
-          uiSha: 'ui',
-          components: [
-            LocalTomlComponentResult(
-              component: 'ipc/steamclient',
-              success: true,
-              written: true,
-              resolved: 1,
-              total: 1,
-            ),
-          ],
-        );
-      },
+      localTomlBuilderRunner:
+          ({required steamPath, configRoot, onEvent}) async {
+            expect(steamPath, steam.path);
+            onEvent?.call(
+              const LocalTomlBuildEvent(
+                kind: LocalTomlBuildEventKind.completed,
+                resolved: 1,
+                total: 3,
+              ),
+            );
+            return const LocalTomlBuildReport(
+              clientSha: 'client',
+              uiSha: 'ui',
+              components: [
+                LocalTomlComponentResult(
+                  component: 'ipc/steamclient',
+                  success: true,
+                  written: true,
+                  resolved: 1,
+                  total: 1,
+                ),
+              ],
+            );
+          },
     );
     final report = await service.buildLocalTomlFiles(
       onEvent: (event) {

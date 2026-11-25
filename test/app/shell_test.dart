@@ -68,6 +68,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   }
 
+  testWidgets(
+    'startup errors use dismissible feedback instead of page layout',
+    (tester) async {
+      services.startupErrors.add('Startup fixture error');
+      await mount(tester);
+      expect(services.startupErrors, isEmpty);
+      expect(find.text('启动时有 1 项配置未能完成，可查看详情。'), findsOneWidget);
+      expect(find.textContaining('Startup fixture error'), findsNothing);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(find.text('启动时有 1 项配置未能完成，可查看详情。'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('five ordered primary destinations and real empty library', (
     tester,
   ) async {
@@ -184,9 +199,7 @@ void main() {
     await mount(tester);
     await tapSidebar(tester, '可用更新');
     await tester.pumpAndSettle();
-    final menu = tester.widget<CommonPopupMenu>(
-      find.byType(CommonPopupMenu),
-    );
+    final menu = tester.widget<CommonPopupMenu>(find.byType(CommonPopupMenu));
     final updateItem = menu.items.firstWhere(
       (item) => item.label == 'FlSteamLua v0.1.13 可更新',
     );

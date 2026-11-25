@@ -129,12 +129,14 @@ class LocalTomlBuildReport {
 
 Future<LocalTomlBuildReport> buildLocalSteamTomls({
   required String steamPath,
+  String? configRoot,
   void Function(LocalTomlBuildEvent event)? onEvent,
 }) async {
   final port = ReceivePort();
   final isolate = await Isolate.spawn(_localTomlBuildWorker, [
     port.sendPort,
     steamPath,
+    configRoot ?? steamPath,
   ]);
   try {
     await for (final message in port) {
@@ -159,8 +161,9 @@ Future<LocalTomlBuildReport> buildLocalSteamTomls({
 void _localTomlBuildWorker(List<Object> args) async {
   final send = args[0] as SendPort;
   final steamPath = args[1] as String;
+  final configRoot = args[2] as String;
   try {
-    final report = await _LocalTomlBuilder(steamPath, (event) {
+    final report = await _LocalTomlBuilder(steamPath, configRoot, (event) {
       send.send({'kind': 'event', 'event': event.toMap()});
     }).build();
     send.send({'kind': 'done', 'report': report.toMap()});
@@ -170,9 +173,10 @@ void _localTomlBuildWorker(List<Object> args) async {
 }
 
 class _LocalTomlBuilder {
-  _LocalTomlBuilder(this.steamPath, this.onEvent);
+  _LocalTomlBuilder(this.steamPath, this.configRoot, this.onEvent);
 
   final String steamPath;
+  final String configRoot;
   final void Function(LocalTomlBuildEvent event) onEvent;
 
   Future<LocalTomlBuildReport> build() async {
@@ -307,7 +311,7 @@ class _LocalTomlBuilder {
       }
       final content = _patternToml(module, sha, specs, resolved);
       final target = File(
-        p.join(steamPath, 'opensteamtool', 'pattern', module, '$sha.toml'),
+        p.join(configRoot, 'opensteamtool', 'pattern', module, '$sha.toml'),
       );
       await _writeAtomically(target, content);
       onEvent(
@@ -389,7 +393,7 @@ class _LocalTomlBuilder {
       );
       final content = _ipcToml(sha, resolved);
       final target = File(
-        p.join(steamPath, 'opensteamtool', 'ipc', 'steamclient', '$sha.toml'),
+        p.join(configRoot, 'opensteamtool', 'ipc', 'steamclient', '$sha.toml'),
       );
       await _writeAtomically(target, content);
       onEvent(

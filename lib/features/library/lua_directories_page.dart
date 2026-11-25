@@ -11,10 +11,12 @@ class LuaDirectoriesPage extends StatefulWidget {
   const LuaDirectoriesPage({
     super.key,
     required this.steamPath,
+    this.configRoot,
     required this.onSaved,
   });
 
   final String steamPath;
+  final String? configRoot;
   final Future<void> Function() onSaved;
 
   @override
@@ -22,7 +24,10 @@ class LuaDirectoriesPage extends StatefulWidget {
 }
 
 class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
-  late final _config = LuaDirectories(widget.steamPath);
+  late final _config = LuaDirectories(
+    widget.steamPath,
+    configRoot: widget.configRoot,
+  );
   List<String> _paths = [];
   bool _saving = false;
 

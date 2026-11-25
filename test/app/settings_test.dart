@@ -3,12 +3,14 @@ import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/data_management_page.dart';
+import 'package:fl_steam_lua/app/kernel_installation_page.dart';
 import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/app/theme_settings_page.dart';
 import 'package:fl_steam_lua/core/app_release.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -187,6 +189,43 @@ void main() {
       });
       expect(services.library.games.single.appId, 42);
       expect(services.tasks.tasks.single.status.name, 'succeeded');
+    },
+  );
+
+  testWidgets(
+    'installation mode settings show shortcut only for the dedicated mode',
+    (tester) async {
+      await tester.runAsync(
+        () => services.settings.set(
+          'kernelInstallMode',
+          KernelInstallMode.dedicatedDirectory.name,
+        ),
+      );
+      await render(tester);
+      final row = find.byKey(const ValueKey('kernel-installation-settings'));
+      await reveal(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(opened.last, isA<KernelInstallationPage>());
+      expect(find.text('Steam 目录安装'), findsOneWidget);
+      expect(find.text('FlSteamLua 专用目录安装'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('create-kernel-launch-shortcut')),
+        findsOneWidget,
+      );
+      await popFrom(tester, find.byType(KernelInstallationPage));
+      await tester.runAsync(
+        () => services.settings.set(
+          'kernelInstallMode',
+          KernelInstallMode.steamDirectory.name,
+        ),
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('create-kernel-launch-shortcut')),
+        findsNothing,
+      );
     },
   );
 

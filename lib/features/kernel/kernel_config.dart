@@ -32,6 +32,7 @@ class KernelConfig {
     final updated = updateText(original, section, values);
     final temporary = File('${file.path}.$pid.tmp');
     try {
+      await file.parent.create(recursive: true);
       await temporary.writeAsString(updated, encoding: utf8, flush: true);
       if (await file.exists()) await file.copy('${file.path}.bak');
       await temporary.rename(file.path);

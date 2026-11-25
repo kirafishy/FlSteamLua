@@ -369,6 +369,28 @@
   "backUpAndRemove": "备份并移除",
   "kernelManagement": "内核管理",
   "coreAndPlugins": "内核与核心插件",
+  "installationMode": "安装方式",
+  "installationLocation": "安装位置",
+  "kernelInstallationDirectory": "内核安装目录",
+  "steamDirectoryInstallation": "Steam 目录安装",
+  "steamDirectoryInstallationDescription": "把内核、配置和插件写入 Steam 安装目录，并保持当前的启动方式。",
+  "flSteamLuaDirectoryInstallation": "FlSteamLua 专用目录安装",
+  "flSteamLuaDirectoryInstallationDescription": "把内核、配置和插件移出 Steam，统一安装到 FlSteamLua 本地应用数据目录下的 ost 子目录。",
+  "dedicatedLaunch": "专用启动",
+  "dedicatedLaunchRequired": "专用目录模式必须从 FlSteamLua 或专用快捷方式启动 Steam；直接运行 steam.exe 不会加载内核与插件。",
+  "createKernelLaunchShortcut": "创建 Steam 启动快捷方式",
+  "createKernelLaunchShortcutDescription": "在桌面创建快捷方式；以后可通过它直接按专用目录模式启动 Steam。",
+  "kernelLaunchShortcutCreated": "已创建启动快捷方式：{path}",
+  "@kernelLaunchShortcutCreated": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelInstallationChanged": "安装方式已切换",
+  "flSteamLuaDedicatedLaunch": "FlSteamLua 专用启动",
+  "flSteamLuaDedicatedLaunchDescription": "FlSteamLua 会以挂起状态启动 Steam，并从专用目录注入 OpenSteamTool，不使用 dwmapi.dll 或 version.dll 作为加载入口。",
   "downloadsAndNetwork": "下载与网络",
   "cloudRedirectPlugin": "CloudRedirect 云存档插件",
   "cloudRedirectUpdateAvailable": "CloudRedirect 有新版本",
@@ -1003,6 +1025,8 @@
   "browse": "浏览",
   "gameBindings": "游戏绑定",
   "operationFailed": "操作未完成",
+  "startupConfiguration": "启动配置",
+  "startupConfigurationIncomplete": "启动时有 {count} 项配置未能完成，可查看详情。",
   "chooseOutputFolder": "选择输出目录",
   "luaVdfConversion": "Lua / VDF 转换",
   "writesNewFilesWithoutOverwritingLuaToVdfRequiresAnAppid": "输出到新文件；已有文件不会覆盖。Lua 转 VDF 时需要 AppID。",

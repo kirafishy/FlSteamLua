@@ -12,6 +12,8 @@ import '../core/app_release.dart';
 import '../core/release_repository.dart';
 import '../core/settings_store.dart';
 import '../features/cloud/cloud_redirect_plugin_page.dart';
+import '../features/kernel/kernel_install_paths.dart';
+import '../features/kernel/kernel_models.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/library/lua_directories_page.dart';
 import '../features/library/library_service.dart';
@@ -26,6 +28,7 @@ import '../ui/ui.dart' as ui;
 import '../ui/context.dart';
 import 'app_services.dart';
 import 'data_management_page.dart';
+import 'kernel_installation_page.dart';
 import 'quick_start_page.dart';
 import 'support_sheet.dart';
 import 'theme_settings_page.dart';
@@ -188,6 +191,7 @@ class SettingsPage extends StatelessWidget {
                     : () => onOpenPage(
                         LuaDirectoriesPage(
                           steamPath: settings.steamPath,
+                          configRoot: kernelInstallRootOf(settings),
                           onSaved: () async {
                             await services.library.scan();
                             await services.lanTransfer.refreshDirectories();
@@ -207,6 +211,19 @@ class SettingsPage extends StatelessWidget {
           ui.generateSection(
             title: context.l10n.coreAndPlugins,
             items: [
+              _SettingsRow(
+                key: const ValueKey('kernel-installation-settings'),
+                glyph: ui.AppGlyphs.layers,
+                title: context.l10n.installationMode,
+                subtitle: Text(
+                  services.kernel.installMode ==
+                          KernelInstallMode.dedicatedDirectory
+                      ? context.l10n.flSteamLuaDirectoryInstallation
+                      : context.l10n.steamDirectoryInstallation,
+                ),
+                onPressed: () =>
+                    onOpenPage(KernelInstallationPage(services: services)),
+              ),
               _SettingsRow(
                 glyph: ui.AppGlyphs.memory,
                 title: context.l10n.openSteamtoolCore,

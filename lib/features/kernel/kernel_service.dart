@@ -22,6 +22,7 @@ import '../content_sources/content_models.dart';
 import '../network/network_preferences.dart';
 import 'kernel_models.dart';
 import 'kernel_config.dart';
+import 'kernel_install_paths.dart';
 import 'local_toml_builder.dart';
 
 export 'kernel_models.dart';
@@ -41,6 +42,7 @@ typedef ManifestRequestCodeResolver =
 typedef LocalTomlBuilderRunner =
     Future<LocalTomlBuildReport> Function({
       required String steamPath,
+      String? configRoot,
       void Function(LocalTomlBuildEvent event)? onEvent,
     });
 
@@ -200,10 +202,15 @@ class KernelService extends ChangeNotifier {
     ManifestCodeSourceProvider? manifestCodeSources,
     ManifestRequestCodeResolver? resolveManifestRequestCode,
     LocalTomlBuilderRunner? localTomlBuilderRunner,
+    String? dedicatedRoot,
+    this.createDedicatedShortcut,
   }) : _client = client ?? NetworkHttpClient(settings: settings),
        _ownsClient = client == null,
        _isSteamRunning = isSteamRunning ?? _steamRunning,
        _fileWriter = fileWriter ?? _writeFile,
+       _dedicatedRoot = p.normalize(
+         p.absolute(dedicatedRoot ?? defaultDedicatedKernelRoot()),
+       ),
        _manifestCodeSources = manifestCodeSources ?? _noManifestCodeSources,
        _resolveManifestRequestCode =
            resolveManifestRequestCode ?? _noManifestRequestCode,
@@ -215,6 +222,8 @@ class KernelService extends ChangeNotifier {
   final bool _ownsClient;
   final Future<bool> Function() _isSteamRunning;
   final KernelFileWriter _fileWriter;
+  final String _dedicatedRoot;
+  final Future<String> Function()? createDedicatedShortcut;
   final ManifestCodeSourceProvider _manifestCodeSources;
   final ManifestRequestCodeResolver _resolveManifestRequestCode;
   final LocalTomlBuilderRunner _localTomlBuilderRunner;
@@ -229,6 +238,13 @@ class KernelService extends ChangeNotifier {
   KernelRepositoryInfo? _repositoryInfo;
   HttpServer? _manifestProxyServer;
   bool _mutating = false;
+
+  String get steamRoot => settings.steamPath;
+  String get dedicatedRoot => _dedicatedRoot;
+  KernelInstallMode get installMode => kernelInstallModeOf(settings);
+  String get installRoot => installMode == KernelInstallMode.dedicatedDirectory
+      ? dedicatedRoot
+      : steamRoot;
 
   static List<ContentSourceDefinition> _noManifestCodeSources() => const [];
 
@@ -265,6 +281,17 @@ class KernelService extends ChangeNotifier {
       kernelDefaultRepository,
     );
     return ReleaseRepository.parse(value).value;
+  }
+
+  Future<String> createDedicatedLaunchShortcut() {
+    if (installMode != KernelInstallMode.dedicatedDirectory) {
+      throw StateError('Select the FlSteamLua directory installation first');
+    }
+    final create = createDedicatedShortcut;
+    if (create == null) {
+      throw StateError('Dedicated launch shortcuts are unavailable');
+    }
+    return create();
   }
 
   List<KernelPackage> get visiblePackages =>
@@ -374,6 +401,280 @@ class KernelService extends ChangeNotifier {
           );
         default:
           break;
+      }
+    }
+  }
+
+  Future<void> setInstallMode(KernelInstallMode mode, {TaskContext? context}) =>
+      _exclusive(() async {
+        final steam = await _requireStoppedSteam();
+        final current = installMode;
+        if (current == mode) return;
+        final from = current == KernelInstallMode.dedicatedDirectory
+            ? dedicatedRoot
+            : steam;
+        final to = mode == KernelInstallMode.dedicatedDirectory
+            ? dedicatedRoot
+            : steam;
+        if (p.equals(to, from) ||
+            _isUnderRoot(to, from) ||
+            _isUnderRoot(from, to)) {
+          throw FileSystemException('Installation roots overlap', to);
+        }
+        await _normalizeKernelConfigForMigration(
+          from,
+          currentMode: current,
+          targetMode: mode,
+        );
+        const extraFiles = {
+          'opensteamtool.toml',
+          'opensteamtool.toml.bak',
+          'cloud_redirect.dll',
+          'cloud_redirect.dll.bak',
+          'cloud_redirect.log',
+          'OpenSteamTool.dll.bak',
+          'xinput1_4.dll.bak',
+          'dwmapi.dll.bak',
+          'version.dll.bak',
+          'bin/dwmapi.dll.bak',
+          'bin/version.dll.bak',
+        };
+        const directories = ['opensteamtool', 'cloud_redirect'];
+        final files = {
+          ...await _existingManaged(from),
+          for (final name in extraFiles)
+            if (await File(p.join(from, name)).exists()) name,
+        }.toList()..sort();
+        final directoryNames = <String>[];
+        for (final name in directories) {
+          if (await Directory(p.join(from, name)).exists()) {
+            directoryNames.add(name);
+          }
+        }
+
+        await Directory(to).create(recursive: true);
+        final replacementNames = {...files, ...directoryNames};
+        final migrationBackup = await _backupMigrationTarget(
+          to,
+          replacementNames,
+          context: context,
+        );
+        try {
+          context?.report('Migrating kernel files');
+          for (final name in files) {
+            context?.checkCancelled();
+            final source = File(p.join(from, name));
+            final target = File(p.join(to, name));
+            await target.parent.create(recursive: true);
+            final type = await FileSystemEntity.type(
+              target.path,
+              followLinks: false,
+            );
+            if (type == FileSystemEntityType.directory) {
+              await Directory(target.path).delete(recursive: true);
+            } else if (type != FileSystemEntityType.notFound) {
+              await target.delete();
+            }
+            await source.copy(target.path);
+            if (await source.length() != await target.length()) {
+              throw FileSystemException('Kernel file copy did not match', name);
+            }
+          }
+          for (final name in directoryNames) {
+            context?.checkCancelled();
+            final source = Directory(p.join(from, name));
+            final target = Directory(p.join(to, name));
+            await _rejectDirectoryLinks(source.path);
+            final type = await FileSystemEntity.type(
+              target.path,
+              followLinks: false,
+            );
+            if (type == FileSystemEntityType.file) {
+              await File(target.path).delete();
+            } else if (type == FileSystemEntityType.directory) {
+              await target.delete(recursive: true);
+            } else if (type == FileSystemEntityType.link) {
+              throw FileSystemException(
+                'Target installation path is a link',
+                target.path,
+              );
+            }
+            await _copyResidualDirectory(source.path, target.path);
+            if (await _measureResidual(source.path, directory: true) !=
+                await _measureResidual(target.path, directory: true)) {
+              throw FileSystemException(
+                'Kernel directory copy did not match',
+                name,
+              );
+            }
+          }
+        } catch (_) {
+          await _restoreMigrationTarget(to, replacementNames, migrationBackup);
+          rethrow;
+        }
+        try {
+          for (final name in files) {
+            context?.checkCancelled();
+            await File(p.join(from, name)).delete();
+          }
+          for (final name in directoryNames) {
+            context?.checkCancelled();
+            await Directory(p.join(from, name)).delete(recursive: true);
+          }
+        } catch (_) {
+          rethrow;
+        }
+
+        await settings.set('kernelInstallMode', mode.name);
+        await _syncInstallationModeFlag();
+        if (mode == KernelInstallMode.steamDirectory) {
+          final launchConfig = File(p.join(dedicatedRoot, 'launch.ini'));
+          if (await launchConfig.exists()) await launchConfig.delete();
+        }
+        await _detectInstalled();
+        notifyListeners();
+      });
+
+  Future<String?> _backupMigrationTarget(
+    String targetRoot,
+    Set<String> names, {
+    TaskContext? context,
+  }) async {
+    final conflicts = <String>[];
+    for (final name in names.toList()..sort()) {
+      final type = await FileSystemEntity.type(
+        p.join(targetRoot, name),
+        followLinks: false,
+      );
+      if (type != FileSystemEntityType.notFound) conflicts.add(name);
+    }
+    if (conflicts.isEmpty) return null;
+    final root = paths.file(
+      p.join(
+        'backups',
+        'kernel-install-mode',
+        '${DateTime.now().microsecondsSinceEpoch}',
+      ),
+    );
+    await Directory(root).create(recursive: true);
+    for (final name in conflicts) {
+      context?.report('Backing up inactive installation data');
+      final sourcePath = p.join(targetRoot, name);
+      final backupPath = p.join(root, name);
+      final type = await FileSystemEntity.type(sourcePath, followLinks: false);
+      switch (type) {
+        case FileSystemEntityType.file:
+          await File(backupPath).parent.create(recursive: true);
+          await File(sourcePath).copy(backupPath);
+        case FileSystemEntityType.directory:
+          await _rejectDirectoryLinks(sourcePath);
+          await _copyResidualDirectory(sourcePath, backupPath);
+        case FileSystemEntityType.link:
+          throw FileSystemException(
+            'Inactive installation path is a link',
+            sourcePath,
+          );
+        default:
+          break;
+      }
+    }
+    await _atomicJson(File(p.join(root, 'migration.json')), {
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'targetRoot': targetRoot,
+      'items': conflicts,
+    });
+    return root;
+  }
+
+  Future<void> _restoreMigrationTarget(
+    String targetRoot,
+    Set<String> names,
+    String? backupRoot,
+  ) async {
+    for (final name in names.toList()..sort()) {
+      final targetPath = p.join(targetRoot, name);
+      final targetType = await FileSystemEntity.type(
+        targetPath,
+        followLinks: false,
+      );
+      if (targetType == FileSystemEntityType.directory) {
+        await Directory(targetPath).delete(recursive: true);
+      } else if (targetType == FileSystemEntityType.file) {
+        await File(targetPath).delete();
+      } else if (targetType == FileSystemEntityType.link) {
+        await Link(targetPath).delete();
+      }
+      if (backupRoot == null) continue;
+      final sourcePath = p.join(backupRoot, name);
+      final sourceType = await FileSystemEntity.type(
+        sourcePath,
+        followLinks: false,
+      );
+      switch (sourceType) {
+        case FileSystemEntityType.file:
+          final target = File(targetPath);
+          await target.parent.create(recursive: true);
+          await File(sourcePath).copy(target.path);
+        case FileSystemEntityType.directory:
+          await _copyResidualDirectory(sourcePath, targetPath);
+        case FileSystemEntityType.link:
+          throw FileSystemException(
+            'Installation backup unexpectedly contains a link',
+            sourcePath,
+          );
+        default:
+          break;
+      }
+    }
+  }
+
+  Future<void> _normalizeKernelConfigForMigration(
+    String root, {
+    required KernelInstallMode currentMode,
+    required KernelInstallMode targetMode,
+  }) async {
+    final config = KernelConfig(root);
+    if (!await config.file.exists()) return;
+    final document = config.readSync();
+    final luaTable = document['lua'];
+    final raw = luaTable is Map ? luaTable['paths'] : null;
+    if (raw != null && raw is! List) {
+      throw const FormatException(
+        'lua.paths must be an array of non-empty paths',
+      );
+    }
+    final paths = <String>[];
+    for (final value in raw is List ? raw : const []) {
+      if (value is! String || value.trim().isEmpty) {
+        throw const FormatException(
+          'lua.paths must be an array of non-empty paths',
+        );
+      }
+      final normalized = p.normalize(
+        p.isAbsolute(value) ? value : p.join(root, value),
+      );
+      if (!paths.any((path) => p.equals(path, normalized))) {
+        paths.add(normalized);
+      }
+    }
+    final implicit = p.normalize(p.join(root, 'config', 'lua'));
+    if (currentMode == KernelInstallMode.dedicatedDirectory &&
+        targetMode == KernelInstallMode.steamDirectory) {
+      paths.removeWhere((path) => p.equals(path, implicit));
+    } else if (!paths.any((path) => p.equals(path, implicit))) {
+      paths.add(implicit);
+    }
+    await config.update('lua', {'paths': paths});
+    final cloudTable = document['cloud'];
+    final library = cloudTable is Map ? cloudTable['library'] : null;
+    if (library is String && library.trim().isNotEmpty) {
+      final resolved = p.normalize(
+        p.isAbsolute(library) ? library : p.join(root, library),
+      );
+      if (p.equals(p.dirname(resolved), root) || _isUnderRoot(resolved, root)) {
+        await config.update('cloud', {
+          'library': p.relative(resolved, from: root),
+        });
       }
     }
   }
@@ -809,6 +1110,7 @@ class KernelService extends ChangeNotifier {
   }) async {
     return _exclusive(() async {
       final steam = await _requireStoppedSteam();
+      final install = installRoot;
       if (!isCached(package)) {
         package = await download(package, context: context);
       }
@@ -820,25 +1122,30 @@ class KernelService extends ChangeNotifier {
         throw const FormatException('Cached kernel package checksum changed');
       }
       final entries = await _decodePackageAsync(bytes);
-      final priorMode = _currentInjectionMode(steam);
+      final priorMode = _currentInjectionMode(install);
       await _ensureSteamSignatures(steam, context: context);
       final backup = await _createBackup(
-        steam,
+        install,
         'Switch to ${package.displayName}',
-        includeForeignKernels: true,
+        includeForeignKernels: installMode == KernelInstallMode.steamDirectory,
       );
       try {
         context?.report('Installing ${package.displayName}');
-        for (final name in await _existingManaged(steam)) {
+        for (final name in await _existingManaged(install)) {
           context?.checkCancelled();
-          await File(p.join(steam, name)).delete();
+          await File(p.join(install, name)).delete();
         }
-        await _removeForeignKernelFiles(steam, context: context);
+        if (installMode == KernelInstallMode.steamDirectory) {
+          await _removeForeignKernelFiles(steam, context: context);
+        }
         for (final entry in entries.entries) {
           context?.checkCancelled();
-          await _fileWriter(File(p.join(steam, entry.key)), entry.value);
+          await _fileWriter(File(p.join(install, entry.key)), entry.value);
         }
-        await _normalizeEntry(steam, priorMode);
+        if (installMode == KernelInstallMode.steamDirectory) {
+          await _normalizeEntry(install, priorMode);
+        }
+        await _syncInstallationModeFlag();
         await _writeState(package.id);
         await _detectInstalled();
         _backups = await _readBackups();
@@ -852,7 +1159,7 @@ class KernelService extends ChangeNotifier {
         var restored = false;
         Object? restoreError;
         try {
-          await _applyBackup(steam, backup);
+          await _applyBackup(install, backup);
           restored = true;
         } catch (error) {
           restoreError = error;
@@ -890,17 +1197,21 @@ class KernelService extends ChangeNotifier {
     TaskContext? context,
   }) async {
     return _exclusive(() async {
-      final steam = await _requireStoppedSteam();
+      await _requireStoppedSteam();
+      final install = installRoot;
       final backup = (await _readBackups())
           .where((item) => item.id == backupId)
           .firstOrNull;
       if (backup == null) {
         throw ArgumentError.value(backupId, 'backupId', 'Unknown backup');
       }
-      final current = await _createBackup(steam, 'Before restoring $backupId');
+      final current = await _createBackup(
+        install,
+        'Before restoring $backupId',
+      );
       try {
         context?.checkCancelled();
-        await _applyBackup(steam, backup);
+        await _applyBackup(install, backup);
         await _detectInstalled();
         _backups = await _readBackups();
         notifyListeners();
@@ -910,7 +1221,7 @@ class KernelService extends ChangeNotifier {
           backupId: current.id,
         );
       } catch (error) {
-        await _applyBackup(steam, current);
+        await _applyBackup(install, current);
         await _detectInstalled();
         _backups = await _readBackups();
         notifyListeners();
@@ -920,23 +1231,24 @@ class KernelService extends ChangeNotifier {
   }
 
   Future<List<String>> previewUninstall() async {
-    final steam = settings.steamPath;
-    if (steam.isEmpty) return [];
-    return _existingManaged(steam);
+    final root = installRoot;
+    if (root.isEmpty) return [];
+    return _existingManaged(root);
   }
 
   Future<String> uninstall() async => _exclusive(() async {
-    final steam = await _requireStoppedSteam();
-    final files = await _existingManaged(steam);
+    await _requireStoppedSteam();
+    final install = installRoot;
+    final files = await _existingManaged(install);
     if (files.isEmpty) throw StateError('No installed kernel files');
-    final backup = await _createBackup(steam, 'Uninstall kernel');
+    final backup = await _createBackup(install, 'Uninstall kernel');
     try {
       for (final name in files) {
-        await File(p.join(steam, name)).delete();
+        await File(p.join(install, name)).delete();
       }
       await _writeState(null);
     } catch (_) {
-      await _applyBackup(steam, backup);
+      await _applyBackup(install, backup);
       rethrow;
     }
     await _detectInstalled();
@@ -946,8 +1258,9 @@ class KernelService extends ChangeNotifier {
   });
 
   Future<int> setEnabled(bool enabled) async => _exclusive(() async {
-    final steam = await _requireStoppedSteam();
-    final mode = _currentInjectionMode(steam);
+    await _requireStoppedSteam();
+    final install = installRoot;
+    final mode = _currentInjectionMode(install);
     final entryNames = mode == InjectionMode.version
         ? _versionEntryNames
         : _dwmapiEntryNames;
@@ -957,7 +1270,7 @@ class KernelService extends ChangeNotifier {
       ..._dwmapiEntryNames,
     }.toList();
     final backup = await _createBackup(
-      steam,
+      install,
       enabled ? 'Enable kernel' : 'Disable kernel',
     );
     var changed = 0;
@@ -968,12 +1281,13 @@ class KernelService extends ChangeNotifier {
               'OpenSteamTool.dll',
               'xinput1_4.dll',
               for (final name in allEntryNames)
-                if (File(p.join(steam, _managedPath(name))).existsSync()) name,
+                if (File(p.join(install, _managedPath(name))).existsSync())
+                  name,
             ];
       for (final name in targets) {
         final path = _managedPath(name);
-        final from = File(p.join(steam, '$path${enabled ? '.off' : ''}'));
-        final to = File(p.join(steam, '$path${enabled ? '' : '.off'}'));
+        final from = File(p.join(install, '$path${enabled ? '.off' : ''}'));
+        final to = File(p.join(install, '$path${enabled ? '' : '.off'}'));
         if (!await from.exists()) continue;
         if (await to.exists()) {
           if (enabled) {
@@ -992,9 +1306,11 @@ class KernelService extends ChangeNotifier {
           enabled ? 'No disabled kernel files' : 'No enabled kernel files',
         );
       }
-      if (enabled) await _normalizeEntry(steam, mode);
+      if (enabled && installMode != KernelInstallMode.dedicatedDirectory) {
+        await _normalizeEntry(install, mode);
+      }
     } catch (_) {
-      await _applyBackup(steam, backup);
+      await _applyBackup(install, backup);
       rethrow;
     }
     await _detectInstalled();
@@ -1005,16 +1321,22 @@ class KernelService extends ChangeNotifier {
 
   Future<void> setInjectionMode(InjectionMode mode) async =>
       _exclusive(() async {
-        final steam = await _requireStoppedSteam();
+        await _requireStoppedSteam();
+        final install = installRoot;
+        if (installMode == KernelInstallMode.dedicatedDirectory) {
+          throw StateError(
+            'FlSteamLua directory installation uses external injection',
+          );
+        }
         if (!_installed.installed ||
-            !File(p.join(steam, 'OpenSteamTool.dll')).existsSync()) {
+            !File(p.join(install, 'OpenSteamTool.dll')).existsSync()) {
           throw StateError('Enable the kernel before changing injection entry');
         }
-        final backup = await _createBackup(steam, 'Change injection entry');
+        final backup = await _createBackup(install, 'Change injection entry');
         try {
-          await _normalizeEntry(steam, mode);
+          await _normalizeEntry(install, mode);
         } catch (_) {
-          await _applyBackup(steam, backup);
+          await _applyBackup(install, backup);
           rethrow;
         }
         await _detectInstalled();
@@ -1454,7 +1776,8 @@ class KernelService extends ChangeNotifier {
     TaskContext? context,
     SteamDllTomlInfo? info,
   }) async {
-    final steam = await _requireStoppedSteam();
+    await _requireStoppedSteam();
+    final install = installRoot;
     final resolved = info ?? await detectSteamDllInfo();
     if (resolved == null) {
       throw StateError('Steam DLL fingerprints are unavailable');
@@ -1496,7 +1819,10 @@ class KernelService extends ChangeNotifier {
             throw const FormatException('Invalid signature file size');
           }
           context?.checkCancelled();
-          await _atomicBytes(File(p.join(steam, relative)), response.bodyBytes);
+          await _atomicBytes(
+            File(p.join(install, relative)),
+            response.bodyBytes,
+          );
           results.add(TomlFetchResult(relativePath: relative, success: true));
         }
       } on TaskCancelled {
@@ -1518,24 +1844,25 @@ class KernelService extends ChangeNotifier {
     String steam, {
     TaskContext? context,
   }) async {
+    final install = installRoot;
     final info = await detectSteamDllInfo();
     if (info == null) return;
-    var missing = await _missingSignatureFiles(steam, info);
+    var missing = await _missingSignatureFiles(install, info);
     if (missing.isEmpty) return;
 
     context?.report('Downloading Steam signatures');
     await fetchTomlFiles(context: context, info: info);
-    missing = await _missingSignatureFiles(steam, info);
+    missing = await _missingSignatureFiles(install, info);
     if (missing.isEmpty) return;
 
     Object? localError;
     context?.report('Building missing Steam signatures');
     try {
-      await _localTomlBuilderRunner(steamPath: steam);
+      await _localTomlBuilderRunner(steamPath: steam, configRoot: install);
     } catch (error) {
       localError = error;
     }
-    missing = await _missingSignatureFiles(steam, info);
+    missing = await _missingSignatureFiles(install, info);
     if (missing.isEmpty) return;
     final localeText = localizationsFor(settings.language);
     throw StateError(
@@ -1568,13 +1895,17 @@ class KernelService extends ChangeNotifier {
     void Function(LocalTomlBuildEvent event)? onEvent,
   }) async {
     final steam = await _requireStoppedSteam();
-    return _localTomlBuilderRunner(steamPath: steam, onEvent: onEvent);
+    return _localTomlBuilderRunner(
+      steamPath: steam,
+      configRoot: installRoot,
+      onEvent: onEvent,
+    );
   }
 
   File? get _kernelTomlFile {
-    final steam = settings.steamPath;
-    if (steam.isEmpty) return null;
-    return File(p.join(steam, 'opensteamtool.toml'));
+    final root = installRoot;
+    if (root.isEmpty) return null;
+    return File(p.join(root, 'opensteamtool.toml'));
   }
 
   File? get _manifestLuaFile {
@@ -1686,7 +2017,7 @@ class KernelService extends ChangeNotifier {
       throw const FormatException('Invalid metadata branch');
     }
     await KernelConfig(
-      settings.steamPath,
+      installRoot,
     ).update('remote', {'url_template': normalized.urlTemplate});
     await settings.set('kernelTomlRepository', normalized.repository);
     await settings.set('kernelTomlChannel', value.channel.trim());
@@ -1731,7 +2062,7 @@ class KernelService extends ChangeNotifier {
       throw StateError('Select your Steam folder first');
     }
     await KernelConfig(
-      settings.steamPath,
+      installRoot,
     ).update('manifest', {'url': url, 'failover': value.failover});
     if (value.mode == KernelManifestMode.builtIn) {
       await _removeManifestLuaBridge();
@@ -1748,6 +2079,20 @@ class KernelService extends ChangeNotifier {
     } else {
       await ensureManifestProxy();
     }
+    await _syncInstallationModeFlag();
+  }
+
+  Future<void> _syncInstallationModeFlag() async {
+    final root = installRoot;
+    if (root.isEmpty) return;
+    final file = File(p.join(root, 'opensteamtool.toml'));
+    if (!await file.exists() &&
+        installMode != KernelInstallMode.dedicatedDirectory) {
+      return;
+    }
+    await KernelConfig(root).update('diversion', {
+      'enabled': installMode == KernelInstallMode.dedicatedDirectory,
+    });
   }
 
   Future<void> ensureManifestProxy() async {
@@ -1995,8 +2340,12 @@ class KernelService extends ChangeNotifier {
     if (await _isSteamRunning()) {
       throw const SteamRunningException();
     }
-    for (final name in await _existingManaged(steam)) {
-      await _assertRegularFile(File(p.join(steam, name)));
+    final install = installRoot;
+    if (install.isEmpty || !p.isAbsolute(install)) {
+      throw StateError('Kernel installation directory is unavailable');
+    }
+    for (final name in await _existingManaged(install)) {
+      await _assertRegularFile(File(p.join(install, name)));
     }
     return steam;
   }
@@ -2267,12 +2616,12 @@ class KernelService extends ChangeNotifier {
   }
 
   Future<void> _detectInstalled() async {
-    final steam = settings.steamPath;
-    if (steam.isEmpty || !await Directory(steam).exists()) {
+    final root = installRoot;
+    if (root.isEmpty || !await Directory(root).exists()) {
       _installed = const KernelInstallation();
       return;
     }
-    final files = await _existingManaged(steam);
+    final files = await _existingManaged(root);
     final dwm = _hasActiveEntry(files, _dwmapiEntryNames);
     final version = _hasActiveEntry(files, _versionEntryNames);
     final bodyPresent =
@@ -2283,7 +2632,7 @@ class KernelService extends ChangeNotifier {
         files.contains('xinput1_4.dll.off');
     final core = File(
       p.join(
-        steam,
+        root,
         files.contains('OpenSteamTool.dll')
             ? 'OpenSteamTool.dll'
             : 'OpenSteamTool.dll.off',
@@ -2294,10 +2643,13 @@ class KernelService extends ChangeNotifier {
       final bytes = await core.readAsBytes();
       localVersion = await Isolate.run(() => _extractVersion(bytes));
     }
+    final external = installMode == KernelInstallMode.dedicatedDirectory;
     _installed = KernelInstallation(
       installed: bodyPresent,
-      enabled: bodyPresent && !disabled && (dwm != version),
-      entryState: dwm && version
+      enabled: bodyPresent && !disabled && (external || dwm != version),
+      entryState: external && bodyPresent && !disabled
+          ? InjectionEntryState.external
+          : dwm && version
           ? InjectionEntryState.bothActive
           : dwm
           ? InjectionEntryState.dwmapi
