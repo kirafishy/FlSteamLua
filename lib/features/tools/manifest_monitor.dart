@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
 
 class ManifestRequest {
@@ -176,6 +177,7 @@ class ManifestCdnDownloader {
        _ownsClient = client == null;
   final http.Client _client;
   final bool _ownsClient;
+  late final DownloadManager _downloads = DownloadManager(_client);
   final Future<String> Function({
     required int appId,
     required int depotId,
@@ -195,7 +197,7 @@ class ManifestCdnDownloader {
       throw const FormatException('Invalid manifest request');
     }
     task.checkCancelled();
-    task.report('Resolving manifest request code');
+    task.reportProgress('Resolving manifest request code');
     final code = await resolveCode(
       appId: request.appId,
       depotId: request.depotId,
@@ -206,14 +208,14 @@ class ManifestCdnDownloader {
       cdnHost,
       '/depot/${request.depotId}/manifest/${request.manifestId}/5/$code',
     );
-    task.report('Downloading manifest from $cdnHost');
-    final response = await _client
-        .get(cdn)
-        .timeout(const Duration(seconds: 25));
-    if (response.statusCode != 200) {
-      throw HttpException('CDN HTTP ${response.statusCode}');
-    }
-    final bytes = unwrapManifest(response.bodyBytes);
+    final response = await _downloads.bytes(
+      cdn,
+      task: task,
+      requestTimeout: const Duration(seconds: 25),
+      maxBytes: 128 * 1024 * 1024,
+      label: 'Downloading manifest from $cdnHost',
+    );
+    final bytes = unwrapManifest(response);
     task.checkCancelled();
     final directory = Directory(p.join(steamPath, 'depotcache'));
     await directory.create(recursive: true);
@@ -226,7 +228,8 @@ class ManifestCdnDownloader {
     final temporary = File('${output.path}.flsteamlua.tmp');
     await temporary.writeAsBytes(bytes, flush: true);
     await temporary.rename(output.path);
-    task.report(output.path, 1);
+    task.reportProgress(output.path, 1);
+    task.setOutputPath(output.path);
     return output;
   }
 

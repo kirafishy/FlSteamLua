@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../../core/app_paths.dart';
+import '../../../core/download_manager.dart';
 import '../../../core/settings_store.dart';
 import '../../../core/task_center.dart';
 import '../../library/process_observer.dart';
@@ -845,21 +846,24 @@ class OnlineFixService {
     required String referer,
     TaskContext? task,
     OnlineFixDetail? detail,
+    Directory? destinationDirectory,
   }) async {
     if (file.isDirectory) throw ArgumentError('Choose a file, not a directory');
     task?.checkCancelled();
     await _get(_webUri(referer));
     await _pace();
-    final folder = detail == null
-        ? paths.directory('downloads/onlinefix')
-        : Directory(
-            p.join(
-              paths.file('downloads/onlinefix'),
-              detail.entry.title
-                  .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_')
-                  .replaceFirst(RegExp(r'[. ]+$'), ''),
-            ),
-          );
+    final folder =
+        destinationDirectory ??
+        (detail == null
+            ? paths.directory('downloads/onlinefix')
+            : Directory(
+                p.join(
+                  paths.file('downloads/onlinefix'),
+                  detail.entry.title
+                      .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_')
+                      .replaceFirst(RegExp(r'[. ]+$'), ''),
+                ),
+              ));
     final saved = await _download(
       _http,
       _webUri(file.url),
@@ -924,40 +928,15 @@ Future<File> _download(
       filename == '..') {
     throw const FormatException('Invalid remote filename');
   }
-  task?.checkCancelled();
-  final request = http.Request('GET', uri)
-    ..headers.addAll({..._headers, ...headers, 'Referer': referer});
-  final response = await client
-      .send(request)
-      .timeout(const Duration(seconds: 60));
-  _requireSuccess(response.statusCode, uri);
-  await directory.create(recursive: true);
   final target = File(p.join(directory.path, filename));
-  final partial = File('${target.path}.partial');
-  final sink = partial.openWrite();
-  var done = 0;
-  try {
-    await for (final chunk in response.stream.timeout(
-      const Duration(seconds: 60),
-    )) {
-      task?.checkCancelled();
-      sink.add(chunk);
-      done += chunk.length;
-      final total = response.contentLength;
-      task?.report(
-        'Downloading $filename ($done bytes)',
-        total != null && total > 0 ? done / total : null,
-      );
-    }
-    await sink.flush();
-    await sink.close();
-    task?.checkCancelled();
-    return await partial.rename(target.path);
-  } catch (_) {
-    await sink.close();
-    if (await partial.exists()) await partial.delete();
-    rethrow;
-  }
+  return DownloadManager(client).file(
+    uri,
+    target,
+    task: task,
+    headers: {..._headers, ...headers, 'Referer': referer},
+    receiveTimeout: const Duration(seconds: 60),
+    label: 'Downloading $filename',
+  );
 }
 
 String _stripTrainer(String value) => value

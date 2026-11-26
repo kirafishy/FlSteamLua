@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
@@ -6,161 +11,1268 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/game_picker_sheet.dart';
+import '../tools/online/online_pages.dart';
+import '../tools/online/online_services.dart';
 import '../tools/tools_service.dart';
-import 'game_patch_download_page.dart';
-import 'game_file_verification_page.dart';
-import 'goldberg_page.dart';
+import 'game_patch_source.dart';
+import 'patch_download_store.dart';
+import 'patch_library.dart';
+import 'patch_operation_sheet.dart';
+import 'patching_service.dart';
 
-class PatchSettingsPage extends StatelessWidget {
-  const PatchSettingsPage({
+part 'game_patch_download_page.dart';
+
+enum PatchAcquisitionSource { catalog, onlineFix }
+
+class PatchManagerPage extends StatelessWidget {
+  const PatchManagerPage({
     super.key,
     required this.paths,
     required this.settings,
     required this.tasks,
     required this.tools,
-    required this.game,
+    required this.library,
+    required this.patching,
+    this.game,
+    this.games = const [],
+    required this.onVerifyFiles,
   });
 
   final AppPaths paths;
   final SettingsStore settings;
   final TaskCenter tasks;
   final ToolsService tools;
-  final GameEntry game;
+  final PatchLibrary library;
+  final PatchingService patching;
+  final GameEntry? game;
+  final List<GameEntry> games;
+  final ValueChanged<GameEntry> onVerifyFiles;
 
-  void _push(BuildContext context, Widget page) {
-    Navigator.of(context).push(
-      ui.buildAppPageRoute(
-        builder: (_) => page,
-        reduceMotion: MediaQuery.disableAnimationsOf(context),
-      ),
+  @override
+  Widget build(BuildContext context) => _PatchPage(
+    tasks: tasks,
+    tools: tools,
+    library: library,
+    patching: patching,
+    game: game,
+    games: games,
+    manager: true,
+    onVerifyFiles: onVerifyFiles,
+  );
+}
+
+class _PatchPage extends StatefulWidget {
+  const _PatchPage({
+    required this.tasks,
+    required this.tools,
+    required this.library,
+    this.patching,
+    this.game,
+    required this.games,
+    required this.manager,
+    this.onVerifyFiles,
+  });
+
+  final TaskCenter tasks;
+  final ToolsService tools;
+  final PatchLibrary library;
+  final PatchingService? patching;
+  final GameEntry? game;
+  final List<GameEntry> games;
+  final bool manager;
+  final ValueChanged<GameEntry>? onVerifyFiles;
+
+  @override
+  State<_PatchPage> createState() => _PatchPageState();
+}
+
+class _PatchPageState extends State<_PatchPage> {
+  GameEntry? _game;
+  late PatchAcquisitionSource _source;
+  OnlineFixFeed _feed = OnlineFixFeed.recent;
+  String _query = '';
+  Timer? _searchDebounce;
+  final _scroll = ScrollController();
+  late final _search = ui.AppBarSearchState(onSearch: _searchChanged);
+  GamePatchCatalog _catalog = const GamePatchCatalog();
+  List<GamePatchDownloadRecord> _records = const [];
+  List<ManagedPatchInstallation> _installations = const [];
+  PatchTarget? _target;
+  Map<String, bool> _archiveAvailable = const {};
+  final _recovered = <String>{};
+  Object? _catalogError;
+  Object? _loadError;
+  Object? _recoveryError;
+  bool _loading = false;
+  bool _busy = false;
+  int _generation = 0;
+  int _onlineRefresh = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _game = widget.game;
+    _source = PatchAcquisitionSource.catalog;
+    widget.library.addListener(_libraryChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  @override
+  void didUpdateWidget(_PatchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.game?.appId != widget.game?.appId ||
+        oldWidget.game?.installPath != widget.game?.installPath) {
+      _setGame(widget.game);
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    widget.library.removeListener(_libraryChanged);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _libraryChanged() {
+    unawaited(_refresh(loadCatalog: false));
+  }
+
+  void _searchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 360), () {
+      if (mounted) setState(() => _query = value.trim());
+    });
+  }
+
+  bool _matches(String value) =>
+      value.toLowerCase().contains(_query.toLowerCase());
+
+  Future<void> _refresh({bool loadCatalog = true}) async {
+    final generation = ++_generation;
+    final game = _game;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+      _catalogError = null;
+      _target = null;
+      _installations = const [];
+    });
+
+    try {
+      final records = await widget.library.downloads.load();
+      final available = await Future.wait(
+        records.map((record) => widget.library.archiveFile(record).exists()),
+      );
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _records = records;
+        _archiveAvailable = {
+          for (var i = 0; i < records.length; i++) records[i].id: available[i],
+        };
+      });
+    } catch (error) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _records = const [];
+        _archiveAvailable = const {};
+        if (widget.manager) _loadError = error;
+      });
+    }
+
+    PatchTarget? target;
+    List<ManagedPatchInstallation> installed = const [];
+    Object? recoveryError;
+    if (widget.manager &&
+        game?.installPath != null &&
+        widget.patching != null) {
+      try {
+        target = await widget.patching!.resolveTarget(game!);
+        if (!widget.patching!.isOperating(target) &&
+            _recovered.add(target.directory)) {
+          try {
+            await widget.patching!.recover(target);
+          } catch (_) {
+            _recovered.remove(target.directory);
+            rethrow;
+          }
+        }
+        installed = await widget.patching!.installedPatches(
+          target.directory,
+          appId: target.appId,
+        );
+      } catch (error) {
+        recoveryError = error;
+      }
+    }
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _target = target;
+      _installations = installed;
+      _recoveryError = recoveryError;
+    });
+
+    if (loadCatalog &&
+        !widget.manager &&
+        _source == PatchAcquisitionSource.catalog &&
+        game != null) {
+      try {
+        final catalog = await widget.library.catalog.loadCatalog(game.appId);
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _catalog = catalog;
+          _catalogError = null;
+        });
+      } catch (error) {
+        if (mounted && generation == _generation) {
+          setState(() {
+            _catalog = const GamePatchCatalog();
+            _catalogError = error;
+          });
+        }
+      }
+    }
+
+    if (mounted && generation == _generation) {
+      setState(() => _loading = false);
+    }
+  }
+
+  void _setGame(GameEntry? game) {
+    ++_generation;
+    setState(() {
+      _game = game;
+      _target = null;
+      _catalog = const GamePatchCatalog();
+      _installations = const [];
+      _catalogError = null;
+      _loadError = null;
+      _recoveryError = null;
+    });
+    unawaited(_refresh());
+  }
+
+  Future<void> _chooseGame() async {
+    final selected = await showGamePickerSheet(
+      context,
+      widget.games.isEmpty ? [?_game] : widget.games,
+    );
+    if (selected != null && mounted) _setGame(selected);
+  }
+
+  void _setSource(PatchAcquisitionSource source) {
+    setState(() => _source = source);
+    if (source == PatchAcquisitionSource.catalog && !widget.manager) {
+      unawaited(_refresh());
+    }
+  }
+
+  Future<void> _run(
+    String label,
+    Future<void> Function(TaskContext task) action, {
+    int? appId,
+  }) async {
+    setState(() => _busy = true);
+    try {
+      await widget.tasks.run(label, action, appId: appId);
+    } catch (error) {
+      if (mounted) {
+        if (error is PatchRecoveryRequiredException && _target != null) {
+          _recovered.remove(_target!.directory);
+        }
+        if (error is PatchInventoryException) {
+          ui.showAppFeedback(
+            context,
+            error.toString(),
+            level: ui.MessageLevel.error,
+            actionState: ui.MessageActionState(
+              actionText: context.l10n.retry,
+              action: () => _run(label, (task) async {
+                await widget.library.retryRegistration(error, context: task);
+              }),
+            ),
+          );
+        } else {
+          ui.showAppError(context, error);
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _refresh(loadCatalog: false);
+      }
+    }
+  }
+
+  Future<void> _downloadPatch(GamePatchOption option) async {
+    final game = _game!;
+    await _run(context.l10n.downloadPatch, (task) async {
+      await widget.library.downloadPatch(game.appId, option, context: task);
+    }, appId: game.appId);
+  }
+
+  Future<void> _downloadScript(GamePatchConfigurationScript script) async {
+    final game = _game!;
+    await _run(context.l10n.downloadPatch, (task) async {
+      await widget.library.downloadScript(game.appId, script, context: task);
+    }, appId: game.appId);
+  }
+
+  Future<void> _downloadOnlineFix(
+    OnlineFixDetail detail,
+    OnlineFixFile file,
+    String referer,
+  ) => _run(context.l10n.downloadOnlineFix, (task) async {
+    await widget.library.downloadOnlineFix(
+      detail,
+      file,
+      referer,
+      context: task,
+    );
+  });
+
+  Future<void> _import() async {
+    final selected = await FilePicker.platform.pickFiles(allowMultiple: true);
+    final paths =
+        selected?.files.map((file) => file.path).whereType<String>().toList() ??
+        [];
+    if (paths.isEmpty || !mounted) return;
+    final game = _game;
+    await _run(context.l10n.patchImport, (task) async {
+      for (final path in paths) {
+        await widget.library.importArchive(
+          path,
+          appId: game?.appId,
+          context: task,
+        );
+      }
+    }, appId: game?.appId);
+  }
+
+  Future<void> _lockVersion(GamePatchOption option) async {
+    final game = _game!;
+    late final Map<int, LuaDepot> currentDepots;
+    try {
+      currentDepots = {
+        for (final depot in await widget.tools.depots(game)) depot.id: depot,
+      };
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+      return;
+    }
+    if (!mounted) return;
+    final changes = option.manifestIds.entries
+        .map((entry) {
+          final current = currentDepots[entry.key];
+          final currentVersion = current?.pinned == true
+              ? current?.manifestId ?? context.l10n.unknownVersion
+              : context.l10n.manifestVersionNotLocked;
+          return context.l10n.patchManifestLockChange(
+            '${entry.key}',
+            currentVersion,
+            entry.value,
+          );
+        })
+        .join('\n');
+    final confirmed = await ui.AppDialogs.confirm(
+      context,
+      title: context.l10n.lockPatchVersion,
+      message: context.l10n.patchManifestLockConfirmation(game.name, changes),
+      confirmText: context.l10n.lockVersion,
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(
+      context.l10n.lockPatchVersion,
+      (_) => widget.tools.pinManifests(game, option.manifestIds),
+      appId: game.appId,
     );
   }
 
-  Future<void> _openGameFolder(BuildContext context) async {
-    final path = game.installPath;
-    if (path == null) return;
-    try {
-      await tools.openPath(path);
-    } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
+  Future<void> _bind(GamePatchDownloadRecord record) async {
+    final selected = await showGamePickerSheet(
+      context,
+      widget.games.isEmpty ? [?_game] : widget.games,
+    );
+    if (selected == null || !mounted) return;
+    final confirmed = await ui.AppDialogs.confirm(
+      context,
+      title: context.l10n.bindGame,
+      message: context.l10n.patchBindConfirmation(
+        record.name,
+        selected.name,
+        '${selected.appId}',
+      ),
+      confirmText: context.l10n.bindGame,
+    );
+    if (confirmed == true && mounted) {
+      await _run(context.l10n.bindGame, (_) async {
+        await widget.library.bind(record, selected.appId);
+      });
     }
+  }
+
+  Future<void> _remove(GamePatchDownloadRecord record) async {
+    final confirmed = await ui.AppDialogs.confirm(
+      context,
+      title: context.l10n.patchRemoveDownload,
+      message: context.l10n.patchRemoveDownloadConfirmation,
+      confirmText: context.l10n.delete,
+      destructive: true,
+    );
+    if (confirmed == true && mounted) {
+      await _run(
+        context.l10n.patchRemoveDownload,
+        (_) => widget.library.remove(record),
+      );
+    }
+  }
+
+  Future<void> _openArchive(GamePatchDownloadRecord record) async {
+    try {
+      await widget.tools.openPath(
+        p.dirname(widget.library.archiveFile(record).path),
+      );
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
+
+  Future<void> _showErrorDetails(Object error) => ui.AppDialogs.alert(
+    context,
+    title: context.l10n.operationFailed,
+    message: '$error',
+  );
+
+  Widget _errorRow({
+    required String label,
+    required Object error,
+    required String retryLabel,
+    required VoidCallback onRetry,
+  }) => ui.DecorationListItem(
+    leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+    title: Text(label),
+    subtitle: Text(ui.appErrorText(context, error)),
+    trailing: ui.TonalButtonGroup(
+      size: ui.TonalButtonSize.compact,
+      children: [
+        ui.TonalButton(
+          size: ui.TonalButtonSize.compact,
+          label: context.l10n.details,
+          onPressed: () => unawaited(_showErrorDetails(error)),
+        ),
+        ui.TonalButton(
+          size: ui.TonalButtonSize.compact,
+          label: retryLabel,
+          glyph: ui.AppGlyphs.refresh,
+          onPressed: _busy ? null : onRetry,
+        ),
+      ],
+    ),
+  );
+
+  Future<({String password, String root})?> _installOptions(
+    GamePatchDownloadRecord record,
+  ) async {
+    final password = TextEditingController(text: record.password);
+    final root = TextEditingController();
+    final result = await ui.showFormSheet<({String password, String root})>(
+      context: context,
+      builder: (context) => ui.FormPage(
+        title: context.l10n.patchInstallOptions,
+        saveLabel: context.l10n.patchPreview,
+        onSave: () => Navigator.pop(context, (
+          password: password.text,
+          root: root.text.trim(),
+        )),
+        children: [
+          ui.generateSection(
+            items: [
+              ui.FormRow(
+                title: context.l10n.password,
+                trailing: ui.FormRowSecretTextField(controller: password),
+              ),
+              ui.FormRow(
+                title: context.l10n.patchArchiveRoot,
+                trailing: ui.FormRowTextField(
+                  controller: root,
+                  hintText: context.l10n.patchPackageRoot,
+                ),
+              ),
+            ],
+            footer: context.l10n.patchArchiveRootHint,
+          ),
+        ],
+      ),
+    );
+    password.dispose();
+    root.dispose();
+    return result;
+  }
+
+  Future<void> _install(GamePatchDownloadRecord record) async {
+    final game = _game;
+    final target = _target;
+    if (game == null || target == null || record.appId != game.appId) return;
+    final options = await _installOptions(record);
+    if (options == null || !mounted) return;
+    setState(() => _busy = true);
+    PatchInstallPlan plan;
+    try {
+      plan = await widget.patching!.prepareArchive(
+        target,
+        widget.library.archiveFile(record).path,
+        downloadId: record.resourceId,
+        archiveSha256: record.archiveSha256,
+        kind: record.kind?.name ?? record.source.name,
+        buildId: record.buildId,
+        password: options.password.isEmpty ? null : options.password,
+        archiveRoot: options.root.isEmpty ? null : options.root,
+        label: record.name,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (error is PatchRecoveryRequiredException) {
+            _recovered.remove(target.directory);
+            _recoveryError = error;
+          }
+        });
+        ui.showAppError(context, error);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (_game?.appId != game.appId || _game?.installPath != game.installPath) {
+      return;
+    }
+    final confirmed = await showPatchInstallSheet(
+      context,
+      plan,
+      gameName: game.name,
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(context.l10n.installPatch, (task) async {
+      final result = await widget.patching!.executeInstall(plan, context: task);
+      if (result.cleanupPending) {
+        _recovered.remove(target.directory);
+      }
+      if (!mounted) return;
+      if (result.preservedFiles > 0) {
+        ui.showAppFeedback(
+          context,
+          context.l10n.patchRestoreIncomplete,
+          level: ui.MessageLevel.warning,
+          actionState: ui.MessageActionState(
+            actionText: context.l10n.gameFileVerification,
+            action: () => widget.onVerifyFiles!(game),
+          ),
+        );
+      } else {
+        ui.showAppSuccess(context, context.l10n.patchInstallComplete);
+      }
+    }, appId: target.appId);
+  }
+
+  Future<void> _uninstall(ManagedPatchInstallation installation) async {
+    final target = _target;
+    final game = _game;
+    if (target == null || game == null) return;
+    setState(() => _busy = true);
+    PatchUninstallPlan plan;
+    try {
+      plan = await widget.patching!.prepareUninstall(target, installation.id);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          if (error is PatchRecoveryRequiredException) {
+            _recovered.remove(target.directory);
+            _recoveryError = error;
+          }
+        });
+        ui.showAppError(context, error);
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (_game?.appId != game.appId || _game?.installPath != game.installPath) {
+      return;
+    }
+    final confirmed = await showPatchUninstallSheet(
+      context,
+      plan,
+      gameName: game.name,
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(context.l10n.uninstallPatch, (task) async {
+      final result = await widget.patching!.executeUninstall(
+        plan,
+        context: task,
+      );
+      if (result.cleanupPending) {
+        _recovered.remove(target.directory);
+      }
+      if (!mounted) return;
+      if (result.versionChanged || result.preservedFiles > 0) {
+        ui.showAppFeedback(
+          context,
+          context.l10n.patchRestoreIncomplete,
+          level: ui.MessageLevel.warning,
+          actionState: ui.MessageActionState(
+            actionText: context.l10n.gameFileVerification,
+            action: () => widget.onVerifyFiles!(game),
+          ),
+        );
+      } else {
+        ui.showAppSuccess(context, context.l10n.patchUninstallComplete);
+      }
+    }, appId: target.appId);
+  }
+
+  String _label(GamePatchKind kind, [String? build]) => switch (kind) {
+    GamePatchKind.vm => context.l10n.virtualMachinePatch(build ?? ''),
+    GamePatchKind.v38 => context.l10n.v38Patch,
+    GamePatchKind.fix => context.l10n.onlinePatch,
+    GamePatchKind.crack => context.l10n.offlinePatch,
+    GamePatchKind.vbs => context.l10n.vbsConfigurationScript,
+    GamePatchKind.vns => context.l10n.vnsConfigurationScript,
+  };
+
+  ManagedPatchInstallation? _installedFor(GamePatchDownloadRecord record) =>
+      _installations
+          .where(
+            (item) =>
+                item.downloadId == record.resourceId &&
+                item.archiveSha256 == record.archiveSha256,
+          )
+          .lastOrNull;
+
+  List<String> _catalogState(GamePatchKind kind, String suffix) {
+    final record = _records
+        .where(
+          (record) =>
+              record.source == PatchSource.catalog &&
+              record.appId == _game?.appId &&
+              record.kind == kind &&
+              record.suffix == suffix,
+        )
+        .firstOrNull;
+    if (record == null) {
+      return const [];
+    }
+    return [
+      _installedFor(record) == null
+          ? context.l10n.downloaded
+          : context.l10n.installedPatchState,
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final installed = game.installPath != null;
+    final manager = widget.manager;
+    final title = manager ? texts.localPatches : texts.gamePatchDownload;
+    final titleWithGame = _game == null ? title : '${_game!.name} · $title';
     return ui.CommonScaffold(
-      title: texts.patchSettings,
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          28 + MediaQuery.paddingOf(context).bottom,
+      title: titleWithGame,
+      isLoading: _loading || _busy,
+      searchState: _search,
+      searchHint: !manager && _source == PatchAcquisitionSource.onlineFix
+          ? texts.searchOnlineFixes
+          : texts.search,
+      actions: [
+        if (!manager && _source == PatchAcquisitionSource.onlineFix) ...[
+          ui.DashboardIconButton(
+            key: const ValueKey('patch-onlinefix-recent'),
+            glyph: ui.AppGlyphs.clock,
+            tooltip: texts.recentUpdates,
+            selected: _feed == OnlineFixFeed.recent,
+            onPressed: _busy
+                ? null
+                : () => setState(() => _feed = OnlineFixFeed.recent),
+          ),
+          ui.DashboardIconButton(
+            key: const ValueKey('patch-onlinefix-popular'),
+            glyph: ui.AppGlyphs.star,
+            tooltip: texts.popular,
+            selected: _feed == OnlineFixFeed.popular,
+            onPressed: _busy
+                ? null
+                : () => setState(() => _feed = OnlineFixFeed.popular),
+          ),
+        ],
+        ui.DashboardIconButton(
+          key: const ValueKey('patch-game-binding'),
+          glyph: ui.AppGlyphs.profiles,
+          selected: _game != null,
+          tooltip: _game == null
+              ? texts.chooseAGame
+              : texts.boundGame(_game!.name, '${_game!.appId}'),
+          onPressed: _busy ? null : _chooseGame,
         ),
-        children: [
-          ui.generateSection(
-            title: texts.game,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 20),
-                title: Text(
-                  game.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  'AppID ${game.appId}'
-                  '${installed ? ' · ${game.installPath}' : ''}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: ui.MetaChip(
-                  label: installed ? texts.installed : texts.notInstalled,
-                ),
-              ),
-            ],
-          ),
-          ui.generateSection(
-            title: texts.patchTools,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
-                title: Text(texts.gameFileVerification),
-                subtitle: Text(texts.gameFileVerificationDescription),
-                onPressed: installed
-                    ? () => _push(
-                        context,
-                        GameFileVerificationPage(
-                          game: game,
-                          tools: tools,
-                          tasks: tasks,
+        ui.DashboardIconButton(
+          glyph: ui.AppGlyphs.refresh,
+          tooltip: texts.refresh,
+          onPressed: _busy
+              ? null
+              : () {
+                  setState(() => _onlineRefresh++);
+                  unawaited(_refresh());
+                },
+        ),
+      ],
+      trailingAction: manager
+          ? ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.importFile,
+              tooltip: texts.patchImport,
+              onPressed: _busy ? null : _import,
+            )
+          : null,
+      body: Padding(
+        padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+        child: manager
+            ? _localView()
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: ui.SegmentedControl<PatchAcquisitionSource>(
+                      segments: [
+                        (PatchAcquisitionSource.catalog, texts.launchPatches),
+                        (
+                          PatchAcquisitionSource.onlineFix,
+                          texts.onlineFixPatchSource,
                         ),
-                      )
-                    : null,
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(
-                  ui.AppGlyphs.cloudDownload,
-                  size: 20,
-                ),
-                title: Text(texts.gamePatchDownload),
-                subtitle: Text(texts.gamePatchDownloadDescription),
-                onPressed: () => _push(
-                  context,
-                  GamePatchDownloadPage(paths: paths, tasks: tasks, game: game),
-                ),
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
-              if (installed)
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(
-                    ui.AppGlyphs.openExternal,
-                    size: 20,
+                      ],
+                      value: _source,
+                      onChanged: _setSource,
+                    ),
                   ),
-                  title: Text(texts.openGameFolder),
-                  subtitle: Text(game.installPath!),
-                  onPressed: () => _openGameFolder(context),
-                ),
-            ],
-            footer: texts.patchToolsDescription,
-          ),
-          ui.generateSection(
-            title: texts.goldbergEmulator,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
-                title: Text(texts.goldbergSettings),
-                subtitle: Text(texts.goldbergDescription),
-                onPressed: installed
-                    ? () => _push(
-                        context,
-                        GoldbergPage(
-                          paths: paths,
-                          settings: settings,
-                          tasks: tasks,
-                          game: game,
-                        ),
-                      )
-                    : null,
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
+                  Expanded(
+                    child: _source == PatchAcquisitionSource.onlineFix
+                        ? OnlineFixView(
+                            key: ValueKey('online-fix-${_game?.appId}'),
+                            service: widget.library.onlineFix,
+                            onDownload: _downloadOnlineFix,
+                            query: _query,
+                            feed: _feed,
+                            refreshToken: _onlineRefresh,
+                          )
+                        : _catalogView(),
+                  ),
+                ],
               ),
-            ],
-            footer: texts.goldbergSettingsFooter,
-          ),
+      ),
+    );
+  }
+
+  Widget _catalogView() {
+    final game = _game;
+    if (game == null) {
+      return ui.NullStatus(
+        label: context.l10n.chooseAGame,
+        description: context.l10n.patchNoGameDownloads,
+        illustration: ui.NullStatusIllustration.steam,
+        action: ui.TonalButton(
+          glyph: ui.AppGlyphs.profiles,
+          label: context.l10n.chooseAGame,
+          onPressed: widget.games.isEmpty ? null : _chooseGame,
+        ),
+      );
+    }
+    if (_loading && _catalog.isEmpty) {
+      return const Center(child: ui.CommonCircleLoading.page());
+    }
+    if (_catalogError != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: _errorRow(
+          label: context.l10n.patchCatalogFailed,
+          error: _catalogError!,
+          retryLabel: context.l10n.retry,
+          onRetry: () => unawaited(_refresh()),
+        ),
+      );
+    }
+    final options = _catalog.patches
+        .where((item) => _matches(_label(item.kind, item.buildId)))
+        .toList();
+    final scripts = _catalog.configurationScripts
+        .where((item) => _matches(_label(item.kind)))
+        .toList();
+    if (options.isEmpty && scripts.isEmpty) {
+      return ui.NullStatus(
+        label: _query.isEmpty
+            ? context.l10n.noPatchesAvailable
+            : context.l10n.noSearchResults,
+        description: _query.isEmpty
+            ? context.l10n.noPatchesAvailableDescription
+            : null,
+        illustration: ui.NullStatusIllustration.search,
+      );
+    }
+    return ui.CommonScrollBar(
+      controller: _scroll,
+      child: ListView(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          if (options.isNotEmpty)
+            ui.generateSection(
+              title: context.l10n.patchCatalogSource,
+              items: [
+                for (final option in options)
+                  ui.DecorationListItem(
+                    leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+                    title: Text(_label(option.kind, option.buildId)),
+                    subtitle: Text(
+                      [
+                        game.name,
+                        if (option.buildId != null)
+                          context.l10n.gameBuildVersion(option.buildId!),
+                        if (option.manifestIds.isNotEmpty)
+                          context.l10n.patchManifestVersion(
+                            '${option.manifestIds.length}',
+                          ),
+                        ..._catalogState(option.kind, option.suffix),
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: ui.TonalButtonGroup(
+                      size: ui.TonalButtonSize.compact,
+                      children: [
+                        if (option.manifestIds.isNotEmpty)
+                          ui.TonalButton(
+                            size: ui.TonalButtonSize.compact,
+                            glyph: ui.AppGlyphs.lock,
+                            label: context.l10n.lockVersion,
+                            onPressed: _busy || !game.hasLua
+                                ? null
+                                : () => _lockVersion(option),
+                          ),
+                        ui.TonalButton(
+                          size: ui.TonalButtonSize.compact,
+                          glyph: ui.AppGlyphs.cloudDownload,
+                          label: context.l10n.download,
+                          onPressed: _busy
+                              ? null
+                              : () => _downloadPatch(option),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          if (scripts.isNotEmpty)
+            ui.generateSection(
+              title: context.l10n.configurationScripts,
+              items: [
+                for (final script in scripts)
+                  ui.DecorationListItem(
+                    leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+                    title: Text(_label(script.kind)),
+                    subtitle: Text(
+                      [
+                        context.l10n.configurationScriptDescription,
+                        ..._catalogState(script.kind, script.suffix),
+                      ].join(' · '),
+                    ),
+                    trailing: ui.TonalButton(
+                      size: ui.TonalButtonSize.compact,
+                      glyph: ui.AppGlyphs.cloudDownload,
+                      label: context.l10n.download,
+                      onPressed: _busy ? null : () => _downloadScript(script),
+                    ),
+                  ),
+              ],
+            ),
         ],
       ),
     );
+  }
+
+  Widget _localView() {
+    final records = _records
+        .where(
+          (record) =>
+              (_game == null ||
+                  record.appId == null ||
+                  record.appId == _game!.appId) &&
+              _matches('${record.name} ${record.appId ?? ''}'),
+        )
+        .toList();
+    final installations = _installations
+        .where((item) => _matches(_installationLabel(item)))
+        .toList();
+    final archives = records
+        .where((record) => !record.isConfigurationScript)
+        .toList();
+    final scripts = records
+        .where((record) => record.isConfigurationScript)
+        .toList();
+    final rows = <({String key, Widget child})>[];
+    void section(
+      String key,
+      String title,
+      List<({String key, Widget child})> children,
+    ) {
+      if (children.isEmpty) return;
+      rows.add((key: 'header-$key', child: ui.ListHeader(title: title)));
+      for (var index = 0; index < children.length; index++) {
+        final row = children[index];
+        rows.add((
+          key: row.key,
+          child: ui.ItemPositionProvider(
+            position: ui.ItemPosition.get(index, children.length),
+            child: row.child,
+          ),
+        ));
+      }
+    }
+
+    if (_loadError != null) {
+      section('load-error', context.l10n.patchArchives, [
+        (
+          key: 'load-error',
+          child: _errorRow(
+            label: context.l10n.operationFailed,
+            error: _loadError!,
+            retryLabel: context.l10n.retry,
+            onRetry: () => unawaited(_refresh()),
+          ),
+        ),
+      ]);
+    }
+    if (_recoveryError != null) {
+      section('recovery', context.l10n.patchRecoveryRequired, [
+        (
+          key: 'recovery',
+          child: _errorRow(
+            label: context.l10n.operationFailed,
+            error: _recoveryError!,
+            retryLabel: context.l10n.patchRecoveryRetry,
+            onRetry: () => unawaited(_refresh()),
+          ),
+        ),
+      ]);
+    }
+    section('installed', context.l10n.installedPatches, [
+      for (final installation in installations)
+        (
+          key: 'installed-${installation.id}',
+          child: _installationRow(installation),
+        ),
+    ]);
+    section('archives', context.l10n.patchArchives, [
+      for (final record in archives)
+        (key: record.id, child: _archiveRow(record)),
+    ]);
+    section('scripts', context.l10n.configurationScripts, [
+      for (final record in scripts)
+        (key: record.id, child: _archiveRow(record)),
+    ]);
+    if (rows.isEmpty) {
+      return _loading
+          ? const Center(child: ui.CommonCircleLoading.page())
+          : ui.NullStatus(
+              label: _query.isEmpty
+                  ? context.l10n.noDownloadedPatches
+                  : context.l10n.noSearchResults,
+              description: _query.isEmpty
+                  ? context.l10n.noDownloadedPatchesDescription
+                  : null,
+              illustration: _query.isEmpty
+                  ? ui.NullStatusIllustration.data
+                  : ui.NullStatusIllustration.search,
+              action: _query.isEmpty
+                  ? ui.TonalButton(
+                      glyph: ui.AppGlyphs.importFile,
+                      label: context.l10n.patchImport,
+                      onPressed: _busy ? null : _import,
+                    )
+                  : null,
+            );
+    }
+    return ui.CommonScrollBar(
+      controller: _scroll,
+      child: ui.KeyedAnimatedList<({String key, Widget child})>(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+        items: rows,
+        keyOf: (row) => row.key,
+        itemBuilder: (_, row) => row.child,
+      ),
+    );
+  }
+
+  Widget _installationRow(
+    ManagedPatchInstallation installation,
+  ) => ui.DecorationListItem(
+    leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
+    title: Text(_installationLabel(installation)),
+    subtitle: Text(
+      [
+        context.l10n.gameBuildVersion(installation.gameVersion),
+        context.l10n.patchFileCount('${installation.files.length}'),
+        if (_target != null && installation.gameVersion != _target!.gameVersion)
+          context.l10n.gameVersionMismatchShort,
+      ].join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: ui.TonalButton(
+      size: ui.TonalButtonSize.compact,
+      glyph: ui.AppGlyphs.undo,
+      label: context.l10n.uninstall,
+      onPressed: _busy || !_canOperate ? null : () => _uninstall(installation),
+    ),
+  );
+
+  String _installationLabel(ManagedPatchInstallation item) {
+    final kind = GamePatchKind.values
+        .where((kind) => kind.name == item.kind)
+        .firstOrNull;
+    return item.label ??
+        (kind == null ? item.kind : _label(kind, item.buildId));
+  }
+
+  bool _canInstall(GamePatchDownloadRecord record) =>
+      !record.isConfigurationScript &&
+      supportsPatchArchive(
+        record.archiveRelativePath,
+        password: record.password,
+      );
+
+  bool get _canOperate =>
+      _target != null &&
+      _recoveryError == null &&
+      !widget.patching!.isOperating(_target!);
+
+  String? _installBlockReason(GamePatchDownloadRecord record) {
+    if (_game == null) return context.l10n.chooseAGame;
+    if (record.appId != _game!.appId) return context.l10n.bindGame;
+    if (_game!.installPath == null) {
+      return context.l10n.gameDirectoryRequiredForPatchManagerDescription;
+    }
+    if (_recoveryError != null) {
+      return context.l10n.patchRecoveryRequired;
+    }
+    if (_target == null) return context.l10n.patchRecoveryRequired;
+    return null;
+  }
+
+  Widget _archiveRow(GamePatchDownloadRecord record) {
+    final installed = _installedFor(record);
+    final installable = _canInstall(record);
+    final available = _archiveAvailable[record.id] ?? false;
+    return ui.DecorationListItem(
+      leading: ui.GlyphIcon(
+        record.isConfigurationScript ? ui.AppGlyphs.code : ui.AppGlyphs.puzzle,
+        size: 20,
+      ),
+      title: Text(record.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          if (record.appId == null)
+            context.l10n.patchUnbound
+          else
+            'AppID ${record.appId}',
+          _sourceLabel(record.source),
+          _formatBytes(record.bytes),
+          record.archiveSha256.substring(0, 12),
+          if (record.buildId != null)
+            context.l10n.gameBuildVersion(record.buildId!),
+          if (installed != null) context.l10n.installedPatchState,
+          if (!available) context.l10n.patchArchiveUnavailable,
+          if (!installable) context.l10n.patchNotDirectlyInstallable,
+          if (installable && installed == null) ?_installBlockReason(record),
+        ].join(' · '),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onPressed: () => _details(record),
+      trailing: ui.CommonPopupBox(
+        targetBuilder: (open) => IconButton(
+          tooltip: context.l10n.details,
+          onPressed: open,
+          icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+        ),
+        popupBuilder: (_) => ui.CommonPopupMenu(
+          items: [
+            ui.CommonPopupMenuItem(
+              label: context.l10n.details,
+              onPressed: () => unawaited(_details(record)),
+            ),
+            ui.CommonPopupMenuItem(
+              label: context.l10n.install,
+              onPressed:
+                  _busy ||
+                      !available ||
+                      !installable ||
+                      installed != null ||
+                      _installBlockReason(record) != null
+                  ? null
+                  : () => unawaited(_install(record)),
+            ),
+            ui.CommonPopupMenuItem(
+              label: context.l10n.bindGame,
+              onPressed: _busy ? null : () => unawaited(_bind(record)),
+            ),
+            ui.CommonPopupMenuItem(
+              label: context.l10n.openFolder,
+              onPressed: () => unawaited(_openArchive(record)),
+            ),
+            ui.CommonPopupMenuItem(
+              label: context.l10n.patchRemoveDownload,
+              danger: true,
+              onPressed: _busy ? null : () => unawaited(_remove(record)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _sourceLabel(PatchSource source) => switch (source) {
+    PatchSource.catalog => context.l10n.patchCatalogSource,
+    PatchSource.onlineFix => context.l10n.onlineFixPatchSource,
+    PatchSource.local => context.l10n.localPatches,
+  };
+
+  Future<void> _details(GamePatchDownloadRecord record) =>
+      ui.showModalSideSheet<void>(
+        context: context,
+        builder: (context) => ui.SideSheetScaffold(
+          title: record.name,
+          actions: [
+            ui.SideSheetHeaderButton(
+              tooltip: context.l10n.openFolder,
+              onPressed: () => _openArchive(record),
+              icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 22),
+            ),
+          ],
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24,
+            ),
+            children: [
+              ui.generateSection(
+                title: context.l10n.patchPackage,
+                items: [
+                  ui.DecorationListItem(
+                    title: Text(record.name),
+                    subtitle: SelectableText(
+                      widget.library.archiveFile(record).path,
+                    ),
+                  ),
+                  ui.DecorationListItem(
+                    title: Text(context.l10n.game),
+                    subtitle: Text(
+                      record.appId == null
+                          ? context.l10n.patchUnbound
+                          : 'AppID ${record.appId}',
+                    ),
+                    trailing: ui.TonalButton(
+                      size: ui.TonalButtonSize.compact,
+                      glyph: ui.AppGlyphs.profiles,
+                      label: context.l10n.bindGame,
+                      onPressed: () {
+                        Navigator.pop(context);
+                        unawaited(_bind(record));
+                      },
+                    ),
+                  ),
+                  ui.DecorationListItem(
+                    title: Text(context.l10n.patchSource),
+                    subtitle: SelectableText(
+                      [
+                        _sourceLabel(record.source),
+                        if (record.sourceUrl.isNotEmpty) record.sourceUrl,
+                      ].join('\n'),
+                    ),
+                  ),
+                  if (record.buildId != null)
+                    ui.DecorationListItem(
+                      title: Text(context.l10n.patchTargetBuild),
+                      subtitle: Text(record.buildId!),
+                    ),
+                  if (record.password.isNotEmpty)
+                    ui.DecorationListItem(
+                      title: Text(context.l10n.password),
+                      subtitle: SelectableText(record.password),
+                      trailing: IconButton(
+                        tooltip: context.l10n.copyPassword,
+                        onPressed: () => Clipboard.setData(
+                          ClipboardData(text: record.password),
+                        ),
+                        icon: const ui.GlyphIcon(ui.AppGlyphs.copy, size: 20),
+                      ),
+                    ),
+                  if (record.source == PatchSource.onlineFix)
+                    ui.DecorationListItem(
+                      title: Text(context.l10n.patchOnlineFixBindingNotice),
+                    ),
+                  if (!_canInstall(record))
+                    ui.DecorationListItem(
+                      title: Text(context.l10n.patchNotDirectlyInstallable),
+                    ),
+                  if (_canInstall(record) && _installedFor(record) == null)
+                    ui.DecorationListItem(
+                      title: Text(
+                        _installBlockReason(record) ??
+                            context.l10n.patchArchiveUnavailable,
+                      ),
+                    ),
+                ],
+              ),
+              if (record.instructions.isNotEmpty)
+                ui.ExpandableTextCard(
+                  title: context.l10n.instructionsOriginalText,
+                  text: record.instructions,
+                  expandLabel: context.l10n.showMore,
+                  collapseLabel: context.l10n.showLess,
+                ),
+              const SizedBox(height: 12),
+              ui.TonalButton(
+                glyph: ui.AppGlyphs.importFile,
+                label: _installedFor(record) == null
+                    ? context.l10n.install
+                    : context.l10n.installedPatchState,
+                onPressed:
+                    _busy ||
+                        _archiveAvailable[record.id] != true ||
+                        !_canInstall(record) ||
+                        _installedFor(record) != null ||
+                        _installBlockReason(record) != null
+                    ? null
+                    : () {
+                        Navigator.pop(context);
+                        unawaited(_install(record));
+                      },
+              ),
+            ],
+          ),
+        ),
+      );
+
+  static String _formatBytes(int value) {
+    if (value >= 1024 * 1024 * 1024) {
+      return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+    }
+    if (value >= 1024 * 1024) {
+      return '${(value / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (value >= 1024) return '${(value / 1024).toStringAsFixed(1)} KB';
+    return '$value B';
   }
 }

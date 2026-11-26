@@ -9,6 +9,7 @@ import '../../../core/app_paths.dart';
 import '../../../core/game_entry.dart';
 import '../../../core/settings_store.dart';
 import '../../../core/task_center.dart';
+import '../../../platform/desktop/folder_launcher.dart';
 import '../../../ui/context.dart';
 import 'online_services.dart';
 import 'online_widgets.dart';
@@ -184,7 +185,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
             : context.l10n.openFolder,
         action: downloaded?.isExecutable == true
             ? () => unawaited(_editBinding(trainer: downloaded))
-            : () => launchUrl(Uri.directory(file.parent.path)),
+            : () => openFolder(file.parent.path),
       ),
     );
   });
@@ -825,7 +826,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
     await _service.paths
         .directory(p.relative(path, from: widget.appPaths.root))
         .create(recursive: true);
-    await launchUrl(Uri.directory(path));
+    await openFolder(path);
   }
 
   @override

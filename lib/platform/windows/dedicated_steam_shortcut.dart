@@ -21,6 +21,33 @@ class DedicatedSteamShortcut {
 
   final DedicatedShortcutRunner _runner;
 
+  Future<void> remove() async {
+    if (!Platform.isWindows) {
+      throw UnsupportedError('Dedicated Steam shortcuts require Windows');
+    }
+    final result = await _runner('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      r'''
+$ErrorActionPreference = 'Stop'
+$desktop = [Environment]::GetFolderPath('Desktop')
+$path = [IO.Path]::Combine($desktop, 'FlSteamLua Steam.lnk')
+if (Test-Path -LiteralPath $path -PathType Leaf) {
+  Remove-Item -LiteralPath $path -Force
+}
+''',
+    ], const {});
+    if (result.exitCode != 0) {
+      throw ProcessException(
+        'powershell.exe',
+        const [],
+        '${result.stderr}',
+        result.exitCode,
+      );
+    }
+  }
+
   Future<String> create({
     required String appExecutable,
     required String kernelRoot,

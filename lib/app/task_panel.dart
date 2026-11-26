@@ -52,7 +52,11 @@ class TaskPanel extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final task = tasks.tasks[index];
-              final open = onTaskPressed != null && task.actionId != null
+              final hasOutput =
+                  task.status == TaskStatus.succeeded &&
+                  task.outputPath != null;
+              final open =
+                  onTaskPressed != null && (task.actionId != null || hasOutput)
                   ? () {
                       Navigator.of(context).pop();
                       onTaskPressed!(task);
@@ -95,6 +99,14 @@ class _TaskCard extends StatelessWidget {
     final running = task.status == TaskStatus.running;
     final progress = task.progress?.clamp(0.0, 1.0);
     final percent = progress == null ? null : (progress * 100).round();
+    final showProgress = running || task.outputPath != null;
+    final detail =
+        task.status == TaskStatus.succeeded && task.outputPath != null
+        ? task.outputPath!
+        : (task.error == null ? null : ui.appErrorText(context, task.error!)) ??
+              (task.cancellationRequested && running
+                  ? context.l10n.cancelling
+                  : task.message);
     final color = switch (task.status) {
       TaskStatus.failed => context.colorScheme.error,
       TaskStatus.succeeded => context.colorScheme.primary,
@@ -141,9 +153,17 @@ class _TaskCard extends StatelessWidget {
                     tooltip: context.l10n.cancel,
                     icon: const ui.GlyphIcon(ui.AppGlyphs.close, size: 18),
                   ),
+                if (!running && onPressed != null)
+                  Tooltip(
+                    message: context.l10n.downloadFolder,
+                    child: const ui.GlyphIcon(
+                      ui.AppGlyphs.openExternal,
+                      size: 18,
+                    ),
+                  ),
               ],
             ),
-            if (running) ...[
+            if (showProgress) ...[
               const SizedBox(height: 10),
               Semantics(
                 value: percent == null ? null : '$percent%',
@@ -159,12 +179,7 @@ class _TaskCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    (task.error == null
-                            ? null
-                            : ui.appErrorText(context, task.error!)) ??
-                        (task.cancellationRequested && running
-                            ? context.l10n.cancelling
-                            : task.message),
+                    detail,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ui.AppTextStyle.caption1
@@ -176,7 +191,7 @@ class _TaskCard extends StatelessWidget {
                         ),
                   ),
                 ),
-                if (running && percent != null) ...[
+                if (showProgress && percent != null) ...[
                   const SizedBox(width: 8),
                   Text(
                     '$percent%',

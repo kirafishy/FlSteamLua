@@ -83,4 +83,43 @@ void main() {
     expect(environment?['FLSTEAM_LAUNCHER_TARGET'], helper.path);
     expect(environment?['FLSTEAM_LAUNCHER_ROOT'], kernel.path);
   });
+
+  test(
+    'removes only the dedicated shortcut and permits repeated removal',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'fl-dedicated-remove-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final desktop = Directory(p.join(root.path, 'Desktop'))..createSync();
+      final link = File(p.join(desktop.path, 'FlSteamLua Steam.lnk'));
+      final other = File(p.join(desktop.path, 'Steam.lnk'))
+        ..writeAsStringSync('unrelated shortcut');
+      final shortcut = DedicatedSteamShortcut(
+        runner: (executable, arguments, environment) => Process.run(
+          executable,
+          [
+            for (final argument in arguments)
+              argument.replaceAll(
+                "[Environment]::GetFolderPath('Desktop')",
+                r'$env:FLSTEAM_TEST_DESKTOP',
+              ),
+          ],
+          environment: {
+            ...Platform.environment,
+            ...environment,
+            'FLSTEAM_TEST_DESKTOP': desktop.path,
+          },
+        ),
+      );
+
+      await shortcut.remove();
+      await link.writeAsString('dedicated shortcut');
+      await shortcut.remove();
+      await shortcut.remove();
+
+      expect(await link.exists(), isFalse);
+      expect(await other.readAsString(), 'unrelated shortcut');
+    },
+  );
 }

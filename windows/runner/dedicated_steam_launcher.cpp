@@ -234,24 +234,73 @@ void AppendError(std::wstring* destination, const std::wstring& error) {
   destination->append(error);
 }
 
+bool WriteBridgeMarker(const std::wstring& path, std::wstring* error) {
+  std::error_code ec;
+  fs::create_directories(fs::path(path).parent_path(), ec);
+  if (ec) {
+    *error = L"Failed to create bridge marker directory: " +
+             Utf16FromUtf8(ec.message());
+    return false;
+  }
+  HANDLE marker = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (marker == INVALID_HANDLE_VALUE) {
+    *error = L"Failed to write bridge marker: " + ErrorText(GetLastError());
+    return false;
+  }
+  CloseHandle(marker);
+  return true;
+}
+
+enum class BridgeCleanupMode { rollback, preserveRuntime };
+
 bool CleanupRuntimeBridge(const std::wstring& steam_root,
+                          const std::wstring& kernel_root,
                           const std::wstring& backup_root,
+                          BridgeCleanupMode mode,
                           std::wstring* error) {
+  if (!Exists(backup_root + L"\\transaction.created") && Exists(backup_root)) {
+    std::error_code ec;
+    if (!fs::is_empty(fs::path(backup_root), ec) || ec) {
+      *error = L"Unrecognized launcher bridge backup; retained for recovery: " +
+               backup_root;
+      return false;
+    }
+  }
+  const std::wstring ready = backup_root + L"\\runtime.ready";
+  if (mode == BridgeCleanupMode::preserveRuntime && Exists(ready)) {
+    for (const wchar_t* path : {L"opensteamtool", L"cloud_redirect.log"}) {
+      const std::wstring source = JoinPath(steam_root, path);
+      if (Exists(source) && !CopyPath(source, JoinPath(kernel_root, path), error)) {
+        // Keep both runtime data and backups intact until saving can be retried.
+        return false;
+      }
+    }
+  }
+  // A retry after a partial restore must not save restored originals as runtime
+  // data. Failed launches deliberately discard their temporary bridge instead.
+  if (!RemoveIfPresent(ready, error)) return false;
+
   bool succeeded = true;
   for (const auto& entry : kRuntimeBridgeEntries) {
+    const std::wstring backup = JoinPath(backup_root, entry.backup);
+    const std::wstring prepared = backup + L".prepared";
+    if (!Exists(prepared)) continue;
     std::wstring remove_error;
     if (!RemoveIfPresent(JoinPath(steam_root, entry.target), &remove_error)) {
       AppendError(error, remove_error);
       succeeded = false;
+      continue;
     }
-  }
-  for (const auto& entry : kRuntimeBridgeEntries) {
-    const std::wstring backup = JoinPath(backup_root, entry.backup);
-    if (!Exists(backup)) continue;
     std::wstring restore_error;
-    if (!CopyPath(backup, JoinPath(steam_root, entry.target),
-                  &restore_error)) {
+    if (Exists(backup) &&
+        !CopyPath(backup, JoinPath(steam_root, entry.target), &restore_error)) {
       AppendError(error, restore_error);
+      succeeded = false;
+      continue;
+    }
+    if (!RemoveIfPresent(prepared, &remove_error)) {
+      AppendError(error, remove_error);
       succeeded = false;
     }
   }
@@ -292,7 +341,8 @@ bool StageRuntimeBridge(const std::wstring& steam_root,
          fs::directory_iterator(runtime_parent, stale_error)) {
       if (entry.is_directory()) {
         std::wstring restore_error;
-        if (!CleanupRuntimeBridge(steam_root, entry.path().wstring(),
+        if (!CleanupRuntimeBridge(steam_root, kernel_root, entry.path().wstring(),
+                                  BridgeCleanupMode::preserveRuntime,
                                   &restore_error)) {
           *error = L"Could not restore a stale launcher bridge: " +
                    restore_error;
@@ -311,10 +361,19 @@ bool StageRuntimeBridge(const std::wstring& steam_root,
     *error = L"Failed to create launcher bridge backup directory";
     return false;
   }
+  if (!WriteBridgeMarker(*backup_root + L"\\transaction.created", error)) {
+    return false;
+  }
 
   for (const auto& entry : kRuntimeBridgeEntries) {
+    const std::wstring backup = JoinPath(*backup_root, entry.backup);
     if (!BackupIfPresent(JoinPath(steam_root, entry.target),
-                         JoinPath(*backup_root, entry.backup), error)) {
+                         backup, error)) {
+      return false;
+    }
+    // Only entries with a completed backup (or a recorded absence) belong to
+    // this transaction. A later failure must leave all other paths untouched.
+    if (!WriteBridgeMarker(backup + L".prepared", error)) {
       return false;
     }
     if (!RemoveIfPresent(JoinPath(steam_root, entry.target), error)) {
@@ -331,7 +390,8 @@ bool StageRuntimeBridge(const std::wstring& steam_root,
   }
 
   const std::wstring target_data = steam_root + L"\\opensteamtool";
-  return CopyPath(source_data, target_data, error);
+  return CopyPath(source_data, target_data, error) &&
+         WriteBridgeMarker(*backup_root + L"\\runtime.ready", error);
 }
 
 bool SpawnCleanupProcess(const std::wstring& steam_root,
@@ -502,7 +562,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE,
       CloseHandle(steam_process);
     }
     std::wstring cleanup_error;
-    if (!CleanupRuntimeBridge(arguments[3], arguments[5], &cleanup_error)) {
+    if (!CleanupRuntimeBridge(arguments[3], arguments[4], arguments[5],
+                              BridgeCleanupMode::preserveRuntime,
+                              &cleanup_error)) {
       Log(arguments[4],
           L"Runtime bridge cleanup failed: " + cleanup_error);
     }
@@ -541,7 +603,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE,
   if (!StageRuntimeBridge(steam_root, kernel_root, &backup_root, &error)) {
     if (!backup_root.empty()) {
       std::wstring cleanup_error;
-      if (!CleanupRuntimeBridge(steam_root, backup_root, &cleanup_error)) {
+      if (!CleanupRuntimeBridge(steam_root, kernel_root, backup_root,
+                                BridgeCleanupMode::rollback, &cleanup_error)) {
         AppendError(&error, L"Rollback failed: " + cleanup_error);
       }
     }
@@ -550,7 +613,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE,
   }
   if (!LaunchSuspendedAndInject(steam_root, kernel_root, backup_root, &error)) {
     std::wstring cleanup_error;
-    if (!CleanupRuntimeBridge(steam_root, backup_root, &cleanup_error)) {
+    if (!CleanupRuntimeBridge(steam_root, kernel_root, backup_root,
+                              BridgeCleanupMode::rollback, &cleanup_error)) {
       AppendError(&error, L"Rollback failed: " + cleanup_error);
     }
     Log(kernel_root, L"Launch failed: " + error);

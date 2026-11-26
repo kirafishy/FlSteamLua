@@ -1,76 +1,362 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/patching/game_patch_source.dart';
+import 'package:fl_steam_lua/features/patching/patch_library.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
+import 'package:fl_steam_lua/features/patching/patching_service.dart';
+import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
+import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  testWidgets(
-    'patch settings exposes verification and network downloads without generic install',
-    (tester) async {
-      late Directory directory;
-      late Directory gameDirectory;
-      late AppPaths paths;
-      late SettingsStore settings;
-      late ToolsService tools;
-      await tester.runAsync(() async {
-        directory = await Directory.systemTemp.createTemp(
-          'flsteam-patch-widget-',
-        );
-        gameDirectory = await Directory(
-          '${directory.path}${Platform.pathSeparator}game',
-        ).create();
-        paths = AppPaths(directory.path);
-        settings = SettingsStore(paths);
-        tools = ToolsService(paths: paths, settings: settings);
-        await settings.set('language', 'en');
-      });
-      final tasks = TaskCenter();
-      tester.view.physicalSize = const Size(1100, 850);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: resolveAppLocale(settings.language),
-          home: PatchSettingsPage(
-            paths: paths,
-            settings: settings,
-            tasks: tasks,
-            tools: tools,
-            game: GameEntry(
-              appId: 123,
-              name: 'Test game',
-              installPath: gameDirectory.path,
-              isInstalled: true,
-            ),
-          ),
-        ),
+class _Catalog extends GamePatchSourceService {
+  _Catalog(AppPaths paths) : super(paths: paths);
+  final requests = <int, Completer<GamePatchCatalog>>{};
+  @override
+  Future<GamePatchCatalog> loadCatalog(int appId, {TaskContext? context}) =>
+      requests.putIfAbsent(appId, Completer<GamePatchCatalog>.new).future;
+}
+
+class _OnlineFix extends OnlineFixService {
+  _OnlineFix(AppPaths paths) : super(paths: paths);
+  @override
+  Future<OnlineFixFeedPage> feed(OnlineFixFeed feed, {int page = 1}) async =>
+      OnlineFixFeedPage(
+        entries: const [
+          OnlineFixEntry(title: 'Fixture fix', url: 'https://example.test/fix'),
+        ],
+        page: page,
+        pages: 1,
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Patch tools'), findsNWidgets(2));
-      expect(find.text('Game file verification'), findsOneWidget);
-      expect(find.text('Game patch download'), findsOneWidget);
-      expect(find.text('Goldberg settings'), findsOneWidget);
-      expect(find.text('Tickets'), findsNothing);
-      expect(find.text('Choose patch archive'), findsNothing);
-      expect(find.text('Patch backups'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-      tools.dispose();
-      settings.dispose();
-      tasks.dispose();
-      await tester.runAsync(() => directory.delete(recursive: true));
-    },
+}
+
+void main() {
+  late Directory directory;
+  late AppPaths paths;
+  late SettingsStore settings;
+  late ToolsService tools;
+  late TaskCenter tasks;
+  late OnlineFixService online;
+  late PatchLibrary library;
+  late PatchingService patching;
+  late _Catalog catalog;
+  const games = [
+    GameEntry(appId: 123, name: 'Game A'),
+    GameEntry(appId: 456, name: 'Game B'),
+  ];
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('flsteam-patch-page-');
+    paths = AppPaths(directory.path);
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    tools = ToolsService(paths: paths, settings: settings);
+    tasks = TaskCenter();
+    online = _OnlineFix(paths);
+    catalog = _Catalog(paths);
+    library = PatchLibrary(paths: paths, onlineFix: online, catalog: catalog);
+    patching = PatchingService(paths: paths, settings: settings);
+  });
+
+  tearDown(() async {
+    library.dispose();
+    catalog.close();
+    online.dispose();
+    tools.dispose();
+    settings.dispose();
+    tasks.dispose();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  Widget app({required Widget page}) => MaterialApp(
+    locale: const Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: page,
   );
+
+  GamePatchDownloadPage downloadPage({GameEntry? game}) =>
+      GamePatchDownloadPage(
+        tasks: tasks,
+        tools: tools,
+        library: library,
+        game: game,
+        games: games,
+      );
+
+  PatchManagerPage managerPage({GameEntry? game}) => PatchManagerPage(
+    paths: paths,
+    settings: settings,
+    tasks: tasks,
+    tools: tools,
+    library: library,
+    patching: patching,
+    game: game,
+    games: games,
+    onVerifyFiles: (_) {},
+  );
+
+  void view(WidgetTester tester, [double width = 1100]) {
+    tester.view.physicalSize = Size(width, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  Future<void> drain(WidgetTester tester, {bool Function()? ready}) async {
+    await tester.pump();
+    final completed =
+        ready ?? () => find.byType(ui.CommonProgressBar).evaluate().isEmpty;
+    for (var attempt = 0; attempt < 100 && !completed(); attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump();
+    }
+    expect(
+      completed(),
+      isTrue,
+      reason: 'The page state did not finish loading.',
+    );
+  }
+
+  testWidgets('source switch stays in content and OnlineFix feeds use appbar', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.pumpWidget(app(page: downloadPage()));
+    await drain(tester);
+    await tester.pumpAndSettle();
+    final scaffold = tester.widget<ui.CommonScaffold>(
+      find.byType(ui.CommonScaffold),
+    );
+    expect(scaffold.actions.whereType<SizedBox>(), isEmpty);
+    expect(
+      find.byType(ui.SegmentedControl<PatchAcquisitionSource>),
+      findsOneWidget,
+    );
+    expect(find.text('Launch patches'), findsOneWidget);
+    expect(find.text('Online patches (OnlineFix)'), findsOneWidget);
+    expect(
+      find.textContaining('Nothing is copied into the game.'),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('patch-onlinefix-recent')), findsNothing);
+    tester.view.physicalSize = const Size(700, 850);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Online patches (OnlineFix)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnlineFixView), findsOneWidget);
+    expect(find.text('Fixture fix'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('patch-onlinefix-recent')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('patch-onlinefix-popular')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Related tools'), findsNothing);
+    expect(
+      tester
+          .widget<ui.DashboardIconButton>(
+            find.byKey(const ValueKey('patch-onlinefix-recent')),
+          )
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('patch-onlinefix-popular')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ui.DashboardIconButton>(
+            find.byKey(const ValueKey('patch-onlinefix-popular')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('locking patch manifests waits for confirmation', (tester) async {
+    view(tester);
+    final lua = File('${directory.path}/game.lua');
+    await tester.runAsync(
+      () => lua.writeAsString('addappid(123)\nsetManifestid(456,"123",0)\n'),
+    );
+    final game = GameEntry(appId: 123, name: 'Game A', luaPath: lua.path);
+    final currentDepots = await tester.runAsync(() => tools.depots(game));
+    expect(currentDepots, isNotNull);
+    expect(
+      currentDepots!
+          .singleWhere((depot) => depot.id == 456)
+          .manifestId,
+      '123',
+    );
+    await tester.pumpWidget(app(page: downloadPage(game: game)));
+    await drain(tester, ready: () => catalog.requests.containsKey(123));
+    catalog.requests[123]!.complete(
+      GamePatchCatalog(
+        patches: [
+          GamePatchOption(
+            kind: GamePatchKind.v38,
+            url: Uri.parse('https://example.test/patch.zip'),
+            manifestIds: const {456: '789', 457: '1000'},
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lock version'));
+    await drain(
+      tester,
+      ready: () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(
+      find.textContaining("This will modify the game's Lua file."),
+      findsOneWidget,
+    );
+    expect(find.textContaining('currently locked to 123'), findsOneWidget);
+    expect(find.textContaining('will lock to 789'), findsOneWidget);
+    expect(find.textContaining('Not locked'), findsOneWidget);
+    expect(
+      await tester.runAsync(lua.readAsString),
+      'addappid(123)\nsetManifestid(456,"123",0)\n',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      await tester.runAsync(lua.readAsString),
+      'addappid(123)\nsetManifestid(456,"123",0)\n',
+    );
+
+    await tester.tap(find.text('Lock version'));
+    await drain(
+      tester,
+      ready: () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ui.CommonDialog),
+        matching: find.text('Lock version'),
+      ),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(
+      await tester.runAsync(lua.readAsString),
+      contains('setManifestid(456,"789",0)'),
+    );
+    expect(
+      await tester.runAsync(lua.readAsString),
+      contains('setManifestid(457,"1000",0)'),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('inventory failure does not stop the remote catalog request', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.runAsync(
+      () => library.downloads.file.writeAsString('{"version":99,"records":[]}'),
+    );
+    await tester.pumpWidget(app(page: downloadPage(game: games.first)));
+    await drain(tester, ready: () => catalog.requests.containsKey(123));
+    catalog.requests[123]!.complete(
+      GamePatchCatalog(
+        patches: [
+          GamePatchOption(
+            kind: GamePatchKind.v38,
+            url: Uri.parse('https://example.test/patch.zip'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('V38 patch'), findsOneWidget);
+    expect(find.textContaining('FormatException'), findsNothing);
+    expect(find.text('Patch catalog could not be loaded.'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manager keeps inventory failure in one retryable local state', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.runAsync(
+      () => library.downloads.file.writeAsString('{"version":99,"records":[]}'),
+    );
+    await tester.pumpWidget(app(page: managerPage()));
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Operation failed'), findsOneWidget);
+    expect(find.text('invalid inventory'), findsNothing);
+    expect(find.textContaining('FormatException'), findsNothing);
+    expect(find.text('Get patches'), findsNothing);
+    expect(find.byTooltip('Related tools'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Invalid patch download inventory'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manager keeps package management for an uninstalled game', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.runAsync(() async {
+      final archive = File('${directory.path}/fixture.zip');
+      await archive.writeAsBytes([1, 2, 3]);
+      await library.importArchive(archive.path, appId: 123);
+      final script = File('${directory.path}/settings.vbs');
+      await script.writeAsString('fixture');
+      await library.importArchive(script.path);
+    });
+    await tester.pumpWidget(app(page: managerPage(game: games.first)));
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Game A · Local patches'), findsOneWidget);
+    expect(find.text('fixture.zip'), findsOneWidget);
+    expect(find.text('settings.vbs'), findsOneWidget);
+    expect(find.text('Configuration scripts'), findsOneWidget);
+    expect(find.byTooltip('Import package'), findsOneWidget);
+    await tester.tap(find.text('fixture.zip'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The patch manager cannot install or uninstall files until this game has a local installation directory.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(700, 850);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

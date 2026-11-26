@@ -1487,8 +1487,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patchTools => '补丁工具';
 
   @override
-  String get patchToolsDescription =>
-      '不提供通用补丁包安装。可以按 Steam 清单校验游戏文件，或使用网络补丁下载页。';
+  String get patchToolsDescription => '校验游戏文件、下载网络补丁，并在绑定游戏的补丁清单中安装或卸载。';
 
   @override
   String get gameFileVerification => '游戏文件校验';
@@ -1500,7 +1499,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gamePatchDownload => '游戏补丁下载';
 
   @override
-  String get gamePatchDownloadDescription => '下载并解压网络补丁包，不自动安装到游戏。';
+  String get gamePatchDownloadDescription => '下载网络补丁归档，随后在补丁管理页中安装或卸载。';
 
   @override
   String get goldbergEmulator => 'Goldberg 模拟器';
@@ -1554,9 +1553,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noPatchesAvailableDescription => '当前网络补丁表中没有此游戏的记录。';
 
   @override
-  String get gamePatchDownloadFooter => '补丁压缩包会解压到应用下载目录，不会复制到游戏目录。';
-
-  @override
   String downloadingPatch(String label) {
     return '正在下载 $label';
   }
@@ -1593,6 +1589,195 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vbsPatch => 'VBS 补丁';
+
+  @override
+  String get vnsScript => 'VNS 脚本';
+
+  @override
+  String get configurationScripts => '配置脚本';
+
+  @override
+  String configurationScriptLabel(String label) {
+    return '$label · 配置脚本';
+  }
+
+  @override
+  String get vbsConfigurationScript => 'VBS';
+
+  @override
+  String get vnsConfigurationScript => 'VNS';
+
+  @override
+  String get virtualMachinePrerequisite => '使用虚拟机补丁前需要运行的前置配置。';
+
+  @override
+  String get configurationScriptDescription => '游戏启动前的配置脚本，不作为普通补丁安装。';
+
+  @override
+  String patchManifestVersion(String count) {
+    return '补丁接口提供 $count 组清单版本';
+  }
+
+  @override
+  String get lockPatchVersion => '锁定补丁版本';
+
+  @override
+  String patchManifestLockConfirmation(String gameName, String changes) {
+    return '确认将“$gameName”的补丁清单版本锁定到 Lua 配置吗？这会修改该游戏的 Lua 文件。\n\n$changes';
+  }
+
+  @override
+  String patchManifestLockChange(
+    String depotId,
+    String currentVersion,
+    String targetVersion,
+  ) {
+    return 'Depot $depotId：当前锁定 $currentVersion → 即将锁定 $targetVersion';
+  }
+
+  @override
+  String get manifestVersionNotLocked => '未锁定';
+
+  @override
+  String get patchManifestLockUnavailable => '需要对应 Lua 文件才能锁定清单版本。';
+
+  @override
+  String get lockVersion => '锁定版本';
+
+  @override
+  String get lockingPatchVersion => '正在写入补丁接口提供的清单版本';
+
+  @override
+  String get patchVersionLocked => '已将补丁清单版本写入 Lua 文件。';
+
+  @override
+  String get downloadedPatches => '已下载补丁';
+
+  @override
+  String get downloadedPatchesDescription => '为已绑定游戏安装或卸载下载的补丁归档。';
+
+  @override
+  String get install => '安装';
+
+  @override
+  String get installPatch => '安装补丁';
+
+  @override
+  String get patchInstallComplete => '补丁已安装，被替换的原版文件已备份。';
+
+  @override
+  String get patchPackage => '补丁包';
+
+  @override
+  String patchFileCount(String count) {
+    return '$count 个文件';
+  }
+
+  @override
+  String get installedPatchState => '已安装';
+
+  @override
+  String get patchConflictTitle => '可能存在冲突';
+
+  @override
+  String patchConflictWarning(String count) {
+    return '有 $count 个文件已被当前补丁清单中的补丁修改，安装此归档可能覆盖现有修改。';
+  }
+
+  @override
+  String get patchWillReplaceFiles => '将备份并替换的文件';
+
+  @override
+  String get noFilesWillBeReplaced => '不会替换现有游戏文件。';
+
+  @override
+  String get patchWillAddFiles => '将新增的文件';
+
+  @override
+  String get noFilesWillBeAdded => '此补丁不会新增文件。';
+
+  @override
+  String andMoreFiles(String count) {
+    return '另有 $count 个文件';
+  }
+
+  @override
+  String get uninstallPatch => '卸载补丁';
+
+  @override
+  String get uninstallPatchConfirmation => '恢复补丁清单记录的原始文件，并删除此补丁新增的文件？';
+
+  @override
+  String get patchUninstallComplete => '补丁已卸载，记录的原版文件已恢复。';
+
+  @override
+  String get patchArchiveUnavailable => '已下载的补丁归档已不存在。';
+
+  @override
+  String get gameVersionUnavailable =>
+      '无法从 appmanifest 读取 Steam Build ID，未记录游戏版本时不会安全修改补丁文件。';
+
+  @override
+  String gameBuildVersion(String version) {
+    return 'Steam 构建 $version';
+  }
+
+  @override
+  String get gameVersionMismatchShort => '备份已不适用于当前游戏版本';
+
+  @override
+  String get patchVersionChangedBeforeInstall =>
+      '安装已有补丁后游戏版本已经变化。请先卸载旧补丁并在 Steam 中校验游戏文件，再安装其他补丁。';
+
+  @override
+  String get patchBackupInvalidatedTitle => '游戏版本已变化';
+
+  @override
+  String patchBackupInvalidatedMessage(String installed, String current) {
+    return '补丁安装时的构建为 $installed，当前构建为 $current。旧版本原版备份已失效，因此 FlSteamLua 只删除了此补丁新增的文件，现有游戏文件保持不变。请前往 Steam 校验游戏文件以恢复当前版本的原版文件。';
+  }
+
+  @override
+  String get bindGame => '绑定游戏';
+
+  @override
+  String boundGame(String game, String appId) {
+    return '$game · AppID $appId';
+  }
+
+  @override
+  String get bindGameToManagePatches => '绑定游戏后管理补丁';
+
+  @override
+  String get bindGameToManagePatchesDescription =>
+      '补丁安装、冲突检查、原版备份和卸载记录都归属于一个已安装游戏。';
+
+  @override
+  String get gameDirectoryRequiredForPatchManager => '需要游戏目录';
+
+  @override
+  String get gameDirectoryRequiredForPatchManagerDescription =>
+      '此游戏没有本地安装目录，无法安装或卸载补丁文件。';
+
+  @override
+  String get installedPatches => '已安装补丁';
+
+  @override
+  String get noInstalledPatches => '当前补丁管理器没有已安装的补丁。';
+
+  @override
+  String installedAtLabel(String date) {
+    return '$date 安装';
+  }
+
+  @override
+  String get patchArchives => '已下载归档';
+
+  @override
+  String get noDownloadedPatches => '暂无已下载补丁';
+
+  @override
+  String get noDownloadedPatchesDescription => '请先在此游戏的补丁下载页下载补丁归档。';
 
   @override
   String get searchFiles => '搜索文件';
@@ -1916,9 +2101,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get thisArchiveContainsManifestsOnlyImportItFromTheLibrary =>
       '该压缩包仅含清单，请使用库的导入功能。';
-
-  @override
-  String get installPatch => '安装补丁';
 
   @override
   String get restorePatchBackup => '还原补丁备份';
@@ -2523,6 +2705,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourceOnlineFixMe => '来源：online-fix.me';
+
+  @override
+  String get onlineFixPatchSource => '联机补丁（OnlineFix）';
 
   @override
   String get fixActions => '补丁操作';
@@ -5610,4 +5795,162 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get viewChangelogHistory => '查看历史更新日志';
+
+  @override
+  String get gamePatches => '游戏补丁';
+
+  @override
+  String get acquirePatches => '获取补丁';
+
+  @override
+  String get localPatches => '本地补丁';
+
+  @override
+  String get launchPatches => '启动补丁';
+
+  @override
+  String get patchCatalogSource => '补丁目录';
+
+  @override
+  String get patchSource => '补丁来源';
+
+  @override
+  String get patchRelatedTools => '相关工具';
+
+  @override
+  String get patchUnbound => '待绑定';
+
+  @override
+  String patchBindConfirmation(String patch, String game, String appId) {
+    return '将“$patch”绑定至 $game（AppID $appId）？请先核对来源说明。';
+  }
+
+  @override
+  String get patchImport => '导入文件包';
+
+  @override
+  String get patchRemoveDownload => '删除下载';
+
+  @override
+  String get patchRemoveDownloadConfirmation => '删除这份托管下载文件？已安装文件及其恢复快照将保留。';
+
+  @override
+  String get patchNotDirectlyInstallable => '可下载和管理此文件，当前不能直接安装。';
+
+  @override
+  String get patchNoGameDownloads => '选择游戏以浏览对应补丁目录。本地及待绑定文件仍可在“本地补丁”中管理。';
+
+  @override
+  String get patchCatalogFailed => '补丁目录加载失败。';
+
+  @override
+  String get patchTargetBuild => '补丁目标 Build';
+
+  @override
+  String get patchUnknownCompatibility => '兼容性未知，请确认文件包适用于此游戏。';
+
+  @override
+  String get patchArchiveRoot => '包内根目录';
+
+  @override
+  String get patchArchiveRootHint => '留空时将完整包内路径映射至游戏目录。';
+
+  @override
+  String get patchInstallOptions => '安装选项';
+
+  @override
+  String get patchPreview => '预览文件变更';
+
+  @override
+  String patchPathMapping(String source, String target) {
+    return '$source → $target';
+  }
+
+  @override
+  String get patchPackageRoot => '文件包根目录';
+
+  @override
+  String get patchWillRemoveFiles => '将删除的文件';
+
+  @override
+  String get patchWillRestoreFiles => '将恢复的文件';
+
+  @override
+  String get patchWillReapplyFiles => '将重放的其他补丁文件';
+
+  @override
+  String get patchWillPreserveFiles => '将保留的已修改文件';
+
+  @override
+  String get patchAffectedInstallations => '受影响的已安装补丁';
+
+  @override
+  String get patchRestoreIncomplete =>
+      '部分文件因安装后被修改或游戏 Build 变化而保留。如仍需恢复原文件，请使用游戏文件校验。';
+
+  @override
+  String get patchRecoveryRequired => '补丁恢复未完成';
+
+  @override
+  String get patchRecoveryRetry => '重试恢复';
+
+  @override
+  String get patchAlreadyInstalled => '此文件包版本已安装。';
+
+  @override
+  String get patchTargetChanged => '目标游戏已变化，请重新生成安装预览。';
+
+  @override
+  String patchDownloadedForGame(String game, String appId) {
+    return '$game · AppID $appId';
+  }
+
+  @override
+  String get patchOnlineFixBindingNotice =>
+      'OnlineFix 下载后登记为待绑定文件包，安装前请确认游戏名和 AppID。';
+
+  @override
+  String get goldbergDeploymentTargets => 'Goldberg 部署位置';
+
+  @override
+  String get goldbergConfigurationLocation => '配置位置';
+
+  @override
+  String get goldbergRestoreConfiguration => '还原配置';
+
+  @override
+  String get goldbergRestoreConfigurationConfirm =>
+      '将配置文件还原到使用 FlSteamLua 编辑前的状态？';
+
+  @override
+  String goldbergDeployedVersion(String version) {
+    return '已部署：$version';
+  }
+
+  @override
+  String goldbergCachedVersion(String version) {
+    return '已下载：$version';
+  }
+
+  @override
+  String get goldbergSelectTarget => '选择要配置的 Steam API 所在目录。';
+
+  @override
+  String get goldbergNoDeployment => '尚未部署到此游戏';
+
+  @override
+  String get goldbergPreviewDeployment => '预览部署';
+
+  @override
+  String get goldbergNoApiFiles => '游戏目录中未找到 Steam API DLL。';
+
+  @override
+  String get goldbergInvalidIds => '请输入正整数 DLC 或 Depot ID，并用逗号或空格分隔。';
+
+  @override
+  String get goldbergInvalidJsonDefinitions =>
+      'achievements 和 stats 必须是数组，items 和 default_items 必须是 JSON 对象。';
+
+  @override
+  String get patchOnlineFixSource => 'OnlineFix';
 }

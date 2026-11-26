@@ -15,6 +15,7 @@ import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/network/network_cover_image.dart';
 import '../features/patching/cw_authorization.dart';
 import '../features/patching/ticket_page.dart';
+import '../features/tools/online/online_pages.dart';
 import '../features/store/store_service.dart';
 import '../ui/ui.dart' as ui;
 import '../ui/context.dart';
@@ -590,14 +591,8 @@ class _LibraryPageState extends State<LibraryPage> {
         _menuItem(
           'patch_settings',
           game,
-          context.l10n.patchSettings,
+          context.l10n.gamePatches,
           ui.AppGlyphs.tools,
-        ),
-        _menuItem(
-          'patch_download',
-          game,
-          context.l10n.gamePatchDownload,
-          ui.AppGlyphs.cloudDownload,
         ),
         _menuItem('trainers', game, context.l10n.trainers, ui.AppGlyphs.tools),
       ],
@@ -1140,6 +1135,13 @@ class _LibraryPageState extends State<LibraryPage> {
 
   List<Widget> _normalActions(List<GameEntry> scopeGames) => [
     const SupportAuthorButton(),
+    if (_scope == 1)
+      ui.DashboardIconButton(
+        key: const ValueKey('library-spacewar-480'),
+        glyph: ui.AppGlyphs.connections,
+        tooltip: context.l10n.spacewar480,
+        onPressed: () => showSpacewarSetupSheet(context),
+      ),
     ui.CommonPopupBox(
       key: const ValueKey('library-import-menu'),
       targetBuilder: (open) => ui.TonalButton(

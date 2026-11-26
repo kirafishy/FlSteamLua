@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/ui/card.dart';
 import 'package:fl_steam_lua/ui/form_page.dart';
 import 'package:fl_steam_lua/ui/page_progress.dart';
 import 'package:fl_steam_lua/ui/text.dart';
+import 'package:fl_steam_lua/ui/scaffold.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -42,6 +43,36 @@ class _PageTrainerService extends TrainerService {
     catalogueLoaded.complete();
     return entries;
   }
+}
+
+class _FixtureOnlineFixService extends OnlineFixService {
+  _FixtureOnlineFixService({required super.paths})
+    : super(requestGap: Duration.zero);
+
+  bool fail = false;
+  bool appendFail = false;
+  int calls = 0;
+
+  @override
+  Future<OnlineFixFeedPage> feed(OnlineFixFeed feed, {int page = 1}) async {
+    calls++;
+    if (fail || (appendFail && page > 1)) {
+      throw const FormatException('fixture feed failure');
+    }
+    return OnlineFixFeedPage(
+      entries: [
+        OnlineFixEntry(
+          title: 'Fixture $page',
+          url: 'https://online-fix.me/fixture-$page.html',
+        ),
+      ],
+      page: page,
+      pages: 2,
+    );
+  }
+
+  @override
+  Future<List<OnlineFixEntry>> search(String query) async => const [];
 }
 
 void main() {
@@ -205,31 +236,18 @@ void main() {
     addTearDown(service.dispose);
     await tester.pumpWidget(
       app(
-        OnlineFixToolsPage(
-          appPaths: paths,
-          settings: settings,
-          tasks: tasks,
-          service: service,
+        CommonScaffold(
+          title: 'Game patches',
+          body: OnlineFixView(
+            service: service,
+            query: 'Fixture',
+            onDownload: (_, _, _) async {},
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('-onlinefix'), findsOneWidget);
-    await tester.tap(find.text('Online fixes'));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('online-fix-feed-recent')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('online-fix-feed-popular')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Fixture');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    expect(find.byType(CommonScaffold), findsOneWidget);
     final resultTitle = find.byKey(
       const ValueKey('online-fix-title-https://online-fix.me/fixture.html'),
     );
@@ -247,6 +265,60 @@ void main() {
     expect(resultTitle, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('online fix detail failure offers retry and technical details', (
+    tester,
+  ) async {
+    largeView(tester);
+    var failDetails = true;
+    final service = OnlineFixService(
+      paths: paths,
+      requestGap: Duration.zero,
+      client: MockClient((request) async {
+        if (request.url.path == '/fixture.html') {
+          if (failDetails) {
+            throw const FormatException('fixture detail failure');
+          }
+          return http.Response(
+            '<h1 id="news-title">Fixture</h1><div itemprop="articleBody">Ready</div>',
+            200,
+          );
+        }
+        return http.Response(
+          '<div class="news-search"><div><a class="big-link" href="/fixture.html"></a>'
+          '<h2 class="title">Fixture</h2></div></div>',
+          200,
+          headers: {'content-type': 'text/html; charset=utf-8'},
+        );
+      }),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      app(
+        OnlineFixView(
+          service: service,
+          query: 'Fixture',
+          onDownload: (_, _, _) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fixture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Operation failed'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('fixture detail failure'), findsOneWidget);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    failDetails = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ready'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('online fix feed appends the next page on scroll fill', (
@@ -284,16 +356,12 @@ void main() {
     addTearDown(service.dispose);
     await tester.pumpWidget(
       app(
-        OnlineFixToolsPage(
-          appPaths: paths,
-          settings: settings,
-          tasks: tasks,
-          service: service,
+        CommonScaffold(
+          title: 'Game patches',
+          body: OnlineFixView(service: service, onDownload: (_, _, _) async {}),
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Online fixes'));
     await tester.pumpAndSettle();
 
     expect(find.text('First page 0'), findsOneWidget);
@@ -301,5 +369,79 @@ void main() {
     expect(find.byType(PageProgressCapsule), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('empty online fix state does not show a retry action', (
+    tester,
+  ) async {
+    largeView(tester);
+    final service = _FixtureOnlineFixService(paths: paths);
+    addTearDown(service.dispose);
+    service.fail = false;
+    await tester.pumpWidget(
+      app(OnlineFixView(service: service, onDownload: (_, _, _) async {})),
+    );
+    await tester.pumpAndSettle();
+    // The fixture has content, so search for a term that has no match.
+    await tester.pumpWidget(
+      app(
+        OnlineFixView(
+          service: service,
+          query: 'no-match',
+          onDownload: (_, _, _) async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No matching online fixes'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('online fix feed failure exposes retry and details', (
+    tester,
+  ) async {
+    largeView(tester);
+    final service = _FixtureOnlineFixService(paths: paths)..fail = true;
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      app(OnlineFixView(service: service, onDownload: (_, _, _) async {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Operation failed'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+    await tester.tap(find.text('Details'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('fixture feed failure'), findsOneWidget);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    service.fail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('append failure keeps existing online fixes visible', (
+    tester,
+  ) async {
+    largeView(tester);
+    final service = _FixtureOnlineFixService(paths: paths)..appendFail = true;
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      app(OnlineFixView(service: service, onDownload: (_, _, _) async {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture 1'), findsOneWidget);
+    final scroll = tester
+        .widget<ScrollView>(find.byType(ListView).first)
+        .controller!;
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture 1'), findsOneWidget);
+    expect(find.text('Operation failed'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

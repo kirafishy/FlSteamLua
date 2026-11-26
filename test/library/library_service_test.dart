@@ -6,7 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
-import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/platform/windows/dedicated_steam_launcher.dart';
@@ -802,4 +802,61 @@ void main() {
       expect(config, contains('KernelRoot=${dedicatedRoot.path}'));
     },
   );
+
+  for (final state in ['not installed', 'disabled', 'uninstalled']) {
+    test('dedicated mode starts vanilla Steam when kernel is $state', () async {
+      final dedicatedRoot = Directory(p.join(fixture.path, 'profile', 'ost'));
+      await File(p.join(steam.path, 'steam.exe')).writeAsString('fixture');
+      await settings.set(
+        'kernelInstallMode',
+        KernelInstallMode.dedicatedDirectory.name,
+      );
+      final kernel = KernelService(
+        paths: paths,
+        settings: settings,
+        dedicatedRoot: dedicatedRoot.path,
+        isSteamRunning: () async => false,
+      );
+      addTearDown(kernel.dispose);
+      if (state != 'not installed') {
+        await write(p.join(dedicatedRoot.path, 'OpenSteamTool.dll'), 'kernel');
+        if (state == 'disabled') {
+          await kernel.setEnabled(false);
+        } else {
+          await kernel.uninstall();
+        }
+      }
+      final calls = <String>[];
+      library.dispose();
+      library = LibraryService(
+        paths: paths,
+        settings: settings,
+        dedicatedRoot: dedicatedRoot.path,
+        dedicatedLauncher: DedicatedSteamLauncher(
+          runner: (_, _) async =>
+              throw StateError('Kernel injection attempted'),
+        ),
+        processRunner: (_, _) async => ProcessResult(1, 0, '', ''),
+        processStarter: (executable, arguments, {workingDirectory}) async {
+          expect(executable, p.join(steam.path, 'steam.exe'));
+          expect(arguments, isEmpty);
+          expect(workingDirectory, steam.path);
+          calls.add('vanilla');
+        },
+        uriOpener: (uri) async {
+          calls.add(uri.toString());
+          return true;
+        },
+      );
+
+      await library.startSteam();
+      await library.install(42);
+
+      expect(calls, ['vanilla', 'vanilla', 'steam://install/42']);
+      expect(
+        await File(p.join(dedicatedRoot.path, 'launch.ini')).exists(),
+        isFalse,
+      );
+    });
+  }
 }

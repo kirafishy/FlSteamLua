@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
+import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
 import '../../core/release_repository.dart';
 
@@ -70,6 +71,7 @@ class UpdateService {
   final String repository;
   final http.Client _client;
   final bool _ownsClient;
+  late final DownloadManager _downloads = DownloadManager(_client);
 
   bool get isConfigured => ReleaseRepository.tryParse(repository) != null;
 
@@ -178,32 +180,13 @@ class UpdateService {
     }
     await directory.create(recursive: true);
     final destination = File(p.join(directory.path, asset.name));
-    final partial = File('${destination.path}.part');
-    final response = await _client.send(http.Request('GET', asset.url));
-    if (response.statusCode != 200) {
-      throw HttpException('Download failed: HTTP ${response.statusCode}');
-    }
-    final sink = partial.openWrite();
-    var received = 0;
-    try {
-      await for (final chunk in response.stream) {
-        task?.checkCancelled();
-        sink.add(chunk);
-        received += chunk.length;
-        task?.report(asset.name, asset.size > 0 ? received / asset.size : null);
-      }
-      await sink.close();
-      if (asset.size > 0 && received != asset.size) {
-        throw HttpException(
-          'Incomplete download: $received/${asset.size} bytes',
-        );
-      }
-      return await partial.rename(destination.path);
-    } catch (_) {
-      await sink.close();
-      if (await partial.exists()) await partial.delete();
-      rethrow;
-    }
+    return _downloads.file(
+      asset.url,
+      destination,
+      task: task,
+      expectedBytes: asset.size > 0 ? asset.size : null,
+      label: asset.name,
+    );
   }
 
   Future<File> downloadRelease(
@@ -218,15 +201,12 @@ class UpdateService {
     var expected = asset.sha256;
     final checksumAsset = release.checksumAssetFor(asset);
     if (expected == null && checksumAsset != null) {
-      final response = await _client
-          .get(checksumAsset.url)
-          .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200) {
-        throw HttpException(
-          'Checksum download failed: HTTP ${response.statusCode}',
-        );
-      }
-      expected = response.body
+      final response = await _downloads.bytes(
+        checksumAsset.url,
+        requestTimeout: const Duration(seconds: 20),
+      );
+      expected = utf8
+          .decode(response)
           .trim()
           .split(RegExp(r'\s+'))
           .firstOrNull

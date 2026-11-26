@@ -20,6 +20,7 @@ class TaskProgress {
   TaskStatus status = TaskStatus.running;
   double? progress;
   String message = '';
+  String? outputPath;
   Object? error;
   bool cancellationRequested = false;
   final List<String> logs = [];
@@ -38,7 +39,7 @@ class TaskContext {
   void report(String message, [double? progress]) {
     task.message = message;
     task.progress = progress;
-    task.logs.add(message);
+    if (progress == null) _appendLog(message);
     _notify();
   }
 
@@ -46,6 +47,23 @@ class TaskContext {
     task.message = message;
     task.progress = progress;
     _notify();
+  }
+
+  void log(String message) {
+    _appendLog(message);
+    _notify();
+  }
+
+  void setOutputPath(String path) {
+    if (path.trim().isEmpty) return;
+    task.outputPath = path;
+    _notify();
+  }
+
+  void _appendLog(String message) {
+    final value = message.trim();
+    if (value.isEmpty || task.logs.lastOrNull == value) return;
+    task.logs.add(value);
   }
 }
 

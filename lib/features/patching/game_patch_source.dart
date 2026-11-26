@@ -2,50 +2,161 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
-import 'patching_service.dart';
 
-enum GamePatchKind { vm, v38, fix, crack, vbs }
+enum GamePatchKind { vm, v38, fix, crack, vbs, vns }
+
+extension GamePatchKindBehavior on GamePatchKind {
+  bool get isConfigurationScript =>
+      this == GamePatchKind.vbs || this == GamePatchKind.vns;
+}
 
 class GamePatchOption {
-  const GamePatchOption({required this.kind, required this.url, this.buildId});
+  const GamePatchOption({
+    required this.kind,
+    required this.url,
+    this.buildId,
+    this.manifestIds = const {},
+  });
 
   final GamePatchKind kind;
   final Uri url;
   final String? buildId;
+  final Map<int, String> manifestIds;
 
   String get suffix => switch (kind) {
     GamePatchKind.vm => buildId ?? 'vm',
     GamePatchKind.v38 => 'V38',
     GamePatchKind.fix => 'fix',
     GamePatchKind.crack => 'crack',
-    GamePatchKind.vbs => 'VBS',
+    _ => kind.name,
   };
+
+  GamePatchOption withManifestIds(Map<int, String> values) => GamePatchOption(
+    kind: kind,
+    url: url,
+    buildId: buildId,
+    manifestIds: Map.unmodifiable(values),
+  );
+}
+
+class GamePatchConfigurationScript {
+  const GamePatchConfigurationScript({required this.kind, required this.url});
+
+  final GamePatchKind kind;
+  final Uri url;
+
+  String get suffix => kind == GamePatchKind.vbs ? 'VBS' : 'VNS';
+}
+
+class GamePatchCatalog {
+  const GamePatchCatalog({
+    this.patches = const [],
+    this.configurationScripts = const [],
+  });
+
+  final List<GamePatchOption> patches;
+  final List<GamePatchConfigurationScript> configurationScripts;
+
+  bool get isEmpty => patches.isEmpty && configurationScripts.isEmpty;
 }
 
 class GamePatchTable {
-  const GamePatchTable({this.patches = const {}, this.vbs});
+  const GamePatchTable({
+    this.patches = const {},
+    this.scripts = const {},
+    this.vbs,
+    this.vns,
+  });
 
   final Map<int, List<GamePatchOption>> patches;
-  final GamePatchOption? vbs;
+  final Map<int, List<GamePatchConfigurationScript>> scripts;
+  final GamePatchConfigurationScript? vbs;
+  final GamePatchConfigurationScript? vns;
 
-  List<GamePatchOption> forApp(int appId) => [...?patches[appId], ?vbs];
+  List<GamePatchOption> forApp(int appId) => patches[appId] ?? const [];
+
+  GamePatchCatalog catalogForApp(int appId) {
+    final appPatches = forApp(appId);
+    final hasVirtualMachinePatch = appPatches.any(
+      (patch) => patch.kind == GamePatchKind.vm,
+    );
+    final appScripts = scripts[appId] ?? const [];
+    final configurationScripts = <GamePatchConfigurationScript>[
+      if (hasVirtualMachinePatch) ?vbs,
+      ?vns,
+      ...appScripts.where(
+        (script) => script.kind != GamePatchKind.vbs || hasVirtualMachinePatch,
+      ),
+    ];
+    final seen = <GamePatchKind>{};
+    return GamePatchCatalog(
+      patches: appPatches,
+      configurationScripts: [
+        for (final script in configurationScripts)
+          if (seen.add(script.kind)) script,
+      ],
+    );
+  }
 }
 
 class GamePatchDownloadResult {
   const GamePatchDownloadResult({
-    required this.directory,
-    required this.files,
+    required this.archivePath,
     required this.bytes,
+    required this.sha256Digest,
   });
 
-  final String directory;
-  final int files;
+  final String archivePath;
   final int bytes;
+  final String sha256Digest;
+}
+
+final _archivePromotions = <String, Future<void>>{};
+
+String patchArchiveExtension(String path) {
+  final lower = path.toLowerCase();
+  final volume = RegExp(
+    r'(\.part\d+\.rar|\.\d{3}|\.z\d+|\.r\d+)$',
+  ).firstMatch(lower);
+  if (volume != null) return volume[0]!;
+  if (lower.endsWith('.tar.gz')) return '.tar.gz';
+  final extension = p.extension(lower);
+  return RegExp(r'^\.[a-z0-9]+$').hasMatch(extension) ? extension : '.bin';
+}
+
+/// A content-addressed archive is published once, even when independent
+/// catalogue and inventory callers finish the same download together.
+Future<File> retainPatchArchive(
+  File received,
+  File destination, {
+  required String sha256Digest,
+}) {
+  final key = p.normalize(p.absolute(destination.path)).toLowerCase();
+  final result = (_archivePromotions[key] ?? Future<void>.value()).then((
+    _,
+  ) async {
+    await destination.parent.create(recursive: true);
+    if (await destination.exists() &&
+        (await sha256.bind(destination.openRead()).first).toString() ==
+            sha256Digest) {
+      return destination;
+    }
+    return received.rename(destination.path);
+  });
+  final tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+  _archivePromotions[key] = tail;
+  return result.whenComplete(() {
+    if (identical(_archivePromotions[key], tail)) {
+      _archivePromotions.remove(key);
+    }
+  });
 }
 
 class GamePatchSourceService {
@@ -57,18 +168,27 @@ class GamePatchSourceService {
     'https://pan.qzyun.net/f/d/6oE4UD/VM.txt',
     'https://gitee.com/biaogeNB/SteamToolbox/raw/master/VM.txt',
   ];
+  static const manifestVirtualMachineUrls = [
+    'https://pan.qzyun.net/f/d/AlOXie/manifest_VM.json',
+    'https://gitee.com/biaogeNB/SteamToolbox/raw/master/manifest_VM.json',
+  ];
+  static const manifestIdsUrls = [
+    'https://pan.qzyun.net/f/d/Zv1wHX/manifest_ids.json',
+    'https://gitee.com/biaogeNB/SteamToolbox/raw/master/manifest_ids.json',
+  ];
   static const _maxDownloadBytes = 1024 * 1024 * 1024;
 
   final AppPaths paths;
   final http.Client _client;
   final bool _ownsClient;
+  late final DownloadManager _downloads = DownloadManager(_client);
 
-  Future<List<GamePatchOption>> loadPatches(
+  Future<GamePatchCatalog> loadCatalog(
     int appId, {
     TaskContext? context,
   }) async {
     Object? lastError;
-    var sourceLoaded = false;
+    GamePatchTable? table;
     for (final raw in defaultUrls) {
       context?.checkCancelled();
       try {
@@ -79,24 +199,61 @@ class GamePatchSourceService {
         if (response.statusCode != 200) {
           throw HttpException('Patch source HTTP ${response.statusCode}');
         }
-        sourceLoaded = true;
-        final table = parseVmText(response.body);
-        final patches = table.forApp(appId);
-        if (patches.isNotEmpty) return patches;
+        table = parseVmText(response.body);
+        break;
       } catch (error) {
         lastError = error;
       }
     }
-    if (sourceLoaded) return const [];
-    if (lastError != null) {
-      throw FormatException('Patch source unavailable: $lastError');
+    if (table == null) {
+      if (lastError != null) {
+        throw FormatException('Patch source unavailable: $lastError');
+      }
+      return const GamePatchCatalog();
     }
-    return const [];
+
+    var catalog = table.catalogForApp(appId);
+    if (catalog.patches.isEmpty) return catalog;
+    context?.checkCancelled();
+    final manifests = await Future.wait([
+      _loadManifestMap(manifestVirtualMachineUrls),
+      _loadManifestMap(manifestIdsUrls),
+    ]);
+    final virtualMachineManifest = manifests.first[appId];
+    if (catalog.patches.any((patch) => patch.kind == GamePatchKind.vm) &&
+        virtualMachineManifest != null) {
+      catalog = GamePatchCatalog(
+        patches: [
+          for (final patch in catalog.patches)
+            patch.kind == GamePatchKind.vm
+                ? patch.withManifestIds(virtualMachineManifest)
+                : patch,
+        ],
+        configurationScripts: catalog.configurationScripts,
+      );
+    }
+    final v38Manifest = manifests.last[appId];
+    if (catalog.patches.any((patch) => patch.kind == GamePatchKind.v38) &&
+        v38Manifest != null) {
+      catalog = GamePatchCatalog(
+        patches: [
+          for (final patch in catalog.patches)
+            patch.kind == GamePatchKind.v38
+                ? patch.withManifestIds(v38Manifest)
+                : patch,
+        ],
+        configurationScripts: catalog.configurationScripts,
+      );
+    }
+    context?.report('Patch source loaded', 1);
+    return catalog;
   }
 
   static GamePatchTable parseVmText(String text) {
     final patches = <int, List<GamePatchOption>>{};
-    GamePatchOption? vbs;
+    final scripts = <int, List<GamePatchConfigurationScript>>{};
+    GamePatchConfigurationScript? vbs;
+    GamePatchConfigurationScript? vns;
     for (final raw in const LineSplitter().convert(text)) {
       final line = raw.trim();
       if (line.isEmpty || line.startsWith('#') || line.startsWith('//')) {
@@ -113,8 +270,12 @@ class GamePatchSourceService {
           url.host.isEmpty) {
         continue;
       }
-      if (key.toUpperCase() == 'VBS') {
-        vbs = GamePatchOption(kind: GamePatchKind.vbs, url: url);
+      if (_same(key, 'VBS')) {
+        vbs = GamePatchConfigurationScript(kind: GamePatchKind.vbs, url: url);
+        continue;
+      }
+      if (_same(key, 'VNS')) {
+        vns = GamePatchConfigurationScript(kind: GamePatchKind.vns, url: url);
         continue;
       }
       final dash = key.indexOf('-');
@@ -123,122 +284,161 @@ class GamePatchSourceService {
       if (appId == null || appId <= 0) continue;
       var suffix = key.substring(dash + 1).trim();
       if (suffix.startsWith('-')) suffix = suffix.substring(1);
+      if (_same(suffix, 'VBS') || _same(suffix, 'VNS')) {
+        final kind = _same(suffix, 'VBS')
+            ? GamePatchKind.vbs
+            : GamePatchKind.vns;
+        (scripts[appId] ??= []).add(
+          GamePatchConfigurationScript(kind: kind, url: url),
+        );
+        continue;
+      }
       final option = _optionForSuffix(suffix, url);
       if (option == null) continue;
       (patches[appId] ??= []).add(option);
     }
-    return GamePatchTable(patches: patches, vbs: vbs);
+    return GamePatchTable(
+      patches: patches,
+      scripts: scripts,
+      vbs: vbs,
+      vns: vns,
+    );
   }
 
-  Future<GamePatchDownloadResult> downloadAndExtract(
+  Future<GamePatchDownloadResult> downloadArchive(
     int appId,
     GamePatchOption option, {
     TaskContext? context,
+    Directory? destinationDirectory,
+  }) => _download(
+    appId: appId,
+    kind: option.kind,
+    suffix: option.suffix,
+    url: option.url,
+    context: context,
+    destinationDirectory: destinationDirectory,
+  );
+
+  Future<GamePatchDownloadResult> downloadConfigurationScript(
+    int appId,
+    GamePatchConfigurationScript script, {
+    TaskContext? context,
+    Directory? destinationDirectory,
+  }) => _download(
+    appId: appId,
+    kind: script.kind,
+    suffix: script.suffix,
+    url: script.url,
+    context: context,
+    destinationDirectory: destinationDirectory,
+  );
+
+  Future<GamePatchDownloadResult> _download({
+    required int appId,
+    required GamePatchKind kind,
+    required String suffix,
+    required Uri url,
+    required TaskContext? context,
+    required Directory? destinationDirectory,
   }) async {
-    final extension = _archiveExtension(option.url);
+    final extension = _archiveExtension(url);
+    final incomingRoot = paths.directory('downloads/patches/.incoming');
+    if (destinationDirectory == null) {
+      await incomingRoot.create(recursive: true);
+    }
+    final directory =
+        destinationDirectory ?? await incomingRoot.createTemp('catalog-');
     final archive = File(
-      paths.file(
-        p.join(
-          'cache',
-          'patches',
-          '$appId-${_safeSuffix(option.suffix)}.$extension',
-        ),
+      p.join(
+        directory.path,
+        '$appId-${_safeSuffix('${kind.name}-$suffix')}.$extension',
       ),
     );
-    final target = paths.directory(
-      p.join('downloads', 'patches', '$appId-${_safeSuffix(option.suffix)}'),
-    );
-    final staging = Directory(
-      '${target.path}.tmp-${DateTime.now().microsecondsSinceEpoch}',
-    );
-    await archive.parent.create(recursive: true);
     try {
+      var saved = await _downloads.file(
+        url,
+        archive,
+        task: context,
+        headers: const {'User-Agent': 'FlSteamLua'},
+        receiveTimeout: const Duration(seconds: 60),
+        maxBytes: _maxDownloadBytes,
+        label: 'Downloading patch archive',
+      );
       context?.checkCancelled();
-      final request = http.Request('GET', option.url)
-        ..headers['User-Agent'] = 'FlSteamLua';
-      final response = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 30));
-      if (response.statusCode != 200) {
-        throw HttpException(
-          'Patch download returned HTTP ${response.statusCode}',
+      final digest = (await sha256.bind(saved.openRead()).first).toString();
+      final bytes = await saved.length();
+      if (destinationDirectory == null) {
+        final immutable = File(
+          paths.file('downloads/patches/archives/$digest.$extension'),
+        );
+        saved = await retainPatchArchive(
+          saved,
+          immutable,
+          sha256Digest: digest,
         );
       }
-      final declared = response.contentLength ?? 0;
-      if (declared > _maxDownloadBytes) {
-        throw const FormatException('Patch archive exceeds 1 GiB');
-      }
-      final partial = File('${archive.path}.part');
-      final sink = partial.openWrite();
-      var received = 0;
-      try {
-        await for (final chunk in response.stream.timeout(
-          const Duration(seconds: 60),
-        )) {
-          context?.checkCancelled();
-          received += chunk.length;
-          if (received > _maxDownloadBytes) {
-            throw const FormatException('Patch archive exceeds 1 GiB');
-          }
-          sink.add(chunk);
-          context?.reportProgress(
-            'Downloading patch',
-            declared == 0 ? null : received / declared,
-          );
-        }
-      } finally {
-        await sink.close();
-      }
-      if (declared > 0 && received != declared) {
-        throw const FormatException('Patch download size mismatch');
-      }
-      if (await archive.exists()) await archive.delete();
-      await partial.rename(archive.path);
-      context?.checkCancelled();
-      final files = await readArchiveFiles(archive.path);
-      if (files.isEmpty) {
-        throw const FormatException('Patch archive contains no files');
-      }
-      await staging.create(recursive: true);
-      var totalBytes = 0;
-      for (final entry in files.entries) {
-        context?.checkCancelled();
-        final relative = validateArchivePath(entry.key);
-        final destination = File(p.join(staging.path, relative));
-        await destination.parent.create(recursive: true);
-        await destination.writeAsBytes(entry.value, flush: true);
-        totalBytes += entry.value.length;
-      }
-      if (await target.exists()) await target.delete(recursive: true);
-      await staging.rename(target.path);
+      context?.report('Patch archive downloaded', 1);
+      context?.setOutputPath(saved.path);
       return GamePatchDownloadResult(
-        directory: target.path,
-        files: files.length,
-        bytes: totalBytes,
+        archivePath: saved.path,
+        bytes: bytes,
+        sha256Digest: digest,
       );
     } finally {
-      if (await staging.exists()) await staging.delete(recursive: true);
-      if (await archive.exists()) await archive.delete();
-      final partial = File('${archive.path}.part');
-      if (await partial.exists()) await partial.delete();
+      if (destinationDirectory == null && await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
     }
   }
 
-  Future<void> openDirectory(String path) async {
-    if (!await Directory(path).exists()) {
-      throw FileSystemException('Directory does not exist', path);
+  Future<Map<int, Map<int, String>>> _loadManifestMap(List<String> urls) async {
+    for (final raw in urls) {
+      try {
+        final response = await _client
+            .get(Uri.parse(raw), headers: const {'User-Agent': 'FlSteamLua'})
+            .timeout(const Duration(seconds: 20));
+        if (response.statusCode != 200) continue;
+        return _parseManifestMap(response.body);
+      } catch (_) {
+        continue;
+      }
     }
-    if (!Platform.isWindows) {
-      throw UnsupportedError('Opening extracted patches requires Windows');
+    return const {};
+  }
+
+  static Map<int, Map<int, String>> _parseManifestMap(String text) {
+    final decoded = jsonDecode(text);
+    if (decoded is! Map<String, dynamic>) return const {};
+    final result = <int, Map<int, String>>{};
+    for (final entry in decoded.entries) {
+      final appId = int.tryParse(entry.key);
+      final values = entry.value;
+      if (appId == null || appId <= 0 || values is! List) continue;
+      final manifests = <int, String>{};
+      for (final value in values) {
+        if (value is! String) continue;
+        final separator = value.indexOf('_');
+        if (separator <= 0 || separator == value.length - 1) continue;
+        final depotId = int.tryParse(value.substring(0, separator));
+        final manifestId = value.substring(separator + 1);
+        if (depotId == null ||
+            depotId <= 0 ||
+            !RegExp(r'^[1-9]\d*$').hasMatch(manifestId)) {
+          continue;
+        }
+        manifests[depotId] = manifestId;
+      }
+      if (manifests.isNotEmpty) result[appId] = manifests;
     }
-    await Process.start('explorer.exe', [
-      path,
-    ], mode: ProcessStartMode.detached);
+    return result;
   }
 
   void close() {
     if (_ownsClient) _client.close();
   }
+
+  static bool _same(String value, String expected) =>
+      value.toUpperCase() == expected.toUpperCase();
 
   static GamePatchOption? _optionForSuffix(String suffix, Uri url) {
     final normalized = suffix.toLowerCase();
@@ -258,12 +458,7 @@ class GamePatchSourceService {
   }
 
   static String _archiveExtension(Uri url) {
-    final path = url.path.toLowerCase();
-    if (path.endsWith('.tar.gz')) return 'tar.gz';
-    for (final extension in ['.zip', '.7z', '.rar', '.tar']) {
-      if (path.endsWith(extension)) return extension.substring(1);
-    }
-    return 'zip';
+    return patchArchiveExtension(url.path).substring(1);
   }
 
   static String _safeSuffix(String suffix) =>

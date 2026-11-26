@@ -669,11 +669,11 @@
   "patchSettings": "Patch tools",
   "patchSettingsDescription": "Verify game files, manage Goldberg and download network patches.",
   "patchTools": "Patch tools",
-  "patchToolsDescription": "Patch archives are not installed generically. Inspect game files against Steam manifests or use the network patch downloader.",
+  "patchToolsDescription": "Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.",
   "gameFileVerification": "Game file verification",
   "gameFileVerificationDescription": "Compare installed files with the manifests recorded by Steam.",
   "gamePatchDownload": "Game patch download",
-  "gamePatchDownloadDescription": "Download and extract a network patch package without installing it.",
+  "gamePatchDownloadDescription": "Download network patch archives, then install or uninstall them from the patch manager.",
   "goldbergEmulator": "Goldberg emulator",
   "goldbergSettings": "Goldberg settings",
   "goldbergDescription": "Download, deploy and configure the Goldberg emulator for this game.",
@@ -697,7 +697,6 @@
   "patchType": "Patch type",
   "noPatchesAvailable": "No patches available",
   "noPatchesAvailableDescription": "This game has no entry in the configured network patch table.",
-  "gamePatchDownloadFooter": "The downloaded archive is extracted to the application downloads folder. Nothing is copied into the game.",
   "downloadingPatch": "Downloading {label}",
   "@downloadingPatch": {
     "placeholders": {
@@ -742,6 +741,151 @@
   "onlinePatch": "Online patch (fix)",
   "offlinePatch": "Offline patch (crack)",
   "vbsPatch": "VBS patch",
+  "vnsScript": "VNS script",
+  "configurationScripts": "Configuration scripts",
+  "configurationScriptLabel": "{label} · configuration script",
+  "@configurationScriptLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "vbsConfigurationScript": "VBS",
+  "vnsConfigurationScript": "VNS",
+  "virtualMachinePrerequisite": "Required before using a virtual-machine patch.",
+  "configurationScriptDescription": "A pre-run configuration script. It is not installed as a game patch.",
+  "patchManifestVersion": "{count} manifest versions from the patch source",
+  "@patchManifestVersion": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "lockPatchVersion": "Lock patch version",
+  "patchManifestLockConfirmation": "Lock this patch's manifest versions in {gameName}'s Lua configuration? This will modify the game's Lua file.\n\n{changes}",
+  "@patchManifestLockConfirmation": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      },
+      "changes": {
+        "type": "String"
+      }
+    }
+  },
+  "patchManifestLockChange": "Depot {depotId}: currently locked to {currentVersion} → will lock to {targetVersion}",
+  "@patchManifestLockChange": {
+    "placeholders": {
+      "depotId": {
+        "type": "String"
+      },
+      "currentVersion": {
+        "type": "String"
+      },
+      "targetVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "manifestVersionNotLocked": "Not locked",
+  "patchManifestLockUnavailable": "A matching Lua file is required to lock manifest versions.",
+  "lockVersion": "Lock version",
+  "lockingPatchVersion": "Locking the manifest versions from the patch source",
+  "patchVersionLocked": "The patch manifest versions were written to the Lua file.",
+  "downloadedPatches": "Downloaded patches",
+  "downloadedPatchesDescription": "Install or uninstall downloaded patch archives for a bound game.",
+  "install": "Install",
+  "installPatch": "Install patch",
+  "patchInstallComplete": "The patch was installed and the original files were backed up.",
+  "patchPackage": "Patch package",
+  "patchFileCount": "{count} files",
+  "@patchFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "installedPatchState": "Installed",
+  "patchConflictTitle": "Possible conflict",
+  "patchConflictWarning": "{count} files were already touched by an installed patch. Installing this archive may override its files.",
+  "@patchConflictWarning": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "patchWillReplaceFiles": "Files to back up and replace",
+  "noFilesWillBeReplaced": "No existing game files will be replaced.",
+  "patchWillAddFiles": "Files to add",
+  "noFilesWillBeAdded": "This patch adds no new files.",
+  "andMoreFiles": "and {count} more files",
+  "@andMoreFiles": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "uninstallPatch": "Uninstall patch",
+  "uninstallPatchConfirmation": "Restore the original files recorded by the patch manifest and remove files added by this patch?",
+  "patchUninstallComplete": "The patch was uninstalled and the recorded files were restored.",
+  "patchArchiveUnavailable": "The downloaded patch archive is no longer available.",
+  "gameVersionUnavailable": "The Steam build ID could not be read from appmanifest. Patch files cannot be changed safely without it.",
+  "gameBuildVersion": "Steam build {version}",
+  "@gameBuildVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "gameVersionMismatchShort": "backup invalid for the current game version",
+  "patchVersionChangedBeforeInstall": "The game version changed after the existing patch was installed. Uninstall the existing patch and validate the game files in Steam before installing another patch.",
+  "patchBackupInvalidatedTitle": "Game version changed",
+  "patchBackupInvalidatedMessage": "The patch was installed for build {installed}, but the current build is {current}. FlSteamLua removed files added by this patch and kept existing game files unchanged because the old-version backup is no longer safe. Validate the game files in Steam to restore updated originals.",
+  "@patchBackupInvalidatedMessage": {
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "bindGame": "Bind game",
+  "boundGame": "{game} · AppID {appId}",
+  "@boundGame": {
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "bindGameToManagePatches": "Bind a game to manage patches",
+  "bindGameToManagePatchesDescription": "Patch installation, conflict checks, backups, and uninstall records belong to one installed game.",
+  "gameDirectoryRequiredForPatchManager": "Game directory required",
+  "gameDirectoryRequiredForPatchManagerDescription": "The patch manager cannot install or uninstall files until this game has a local installation directory.",
+  "installedPatches": "Installed patches",
+  "noInstalledPatches": "No patch from this manager is currently installed.",
+  "installedAtLabel": "Installed {date}",
+  "@installedAtLabel": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "patchArchives": "Downloaded archives",
+  "noDownloadedPatches": "No downloaded patches",
+  "noDownloadedPatchesDescription": "Download a patch from this game's patch download page first.",
   "searchFiles": "Search files",
   "verifyGameFiles": "Verify game files",
   "verificationTarget": "Verification target",
@@ -933,7 +1077,6 @@
   "restore2": "Restore",
   "inspectPatchArchive": "Inspect patch archive",
   "thisArchiveContainsManifestsOnlyImportItFromTheLibrary": "This archive contains manifests only. Import it from the library.",
-  "installPatch": "Install patch",
   "restorePatchBackup": "Restore patch backup",
   "restorePatch": "Restore patch",
   "fileHasChanged": "File has changed",
@@ -1172,6 +1315,7 @@
   "noOnlineFixesAvailable": "No online fixes are available right now",
   "searchAGameForFixFilesAndInstructions": "Search a game for fix files and instructions",
   "sourceOnlineFixMe": "Source: online-fix.me",
+  "onlineFixPatchSource": "Online patches (OnlineFix)",
   "fixActions": "Fix actions",
   "backToResults": "Back to results",
   "searchOnlineFixes": "Search online fixes",
@@ -2600,5 +2744,100 @@
       "version": {"type": "String"}
     }
   },
-  "viewChangelogHistory": "View changelog history"
+  "viewChangelogHistory": "View changelog history",
+  "gamePatches": "Game patches",
+  "acquirePatches": "Get patches",
+  "localPatches": "Local patches",
+  "launchPatches": "Launch patches",
+  "patchCatalogSource": "Patch catalog",
+  "patchSource": "Patch source",
+  "patchRelatedTools": "Related tools",
+  "patchUnbound": "Unbound",
+  "patchBindConfirmation": "Bind “{patch}” to {game} (AppID {appId})? Verify the source instructions before choosing a game.",
+  "@patchBindConfirmation": {
+    "placeholders": {
+      "patch": {
+        "type": "String"
+      },
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "patchImport": "Import package",
+  "patchRemoveDownload": "Remove download",
+  "patchRemoveDownloadConfirmation": "Remove this managed download? Installed files and their restore snapshots are kept.",
+  "patchNotDirectlyInstallable": "This file can be downloaded and managed, but cannot be installed directly.",
+  "patchNoGameDownloads": "Choose a game to browse its catalog. Local and unbound downloads remain available in Local patches.",
+  "patchCatalogFailed": "The patch catalog could not be loaded.",
+  "patchTargetBuild": "Patch target build",
+  "patchUnknownCompatibility": "Compatibility unknown — confirm the package is suitable for this game.",
+  "patchArchiveRoot": "Package root",
+  "patchArchiveRootHint": "Leave empty to map the full package to the game directory.",
+  "patchInstallOptions": "Installation options",
+  "patchPreview": "Preview file changes",
+  "patchPathMapping": "{source} → {target}",
+  "@patchPathMapping": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "patchPackageRoot": "Package root",
+  "patchWillRemoveFiles": "Files to remove",
+  "patchWillRestoreFiles": "Files to restore",
+  "patchWillReapplyFiles": "Files restored from other patches",
+  "patchWillPreserveFiles": "Modified files to keep",
+  "patchAffectedInstallations": "Affected installed patches",
+  "patchRestoreIncomplete": "Some files were kept because they changed after installation or the game build changed. Verify game files if originals still need to be restored.",
+  "patchRecoveryRequired": "Patch recovery needs attention",
+  "patchRecoveryRetry": "Retry recovery",
+  "patchAlreadyInstalled": "This package version is already installed.",
+  "patchTargetChanged": "The target game changed. Create a new preview before installing.",
+  "patchDownloadedForGame": "{game} · AppID {appId}",
+  "@patchDownloadedForGame": {
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "patchOnlineFixBindingNotice": "OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.",
+  "goldbergDeploymentTargets": "Goldberg deployment targets",
+  "goldbergConfigurationLocation": "Configuration location",
+  "goldbergRestoreConfiguration": "Restore configuration",
+  "goldbergRestoreConfigurationConfirm": "Restore the configuration files to their state before editing with FlSteamLua?",
+  "goldbergDeployedVersion": "Deployed: {version}",
+  "@goldbergDeployedVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "goldbergCachedVersion": "Downloaded: {version}",
+  "@goldbergCachedVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "goldbergSelectTarget": "Choose the Steam API directory to configure.",
+  "goldbergNoDeployment": "Not deployed to this game",
+  "goldbergPreviewDeployment": "Preview deployment",
+  "goldbergNoApiFiles": "No Steam API DLLs found in this game directory.",
+  "goldbergInvalidIds": "Enter positive DLC and depot IDs separated by commas or spaces.",
+  "goldbergInvalidJsonDefinitions": "Achievements and stats must be arrays; items and default_items must be JSON objects.",
+  "patchOnlineFixSource": "OnlineFix"
 }

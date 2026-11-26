@@ -17,6 +17,18 @@ navigation. Shutdown requests cancellation before joining background work and
 closing the native achievement worker. Preferences own timers and filesystem
 watchers; they stop before service disposal.
 
+`AppServices` also owns `PatchLibrary`, `PatchingService`, `EmulatorService` and
+`GoldbergConfigService`. Patch pages observe these shared instances rather than
+creating download clients or installers. Leaving a page does not cancel its
+download; explicit task cancellation and application shutdown use `TaskCenter`.
+Shutdown waits for tasks before service disposal closes the owned HTTP clients.
+
+`DownloadManager` owns HTTP transfer mechanics for user-visible downloads:
+cancellation, redirects, byte limits, progress, resumable partial files, atomic
+promotion and completion paths. Feature services provide destinations,
+verification, extraction or installation steps. `TaskProgress.outputPath` lets
+the shared task panel open a completed download's file or directory.
+
 Each sidebar destination has its own Navigator, retained in a PageView with
 FlClash's AutomaticKeepAliveClientMixin-based KeepScope. Hidden pages keep their
 state without participating in sidebar-width layout. Their MediaQuery size stays
@@ -70,6 +82,10 @@ stops verify the image path through the same process handle before termination.
   plans, chunk scheduling, resume state, staging and installation. Dart only
   invokes the engine through JSON-RPC and renders sessions. See
   `LAN_TRANSFER.md`.
+- Game patches: `PatchLibrary` owns package acquisition and inventory;
+  `PatchingService` owns game-bound plans, deployment snapshots, transactions
+  and restoration. Downloaded archives and installed files have separate
+  lifetimes, as described under Game patches below.
 - Mutating file operations: previews/backups and temporary paths protect imports,
   patches, kernel switches, cloud restores and save-directory changes.
 
@@ -161,6 +177,93 @@ configuration path, so pulls are restricted to the active native storage profile
 
 UI strings live in ARB resources and use generated `AppLocalizations` members.
 The generated supported locale list drives the application and language picker.
+
+## Game patches
+
+`GamePatchesPage` is the shared entry from Tools and game details. Its acquisition
+mode switches between the game patch catalogue and OnlineFix; local mode groups
+installed patches, downloaded packages and configuration scripts. Game selection
+and search belong to the toolbar. Secondary menus open Goldberg configuration,
+ticket credentials, file verification and Spacewar setup. Ticket application and
+file verification retain their separate service boundaries.
+
+The inventory distinguishes source (`catalog`, `onlineFix`, `local`), patch
+purpose, stable `resourceId` and content-version ID. The content version includes
+the archive's SHA-256; the resource ID does not. New content for the same resource
+can update one installation, while a repeat installation of the same content and
+mapping is a no-op. Catalogue resource identities include AppID, purpose and
+suffix, so separate catalogue Builds remain separate resources. Local imports
+derive their resource identity from a hash of the normalized, case-insensitive
+absolute source path. Only the hash is stored: identical filenames in different
+directories are separate resources, and reimporting changed content from the
+same path retains its resource identity.
+
+Each acquisition receives into an isolated temporary directory before publishing
+an immutable, content-addressed archive. Inventory read/modify/write and archive
+promotion are serialized across service instances without serializing network
+transfers. Local imports copy the file into managed storage. OnlineFix records
+retain the source link, instructions and archive password, and initially remain
+unbound because the source does not provide a trusted AppID. Binding is explicit;
+VBS/VNS remain configuration scripts and are not installed or run automatically.
+Failed inventory registration retains the received file and supports retry with
+the original metadata.
+
+`PatchTarget` fixes the AppID, installation directory and installed Build for a
+plan. The page discards stale game-load results and disables installation without
+a usable target. `prepareArchive` preserves complete package paths; an optional
+explicit `archiveRoot` maps a selected package directory to the game root. Known
+target-Build mismatches are rejected. Unknown compatibility is shown in the
+confirmation flow. The same immutable plan supplies both the preview and
+execution; execution rechecks the Build, manifest, source archive and affected
+file or snapshot digests before writing.
+
+`.flsteamlua-patches.json` in the game root records the AppID, game Builds,
+installation order, resource IDs and deployed file digests. Original-file backups
+are unique by Windows case-insensitive path identity. Each installation stores
+its own deployed bytes as checksummed snapshots. Updating a resource includes
+files removed by the newer version. Uninstalling a layer restores the latest
+remaining owner from its snapshot, or restores the original file when no layer
+remains. It does not reopen a downloaded archive or require its password.
+
+Operations and explicit `recover` share process-wide ownership of the normalized
+game directory. Installation-list reads are read-only; they never recover an
+active transaction. Pages invoke recovery when loading a game, and a recovery
+failure blocks further mutations until it can be retried. Before changing game
+files, a transaction persists its undo journal, original backups and deployed
+snapshots. Reliable manifest replacement is the commit point. Failure or
+cancellation before that point rolls back; cleanup failure afterwards reports
+pending cleanup without undoing a committed installation.
+
+Uninstall preserves files whose current digest differs from the installed
+content. A changed game Build prevents old original bytes from replacing newer
+game files; patch-added files are removed only while they still match the patch.
+Results distinguish restored, removed, replayed and preserved files and retain
+the Build-change signal even when nothing was restored. Steam file verification
+is a separate follow-up for official files that cannot be restored safely.
+
+The installable formats are ZIP, including password-protected ZIP, TAR, TAR.GZ,
+TGZ and unencrypted 7z. The 7z path uses the Windows system `tar` adapter. RAR,
+encrypted 7z, multi-volume archives and executable installers are not offered
+for direct installation. They may still be downloaded or imported and opened in
+their containing directory. Retained format suffixes preserve multi-volume
+identity after content-addressed renaming.
+
+Goldberg release archives are also versioned by actual content, independently of
+their release tag. `cache/goldberg/current.json` atomically selects a release
+label and archive digest; immutable objects live under `objects/<digest>`.
+Downloading a replacement for the same tag cannot overwrite an earlier object.
+Deployment scans actual Steam API DLL locations, validates their PE architecture
+and lets the user choose the x86/x64 targets, including nested directories. The
+prepared DLL bytes and deployed version remain fixed when a newer cache version
+is downloaded.
+
+Goldberg DLLs and configuration use the same installation-plan and restoration
+mechanism as ordinary patches. Configuration is written to `steam_settings`
+beside the selected actual API DLL directory. Each configuration directory has
+one resource identity, so repeated saves or imports update its managed record.
+DLL uninstall and configuration restoration are separate actions: removing the
+DLL deployment leaves configuration and game saves alone. Configuration editing
+retains grouped forms, explicit JSON editing, and ZIP import/export.
 
 ## Ticket credentials
 

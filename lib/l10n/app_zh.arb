@@ -491,11 +491,11 @@
   "patchSettings": "补丁工具",
   "patchSettingsDescription": "校验游戏文件、管理 Goldberg 并下载网络补丁。",
   "patchTools": "补丁工具",
-  "patchToolsDescription": "不提供通用补丁包安装。可以按 Steam 清单校验游戏文件，或使用网络补丁下载页。",
+  "patchToolsDescription": "校验游戏文件、下载网络补丁，并在绑定游戏的补丁清单中安装或卸载。",
   "gameFileVerification": "游戏文件校验",
   "gameFileVerificationDescription": "按 Steam 记录的清单比对已安装文件。",
   "gamePatchDownload": "游戏补丁下载",
-  "gamePatchDownloadDescription": "下载并解压网络补丁包，不自动安装到游戏。",
+  "gamePatchDownloadDescription": "下载网络补丁归档，随后在补丁管理页中安装或卸载。",
   "goldbergEmulator": "Goldberg 模拟器",
   "goldbergSettings": "Goldberg 设置",
   "goldbergDescription": "为此游戏下载、部署并配置 Goldberg 模拟器。",
@@ -519,7 +519,6 @@
   "patchType": "补丁类型",
   "noPatchesAvailable": "暂无可用补丁",
   "noPatchesAvailableDescription": "当前网络补丁表中没有此游戏的记录。",
-  "gamePatchDownloadFooter": "补丁压缩包会解压到应用下载目录，不会复制到游戏目录。",
   "downloadingPatch": "正在下载 {label}",
   "@downloadingPatch": {
     "placeholders": {
@@ -564,6 +563,151 @@
   "onlinePatch": "联机补丁（fix）",
   "offlinePatch": "离线补丁（crack）",
   "vbsPatch": "VBS 补丁",
+  "vnsScript": "VNS 脚本",
+  "configurationScripts": "配置脚本",
+  "configurationScriptLabel": "{label} · 配置脚本",
+  "@configurationScriptLabel": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "vbsConfigurationScript": "VBS",
+  "vnsConfigurationScript": "VNS",
+  "virtualMachinePrerequisite": "使用虚拟机补丁前需要运行的前置配置。",
+  "configurationScriptDescription": "游戏启动前的配置脚本，不作为普通补丁安装。",
+  "patchManifestVersion": "补丁接口提供 {count} 组清单版本",
+  "@patchManifestVersion": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "lockPatchVersion": "锁定补丁版本",
+  "patchManifestLockConfirmation": "确认将“{gameName}”的补丁清单版本锁定到 Lua 配置吗？这会修改该游戏的 Lua 文件。\n\n{changes}",
+  "@patchManifestLockConfirmation": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      },
+      "changes": {
+        "type": "String"
+      }
+    }
+  },
+  "patchManifestLockChange": "Depot {depotId}：当前锁定 {currentVersion} → 即将锁定 {targetVersion}",
+  "@patchManifestLockChange": {
+    "placeholders": {
+      "depotId": {
+        "type": "String"
+      },
+      "currentVersion": {
+        "type": "String"
+      },
+      "targetVersion": {
+        "type": "String"
+      }
+    }
+  },
+  "manifestVersionNotLocked": "未锁定",
+  "patchManifestLockUnavailable": "需要对应 Lua 文件才能锁定清单版本。",
+  "lockVersion": "锁定版本",
+  "lockingPatchVersion": "正在写入补丁接口提供的清单版本",
+  "patchVersionLocked": "已将补丁清单版本写入 Lua 文件。",
+  "downloadedPatches": "已下载补丁",
+  "downloadedPatchesDescription": "为已绑定游戏安装或卸载下载的补丁归档。",
+  "install": "安装",
+  "installPatch": "安装补丁",
+  "patchInstallComplete": "补丁已安装，被替换的原版文件已备份。",
+  "patchPackage": "补丁包",
+  "patchFileCount": "{count} 个文件",
+  "@patchFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "installedPatchState": "已安装",
+  "patchConflictTitle": "可能存在冲突",
+  "patchConflictWarning": "有 {count} 个文件已被当前补丁清单中的补丁修改，安装此归档可能覆盖现有修改。",
+  "@patchConflictWarning": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "patchWillReplaceFiles": "将备份并替换的文件",
+  "noFilesWillBeReplaced": "不会替换现有游戏文件。",
+  "patchWillAddFiles": "将新增的文件",
+  "noFilesWillBeAdded": "此补丁不会新增文件。",
+  "andMoreFiles": "另有 {count} 个文件",
+  "@andMoreFiles": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "uninstallPatch": "卸载补丁",
+  "uninstallPatchConfirmation": "恢复补丁清单记录的原始文件，并删除此补丁新增的文件？",
+  "patchUninstallComplete": "补丁已卸载，记录的原版文件已恢复。",
+  "patchArchiveUnavailable": "已下载的补丁归档已不存在。",
+  "gameVersionUnavailable": "无法从 appmanifest 读取 Steam Build ID，未记录游戏版本时不会安全修改补丁文件。",
+  "gameBuildVersion": "Steam 构建 {version}",
+  "@gameBuildVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "gameVersionMismatchShort": "备份已不适用于当前游戏版本",
+  "patchVersionChangedBeforeInstall": "安装已有补丁后游戏版本已经变化。请先卸载旧补丁并在 Steam 中校验游戏文件，再安装其他补丁。",
+  "patchBackupInvalidatedTitle": "游戏版本已变化",
+  "patchBackupInvalidatedMessage": "补丁安装时的构建为 {installed}，当前构建为 {current}。旧版本原版备份已失效，因此 FlSteamLua 只删除了此补丁新增的文件，现有游戏文件保持不变。请前往 Steam 校验游戏文件以恢复当前版本的原版文件。",
+  "@patchBackupInvalidatedMessage": {
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "bindGame": "绑定游戏",
+  "boundGame": "{game} · AppID {appId}",
+  "@boundGame": {
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "bindGameToManagePatches": "绑定游戏后管理补丁",
+  "bindGameToManagePatchesDescription": "补丁安装、冲突检查、原版备份和卸载记录都归属于一个已安装游戏。",
+  "gameDirectoryRequiredForPatchManager": "需要游戏目录",
+  "gameDirectoryRequiredForPatchManagerDescription": "此游戏没有本地安装目录，无法安装或卸载补丁文件。",
+  "installedPatches": "已安装补丁",
+  "noInstalledPatches": "当前补丁管理器没有已安装的补丁。",
+  "installedAtLabel": "{date} 安装",
+  "@installedAtLabel": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "patchArchives": "已下载归档",
+  "noDownloadedPatches": "暂无已下载补丁",
+  "noDownloadedPatchesDescription": "请先在此游戏的补丁下载页下载补丁归档。",
   "searchFiles": "搜索文件",
   "verifyGameFiles": "校验游戏文件",
   "verificationTarget": "校验目标",
@@ -755,7 +899,6 @@
   "restore2": "还原",
   "inspectPatchArchive": "检查补丁包",
   "thisArchiveContainsManifestsOnlyImportItFromTheLibrary": "该压缩包仅含清单，请使用库的导入功能。",
-  "installPatch": "安装补丁",
   "restorePatchBackup": "还原补丁备份",
   "restorePatch": "还原补丁",
   "fileHasChanged": "文件已发生变化",
@@ -956,6 +1099,7 @@
   "noOnlineFixesAvailable": "暂时没有可用的联机补丁",
   "searchAGameForFixFilesAndInstructions": "搜索游戏，查看补丁与使用说明",
   "sourceOnlineFixMe": "来源：online-fix.me",
+  "onlineFixPatchSource": "联机补丁（OnlineFix）",
   "fixActions": "补丁操作",
   "backToResults": "返回搜索结果",
   "searchOnlineFixes": "搜索联机补丁",
@@ -2225,5 +2369,100 @@
   "availableUpdates": "可用更新",
   "applicationUpdateAvailable": "FlSteamLua {version} 可更新",
   "kernelUpdateNotification": "内核 {version} 可更新",
-  "viewChangelogHistory": "查看历史更新日志"
+  "viewChangelogHistory": "查看历史更新日志",
+  "gamePatches": "游戏补丁",
+  "acquirePatches": "获取补丁",
+  "localPatches": "本地补丁",
+  "launchPatches": "启动补丁",
+  "patchCatalogSource": "补丁目录",
+  "patchSource": "补丁来源",
+  "patchRelatedTools": "相关工具",
+  "patchUnbound": "待绑定",
+  "patchBindConfirmation": "将“{patch}”绑定至 {game}（AppID {appId}）？请先核对来源说明。",
+  "@patchBindConfirmation": {
+    "placeholders": {
+      "patch": {
+        "type": "String"
+      },
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "patchImport": "导入文件包",
+  "patchRemoveDownload": "删除下载",
+  "patchRemoveDownloadConfirmation": "删除这份托管下载文件？已安装文件及其恢复快照将保留。",
+  "patchNotDirectlyInstallable": "可下载和管理此文件，当前不能直接安装。",
+  "patchNoGameDownloads": "选择游戏以浏览对应补丁目录。本地及待绑定文件仍可在“本地补丁”中管理。",
+  "patchCatalogFailed": "补丁目录加载失败。",
+  "patchTargetBuild": "补丁目标 Build",
+  "patchUnknownCompatibility": "兼容性未知，请确认文件包适用于此游戏。",
+  "patchArchiveRoot": "包内根目录",
+  "patchArchiveRootHint": "留空时将完整包内路径映射至游戏目录。",
+  "patchInstallOptions": "安装选项",
+  "patchPreview": "预览文件变更",
+  "patchPathMapping": "{source} → {target}",
+  "@patchPathMapping": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "patchPackageRoot": "文件包根目录",
+  "patchWillRemoveFiles": "将删除的文件",
+  "patchWillRestoreFiles": "将恢复的文件",
+  "patchWillReapplyFiles": "将重放的其他补丁文件",
+  "patchWillPreserveFiles": "将保留的已修改文件",
+  "patchAffectedInstallations": "受影响的已安装补丁",
+  "patchRestoreIncomplete": "部分文件因安装后被修改或游戏 Build 变化而保留。如仍需恢复原文件，请使用游戏文件校验。",
+  "patchRecoveryRequired": "补丁恢复未完成",
+  "patchRecoveryRetry": "重试恢复",
+  "patchAlreadyInstalled": "此文件包版本已安装。",
+  "patchTargetChanged": "目标游戏已变化，请重新生成安装预览。",
+  "patchDownloadedForGame": "{game} · AppID {appId}",
+  "@patchDownloadedForGame": {
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "appId": {
+        "type": "String"
+      }
+    }
+  },
+  "patchOnlineFixBindingNotice": "OnlineFix 下载后登记为待绑定文件包，安装前请确认游戏名和 AppID。",
+  "goldbergDeploymentTargets": "Goldberg 部署位置",
+  "goldbergConfigurationLocation": "配置位置",
+  "goldbergRestoreConfiguration": "还原配置",
+  "goldbergRestoreConfigurationConfirm": "将配置文件还原到使用 FlSteamLua 编辑前的状态？",
+  "goldbergDeployedVersion": "已部署：{version}",
+  "@goldbergDeployedVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "goldbergCachedVersion": "已下载：{version}",
+  "@goldbergCachedVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "goldbergSelectTarget": "选择要配置的 Steam API 所在目录。",
+  "goldbergNoDeployment": "尚未部署到此游戏",
+  "goldbergPreviewDeployment": "预览部署",
+  "goldbergNoApiFiles": "游戏目录中未找到 Steam API DLL。",
+  "goldbergInvalidIds": "请输入正整数 DLC 或 Depot ID，并用逗号或空格分隔。",
+  "goldbergInvalidJsonDefinitions": "achievements 和 stats 必须是数组，items 和 default_items 必须是 JSON 对象。",
+  "patchOnlineFixSource": "OnlineFix"
 }

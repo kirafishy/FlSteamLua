@@ -216,3 +216,33 @@ QuickJS manifest runner contract. Updates invoke `async function download(ctx)`
 before downloading key files. The built-in SteamToolbox source supplies an
 editable script for its changing addresses; URL parsing lives in that script,
 not in Dart. Existing persisted SteamToolbox profiles are upgraded in place.
+
+## Game patches and Goldberg
+
+`GamePatchesPage` combines acquisition and local management in one resource
+browser. It follows FlClash `views/resources.dart` and
+`views/profiles/profiles.dart` through the existing `CommonScaffold`, app-bar
+search, `SegmentedControl`, `DecorationListItem`, `ItemPositionProvider`,
+`CommonScrollBar` and `NullStatus` components. `KeyedAnimatedList` closes gaps
+when local inventory records are removed. Catalogue/OnlineFix selection and
+related tools use shared toolbar popup components; OnlineFix keeps its existing
+content cards, side-sheet details and `PageProgressCapsule` pagination. The
+Tools entry retains the grouped `views/tools.dart` pattern.
+
+Package options use `showFormSheet`, `FormPage` and `FormRow`, following
+`views/profiles/edit.dart`. `patch_operation_sheet.dart` supplies patch-specific
+target, Build, mapping and file-change data to `showModalSideSheet` and
+`SideSheetScaffold`. Install and uninstall use the same shared frame for their
+different change lists. Package details, game binding, Spacewar setup and
+Goldberg DLL selection also compose the existing side-sheet and row components.
+FlClash does not have a game-patch transaction or layered-restoration workflow;
+these adapters provide business data and actions without adding another modal
+or presentation layer.
+
+Goldberg keeps a secondary `CommonScaffold` page for cached/deployed versions,
+actual DLL and configuration locations, and restore actions. Its multi-field
+configuration forms use the existing `showFormSheet`/`FormPage`/`FormRow` stack;
+complex JSON remains an explicit editing action. Patch operations report through
+the shared task panel and feedback components. Component reuse describes the
+source and integration choices; it is not a claim of rendered visual parity or
+real-game acceptance.

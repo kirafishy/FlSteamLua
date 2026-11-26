@@ -106,6 +106,7 @@ class ToolsPage extends StatefulWidget {
     this.destinations = const [],
     this.onGameChanged,
     this.onChooseGame,
+    this.onOpenPatches,
   });
 
   final AppPaths appPaths;
@@ -120,6 +121,7 @@ class ToolsPage extends StatefulWidget {
   final List<ToolDestination> destinations;
   final VoidCallback? onGameChanged;
   final VoidCallback? onChooseGame;
+  final ValueChanged<GameEntry?>? onOpenPatches;
 
   @override
   State<ToolsPage> createState() => _ToolsPageState();
@@ -306,6 +308,12 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
             ),
           ),
+        if (widget.onOpenPatches != null) _ToolEntry(
+          glyph: ui.AppGlyphs.puzzle,
+          title: context.l10n.gamePatches,
+          subtitle: context.l10n.downloadedPatchesDescription,
+          onPressed: () => widget.onOpenPatches!(game),
+        ),
         _ToolEntry(
           glyph: ui.AppGlyphs.sliders,
           title: context.l10n.trainers,
@@ -318,20 +326,6 @@ class _ToolsPageState extends State<ToolsPage> {
               game: game,
               games: widget.games,
               service: _controller.trainers,
-            ),
-          ),
-        ),
-        _ToolEntry(
-          glyph: ui.AppGlyphs.devices,
-          title: 'OnlineFix',
-          subtitle: context.l10n.findOnlineFixesAndDownloadFiles,
-          onPressed: () => _push(
-            OnlineFixToolsPage(
-              appPaths: widget.appPaths,
-              settings: widget.settings,
-              tasks: widget.tasks,
-              game: game,
-              service: _controller.onlineFix,
             ),
           ),
         ),

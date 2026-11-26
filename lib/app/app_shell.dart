@@ -1,5 +1,6 @@
 import '../features/library/game_picker_sheet.dart';
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,9 @@ import '../features/kernel/kernel_settings_page.dart';
 import '../features/lan_transfer/lan_transfer_models.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/patching/patching_page.dart';
-import '../features/patching/game_patch_download_page.dart';
+import '../features/patching/goldberg_page.dart';
+import '../features/patching/game_patch_navigation_page.dart';
+import '../features/patching/game_file_verification_page.dart';
 import '../features/steam_protocol/steam_account_page.dart';
 import '../features/steam_protocol/steam_avatar.dart';
 import '../features/steam/steam_close_action.dart';
@@ -280,23 +283,7 @@ class _AppShellState extends State<AppShell> {
     } else if (destination == 'key_cache') {
       _openKeyCache(game);
     } else if (destination == 'patch_settings') {
-      _push(
-        PatchSettingsPage(
-          paths: services.paths,
-          settings: services.settings,
-          tasks: services.tasks,
-          tools: services.tools.service,
-          game: game,
-        ),
-      );
-    } else if (destination == 'patch_download') {
-      _push(
-        GamePatchDownloadPage(
-          paths: services.paths,
-          tasks: services.tasks,
-          game: game,
-        ),
-      );
+      _openPatches(game);
     } else if (destination == 'lua_extraction') {
       _push(
         LuaExtractionPage(
@@ -387,6 +374,12 @@ class _AppShellState extends State<AppShell> {
     builder: (_) => TaskPanel(
       tasks: services.tasks,
       onTaskPressed: (task) {
+        final outputPath = task.outputPath;
+        if (task.status == TaskStatus.succeeded && outputPath != null) {
+          final path = outputPath;
+          unawaited(_openTaskOutput(path));
+          return;
+        }
         final sessionId = task.actionId;
         if (sessionId == null) return;
         final session = services.lanTransfer.sessions
@@ -412,6 +405,29 @@ class _AppShellState extends State<AppShell> {
       },
     ),
   );
+
+  Future<void> _openTaskOutput(String path) async {
+    try {
+      final type = await FileSystemEntity.type(path);
+      if (type == FileSystemEntityType.notFound) {
+        if (mounted) {
+          ui.showAppError(context, context.l10n.outputDirectoryDoesNotExist);
+        }
+        return;
+      }
+      if (type == FileSystemEntityType.directory) {
+        await Process.start('explorer.exe', [
+          Directory(path).absolute.path,
+        ], mode: ProcessStartMode.detached);
+      } else {
+        await Process.start('explorer.exe', [
+          '/select,${File(path).absolute.path}',
+        ], mode: ProcessStartMode.detached);
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
 
   void _openDlcAnalysis([GameEntry? game]) => _push(
     DlcAnalysisPage(
@@ -446,13 +462,55 @@ class _AppShellState extends State<AppShell> {
     ),
   );
 
-  void _openOnlineFix([GameEntry? game]) => _push(
-    OnlineFixToolsPage(
-      appPaths: services.paths,
+  void _openOnlineFix([GameEntry? game]) => _openPatches(game);
+
+  void _openPatches([GameEntry? game]) => _push(
+    GamePatchNavigationPage(
+      game: game,
+      games: services.library.games,
+      onOpenDownloads: (game) => _push(
+        GamePatchDownloadPage(
+          tasks: services.tasks,
+          tools: services.tools.service,
+          library: services.patches,
+          game: game,
+          games: services.library.games,
+        ),
+      ),
+      onOpenLocalPatches: (game) => _push(
+        PatchManagerPage(
+          paths: services.paths,
+          settings: services.settings,
+          tasks: services.tasks,
+          tools: services.tools.service,
+          library: services.patches,
+          patching: services.patching,
+          game: game,
+          games: services.library.games,
+          onVerifyFiles: _openFileVerification,
+        ),
+      ),
+      onOpenGoldberg: _openGoldberg,
+    ),
+  );
+
+  void _openGoldberg(GameEntry game) => _push(
+    GoldbergPage(
+      paths: services.paths,
       settings: services.settings,
       tasks: services.tasks,
       game: game,
-      service: services.tools.onlineFix,
+      patching: services.patching,
+      emulator: services.emulator,
+      goldberg: services.goldberg,
+    ),
+  );
+
+  void _openFileVerification(GameEntry game) => _push(
+    GameFileVerificationPage(
+      game: game,
+      tools: services.tools.service,
+      tasks: services.tasks,
     ),
   );
 
@@ -503,6 +561,7 @@ class _AppShellState extends State<AppShell> {
           selectedGame: game,
           games: services.library.games,
           controller: services.tools,
+          onOpenPatches: _openPatches,
           onChooseGame: _chooseToolGame,
           lanTransfer: services.lanTransfer,
           steam: services.steam,
@@ -521,34 +580,6 @@ class _AppShellState extends State<AppShell> {
       description: context.l10n.dlcAnalysisDescription,
       onPressed: () => _openDlcAnalysis(game),
     ),
-    if (game != null)
-      ToolDestination(
-        glyph: ui.AppGlyphs.puzzle,
-        label: context.l10n.patchSettings,
-        description: context.l10n.patchSettingsDescription,
-        onPressed: () => _push(
-          PatchSettingsPage(
-            paths: services.paths,
-            settings: services.settings,
-            tasks: services.tasks,
-            tools: services.tools.service,
-            game: game,
-          ),
-        ),
-      ),
-    if (game != null)
-      ToolDestination(
-        glyph: ui.AppGlyphs.cloudDownload,
-        label: context.l10n.gamePatchDownload,
-        description: context.l10n.gamePatchDownloadDescription,
-        onPressed: () => _push(
-          GamePatchDownloadPage(
-            paths: services.paths,
-            tasks: services.tasks,
-            game: game,
-          ),
-        ),
-      ),
   ];
 
   Future<void> _addStoreGame(
@@ -647,6 +678,7 @@ class _AppShellState extends State<AppShell> {
       tasks: services.tasks,
       games: services.library.games,
       controller: services.tools,
+      onOpenPatches: _openPatches,
       onChooseGame: _chooseToolGame,
       lanTransfer: services.lanTransfer,
       steam: services.steam,

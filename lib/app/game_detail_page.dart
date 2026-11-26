@@ -269,8 +269,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   ('dlc_analysis', context.l10n.dlcAnalysis),
                   ('key_cache', context.l10n.keySubscriptionsOfflineLua),
                   ('tools', context.l10n.gameToolsAndVersionManagement),
-                  ('patch_settings', context.l10n.patchSettings),
-                  ('patch_download', context.l10n.gamePatchDownload),
+                  ('patch_settings', context.l10n.gamePatches),
                   ('lua_extraction', context.l10n.luaExtraction),
                   ('denuvo_extraction', context.l10n.denuvoTicketExtraction),
                 ])

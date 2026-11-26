@@ -343,6 +343,22 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Steam library appbar opens the Spacewar 480 setup', (
+    tester,
+  ) async {
+    await mount(tester, initialTab: 1);
+    expect(
+      find.byKey(const ValueKey('library-spacewar-480')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('library-spacewar-480')));
+    await settle(tester);
+    expect(find.text('Spacewar (480)'), findsOneWidget);
+    expect(find.text('-onlinefix'), findsOneWidget);
+    expect(find.text('-onlinefix -realappid'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'ordinary rebuild keeps selected scope and search; explicit request retargets it',
     (tester) async {
@@ -397,8 +413,7 @@ void main() {
         l10n.dlcManagementAndAnalysis,
         l10n.manageGameSaves,
         l10n.editAchievements,
-        l10n.patchSettings,
-        l10n.gamePatchDownload,
+        l10n.gamePatches,
         l10n.trainers,
         l10n.openGameFolder,
         l10n.lanSendToLan,
@@ -407,8 +422,14 @@ void main() {
         l10n.copyAppid,
         l10n.deleteLua,
       ]),
-      reason: 'Every action from the pre-grouping menu must stay reachable.',
+      reason: 'Game actions remain reachable through their functional groups.',
     );
+    expect(
+      labelsOf(contextItems).where((label) => label == l10n.gamePatches),
+      hasLength(1),
+    );
+    expect(labelsOf(contextItems), isNot(contains(l10n.patchSettings)));
+    expect(labelsOf(contextItems), isNot(contains(l10n.gamePatchDownload)));
     final pinnedCard = find.byWidgetPredicate(
       (widget) => widget is GameCard && widget.game.appId == 10,
     );
@@ -456,6 +477,12 @@ void main() {
     final saveAction = contextManagement.subItems.singleWhere(
       (item) => item.label == 'Manage game saves',
     );
+    final patchAction = contextManagement.subItems.singleWhere(
+      (item) => item.label == l10n.gamePatches,
+    );
+    patchAction.onPressed!();
+    expect(destinations, [('patch_settings', 20)]);
+    destinations.clear();
     saveAction.onPressed!();
     expect(destinations, [('cloud', 20)]);
     destinations.clear();

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import 'network_preferences.dart';
 
@@ -20,6 +21,7 @@ class CoverCache {
 
   final SettingsStore settings;
   final http.Client _client;
+  late final DownloadManager _downloads = DownloadManager(_client);
   final bool _ownsClient;
 
   Future<CachedCover?> first(Iterable<String> urls) async {
@@ -69,35 +71,15 @@ class CoverCache {
   }
 
   Future<File> _download(Uri uri, File target) async {
-    final response = await _client
-        .get(uri)
-        .timeout(const Duration(seconds: 20));
-    final bytes = response.bodyBytes;
-    if (response.statusCode != 200 ||
-        bytes.isEmpty ||
-        bytes.length > 20 * 1024 * 1024 ||
-        !NetworkPreferences.isImage(bytes)) {
-      throw HttpException('Cover HTTP ${response.statusCode}', uri: uri);
-    }
-    await target.parent.create(recursive: true);
-    final temp = File(
-      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    return _downloads.file(
+      uri,
+      target,
+      requestTimeout: const Duration(seconds: 20),
+      maxBytes: 20 * 1024 * 1024,
+      label: 'Downloading cover',
+      verify: (file) async =>
+          NetworkPreferences.isImage(await file.readAsBytes()),
     );
-    await temp.writeAsBytes(bytes, flush: true);
-    try {
-      if (await target.exists()) {
-        await temp.delete();
-        return target;
-      }
-      await temp.rename(target.path);
-    } on FileSystemException {
-      if (await target.exists()) {
-        if (await temp.exists()) await temp.delete();
-        return target;
-      }
-      rethrow;
-    }
-    return target;
   }
 
   @visibleForTesting

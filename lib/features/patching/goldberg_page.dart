@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:path/path.dart' as p;
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -12,6 +14,7 @@ import '../../ui/ui.dart' as ui;
 import 'emulator_service.dart';
 import 'goldberg_config.dart';
 import 'patching_service.dart';
+import 'patch_operation_sheet.dart';
 
 class GoldbergPage extends StatefulWidget {
   const GoldbergPage({
@@ -20,40 +23,50 @@ class GoldbergPage extends StatefulWidget {
     required this.settings,
     required this.tasks,
     required this.game,
+    required this.patching,
+    required this.emulator,
+    required this.goldberg,
   });
 
   final AppPaths paths;
   final SettingsStore settings;
   final TaskCenter tasks;
   final GameEntry game;
+  final PatchingService patching;
+  final EmulatorService emulator;
+  final GoldbergConfigService goldberg;
 
   @override
   State<GoldbergPage> createState() => _GoldbergPageState();
 }
 
 class _GoldbergPageState extends State<GoldbergPage> {
-  late final PatchingService _patching;
-  late final GoldbergConfigService _goldberg;
-  late final EmulatorService _emulator;
+  PatchingService get _patching => widget.patching;
+  GoldbergConfigService get _goldberg => widget.goldberg;
+  EmulatorService get _emulator => widget.emulator;
   GoldbergConfig _config = GoldbergConfig();
-  String? _installedVersion;
+  String? _cachedVersion;
+  List<ManagedPatchInstallation> _installations = const [];
+  List<String> _apiDirectories = const [];
+  String _apiDirectory = '.';
+  void Function(VoidCallback)? _updateForm;
+  String _dlcIdsInput = '';
+  String _depotIdsInput = '';
+  int _loadGeneration = 0;
   bool _busy = false;
-  int _formRevision = 0;
 
   String get _directory => widget.game.installPath ?? '';
 
   @override
   void initState() {
     super.initState();
-    _patching = PatchingService(paths: widget.paths, settings: widget.settings);
-    _goldberg = GoldbergConfigService(_patching);
-    _emulator = EmulatorService(paths: widget.paths, patching: _patching);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (_directory.isEmpty) {
       if (mounted) {
         ui.showAppError(
@@ -64,14 +77,28 @@ class _GoldbergPageState extends State<GoldbergPage> {
       return;
     }
     try {
-      final loaded = await _goldberg.load(_directory);
+      final target = await _patching.resolveTarget(widget.game);
+      await _patching.recover(target);
+      final dlls = await _emulator.deploymentTargets(_directory);
+      final directories = dlls.map(p.dirname).toSet().toList()..sort();
+      final apiDirectory =
+          directories.isNotEmpty && !directories.contains(_apiDirectory)
+          ? directories.first
+          : _apiDirectory;
+      final loaded = await _goldberg.load(p.join(_directory, apiDirectory));
       final version = await _emulator.installedVersion();
-      if (!mounted) return;
+      final installations = await _patching.installedPatches(
+        _directory,
+        appId: widget.game.appId,
+      );
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
+        _apiDirectory = apiDirectory;
         _config = loaded.config;
         if (_config.appId.isEmpty) _config.appId = '${widget.game.appId}';
-        _installedVersion = version;
-        _formRevision++;
+        _cachedVersion = version;
+        _apiDirectories = directories;
+        _installations = installations;
       });
       if (loaded.warnings.isNotEmpty && mounted) {
         ui.showAppFeedback(
@@ -81,7 +108,9 @@ class _GoldbergPageState extends State<GoldbergPage> {
         );
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted && generation == _loadGeneration) {
+        ui.showAppError(context, error);
+      }
     }
   }
 
@@ -94,8 +123,7 @@ class _GoldbergPageState extends State<GoldbergPage> {
     });
     try {
       await widget.tasks.run(title, action, appId: widget.game.appId);
-      if (mounted) ui.showAppSuccess(context, title);
-      await _load();
+      if (mounted) await _load();
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     } finally {
@@ -134,7 +162,7 @@ class _GoldbergPageState extends State<GoldbergPage> {
           texts.currentEmulatorVersion(release.version),
         );
       }
-      await _load();
+      if (mounted) await _load();
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     } finally {
@@ -143,27 +171,180 @@ class _GoldbergPageState extends State<GoldbergPage> {
   }
 
   Future<void> _deploy() async {
-    final texts = context.l10n;
-    if (_directory.isEmpty) {
-      ui.showAppError(context, FormatException(texts.gameDirectoryUnavailable));
+    setState(() => _busy = true);
+    try {
+      final target = await _patching.resolveTarget(widget.game);
+      final candidates = await _emulator.deploymentTargets(target.directory);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final selected = await _selectDeploymentFiles(candidates);
+      if (selected == null || !mounted) return;
+      setState(() => _busy = true);
+      final plan = await _emulator.prepareDeployment(
+        target,
+        selectedFiles: selected,
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _installPlan(plan);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<List<String>?> _selectDeploymentFiles(List<String> candidates) {
+    final selected = candidates.toSet();
+    return ui.showModalSideSheet<List<String>>(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, update) => ui.SideSheetScaffold(
+          title: sheetContext.l10n.goldbergDeploymentTargets,
+          actions: [
+            ui.SideSheetHeaderButton(
+              tooltip: sheetContext.l10n.patchPreview,
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.pop(sheetContext, selected.toList()),
+              icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
+            ),
+          ],
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24,
+            ),
+            children: [
+              if (candidates.isEmpty)
+                ui.NullStatus(
+                  label: sheetContext.l10n.goldbergNoApiFiles,
+                  scrollable: false,
+                ),
+              if (candidates.isNotEmpty)
+                ui.generateSection(
+                  items: [
+                    for (final file in candidates)
+                      ui.DecorationListItem(
+                        title: Text(file),
+                        onPressed: () => update(
+                          () => selected.contains(file)
+                              ? selected.remove(file)
+                              : selected.add(file),
+                        ),
+                        trailing: ui.CommonCheckBox(
+                          value: selected.contains(file),
+                          onChanged: (value) => update(
+                            () => value == true
+                                ? selected.add(file)
+                                : selected.remove(file),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _installPlan(PatchInstallPlan plan) async {
+    if (await showPatchInstallSheet(
+              context,
+              plan,
+              gameName: widget.game.name,
+            ) !=
+            true ||
+        !mounted) {
       return;
     }
-    if (!await _confirm(
-      texts.deployGoldberg,
-      texts
-          .replaceSteamApiDllsInThisGameDirectoryOriginalFilesWillBeSavedInApplicationBackups,
-    )) {
-      return;
-    }
-    await _run(texts.deployToThisGame, (task) async {
-      await _emulator.deploy(_directory, context: task);
+    await _run(context.l10n.installPatch, (task) async {
+      final result = await _patching.executeInstall(plan, context: task);
+      if (!mounted) return;
+      if (result.preservedFiles > 0) {
+        ui.showAppFeedback(
+          context,
+          context.l10n.patchRestoreIncomplete,
+          level: ui.MessageLevel.warning,
+        );
+      } else {
+        ui.showAppSuccess(context, context.l10n.patchInstallComplete);
+      }
     });
   }
 
-  Future<void> _save() =>
-      _run(context.l10n.saveGoldbergConfiguration, (task) async {
-        await _goldberg.save(_directory, _config, context: task);
+  Future<void> _removeInstallation(
+    ManagedPatchInstallation installation,
+  ) async {
+    setState(() => _busy = true);
+    try {
+      final target = await _patching.resolveTarget(widget.game);
+      final plan = await _patching.prepareUninstall(target, installation.id);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (await showPatchUninstallSheet(
+                context,
+                plan,
+                gameName: widget.game.name,
+              ) !=
+              true ||
+          !mounted) {
+        return;
+      }
+      await _run(context.l10n.uninstallPatch, (task) async {
+        final result = await _patching.executeUninstall(plan, context: task);
+        if (!mounted) return;
+        if (result.versionChanged || result.preservedFiles > 0) {
+          ui.showAppFeedback(
+            context,
+            context.l10n.patchRestoreIncomplete,
+            level: ui.MessageLevel.warning,
+          );
+        } else {
+          ui.showAppSuccess(context, context.l10n.patchUninstallComplete);
+        }
       });
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _chooseConfiguration() async {
+    final selected = await ui.showModalSideSheet<String>(
+      context: context,
+      builder: (sheetContext) => ui.SideSheetScaffold(
+        title: sheetContext.l10n.goldbergConfigurationLocation,
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.SideSheetScaffold.headerHeight + 16,
+            16,
+            24,
+          ),
+          children: [
+            ui.generateSection(
+              items: [
+                for (final directory in _apiDirectories)
+                  ui.DecorationListItem(
+                    title: Text(p.join(directory, 'steam_settings')),
+                    onPressed: () => Navigator.pop(sheetContext, directory),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !mounted || selected == _apiDirectory) return;
+    setState(() => _apiDirectory = selected);
+    await _load();
+  }
 
   Future<void> _editJson() async {
     final texts = context.l10n;
@@ -190,9 +371,7 @@ class _GoldbergPageState extends State<GoldbergPage> {
                   decoded['stats'] is! List ||
                   decoded['items'] is! Map<String, dynamic> ||
                   decoded['default_items'] is! Map<String, dynamic>) {
-                throw const FormatException(
-                  'Expected achievements/stats arrays and items/default_items objects',
-                );
+                throw FormatException(texts.goldbergInvalidJsonDefinitions);
               }
               Navigator.pop(sheetContext, decoded);
             } catch (exception) {
@@ -228,6 +407,7 @@ class _GoldbergPageState extends State<GoldbergPage> {
       _config.items = value['items'] as Map<String, dynamic>;
       _config.defaultItems = value['default_items'] as Map<String, dynamic>;
     });
+    _updateForm?.call(() {});
   }
 
   Future<void> _exportConfig() async {
@@ -241,7 +421,7 @@ class _GoldbergPageState extends State<GoldbergPage> {
     if (path == null) return;
     await _run(
       texts.exportGoldbergConfiguration,
-      (task) => _goldberg.exportZip(_directory, path),
+      (task) => _goldberg.exportZip(p.join(_directory, _apiDirectory), path),
     );
   }
 
@@ -259,18 +439,36 @@ class _GoldbergPageState extends State<GoldbergPage> {
         )) {
       return;
     }
-    await _run(
-      texts.importGoldbergConfiguration,
-      (task) => _goldberg.importZip(_directory, path, context: task),
-    );
+    setState(() => _busy = true);
+    try {
+      final target = await _patching.resolveTarget(widget.game);
+      final plan = await _goldberg.prepareImport(
+        target,
+        path,
+        apiDirectory: _apiDirectory,
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _installPlan(plan);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  List<int> _parseIds(String value) => value
-      .split(RegExp(r'[,\s]+'))
-      .where((item) => item.isNotEmpty)
-      .map(int.tryParse)
-      .whereType<int>()
-      .toList();
+  List<int> _parseIds(String value) {
+    final parsed = <int>[];
+    for (final item
+        in value.split(RegExp(r'[,\s]+')).where((item) => item.isNotEmpty)) {
+      final id = int.tryParse(item);
+      if (id == null || id <= 0) {
+        throw FormatException(context.l10n.goldbergInvalidIds);
+      }
+      parsed.add(id);
+    }
+    return parsed;
+  }
 
   List<String> _parseLines(String value) => value
       .split(RegExp(r'[,\n]+'))
@@ -301,26 +499,227 @@ class _GoldbergPageState extends State<GoldbergPage> {
   Widget _switch(String title, bool value, ValueChanged<bool> changed) =>
       ui.FormRow(
         title: title,
-        onPressed: _busy ? null : () => setState(() => changed(!value)),
+        onPressed: _busy
+            ? null
+            : () => _updateForm?.call(() => changed(!value)),
         trailing: ui.CommonSwitch(
           value: value,
-          onChanged: _busy ? null : changed,
+          onChanged: _busy
+              ? null
+              : (value) => _updateForm?.call(() => changed(value)),
         ),
       );
+
+  List<Widget> _configurationSections(BuildContext context) {
+    final texts = context.l10n;
+    return [
+      ui.generateSection(
+        title: texts.connectionAndIdentity,
+        items: [
+          ui.FormRow(
+            title: 'AppID',
+            trailing: _field(_config.appId, (v) => _config.appId = v),
+          ),
+          ui.FormRow(
+            title: texts.accountName,
+            trailing: _field(
+              _config.accountName,
+              (v) => _config.accountName = v,
+            ),
+          ),
+          ui.FormRow(
+            title: texts.steamId,
+            trailing: _field(_config.steamId, (v) => _config.steamId = v),
+          ),
+          ui.FormRow(
+            title: texts.applicationTicketBase64,
+            trailing: _field(
+              _config.ticket,
+              (v) => _config.ticket = v,
+              obscure: true,
+            ),
+          ),
+          ui.FormRow(
+            title: texts.languageCode,
+            trailing: _field(_config.language, (v) => _config.language = v),
+          ),
+          ui.FormRow(
+            title: texts.listenPort,
+            trailing: _field(
+              '${_config.listenPort}',
+              (v) => _config.listenPort = int.tryParse(v) ?? 0,
+            ),
+          ),
+          ui.FormRow(
+            title: texts.localSavePath,
+            trailing: _field(
+              _config.localSavePath,
+              (v) => _config.localSavePath = v,
+            ),
+          ),
+        ],
+      ),
+      ui.generateSection(
+        title: texts.contentConfiguration,
+        items: [
+          ui.FormRow(
+            title: texts.dlcIds,
+            trailing: _field(_dlcIdsInput, (value) => _dlcIdsInput = value),
+          ),
+          ui.FormRow(
+            title: texts.depotIds,
+            trailing: _field(_depotIdsInput, (value) => _depotIdsInput = value),
+          ),
+          ui.FormRow(
+            title: texts.supportedLanguages,
+            trailing: _field(
+              _config.languages.join(', '),
+              (v) => _config.languages = _parseLines(v),
+            ),
+          ),
+          ui.FormRow(
+            title: texts.steamInterfaces,
+            trailing: _field(
+              _config.interfaces.join(', '),
+              (v) => _config.interfaces = _parseLines(v),
+            ),
+          ),
+          ui.FormRow(
+            title: texts.customBroadcasts,
+            trailing: _field(_config.broadcasts, (v) => _config.broadcasts = v),
+          ),
+        ],
+      ),
+      ui.generateSection(
+        title: texts.behavior,
+        items: [
+          _switch(
+            texts.disableNetworking,
+            _config.disableNetworking,
+            (v) => _config.disableNetworking = v,
+          ),
+          _switch(
+            texts.offlineMode,
+            _config.offline,
+            (v) => _config.offline = v,
+          ),
+          _switch(
+            texts.allDlc,
+            _config.unlockAllDlc,
+            (v) => _config.unlockAllDlc = v,
+          ),
+          _switch(
+            texts.steamInput,
+            _config.steamInput,
+            (v) => _config.steamInput = v,
+          ),
+          _switch(
+            texts.emulatedCloudSaves,
+            _config.cloudSaves,
+            (v) => _config.cloudSaves = v,
+          ),
+          _switch(
+            texts.createCloudDirectory,
+            _config.createCloudDirectory,
+            (v) => _config.createCloudDirectory = v,
+          ),
+          _switch(
+            texts.experimentalOverlay,
+            _config.overlay,
+            (v) => _config.overlay = v,
+          ),
+        ],
+      ),
+      ui.generateSection(
+        items: [
+          ui.DecorationListItem(
+            leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+            title: Text(texts.achievementsStatsItemsJson),
+            onPressed: _editJson,
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Future<void> _editConfiguration() async {
+    final previous = _config;
+    _config = _copyConfig(previous);
+    _dlcIdsInput = _config.dlcIds.join(', ');
+    _depotIdsInput = _config.depotIds.join(', ');
+    var saving = false;
+    final plan = await ui.showFormSheet<PatchInstallPlan>(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, update) {
+          _updateForm = update;
+          return ui.FormPage(
+            title: sheetContext.l10n.goldbergSettings,
+            saving: saving,
+            canSave: !saving,
+            onSave: () async {
+              update(() => saving = true);
+              try {
+                _config.dlcIds = _parseIds(_dlcIdsInput);
+                _config.depotIds = _parseIds(_depotIdsInput);
+                final target = await _patching.resolveTarget(widget.game);
+                final plan = await _goldberg.prepareSave(
+                  target,
+                  _config,
+                  apiDirectory: _apiDirectory,
+                );
+                if (sheetContext.mounted) Navigator.pop(sheetContext, plan);
+              } catch (error) {
+                if (sheetContext.mounted) {
+                  ui.showAppError(sheetContext, error);
+                  update(() => saving = false);
+                }
+              }
+            },
+            children: _configurationSections(sheetContext),
+          );
+        },
+      ),
+    );
+    _updateForm = null;
+    _config = previous;
+    if (plan != null && mounted) await _installPlan(plan);
+  }
+
+  GoldbergConfig _copyConfig(GoldbergConfig config) => GoldbergConfig(
+    appId: config.appId,
+    accountName: config.accountName,
+    steamId: config.steamId,
+    language: config.language,
+    ticket: config.ticket,
+    localSavePath: config.localSavePath,
+    disableNetworking: config.disableNetworking,
+    offline: config.offline,
+    listenPort: config.listenPort,
+    unlockAllDlc: config.unlockAllDlc,
+    steamInput: config.steamInput,
+    cloudSaves: config.cloudSaves,
+    createCloudDirectory: config.createCloudDirectory,
+    overlay: config.overlay,
+    dlcIds: [...config.dlcIds],
+    depotIds: [...config.depotIds],
+    broadcasts: config.broadcasts,
+    languages: [...config.languages],
+    interfaces: [...config.interfaces],
+    achievements: jsonDecode(jsonEncode(config.achievements)) as List,
+    stats: jsonDecode(jsonEncode(config.stats)) as List,
+    items: jsonDecode(jsonEncode(config.items)) as Map<String, dynamic>,
+    defaultItems:
+        jsonDecode(jsonEncode(config.defaultItems)) as Map<String, dynamic>,
+  );
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final configKey = ValueKey(_formRevision);
     return ui.CommonScaffold(
       title: texts.goldbergSettings,
       isLoading: _busy,
       actions: [
-        IconButton(
-          tooltip: texts.saveConfiguration,
-          onPressed: _busy || _directory.isEmpty ? null : _save,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.check),
-        ),
         IconButton(
           tooltip: texts.refresh,
           onPressed: _busy ? null : _load,
@@ -328,7 +727,6 @@ class _GoldbergPageState extends State<GoldbergPage> {
         ),
       ],
       body: ListView(
-        key: configKey,
         padding: EdgeInsets.fromLTRB(
           16,
           ui.pageContentTopInset,
@@ -346,9 +744,9 @@ class _GoldbergPageState extends State<GoldbergPage> {
                 ),
                 title: Text(texts.downloadUpdateEmulator),
                 subtitle: Text(
-                  _installedVersion == null
+                  _cachedVersion == null
                       ? texts.emulatorNotDownloaded
-                      : texts.currentEmulatorVersion(_installedVersion!),
+                      : texts.goldbergCachedVersion(_cachedVersion!),
                 ),
                 onPressed: _busy ? null : _download,
                 trailing: const ui.GlyphIcon(
@@ -360,149 +758,75 @@ class _GoldbergPageState extends State<GoldbergPage> {
                 leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
                 title: Text(texts.deployToThisGame),
                 subtitle: Text(texts.goldbergDeployDescription),
-                onPressed: _busy || _directory.isEmpty ? null : _deploy,
+                onPressed: _busy || _directory.isEmpty || _cachedVersion == null
+                    ? null
+                    : _deploy,
                 trailing: const ui.GlyphIcon(
                   ui.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
+              if (!_installations.any((item) => item.kind == 'goldberg'))
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.info, size: 20),
+                  title: Text(texts.goldbergNoDeployment),
+                ),
+              for (final installation in _installations.where(
+                (item) => item.kind == 'goldberg',
+              ))
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
+                  title: Text(
+                    texts.goldbergDeployedVersion(installation.label ?? ''),
+                  ),
+                  subtitle: Text(installation.files.join('\n')),
+                  trailing: ui.TonalButton(
+                    label: texts.uninstall,
+                    onPressed: _busy
+                        ? null
+                        : () => _removeInstallation(installation),
+                  ),
+                ),
             ],
             footer: texts.goldbergDescription,
           ),
           ui.generateSection(
-            title: texts.connectionAndIdentity,
+            title: texts.emulatorConfiguration,
             items: [
-              ui.FormRow(
-                title: 'AppID',
-                trailing: _field(_config.appId, (v) => _config.appId = v),
+              ui.DecorationListItem(
+                leading: const ui.GlyphIcon(ui.AppGlyphs.resources, size: 20),
+                title: Text(texts.goldbergConfigurationLocation),
+                subtitle: Text(p.join(_apiDirectory, 'steam_settings')),
+                onPressed: _busy || _apiDirectories.length < 2
+                    ? null
+                    : _chooseConfiguration,
               ),
-              ui.FormRow(
-                title: texts.accountName,
-                trailing: _field(
-                  _config.accountName,
-                  (v) => _config.accountName = v,
+              ui.DecorationListItem(
+                leading: const ui.GlyphIcon(ui.AppGlyphs.sliders, size: 20),
+                title: Text(texts.edit),
+                subtitle: Text(texts.goldbergSelectTarget),
+                onPressed: _busy ? null : _editConfiguration,
+              ),
+              for (final installation in _installations.where(
+                (item) => item.kind == 'goldbergConfig',
+              ))
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.undo, size: 20),
+                  title: Text(texts.goldbergRestoreConfiguration),
+                  subtitle: Text(
+                    installation.files.isEmpty
+                        ? ''
+                        : p.dirname(installation.files.first),
+                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _removeInstallation(installation),
                 ),
-              ),
-              ui.FormRow(
-                title: texts.steamId,
-                trailing: _field(_config.steamId, (v) => _config.steamId = v),
-              ),
-              ui.FormRow(
-                title: texts.applicationTicketBase64,
-                trailing: _field(
-                  _config.ticket,
-                  (v) => _config.ticket = v,
-                  obscure: true,
-                ),
-              ),
-              ui.FormRow(
-                title: texts.languageCode,
-                trailing: _field(_config.language, (v) => _config.language = v),
-              ),
-              ui.FormRow(
-                title: texts.listenPort,
-                trailing: _field(
-                  '${_config.listenPort}',
-                  (v) => _config.listenPort = int.tryParse(v) ?? 0,
-                ),
-              ),
-              ui.FormRow(
-                title: texts.localSavePath,
-                trailing: _field(
-                  _config.localSavePath,
-                  (v) => _config.localSavePath = v,
-                ),
-              ),
-            ],
-          ),
-          ui.generateSection(
-            title: texts.contentConfiguration,
-            items: [
-              ui.FormRow(
-                title: texts.dlcIds,
-                trailing: _field(
-                  _config.dlcIds.join(', '),
-                  (v) => _config.dlcIds = _parseIds(v),
-                ),
-              ),
-              ui.FormRow(
-                title: texts.depotIds,
-                trailing: _field(
-                  _config.depotIds.join(', '),
-                  (v) => _config.depotIds = _parseIds(v),
-                ),
-              ),
-              ui.FormRow(
-                title: texts.supportedLanguages,
-                trailing: _field(
-                  _config.languages.join(', '),
-                  (v) => _config.languages = _parseLines(v),
-                ),
-              ),
-              ui.FormRow(
-                title: texts.steamInterfaces,
-                trailing: _field(
-                  _config.interfaces.join(', '),
-                  (v) => _config.interfaces = _parseLines(v),
-                ),
-              ),
-              ui.FormRow(
-                title: texts.customBroadcasts,
-                trailing: _field(
-                  _config.broadcasts,
-                  (v) => _config.broadcasts = v,
-                ),
-              ),
-            ],
-          ),
-          ui.generateSection(
-            title: texts.behavior,
-            items: [
-              _switch(
-                texts.disableNetworking,
-                _config.disableNetworking,
-                (v) => _config.disableNetworking = v,
-              ),
-              _switch(
-                texts.offlineMode,
-                _config.offline,
-                (v) => _config.offline = v,
-              ),
-              _switch(
-                texts.allDlc,
-                _config.unlockAllDlc,
-                (v) => _config.unlockAllDlc = v,
-              ),
-              _switch(
-                texts.steamInput,
-                _config.steamInput,
-                (v) => _config.steamInput = v,
-              ),
-              _switch(
-                texts.emulatedCloudSaves,
-                _config.cloudSaves,
-                (v) => _config.cloudSaves = v,
-              ),
-              _switch(
-                texts.createCloudDirectory,
-                _config.createCloudDirectory,
-                (v) => _config.createCloudDirectory = v,
-              ),
-              _switch(
-                texts.experimentalOverlay,
-                _config.overlay,
-                (v) => _config.overlay = v,
-              ),
             ],
           ),
           ui.generateSection(
             title: texts.configurationActions,
             items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
-                title: Text(texts.achievementsStatsItemsJson),
-                onPressed: _busy ? null : _editJson,
-              ),
               ui.DecorationListItem(
                 leading: const ui.GlyphIcon(ui.AppGlyphs.export, size: 20),
                 title: Text(texts.exportZip),
@@ -523,11 +847,5 @@ class _GoldbergPageState extends State<GoldbergPage> {
         ],
       ),
     );
-  }
-
-  @override
-  void dispose() {
-    _emulator.close();
-    super.dispose();
   }
 }

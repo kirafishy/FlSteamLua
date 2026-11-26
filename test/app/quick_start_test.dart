@@ -249,6 +249,12 @@ void main() {
             .steamPath,
         steam.path,
       );
+      expect(
+        tester
+            .widget<LuaDirectoriesPage>(find.byType(LuaDirectoriesPage))
+            .configRoot,
+        services.kernel.installRoot,
+      );
       Navigator.of(tester.element(find.byType(LuaDirectoriesPage))).pop();
       await settle(tester);
       await selectStep(tester, 2);

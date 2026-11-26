@@ -2827,7 +2827,7 @@ abstract class AppLocalizations {
   /// No description provided for @patchToolsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Patch archives are not installed generically. Inspect game files against Steam manifests or use the network patch downloader.'**
+  /// **'Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.'**
   String get patchToolsDescription;
 
   /// No description provided for @gameFileVerification.
@@ -2851,7 +2851,7 @@ abstract class AppLocalizations {
   /// No description provided for @gamePatchDownloadDescription.
   ///
   /// In en, this message translates to:
-  /// **'Download and extract a network patch package without installing it.'**
+  /// **'Download network patch archives, then install or uninstall them from the patch manager.'**
   String get gamePatchDownloadDescription;
 
   /// No description provided for @goldbergEmulator.
@@ -2950,12 +2950,6 @@ abstract class AppLocalizations {
   /// **'This game has no entry in the configured network patch table.'**
   String get noPatchesAvailableDescription;
 
-  /// No description provided for @gamePatchDownloadFooter.
-  ///
-  /// In en, this message translates to:
-  /// **'The downloaded archive is extracted to the application downloads folder. Nothing is copied into the game.'**
-  String get gamePatchDownloadFooter;
-
   /// No description provided for @downloadingPatch.
   ///
   /// In en, this message translates to:
@@ -3015,6 +3009,328 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'VBS patch'**
   String get vbsPatch;
+
+  /// No description provided for @vnsScript.
+  ///
+  /// In en, this message translates to:
+  /// **'VNS script'**
+  String get vnsScript;
+
+  /// No description provided for @configurationScripts.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration scripts'**
+  String get configurationScripts;
+
+  /// No description provided for @configurationScriptLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} · configuration script'**
+  String configurationScriptLabel(String label);
+
+  /// No description provided for @vbsConfigurationScript.
+  ///
+  /// In en, this message translates to:
+  /// **'VBS'**
+  String get vbsConfigurationScript;
+
+  /// No description provided for @vnsConfigurationScript.
+  ///
+  /// In en, this message translates to:
+  /// **'VNS'**
+  String get vnsConfigurationScript;
+
+  /// No description provided for @virtualMachinePrerequisite.
+  ///
+  /// In en, this message translates to:
+  /// **'Required before using a virtual-machine patch.'**
+  String get virtualMachinePrerequisite;
+
+  /// No description provided for @configurationScriptDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A pre-run configuration script. It is not installed as a game patch.'**
+  String get configurationScriptDescription;
+
+  /// No description provided for @patchManifestVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} manifest versions from the patch source'**
+  String patchManifestVersion(String count);
+
+  /// No description provided for @lockPatchVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock patch version'**
+  String get lockPatchVersion;
+
+  /// No description provided for @patchManifestLockConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock this patch\'s manifest versions in {gameName}\'s Lua configuration? This will modify the game\'s Lua file.\n\n{changes}'**
+  String patchManifestLockConfirmation(String gameName, String changes);
+
+  /// No description provided for @patchManifestLockChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Depot {depotId}: currently locked to {currentVersion} → will lock to {targetVersion}'**
+  String patchManifestLockChange(
+    String depotId,
+    String currentVersion,
+    String targetVersion,
+  );
+
+  /// No description provided for @manifestVersionNotLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Not locked'**
+  String get manifestVersionNotLocked;
+
+  /// No description provided for @patchManifestLockUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'A matching Lua file is required to lock manifest versions.'**
+  String get patchManifestLockUnavailable;
+
+  /// No description provided for @lockVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock version'**
+  String get lockVersion;
+
+  /// No description provided for @lockingPatchVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Locking the manifest versions from the patch source'**
+  String get lockingPatchVersion;
+
+  /// No description provided for @patchVersionLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch manifest versions were written to the Lua file.'**
+  String get patchVersionLocked;
+
+  /// No description provided for @downloadedPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded patches'**
+  String get downloadedPatches;
+
+  /// No description provided for @downloadedPatchesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Install or uninstall downloaded patch archives for a bound game.'**
+  String get downloadedPatchesDescription;
+
+  /// No description provided for @install.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get install;
+
+  /// No description provided for @installPatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Install patch'**
+  String get installPatch;
+
+  /// No description provided for @patchInstallComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch was installed and the original files were backed up.'**
+  String get patchInstallComplete;
+
+  /// No description provided for @patchPackage.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch package'**
+  String get patchPackage;
+
+  /// No description provided for @patchFileCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String patchFileCount(String count);
+
+  /// No description provided for @installedPatchState.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get installedPatchState;
+
+  /// No description provided for @patchConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible conflict'**
+  String get patchConflictTitle;
+
+  /// No description provided for @patchConflictWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files were already touched by an installed patch. Installing this archive may override its files.'**
+  String patchConflictWarning(String count);
+
+  /// No description provided for @patchWillReplaceFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to back up and replace'**
+  String get patchWillReplaceFiles;
+
+  /// No description provided for @noFilesWillBeReplaced.
+  ///
+  /// In en, this message translates to:
+  /// **'No existing game files will be replaced.'**
+  String get noFilesWillBeReplaced;
+
+  /// No description provided for @patchWillAddFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to add'**
+  String get patchWillAddFiles;
+
+  /// No description provided for @noFilesWillBeAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'This patch adds no new files.'**
+  String get noFilesWillBeAdded;
+
+  /// No description provided for @andMoreFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more files'**
+  String andMoreFiles(String count);
+
+  /// No description provided for @uninstallPatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall patch'**
+  String get uninstallPatch;
+
+  /// No description provided for @uninstallPatchConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the original files recorded by the patch manifest and remove files added by this patch?'**
+  String get uninstallPatchConfirmation;
+
+  /// No description provided for @patchUninstallComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch was uninstalled and the recorded files were restored.'**
+  String get patchUninstallComplete;
+
+  /// No description provided for @patchArchiveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The downloaded patch archive is no longer available.'**
+  String get patchArchiveUnavailable;
+
+  /// No description provided for @gameVersionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The Steam build ID could not be read from appmanifest. Patch files cannot be changed safely without it.'**
+  String get gameVersionUnavailable;
+
+  /// No description provided for @gameBuildVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam build {version}'**
+  String gameBuildVersion(String version);
+
+  /// No description provided for @gameVersionMismatchShort.
+  ///
+  /// In en, this message translates to:
+  /// **'backup invalid for the current game version'**
+  String get gameVersionMismatchShort;
+
+  /// No description provided for @patchVersionChangedBeforeInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'The game version changed after the existing patch was installed. Uninstall the existing patch and validate the game files in Steam before installing another patch.'**
+  String get patchVersionChangedBeforeInstall;
+
+  /// No description provided for @patchBackupInvalidatedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Game version changed'**
+  String get patchBackupInvalidatedTitle;
+
+  /// No description provided for @patchBackupInvalidatedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch was installed for build {installed}, but the current build is {current}. FlSteamLua removed files added by this patch and kept existing game files unchanged because the old-version backup is no longer safe. Validate the game files in Steam to restore updated originals.'**
+  String patchBackupInvalidatedMessage(String installed, String current);
+
+  /// No description provided for @bindGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Bind game'**
+  String get bindGame;
+
+  /// No description provided for @boundGame.
+  ///
+  /// In en, this message translates to:
+  /// **'{game} · AppID {appId}'**
+  String boundGame(String game, String appId);
+
+  /// No description provided for @bindGameToManagePatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Bind a game to manage patches'**
+  String get bindGameToManagePatches;
+
+  /// No description provided for @bindGameToManagePatchesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch installation, conflict checks, backups, and uninstall records belong to one installed game.'**
+  String get bindGameToManagePatchesDescription;
+
+  /// No description provided for @gameDirectoryRequiredForPatchManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Game directory required'**
+  String get gameDirectoryRequiredForPatchManager;
+
+  /// No description provided for @gameDirectoryRequiredForPatchManagerDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch manager cannot install or uninstall files until this game has a local installation directory.'**
+  String get gameDirectoryRequiredForPatchManagerDescription;
+
+  /// No description provided for @installedPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed patches'**
+  String get installedPatches;
+
+  /// No description provided for @noInstalledPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No patch from this manager is currently installed.'**
+  String get noInstalledPatches;
+
+  /// No description provided for @installedAtLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed {date}'**
+  String installedAtLabel(String date);
+
+  /// No description provided for @patchArchives.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded archives'**
+  String get patchArchives;
+
+  /// No description provided for @noDownloadedPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No downloaded patches'**
+  String get noDownloadedPatches;
+
+  /// No description provided for @noDownloadedPatchesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Download a patch from this game\'s patch download page first.'**
+  String get noDownloadedPatchesDescription;
 
   /// No description provided for @searchFiles.
   ///
@@ -3582,12 +3898,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This archive contains manifests only. Import it from the library.'**
   String get thisArchiveContainsManifestsOnlyImportItFromTheLibrary;
-
-  /// No description provided for @installPatch.
-  ///
-  /// In en, this message translates to:
-  /// **'Install patch'**
-  String get installPatch;
 
   /// No description provided for @restorePatchBackup.
   ///
@@ -4714,6 +5024,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Source: online-fix.me'**
   String get sourceOnlineFixMe;
+
+  /// No description provided for @onlineFixPatchSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Online patches (OnlineFix)'**
+  String get onlineFixPatchSource;
 
   /// No description provided for @fixActions.
   ///
@@ -10500,6 +10816,294 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View changelog history'**
   String get viewChangelogHistory;
+
+  /// No description provided for @gamePatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Game patches'**
+  String get gamePatches;
+
+  /// No description provided for @acquirePatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Get patches'**
+  String get acquirePatches;
+
+  /// No description provided for @localPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Local patches'**
+  String get localPatches;
+
+  /// No description provided for @launchPatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Launch patches'**
+  String get launchPatches;
+
+  /// No description provided for @patchCatalogSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch catalog'**
+  String get patchCatalogSource;
+
+  /// No description provided for @patchSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch source'**
+  String get patchSource;
+
+  /// No description provided for @patchRelatedTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Related tools'**
+  String get patchRelatedTools;
+
+  /// No description provided for @patchUnbound.
+  ///
+  /// In en, this message translates to:
+  /// **'Unbound'**
+  String get patchUnbound;
+
+  /// No description provided for @patchBindConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Bind “{patch}” to {game} (AppID {appId})? Verify the source instructions before choosing a game.'**
+  String patchBindConfirmation(String patch, String game, String appId);
+
+  /// No description provided for @patchImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import package'**
+  String get patchImport;
+
+  /// No description provided for @patchRemoveDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove download'**
+  String get patchRemoveDownload;
+
+  /// No description provided for @patchRemoveDownloadConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this managed download? Installed files and their restore snapshots are kept.'**
+  String get patchRemoveDownloadConfirmation;
+
+  /// No description provided for @patchNotDirectlyInstallable.
+  ///
+  /// In en, this message translates to:
+  /// **'This file can be downloaded and managed, but cannot be installed directly.'**
+  String get patchNotDirectlyInstallable;
+
+  /// No description provided for @patchNoGameDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a game to browse its catalog. Local and unbound downloads remain available in Local patches.'**
+  String get patchNoGameDownloads;
+
+  /// No description provided for @patchCatalogFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch catalog could not be loaded.'**
+  String get patchCatalogFailed;
+
+  /// No description provided for @patchTargetBuild.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch target build'**
+  String get patchTargetBuild;
+
+  /// No description provided for @patchUnknownCompatibility.
+  ///
+  /// In en, this message translates to:
+  /// **'Compatibility unknown — confirm the package is suitable for this game.'**
+  String get patchUnknownCompatibility;
+
+  /// No description provided for @patchArchiveRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Package root'**
+  String get patchArchiveRoot;
+
+  /// No description provided for @patchArchiveRootHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to map the full package to the game directory.'**
+  String get patchArchiveRootHint;
+
+  /// No description provided for @patchInstallOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation options'**
+  String get patchInstallOptions;
+
+  /// No description provided for @patchPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview file changes'**
+  String get patchPreview;
+
+  /// No description provided for @patchPathMapping.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} → {target}'**
+  String patchPathMapping(String source, String target);
+
+  /// No description provided for @patchPackageRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Package root'**
+  String get patchPackageRoot;
+
+  /// No description provided for @patchWillRemoveFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to remove'**
+  String get patchWillRemoveFiles;
+
+  /// No description provided for @patchWillRestoreFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to restore'**
+  String get patchWillRestoreFiles;
+
+  /// No description provided for @patchWillReapplyFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files restored from other patches'**
+  String get patchWillReapplyFiles;
+
+  /// No description provided for @patchWillPreserveFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified files to keep'**
+  String get patchWillPreserveFiles;
+
+  /// No description provided for @patchAffectedInstallations.
+  ///
+  /// In en, this message translates to:
+  /// **'Affected installed patches'**
+  String get patchAffectedInstallations;
+
+  /// No description provided for @patchRestoreIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some files were kept because they changed after installation or the game build changed. Verify game files if originals still need to be restored.'**
+  String get patchRestoreIncomplete;
+
+  /// No description provided for @patchRecoveryRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch recovery needs attention'**
+  String get patchRecoveryRequired;
+
+  /// No description provided for @patchRecoveryRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry recovery'**
+  String get patchRecoveryRetry;
+
+  /// No description provided for @patchAlreadyInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'This package version is already installed.'**
+  String get patchAlreadyInstalled;
+
+  /// No description provided for @patchTargetChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The target game changed. Create a new preview before installing.'**
+  String get patchTargetChanged;
+
+  /// No description provided for @patchDownloadedForGame.
+  ///
+  /// In en, this message translates to:
+  /// **'{game} · AppID {appId}'**
+  String patchDownloadedForGame(String game, String appId);
+
+  /// No description provided for @patchOnlineFixBindingNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.'**
+  String get patchOnlineFixBindingNotice;
+
+  /// No description provided for @goldbergDeploymentTargets.
+  ///
+  /// In en, this message translates to:
+  /// **'Goldberg deployment targets'**
+  String get goldbergDeploymentTargets;
+
+  /// No description provided for @goldbergConfigurationLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration location'**
+  String get goldbergConfigurationLocation;
+
+  /// No description provided for @goldbergRestoreConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore configuration'**
+  String get goldbergRestoreConfiguration;
+
+  /// No description provided for @goldbergRestoreConfigurationConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the configuration files to their state before editing with FlSteamLua?'**
+  String get goldbergRestoreConfigurationConfirm;
+
+  /// No description provided for @goldbergDeployedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Deployed: {version}'**
+  String goldbergDeployedVersion(String version);
+
+  /// No description provided for @goldbergCachedVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded: {version}'**
+  String goldbergCachedVersion(String version);
+
+  /// No description provided for @goldbergSelectTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the Steam API directory to configure.'**
+  String get goldbergSelectTarget;
+
+  /// No description provided for @goldbergNoDeployment.
+  ///
+  /// In en, this message translates to:
+  /// **'Not deployed to this game'**
+  String get goldbergNoDeployment;
+
+  /// No description provided for @goldbergPreviewDeployment.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview deployment'**
+  String get goldbergPreviewDeployment;
+
+  /// No description provided for @goldbergNoApiFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No Steam API DLLs found in this game directory.'**
+  String get goldbergNoApiFiles;
+
+  /// No description provided for @goldbergInvalidIds.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter positive DLC and depot IDs separated by commas or spaces.'**
+  String get goldbergInvalidIds;
+
+  /// No description provided for @goldbergInvalidJsonDefinitions.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements and stats must be arrays; items and default_items must be JSON objects.'**
+  String get goldbergInvalidJsonDefinitions;
+
+  /// No description provided for @patchOnlineFixSource.
+  ///
+  /// In en, this message translates to:
+  /// **'OnlineFix'**
+  String get patchOnlineFixSource;
 }
 
 class _AppLocalizationsDelegate

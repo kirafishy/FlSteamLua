@@ -4,51 +4,217 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
-
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-
 import '../../core/app_paths.dart';
+import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
+import '../library/kv1.dart';
 
-class PatchBackup {
-  const PatchBackup({
-    required this.id,
+const managedPatchManifestFileName = '.flsteamlua-patches.json';
+
+bool supportsPatchArchive(String path, {String? password}) {
+  final lower = path.toLowerCase();
+  if (RegExp(r'(?:\.part\d+\.rar$|\.\d{3}$|\.z\d+$|\.r\d+$)').hasMatch(lower)) {
+    return false;
+  }
+  if (lower.endsWith('.zip') ||
+      lower.endsWith('.tar') ||
+      lower.endsWith('.tar.gz') ||
+      lower.endsWith('.tgz')) {
+    return true;
+  }
+  if (password != null && password.isNotEmpty) return false;
+  return Platform.isWindows && lower.endsWith('.7z');
+}
+
+class PatchTarget {
+  const PatchTarget({
+    required this.appId,
     required this.directory,
-    required this.gameDirectory,
-    required this.createdAt,
-    required this.files,
-    this.restored = false,
+    required this.gameVersion,
+    this.manifestPath,
   });
-  final String id;
-  final String directory;
-  final String gameDirectory;
-  final DateTime createdAt;
+  final int appId;
+  final String directory, gameVersion;
+  final String? manifestPath;
+}
+
+class PatchArchivePreview {
+  const PatchArchivePreview({
+    required this.replacedFiles,
+    required this.addedFiles,
+    required this.conflictFiles,
+    required this.totalBytes,
+    this.removedFiles = const [],
+    this.restoredFiles = const [],
+    this.reappliedFiles = const [],
+    this.preservedFiles = const [],
+    this.affectedInstallations = const [],
+  });
+  final List<String> replacedFiles,
+      addedFiles,
+      conflictFiles,
+      removedFiles,
+      restoredFiles,
+      reappliedFiles,
+      preservedFiles;
+  final List<ManagedPatchInstallation> affectedInstallations;
+  final int totalBytes;
+  int get fileCount => replacedFiles.length + addedFiles.length;
+}
+
+class ManagedPatchInstallation {
+  const ManagedPatchInstallation({
+    required this.id,
+    required this.downloadId,
+    required this.archivePath,
+    required this.archiveSha256,
+    required this.kind,
+    required this.gameVersion,
+    required this.installedAt,
+    required this.files,
+    this.buildId,
+    this.label,
+    this.archiveRoot,
+  });
+  final String id, downloadId, archivePath, archiveSha256, kind, gameVersion;
+  final String? buildId, label, archiveRoot;
+  final DateTime installedAt;
   final List<String> files;
-  final bool restored;
+}
+
+class PatchInstallPlan {
+  PatchInstallPlan._(
+    this.target,
+    this.preview,
+    this.kind,
+    this.buildId,
+    this.archiveRoot,
+    this.label,
+    this.isNoOp,
+    this._operation,
+    this._installation,
+    this._payload,
+    this._originals,
+    this._archivePath,
+    this._archiveDigest,
+  );
+  final PatchTarget target;
+  final PatchArchivePreview preview;
+  final String kind;
+  final String? buildId, archiveRoot, label;
+  final bool isNoOp;
+  final _Operation _operation;
+  final _Installation _installation;
+  final Map<String, Uint8List> _payload, _originals;
+  final String? _archivePath, _archiveDigest;
+}
+
+class PatchUninstallPlan {
+  PatchUninstallPlan._(
+    this.target,
+    this.installation,
+    this.restoredFiles,
+    this.removedFiles,
+    this.reappliedFiles,
+    this.preservedFiles,
+    this.versionChanged,
+    this._operation,
+  );
+  final PatchTarget target;
+  final ManagedPatchInstallation installation;
+  final List<String> restoredFiles,
+      removedFiles,
+      reappliedFiles,
+      preservedFiles;
+  final bool versionChanged;
+  final _Operation _operation;
+}
+
+class PatchInstallResult {
+  const PatchInstallResult({
+    required this.installation,
+    required this.backedUpFiles,
+    required this.addedFiles,
+    this.preservedFiles = 0,
+    this.isNoOp = false,
+    this.cleanupPending = false,
+  });
+  final ManagedPatchInstallation installation;
+  final int backedUpFiles, addedFiles, preservedFiles;
+  final bool isNoOp, cleanupPending;
+}
+
+class PatchUninstallResult {
+  const PatchUninstallResult({
+    required this.restoredFiles,
+    required this.removedFiles,
+    required this.reappliedFiles,
+    required this.staleBackups,
+    this.preservedFiles = 0,
+    this.versionChanged = false,
+    this.cleanupPending = false,
+  });
+  final int restoredFiles,
+      removedFiles,
+      reappliedFiles,
+      staleBackups,
+      preservedFiles;
+  final bool versionChanged, cleanupPending;
+  bool get backupInvalidated => versionChanged || staleBackups > 0;
+}
+
+class PatchVersionChangedException implements Exception {
+  const PatchVersionChangedException();
+  @override
+  String toString() =>
+      'The patch Build does not match the game, or installed patches belong to a previous Build.';
+}
+
+class PatchPlanChangedException implements Exception {
+  const PatchPlanChangedException();
+  @override
+  String toString() =>
+      'The game, package, or installation records changed after preview. Prepare a new preview.';
+}
+
+class PatchRecoveryRequiredException implements Exception {
+  const PatchRecoveryRequiredException();
+  @override
+  String toString() => 'An interrupted patch operation needs recovery.';
 }
 
 typedef PatchFileWriter =
     Future<void> Function(File destination, List<int> bytes);
+
+enum PatchTransactionPhase { beforeCommit, afterCommit, beforeCleanup }
+
+typedef PatchTransactionHook =
+    Future<void> Function(PatchTransactionPhase phase);
 
 class PatchingService {
   PatchingService({
     required this.paths,
     required this.settings,
     PatchFileWriter? fileWriter,
+    this.transactionHook,
   }) : _write = fileWriter ?? _writeFile;
   final AppPaths paths;
   final SettingsStore settings;
   final PatchFileWriter _write;
-  final Set<String> _activeDirectories = {};
-
+  final PatchTransactionHook? transactionHook;
+  static final Set<String> _activeDirectories = {};
+  bool isOperating(PatchTarget target) =>
+      _activeDirectories.contains(_identity(p.absolute(target.directory)));
+  static int _sequence = 0;
+  static String _newId() =>
+      '${DateTime.now().toUtc().microsecondsSinceEpoch}-${_sequence++}';
   static Future<void> _writeFile(File destination, List<int> bytes) async {
     await destination.parent.create(recursive: true);
-    final temporary = File(
-      '${destination.path}.flsteamlua-${DateTime.now().microsecondsSinceEpoch}.tmp',
-    );
+    final temporary = File('${destination.path}.flsteamlua-${_newId()}.tmp');
     try {
       await temporary.writeAsBytes(bytes, flush: true);
       await temporary.rename(destination.path);
@@ -57,141 +223,1174 @@ class PatchingService {
     }
   }
 
-  Future<PatchBackup> installFiles(
-    String gameDirectory,
-    Map<String, Uint8List> files, {
-    TaskContext? context,
-  }) async {
-    final root = p.normalize(p.absolute(gameDirectory));
-    if (!await Directory(root).exists()) {
-      throw FileSystemException('Game directory does not exist', root);
-    }
-    if (!_activeDirectories.add(root.toLowerCase())) {
-      throw StateError('Another patch operation is running for this game');
-    }
-    String? backupRoot;
-    final entries = <Map<String, Object?>>[];
-    try {
-      if (files.isEmpty) throw const FormatException('Patch contains no files');
-      for (final relative in files.keys) {
-        validateArchivePath(relative);
-        await _rejectLinks(root, relative);
-      }
-      final id = '${DateTime.now().toUtc().microsecondsSinceEpoch}';
-      backupRoot = p.join(_backupBase(root), id);
-      await Directory(p.join(backupRoot, 'files')).create(recursive: true);
-      final created = DateTime.now().toUtc();
-      final manifest = <String, Object?>{
-        'version': 1,
-        'id': id,
-        'gameDirectory': root,
-        'createdAt': created.toIso8601String(),
-        'state': 'installing',
-        'entries': entries,
-      };
-      for (final item in files.entries) {
-        context?.checkCancelled();
-        final relative = validateArchivePath(item.key);
-        final destination = File(p.join(root, relative));
-        final existed = await destination.exists();
-        final previous = existed ? await destination.readAsBytes() : null;
-        if (previous != null) {
-          final saved = File(p.join(backupRoot, 'files', relative));
-          await saved.parent.create(recursive: true);
-          await saved.writeAsBytes(previous, flush: true);
-        }
-        entries.add({
-          'path': relative,
-          'existed': existed,
-          'installedSha256': sha256.convert(item.value).toString(),
-        });
-        // Persist the undo record before replacing the corresponding game file.
-        await _saveManifest(backupRoot, manifest);
-        await _write(destination, item.value);
-        context?.report(
-          'Installed ${entries.length}/${files.length}: $relative',
-          entries.length / files.length,
-        );
-      }
-      manifest['state'] = 'installed';
-      await _saveManifest(backupRoot, manifest);
-      return PatchBackup(
-        id: id,
-        directory: backupRoot,
-        gameDirectory: root,
-        createdAt: created,
-        files: files.keys.toList(),
+  Future<PatchTarget> resolveTarget(GameEntry game) async {
+    if (game.installPath == null) throw StateError('The game is not installed');
+    final root = await _existingGameRoot(game.installPath!);
+    final roots = <String>{
+      ?game.libraryPath,
+      if (settings.steamPath.trim().isNotEmpty) settings.steamPath,
+      p.dirname(p.dirname(root)),
+    };
+    for (final library in roots) {
+      final file = File(
+        p.join(library, 'steamapps', 'appmanifest_${game.appId}.acf'),
       );
-    } catch (error, stack) {
-      if (backupRoot != null) {
-        try {
-          await _undo(root, backupRoot, entries);
-          final file = File(p.join(backupRoot, 'manifest.json'));
-          if (await file.exists()) {
-            final manifest =
-                jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-            manifest['state'] = 'rolledBack';
-            await _saveManifest(backupRoot, manifest);
-          }
-        } catch (rollbackError) {
-          throw FileSystemException(
-            'Patch failed ($error); rollback failed ($rollbackError). Backup: $backupRoot',
+      if (!await file.exists()) continue;
+      return PatchTarget(
+        appId: game.appId,
+        directory: root,
+        gameVersion: await _readBuild(file.path, game.appId),
+        manifestPath: file.path,
+      );
+    }
+    throw StateError('The installed game Build is unavailable');
+  }
+
+  static Future<String> _readBuild(String path, int appId) async {
+    final values = Kv1.parse(await File(path).readAsString());
+    final state = values.entries
+        .where((e) => e.key.toLowerCase() == 'appstate')
+        .firstOrNull
+        ?.value;
+    if (state is! Map) {
+      throw const FormatException('Invalid Steam app manifest');
+    }
+    final normalized = {
+      for (final e in state.entries)
+        e.key.toString().toLowerCase(): e.value.toString().trim(),
+    };
+    if (normalized['appid'] != '$appId' ||
+        (normalized['buildid'] ?? '').isEmpty) {
+      throw const FormatException(
+        'Steam app manifest identity or Build is missing',
+      );
+    }
+    return normalized['buildid']!;
+  }
+
+  Future<PatchInstallPlan> prepareArchive(
+    PatchTarget target,
+    String archivePath, {
+    required String downloadId,
+    required String archiveSha256,
+    required String kind,
+    String? buildId,
+    String? password,
+    String? archiveRoot,
+    String? label,
+  }) async {
+    final selectedRoot =
+        archiveRoot == null || archiveRoot.isEmpty || archiveRoot == '.'
+        ? null
+        : validateArchivePath(archiveRoot);
+    final payload = await _readPreparedArchive(
+      archivePath,
+      expectedSha256: archiveSha256.toLowerCase(),
+      password: password,
+      archiveRoot: selectedRoot,
+    );
+    return _prepare(
+      target,
+      payload.files,
+      downloadId: downloadId,
+      contentDigest: archiveSha256.toLowerCase(),
+      fileDigests: payload.digests,
+      kind: kind,
+      buildId: buildId,
+      label: label,
+      archivePath: p.absolute(archivePath),
+      archiveRoot: selectedRoot,
+    );
+  }
+
+  Future<PatchInstallPlan> prepareFiles(
+    PatchTarget target,
+    Map<String, Uint8List> files, {
+    required String downloadId,
+    required String kind,
+    String? buildId,
+    String? label,
+  }) async {
+    final normalized = _normalizeFiles(files, copyContent: true);
+    return _prepare(
+      target,
+      normalized,
+      downloadId: downloadId,
+      contentDigest: _filesDigest(normalized),
+      kind: kind,
+      buildId: buildId,
+      label: label,
+    );
+  }
+
+  Future<PatchInstallPlan> _prepare(
+    PatchTarget target,
+    Map<String, Uint8List> raw, {
+    required String downloadId,
+    required String contentDigest,
+    required String kind,
+    Map<String, String>? fileDigests,
+    String? buildId,
+    String? label,
+    String? archivePath,
+    String? archiveRoot,
+  }) async {
+    await _validateTarget(target);
+    await _requireRecovered(target.directory);
+    if (downloadId.isEmpty || kind.isEmpty) {
+      throw const FormatException('Patch resource identity is required');
+    }
+    if (buildId != null &&
+        buildId.isNotEmpty &&
+        buildId != target.gameVersion) {
+      throw const PatchVersionChangedException();
+    }
+    final files = _normalizeFiles(raw, copyContent: fileDigests == null);
+    final payload = {for (final e in files.entries) _identity(e.key): e.value};
+    final snapshot = await _readManifestSnapshot(
+      target.directory,
+      appId: target.appId,
+    );
+    final previous = snapshot.$1;
+    final operation = _Operation(
+      previous?.copy() ?? _Manifest(target.appId),
+      snapshot.$2,
+    );
+    final manifest = operation.next;
+    if (manifest.installations.any(
+      (e) => e.gameVersion != target.gameVersion,
+    )) {
+      throw const PatchVersionChangedException();
+    }
+    final old = manifest.installations
+        .where((e) => e.downloadId == downloadId)
+        .firstOrNull;
+    final isNoOp =
+        old != null &&
+        old.archiveSha256 == contentDigest &&
+        old.archiveRoot == archiveRoot &&
+        _sameFiles(old.deployed, files, fileDigests);
+    final originals = <String, Uint8List>{};
+    final snapshotId = _newId();
+    final deployed = <String, _Deployed>{};
+    final added = <String>[],
+        replaced = <String>[],
+        conflicts = <String>[],
+        preserved = <String>[];
+    final affected = <_Installation>{};
+    for (final e in files.entries) {
+      final identity = _identity(e.key);
+      final original = manifest.originals[identity];
+      final display = original?.path ?? e.key;
+      final state = await _fileState(target.directory, display);
+      operation.before[identity] = state;
+      (state.digest == null ? added : replaced).add(display);
+      final owners = manifest.installations.where(
+        (item) => item.deployed.containsKey(identity),
+      );
+      if (owners.isNotEmpty) {
+        conflicts.add(display);
+        affected.addAll(owners);
+      }
+      final currentOwner = owners.lastOrNull;
+      if (!isNoOp &&
+          currentOwner != null &&
+          state.digest != currentOwner.deployed[identity]!.digest) {
+        preserved.add(display);
+        continue;
+      }
+      deployed[identity] = _Deployed(
+        display,
+        fileDigests?[_identity(e.key)] ?? _hash(e.value),
+        p.join(
+          'deployments',
+          snapshotId,
+          '${_hash(utf8.encode(identity))}.bin',
+        ),
+      );
+      if (original == null) {
+        final backup = state.digest == null
+            ? null
+            : p.join(
+                'originals',
+                '$snapshotId-${_hash(utf8.encode(identity))}.bin',
+              );
+        manifest.originals[identity] = _Original(
+          display,
+          target.gameVersion,
+          state.digest,
+          backup,
+        );
+        if (backup != null) {
+          originals[backup] = await File(
+            p.join(target.directory, display),
+          ).readAsBytes();
+        }
+      }
+    }
+    final installation = isNoOp
+        ? old
+        : _Installation(
+            id: old?.id ?? _newId(),
+            downloadId: downloadId,
+            archivePath: archivePath ?? '',
+            archiveSha256: contentDigest,
+            kind: kind,
+            gameVersion: target.gameVersion,
+            installedAt: DateTime.now().toUtc(),
+            deployed: deployed,
+            buildId: buildId,
+            label: label,
+            archiveRoot: archiveRoot,
+          );
+    final affectedIds = <String>{...deployed.keys, ...?old?.deployed.keys};
+    for (final identity in affectedIds) {
+      operation.before[identity] ??= await _fileState(
+        target.directory,
+        manifest.originals[identity]!.path,
+      );
+    }
+    if (!isNoOp) {
+      if (old == null) {
+        manifest.installations.add(installation);
+      } else {
+        manifest.installations[manifest.installations.indexOf(old)] =
+            installation;
+      }
+    }
+    await _changes(
+      target,
+      previous ?? _Manifest(target.appId),
+      operation,
+      affectedIds,
+    );
+    for (final entry in installation.deployed.entries) {
+      if (!isNoOp &&
+          manifest.owner(entry.key)?.id == installation.id &&
+          operation.before[entry.key]!.digest != entry.value.digest) {
+        operation.writes[entry.value.path] = payload[entry.key]!;
+      }
+    }
+    preserved.addAll(operation.preserved.where((e) => !preserved.contains(e)));
+    added.removeWhere((path) => !operation.writes.containsKey(path));
+    replaced.removeWhere((path) => !operation.writes.containsKey(path));
+    _pruneOriginalRecords(manifest);
+    return PatchInstallPlan._(
+      target,
+      PatchArchivePreview(
+        replacedFiles: List.unmodifiable(replaced..sort()),
+        addedFiles: List.unmodifiable(added..sort()),
+        conflictFiles: List.unmodifiable(conflicts..sort()),
+        totalBytes: files.values.fold(0, (sum, b) => sum + b.length),
+        removedFiles: List.unmodifiable(operation.deletes.toList()..sort()),
+        restoredFiles: List.unmodifiable(operation.restored),
+        reappliedFiles: List.unmodifiable(operation.reapplied),
+        preservedFiles: List.unmodifiable(preserved..sort()),
+        affectedInstallations: List.unmodifiable(
+          affected.map((e) => e.toPublic()),
+        ),
+      ),
+      kind,
+      buildId,
+      archiveRoot,
+      label,
+      isNoOp,
+      operation,
+      installation,
+      {
+        for (final e in files.entries)
+          if (deployed.containsKey(_identity(e.key))) _identity(e.key): e.value,
+      },
+      originals,
+      archivePath,
+      archivePath == null ? null : contentDigest,
+    );
+  }
+
+  Future<PatchInstallResult> executeInstall(
+    PatchInstallPlan plan, {
+    TaskContext? context,
+  }) => _coordinate(plan.target, () async {
+    await _checkPlan(plan.target, plan._operation);
+    if (plan._archivePath != null &&
+        await _digest(File(plan._archivePath)) != plan._archiveDigest) {
+      throw const PatchPlanChangedException();
+    }
+    if (plan.isNoOp) {
+      return PatchInstallResult(
+        installation: plan._installation.toPublic(),
+        backedUpFiles: 0,
+        addedFiles: 0,
+        isNoOp: true,
+      );
+    }
+    final pending = await _commit(
+      plan.target,
+      plan._operation,
+      context: context,
+      persist: () async {
+        for (final e in plan._originals.entries) {
+          await _writeBackup(plan.target.directory, e.key, e.value);
+        }
+        for (final e in plan._installation.deployed.entries) {
+          await _writeBackup(
+            plan.target.directory,
+            e.value.snapshot,
+            plan._payload[e.key]!,
           );
         }
+      },
+    );
+    return PatchInstallResult(
+      installation: plan._installation.toPublic(),
+      backedUpFiles: plan._originals.length,
+      addedFiles: plan.preview.addedFiles.length,
+      preservedFiles: plan.preview.preservedFiles.length,
+      cleanupPending: pending,
+    );
+  });
+  Future<PatchUninstallPlan> prepareUninstall(
+    PatchTarget target,
+    String installationId,
+  ) async {
+    await _validateTarget(target);
+    await _requireRecovered(target.directory);
+    final snapshot = await _readManifestSnapshot(
+      target.directory,
+      appId: target.appId,
+    );
+    final previous = snapshot.$1;
+    if (previous == null) {
+      throw StateError('No installed patch manifest was found');
+    }
+    final installation = previous.installations
+        .where((e) => e.id == installationId)
+        .firstOrNull;
+    if (installation == null) throw StateError('Installed patch was not found');
+    final next = previous.copy()
+      ..installations.removeWhere((e) => e.id == installationId);
+    final operation = _Operation(next, snapshot.$2);
+    for (final e in installation.deployed.entries) {
+      operation.before[e.key] = await _fileState(
+        target.directory,
+        e.value.path,
+      );
+    }
+    await _changes(
+      target,
+      previous,
+      operation,
+      installation.deployed.keys.toSet(),
+    );
+    _pruneOriginalRecords(next);
+    return PatchUninstallPlan._(
+      target,
+      installation.toPublic(),
+      List.unmodifiable(operation.restored),
+      List.unmodifiable(operation.deletes.toList()..sort()),
+      List.unmodifiable(operation.reapplied),
+      List.unmodifiable(operation.preserved),
+      installation.gameVersion != target.gameVersion,
+      operation,
+    );
+  }
+
+  Future<PatchUninstallResult> executeUninstall(
+    PatchUninstallPlan plan, {
+    TaskContext? context,
+  }) => _coordinate(plan.target, () async {
+    await _checkPlan(plan.target, plan._operation);
+    final pending = await _commit(
+      plan.target,
+      plan._operation,
+      context: context,
+    );
+    return PatchUninstallResult(
+      restoredFiles: plan.restoredFiles.length,
+      removedFiles: plan.removedFiles.length,
+      reappliedFiles: plan.reappliedFiles.length,
+      preservedFiles: plan.preservedFiles.length,
+      staleBackups: plan.versionChanged ? plan.preservedFiles.length : 0,
+      versionChanged: plan.versionChanged,
+      cleanupPending: pending,
+    );
+  });
+  Future<void> _changes(
+    PatchTarget target,
+    _Manifest previous,
+    _Operation op,
+    Set<String> identities,
+  ) async {
+    for (final identity in identities) {
+      final oldOwner = previous.owner(identity);
+      final newOwner = op.next.owner(identity);
+      final original =
+          op.next.originals[identity] ?? previous.originals[identity]!;
+      final display = original.path;
+      final current = op.before[identity]!.digest;
+      final oldDigest = oldOwner?.deployed[identity]?.digest ?? original.digest;
+      if (current != oldDigest) {
+        op.preserved.add(display);
+        continue;
       }
-      Error.throwWithStackTrace(error, stack);
-    } finally {
-      _activeDirectories.remove(root.toLowerCase());
+      if (oldOwner?.id == newOwner?.id &&
+          oldOwner?.deployed[identity]?.digest ==
+              newOwner?.deployed[identity]?.digest) {
+        continue;
+      }
+      final versionChanged =
+          oldOwner != null && oldOwner.gameVersion != target.gameVersion;
+      if (newOwner != null) {
+        if (versionChanged) {
+          op.preserved.add(display);
+          continue;
+        }
+        final deployed = newOwner.deployed[identity]!;
+        if (current == deployed.digest) continue;
+        // New deployments are supplied by executeInstall from immutable plan bytes.
+        if (previous.installations.any(
+          (e) => e.deployed[identity]?.snapshot == deployed.snapshot,
+        )) {
+          op.writes[display] = await _readBackup(
+            target.directory,
+            deployed.snapshot,
+            deployed.digest,
+            op.sources,
+          );
+          op.reapplied.add(display);
+        }
+      } else if (original.digest == null) {
+        if (current != null) op.deletes.add(display);
+      } else if (versionChanged || original.gameVersion != target.gameVersion) {
+        op.preserved.add(display);
+      } else {
+        op.writes[display] = await _readBackup(
+          target.directory,
+          original.backup!,
+          original.digest!,
+          op.sources,
+        );
+        op.restored.add(display);
+      }
     }
   }
 
+  Future<List<ManagedPatchInstallation>> installedPatches(
+    String gameDirectory, {
+    int? appId,
+  }) async {
+    final root = await _existingGameRoot(gameDirectory);
+    final manifest = await _readManifest(root, appId: appId);
+    return [
+      for (final e in manifest?.installations ?? <_Installation>[])
+        e.toPublic(),
+    ]..sort((a, b) => b.installedAt.compareTo(a.installedAt));
+  }
+
+  // Recovery is explicit and takes the same directory ownership as mutations.
+  Future<void> recover(PatchTarget target) => _coordinate(target, () async {
+    final folder = Directory(
+      p.join(_backupBase(target.directory), 'transactions'),
+    );
+    if (await folder.exists()) {
+      final transactions = await folder.list(followLinks: false).toList();
+      for (final entity in transactions) {
+        if (entity is! Directory) {
+          throw const FormatException('Invalid patch transaction storage');
+        }
+        final journal = File(p.join(entity.path, 'transaction.json'));
+        // No game writes precede a complete atomic journal.
+        if (!await journal.exists()) {
+          await entity.delete(recursive: true);
+          continue;
+        }
+        final transaction = _Transaction.fromJson(
+          jsonDecode(await journal.readAsString()),
+        );
+        final manifest = await _readManifest(
+          target.directory,
+          appId: target.appId,
+        );
+        final committed =
+            manifest?.commitId == transaction.id ||
+            await File(p.join(entity.path, 'committed')).exists();
+        if (!committed) {
+          await _rollback(target.directory, entity.path, transaction);
+        }
+        await entity.delete(recursive: true);
+      }
+    }
+    final manifest = await _readManifest(target.directory, appId: target.appId);
+    await _pruneBackups(target.directory, manifest ?? _Manifest(target.appId));
+    if (manifest != null && manifest.installations.isEmpty) {
+      await _manifestFile(target.directory).delete();
+    }
+  });
+  Future<T> _coordinate<T>(
+    PatchTarget target,
+    Future<T> Function() operation,
+  ) async {
+    final key = _identity(p.absolute(target.directory));
+    if (!_activeDirectories.add(key)) {
+      throw StateError('Another patch operation is running for this game');
+    }
+    try {
+      return await operation();
+    } finally {
+      _activeDirectories.remove(key);
+    }
+  }
+
+  Future<void> _validateTarget(PatchTarget target) async {
+    if (target.appId <= 0 || target.gameVersion.isEmpty) {
+      throw const FormatException(
+        'A game identity and installed Build are required',
+      );
+    }
+    await _existingGameRoot(target.directory);
+    if (target.manifestPath != null &&
+        await _readBuild(target.manifestPath!, target.appId) !=
+            target.gameVersion) {
+      throw const PatchPlanChangedException();
+    }
+  }
+
+  Future<void> _requireRecovered(String root) async {
+    final folder = Directory(p.join(_backupBase(root), 'transactions'));
+    if (await folder.exists() &&
+        !(await folder.list(followLinks: false).isEmpty)) {
+      throw const PatchRecoveryRequiredException();
+    }
+  }
+
+  Future<void> _checkPlan(PatchTarget target, _Operation op) async {
+    await _validateTarget(target);
+    await _requireRecovered(target.directory);
+    if (await _manifestDigest(target.directory) != op.manifestDigest) {
+      throw const PatchPlanChangedException();
+    }
+    for (final state in op.before.values) {
+      if ((await _fileState(target.directory, state.path)).digest !=
+          state.digest) {
+        throw const PatchPlanChangedException();
+      }
+    }
+    for (final e in op.sources.entries) {
+      if (await _digest(File(e.key)) != e.value) {
+        throw const PatchPlanChangedException();
+      }
+    }
+  }
+
+  Future<bool> _commit(
+    PatchTarget target,
+    _Operation op, {
+    TaskContext? context,
+    Future<void> Function()? persist,
+  }) async {
+    final root = target.directory;
+    final id = _newId();
+    final folder = Directory(p.join(_backupBase(root), 'transactions', id));
+    final entries = <_Undo>[];
+    final previousManifest = await _manifestFile(root).exists()
+        ? await _manifestFile(root).readAsBytes()
+        : null;
+    var journalReady = false, committed = false;
+    try {
+      context?.checkCancelled();
+      await folder.create(recursive: true);
+      for (final relative in {...op.writes.keys, ...op.deletes}) {
+        final state = op.before[_identity(relative)]!;
+        final undoPath = '${_hash(utf8.encode(_identity(relative)))}.bin';
+        if (state.digest != null) {
+          final bytes = await _readVerifiedBytes(
+            File(p.join(root, relative)),
+            state.digest!,
+            _PatchReadFailure.planChanged,
+          );
+          await _writeFile(File(p.join(folder.path, undoPath)), bytes);
+        }
+        entries.add(_Undo(relative, state.digest, undoPath));
+      }
+      final transaction = _Transaction(id, entries, previousManifest);
+      await _writeFile(
+        File(p.join(folder.path, 'transaction.json')),
+        utf8.encode(jsonEncode(transaction.toJson())),
+      );
+      journalReady = true;
+      await persist?.call();
+      var done = 0;
+      final total = op.writes.length + op.deletes.length;
+      for (final e in op.writes.entries) {
+        context?.checkCancelled();
+        await _rejectLinks(root, e.key);
+        await _write(File(p.join(root, e.key)), e.value);
+        context?.reportProgress(
+          '${++done}/$total: ${e.key}',
+          total == 0 ? 1 : done / total,
+        );
+      }
+      for (final relative in op.deletes) {
+        context?.checkCancelled();
+        await _rejectLinks(root, relative);
+        await File(p.join(root, relative)).delete();
+        context?.reportProgress('${++done}/$total: $relative', done / total);
+      }
+      context?.checkCancelled();
+      await transactionHook?.call(PatchTransactionPhase.beforeCommit);
+      op.next.commitId = id;
+      await _writeFile(
+        _manifestFile(root),
+        utf8.encode(
+          const JsonEncoder.withIndent('  ').convert(op.next.toJson()),
+        ),
+      );
+      committed = true;
+      await transactionHook?.call(PatchTransactionPhase.afterCommit);
+      await _writeFile(File(p.join(folder.path, 'committed')), const []);
+      await transactionHook?.call(PatchTransactionPhase.beforeCleanup);
+      await _pruneBackups(root, op.next);
+      await folder.delete(recursive: true);
+      if (op.next.installations.isEmpty) await _manifestFile(root).delete();
+      return false;
+    } catch (error, stack) {
+      // Manifest replacement commits. Cleanup failure cannot undo success.
+      if (committed) return true;
+      if (journalReady) {
+        try {
+          await _rollback(
+            root,
+            folder.path,
+            _Transaction(id, entries, previousManifest),
+          );
+        } catch (rollback) {
+          throw FileSystemException(
+            'Patch failed ($error); recovery failed ($rollback). Recovery: ${folder.path}',
+          );
+        }
+      }
+      if (await folder.exists()) await folder.delete(recursive: true);
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
+
+  Future<void> _rollback(
+    String root,
+    String folder,
+    _Transaction transaction,
+  ) async {
+    final bytes = <String, Uint8List>{};
+    for (final e in transaction.entries) {
+      await _rejectLinks(root, e.path);
+      if (e.digest != null) {
+        final file = File(p.join(folder, e.backup));
+        bytes[e.path] = await _readVerifiedBytes(
+          file,
+          e.digest!,
+          _PatchReadFailure.recoveryChecksum,
+        );
+      }
+    }
+    for (final e in transaction.entries.reversed) {
+      if (e.digest != null) {
+        await _writeFile(File(p.join(root, e.path)), bytes[e.path]!);
+      } else {
+        final file = File(p.join(root, e.path));
+        if (await file.exists()) await file.delete();
+      }
+    }
+    if (transaction.previousManifest == null) {
+      final file = _manifestFile(root);
+      if (await file.exists()) await file.delete();
+    } else {
+      await _writeFile(_manifestFile(root), transaction.previousManifest!);
+    }
+  }
+
+  Future<void> _writeBackup(String root, String relative, Uint8List bytes) =>
+      _writeFile(File(p.join(_backupBase(root), relative)), bytes);
+  Future<Uint8List> _readBackup(
+    String root,
+    String relative,
+    String digest,
+    Map<String, String> sources,
+  ) async {
+    final file = File(p.join(_backupBase(root), validateArchivePath(relative)));
+    final bytes = await _readVerifiedBytes(
+      file,
+      digest,
+      _PatchReadFailure.snapshotChecksum,
+    );
+    sources[file.path] = digest;
+    return bytes;
+  }
+
+  Future<void> _pruneBackups(String root, _Manifest manifest) async {
+    final retained = <String>{
+      for (final original in manifest.originals.values)
+        if (original.backup != null) _identity(original.backup!),
+      for (final install in manifest.installations)
+        for (final file in install.deployed.values) _identity(file.snapshot),
+    };
+    for (final name in ['originals', 'deployments']) {
+      final folder = Directory(p.join(_backupBase(root), name));
+      if (!await folder.exists()) continue;
+      await for (final entity in folder.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is Link) {
+          throw const FormatException('Patch storage contains a link');
+        }
+        if (entity is File &&
+            !retained.contains(
+              _identity(p.relative(entity.path, from: _backupBase(root))),
+            )) {
+          await entity.delete();
+        }
+      }
+    }
+  }
+
+  static void _pruneOriginalRecords(_Manifest manifest) =>
+      manifest.originals.removeWhere((key, _) => manifest.owner(key) == null);
   String _backupBase(String root) => paths.file(
     p.join(
       'backups',
       'patches',
-      sha256
-          .convert(utf8.encode(root.toLowerCase()))
-          .toString()
-          .substring(0, 24),
+      _hash(utf8.encode(_identity(p.absolute(root)))).substring(0, 24),
     ),
   );
+  File _manifestFile(String root) =>
+      File(p.join(root, managedPatchManifestFileName));
+  Future<String?> _manifestDigest(String root) async =>
+      await _manifestFile(root).exists() ? _digest(_manifestFile(root)) : null;
+  Future<_Manifest?> _readManifest(String root, {int? appId}) async =>
+      (await _readManifestSnapshot(root, appId: appId)).$1;
+  Future<(_Manifest?, String?)> _readManifestSnapshot(
+    String root, {
+    int? appId,
+  }) async {
+    await _rejectLinks(root, managedPatchManifestFileName);
+    final file = _manifestFile(root);
+    if (!await file.exists()) return (null, null);
+    final bytes = await file.readAsBytes();
+    final manifest = _Manifest.fromJson(jsonDecode(utf8.decode(bytes)));
+    if (appId != null && manifest.appId != appId) {
+      throw StateError('The installed patch belongs to another game');
+    }
+    return (manifest, _hash(bytes));
+  }
 
-  static Future<void> _undo(
-    String root,
-    String backupRoot,
-    List<Map<String, Object?>> entries,
-  ) async {
-    for (final entry in entries.reversed) {
-      final relative = validateArchivePath(entry['path'] as String);
-      await _rejectLinks(root, relative);
-      final destination = File(p.join(root, relative));
-      if (entry['existed'] == true) {
-        final original = File(p.join(backupRoot, 'files', relative));
-        if (!await original.exists()) {
-          throw FileSystemException(
-            'Original backup file is missing',
-            original.path,
-          );
+  Future<String> _existingGameRoot(String raw) async {
+    final root = p.normalize(p.absolute(raw));
+    if (!await Directory(root).exists()) {
+      throw FileSystemException('Game directory does not exist', root);
+    }
+    await _rejectLinks(root, managedPatchManifestFileName);
+    return root;
+  }
+
+  static Future<_FileState> _fileState(String root, String relative) async {
+    await _rejectLinks(root, relative);
+    final type = await FileSystemEntity.type(
+      p.join(root, relative),
+      followLinks: false,
+    );
+    if (type != FileSystemEntityType.notFound &&
+        type != FileSystemEntityType.file) {
+      throw FileSystemException(
+        'Patch destination is not a regular file',
+        relative,
+      );
+    }
+    return _FileState(
+      relative,
+      type == FileSystemEntityType.notFound
+          ? null
+          : await _digest(File(p.join(root, relative))),
+    );
+  }
+
+  static Map<String, Uint8List> _normalizeFiles(
+    Map<String, Uint8List> raw, {
+    bool copyContent = true,
+  }) {
+    if (raw.isEmpty) throw const FormatException('Patch contains no files');
+    final files = <String, Uint8List>{};
+    final identities = <String>{};
+    for (final e in raw.entries) {
+      final relative = validateArchivePath(e.key);
+      final key = _identity(relative);
+      if (key == _identity(managedPatchManifestFileName) ||
+          !identities.add(key)) {
+        throw const FormatException('Duplicate or reserved patch path');
+      }
+      files[relative] = copyContent
+          ? Uint8List.fromList(e.value).asUnmodifiableView()
+          : e.value.asUnmodifiableView();
+    }
+    for (final name in identities) {
+      var parent = p.dirname(name);
+      while (parent != '.') {
+        if (identities.contains(parent)) {
+          throw const FormatException('Patch file conflicts with a directory');
         }
-        await destination.parent.create(recursive: true);
-        await original.copy(destination.path);
-      } else if (await destination.exists()) {
-        await destination.delete();
+        parent = p.dirname(parent);
       }
     }
+    return files;
   }
 
-  static Future<void> _saveManifest(
-    String directory,
-    Map<String, Object?> manifest,
-  ) async {
-    final temporary = File(p.join(directory, 'manifest.json.tmp'));
-    await temporary.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(manifest),
-      flush: true,
+  static bool _sameFiles(
+    Map<String, _Deployed> deployed,
+    Map<String, Uint8List> files,
+    Map<String, String>? fileDigests,
+  ) =>
+      deployed.length == files.length &&
+      files.entries.every(
+        (e) =>
+            deployed[_identity(e.key)]?.digest ==
+            (fileDigests?[_identity(e.key)] ?? _hash(e.value)),
+      );
+  static String _filesDigest(Map<String, Uint8List> files) {
+    final entries = files.entries.toList()
+      ..sort((a, b) => _identity(a.key).compareTo(_identity(b.key)));
+    return _hash(
+      utf8.encode(
+        jsonEncode([
+          for (final e in entries) [_identity(e.key), _hash(e.value)],
+        ]),
+      ),
     );
-    await temporary.rename(p.join(directory, 'manifest.json'));
   }
+}
+
+String _identity(String path) => p.normalize(path).toLowerCase();
+String _hash(List<int> bytes) => sha256.convert(bytes).toString();
+const _patchBackgroundWorkThreshold = 4 * 1024 * 1024;
+
+Future<String> _digest(File file) async {
+  if (await file.length() < _patchBackgroundWorkThreshold) {
+    return _digestFile(file.path);
+  }
+  return Isolate.run(() => _digestFile(file.path));
+}
+
+Future<String> _digestFile(String path) async =>
+    (await sha256.bind(File(path).openRead()).first).toString();
+
+enum _PatchReadFailure { planChanged, recoveryChecksum, snapshotChecksum }
+
+Future<Uint8List> _readVerifiedBytes(
+  File file,
+  String expectedDigest,
+  _PatchReadFailure failure,
+) async {
+  final path = file.path;
+  if (await file.length() < _patchBackgroundWorkThreshold) {
+    return _readVerifiedBytesOnWorker(path, expectedDigest, failure);
+  }
+  return Isolate.run(
+    () => _readVerifiedBytesOnWorker(path, expectedDigest, failure),
+  );
+}
+
+Future<Uint8List> _readVerifiedBytesOnWorker(
+  String path,
+  String expectedDigest,
+  _PatchReadFailure failure,
+) async {
+  final bytes = await File(path).readAsBytes();
+  if (_hash(bytes) == expectedDigest) return bytes;
+  switch (failure) {
+    case _PatchReadFailure.planChanged:
+      throw const PatchPlanChangedException();
+    case _PatchReadFailure.recoveryChecksum:
+      throw FileSystemException('Recovery checksum mismatch', path);
+    case _PatchReadFailure.snapshotChecksum:
+      throw FileSystemException('Patch snapshot checksum mismatch', path);
+  }
+}
+
+class _FileState {
+  const _FileState(this.path, this.digest);
+  final String path;
+  final String? digest;
+}
+
+class _Operation {
+  _Operation(this.next, this.manifestDigest);
+  final _Manifest next;
+  final String? manifestDigest;
+  final before = <String, _FileState>{};
+  final writes = <String, Uint8List>{};
+  final deletes = <String>{};
+  final sources = <String, String>{};
+  final restored = <String>[], reapplied = <String>[], preserved = <String>[];
+}
+
+class _Original {
+  const _Original(this.path, this.gameVersion, this.digest, this.backup);
+  final String path, gameVersion;
+  final String? digest, backup;
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'gameVersion': gameVersion,
+    'digest': digest,
+    'backup': backup,
+  };
+  factory _Original.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        v['path'] is! String ||
+        v['gameVersion'] is! String ||
+        (v['digest'] != null &&
+            (v['digest'] is! String || v['backup'] is! String))) {
+      throw const FormatException('Invalid original file record');
+    }
+    return _Original(
+      validateArchivePath(v['path']),
+      v['gameVersion'],
+      _validDigest(v['digest']),
+      v['backup'] == null ? null : validateArchivePath(v['backup']),
+    );
+  }
+}
+
+class _Deployed {
+  const _Deployed(this.path, this.digest, this.snapshot);
+  final String path, digest, snapshot;
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'digest': digest,
+    'snapshot': snapshot,
+  };
+  factory _Deployed.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        v['path'] is! String ||
+        v['snapshot'] is! String ||
+        v['digest'] == null) {
+      throw const FormatException('Invalid deployment snapshot');
+    }
+    return _Deployed(
+      validateArchivePath(v['path']),
+      _validDigest(v['digest'])!,
+      validateArchivePath(v['snapshot']),
+    );
+  }
+}
+
+class _Installation {
+  const _Installation({
+    required this.id,
+    required this.downloadId,
+    required this.archivePath,
+    required this.archiveSha256,
+    required this.kind,
+    required this.gameVersion,
+    required this.installedAt,
+    required this.deployed,
+    this.buildId,
+    this.label,
+    this.archiveRoot,
+  });
+  final String id, downloadId, archivePath, archiveSha256, kind, gameVersion;
+  final DateTime installedAt;
+  final Map<String, _Deployed> deployed;
+  final String? buildId, label, archiveRoot;
+  ManagedPatchInstallation toPublic() => ManagedPatchInstallation(
+    id: id,
+    downloadId: downloadId,
+    archivePath: archivePath,
+    archiveSha256: archiveSha256,
+    kind: kind,
+    gameVersion: gameVersion,
+    installedAt: installedAt,
+    files: List.unmodifiable(deployed.values.map((e) => e.path)),
+    buildId: buildId,
+    label: label,
+    archiveRoot: archiveRoot,
+  );
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'downloadId': downloadId,
+    'archivePath': archivePath,
+    'archiveSha256': archiveSha256,
+    'kind': kind,
+    'gameVersion': gameVersion,
+    'installedAt': installedAt.toIso8601String(),
+    'deployed': {for (final e in deployed.entries) e.key: e.value.toJson()},
+    'buildId': buildId,
+    'label': label,
+    'archiveRoot': archiveRoot,
+  };
+  factory _Installation.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        [
+          'id',
+          'downloadId',
+          'archivePath',
+          'kind',
+          'gameVersion',
+          'installedAt',
+        ].any((k) => v[k] is! String) ||
+        v['deployed'] is! Map<String, dynamic> ||
+        v['archiveSha256'] == null ||
+        DateTime.tryParse(v['installedAt']) == null ||
+        [
+          'buildId',
+          'label',
+          'archiveRoot',
+        ].any((k) => v[k] != null && v[k] is! String)) {
+      throw const FormatException('Invalid patch installation');
+    }
+    final deployed = <String, _Deployed>{};
+    for (final value in (v['deployed'] as Map<String, dynamic>).values) {
+      final file = _Deployed.fromJson(value);
+      if (deployed.containsKey(_identity(file.path))) {
+        throw const FormatException('Duplicate deployed identity');
+      }
+      deployed[_identity(file.path)] = file;
+    }
+    return _Installation(
+      id: v['id'],
+      downloadId: v['downloadId'],
+      archivePath: v['archivePath'],
+      archiveSha256: _validDigest(v['archiveSha256'])!,
+      kind: v['kind'],
+      gameVersion: v['gameVersion'],
+      installedAt: DateTime.parse(v['installedAt']),
+      deployed: deployed,
+      buildId: v['buildId'],
+      label: v['label'],
+      archiveRoot: v['archiveRoot'],
+    );
+  }
+}
+
+class _Manifest {
+  _Manifest(
+    this.appId, {
+    this.commitId,
+    Map<String, _Original>? originals,
+    List<_Installation>? installations,
+  }) : originals = originals ?? {},
+       installations = installations ?? [];
+  final int appId;
+  String? commitId;
+  final Map<String, _Original> originals;
+  final List<_Installation> installations;
+  _Installation? owner(String id) =>
+      installations.where((e) => e.deployed.containsKey(id)).lastOrNull;
+  _Manifest copy() => _Manifest(
+    appId,
+    commitId: commitId,
+    originals: Map.of(originals),
+    installations: List.of(installations),
+  );
+  Map<String, Object?> toJson() => {
+    'version': 4,
+    'appId': appId,
+    'commitId': commitId,
+    'originals': {for (final e in originals.entries) e.key: e.value.toJson()},
+    'installations': [for (final e in installations) e.toJson()],
+  };
+  factory _Manifest.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        v['version'] != 4 ||
+        v['appId'] is! int ||
+        v['appId'] <= 0 ||
+        v['originals'] is! Map<String, dynamic> ||
+        v['installations'] is! List ||
+        (v['commitId'] != null && v['commitId'] is! String)) {
+      throw const FormatException('Invalid managed patch manifest');
+    }
+    final originals = <String, _Original>{};
+    for (final value in (v['originals'] as Map<String, dynamic>).values) {
+      final file = _Original.fromJson(value);
+      if (originals.containsKey(_identity(file.path))) {
+        throw const FormatException('Duplicate original identity');
+      }
+      originals[_identity(file.path)] = file;
+    }
+    final installs = [
+      for (final value in v['installations']) _Installation.fromJson(value),
+    ];
+    final ids = <String>{}, resources = <String>{};
+    for (final item in installs) {
+      if (!ids.add(item.id) ||
+          !resources.add(item.downloadId) ||
+          item.deployed.keys.any((key) => !originals.containsKey(key))) {
+        throw const FormatException('Inconsistent installation records');
+      }
+    }
+    return _Manifest(
+      v['appId'],
+      commitId: v['commitId'],
+      originals: originals,
+      installations: installs,
+    );
+  }
+}
+
+class _Undo {
+  const _Undo(this.path, this.digest, this.backup);
+  final String path, backup;
+  final String? digest;
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'digest': digest,
+    'backup': backup,
+  };
+  factory _Undo.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        v['path'] is! String ||
+        v['backup'] is! String) {
+      throw const FormatException('Invalid recovery entry');
+    }
+    return _Undo(
+      validateArchivePath(v['path']),
+      _validDigest(v['digest']),
+      validateArchivePath(v['backup']),
+    );
+  }
+}
+
+class _Transaction {
+  const _Transaction(this.id, this.entries, this.previousManifest);
+  final String id;
+  final List<_Undo> entries;
+  final Uint8List? previousManifest;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'entries': [for (final e in entries) e.toJson()],
+    'previousManifest': previousManifest == null
+        ? null
+        : base64Encode(previousManifest!),
+  };
+  factory _Transaction.fromJson(dynamic v) {
+    if (v is! Map<String, dynamic> ||
+        v['id'] is! String ||
+        v['entries'] is! List ||
+        (v['previousManifest'] != null && v['previousManifest'] is! String)) {
+      throw const FormatException('Invalid recovery journal');
+    }
+    return _Transaction(
+      v['id'],
+      [for (final e in v['entries']) _Undo.fromJson(e)],
+      v['previousManifest'] == null
+          ? null
+          : base64Decode(v['previousManifest']),
+    );
+  }
+}
+
+String? _validDigest(dynamic v) {
+  if (v == null) return null;
+  if (v is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(v)) {
+    throw const FormatException('Invalid SHA256 digest');
+  }
+  return v;
 }
 
 String validateArchivePath(String raw) {
@@ -244,7 +1443,42 @@ Future<void> _rejectLinks(String root, String relative) async {
   }
 }
 
-Future<Map<String, Uint8List>> readArchiveFiles(String archivePath) async {
+Future<Map<String, Uint8List>> readArchiveFiles(
+  String archivePath, {
+  String? password,
+  String? archiveRoot,
+}) async {
+  await _validateArchiveFile(archivePath);
+  return Isolate.run(
+    () => _readArchiveFilesOnWorker(archivePath, password, archiveRoot),
+  );
+}
+
+Future<({Map<String, Uint8List> files, Map<String, String> digests})>
+_readPreparedArchive(
+  String archivePath, {
+  required String expectedSha256,
+  String? password,
+  String? archiveRoot,
+}) async {
+  await _validateArchiveFile(archivePath);
+  return Isolate.run(() async {
+    final raw = await _readArchiveFilesOnWorker(
+      archivePath,
+      password,
+      archiveRoot,
+      expectedSha256: expectedSha256,
+    );
+    final files = PatchingService._normalizeFiles(raw, copyContent: false);
+    final digests = {
+      for (final entry in files.entries)
+        _identity(entry.key): _hash(entry.value),
+    };
+    return (files: files, digests: digests);
+  });
+}
+
+Future<void> _validateArchiveFile(String archivePath) async {
   final file = File(archivePath);
   if (!await file.exists()) {
     throw FileSystemException('Archive does not exist', archivePath);
@@ -252,26 +1486,54 @@ Future<Map<String, Uint8List>> readArchiveFiles(String archivePath) async {
   if (await file.length() > 1024 * 1024 * 1024) {
     throw const FormatException('Archive exceeds 1 GiB limit');
   }
-  final extension = p.extension(archivePath).toLowerCase();
-  if (extension == '.7z' || extension == '.rar') {
-    return _readWithSystemTar(archivePath);
-  }
-  final bytes = await file.readAsBytes();
-  return Isolate.run(() => _decodeArchive(archivePath, bytes));
 }
 
-Map<String, Uint8List> _decodeArchive(String path, Uint8List bytes) {
+Future<Map<String, Uint8List>> _readArchiveFilesOnWorker(
+  String archivePath,
+  String? password,
+  String? archiveRoot, {
+  String? expectedSha256,
+}) async {
+  final file = File(archivePath);
+  if (p.extension(archivePath).toLowerCase() == '.7z') {
+    if (password != null && password.isNotEmpty) {
+      throw const FormatException(
+        'Encrypted 7z/RAR archives are not supported',
+      );
+    }
+    if (expectedSha256 != null &&
+        await _digestFile(file.path) != expectedSha256) {
+      throw const FormatException('Patch archive changed after download');
+    }
+    return _mapArchiveRoot(await _readWithSystemTar(archivePath), archiveRoot);
+  }
+  final bytes = await file.readAsBytes();
+  if (expectedSha256 != null &&
+      sha256.convert(bytes).toString() != expectedSha256) {
+    throw const FormatException('Patch archive changed after download');
+  }
+  return _mapArchiveRoot(
+    _decodeArchive(archivePath, bytes, password),
+    archiveRoot,
+  );
+}
+
+Map<String, Uint8List> _decodeArchive(
+  String path,
+  Uint8List bytes,
+  String? password,
+) {
   final lower = path.toLowerCase();
   final Archive archive;
   if (lower.endsWith('.zip')) {
-    archive = ZipDecoder().decodeBytes(bytes, verify: true);
+    archive = ZipDecoder().decodeBytes(bytes, verify: true, password: password);
   } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
     archive = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(bytes));
   } else if (lower.endsWith('.tar')) {
     archive = TarDecoder().decodeBytes(bytes);
   } else {
     throw const FormatException(
-      'Supported patch archives: zip, 7z, rar, tar, tar.gz',
+      'Supported patch archives: zip, 7z, tar, tar.gz',
     );
   }
   final files = <String, Uint8List>{};
@@ -292,21 +1554,28 @@ Map<String, Uint8List> _decodeArchive(String path, Uint8List bytes) {
     }
     files[name] = entry.content;
   }
-  return _stripSingleRoot(files);
+  return files;
 }
 
-Map<String, Uint8List> _stripSingleRoot(Map<String, Uint8List> files) {
-  var result = files;
-  while (result.isNotEmpty &&
-      result.keys.every((name) => p.split(name).length > 1)) {
-    final first = p.split(result.keys.first).first;
-    if (!result.keys.every((name) => p.split(name).first == first)) break;
-    result = {
-      for (final entry in result.entries)
-        p.joinAll(p.split(entry.key).skip(1)): entry.value,
-    };
+Map<String, Uint8List> _mapArchiveRoot(
+  Map<String, Uint8List> files,
+  String? archiveRoot,
+) {
+  if (archiveRoot == null || archiveRoot.isEmpty || archiveRoot == '.') {
+    return files;
   }
-  return result;
+  final root = validateArchivePath(archiveRoot);
+  final prefix = '${root.toLowerCase()}${p.separator}';
+  final mapped = <String, Uint8List>{};
+  for (final entry in files.entries) {
+    if (entry.key.toLowerCase().startsWith(prefix)) {
+      mapped[entry.key.substring(root.length + 1)] = entry.value;
+    }
+  }
+  if (mapped.isEmpty) {
+    throw const FormatException('Selected archive root contains no files');
+  }
+  return mapped;
 }
 
 Future<Map<String, Uint8List>> _readWithSystemTar(String archivePath) async {
@@ -395,7 +1664,7 @@ Future<Map<String, Uint8List>> _readWithSystemTar(String archivePath) async {
       result[validateArchivePath(p.relative(entity.path, from: temp.path))] =
           await entity.readAsBytes();
     }
-    return _stripSingleRoot(result);
+    return result;
   } finally {
     await temp.delete(recursive: true);
   }

@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
+import '../../platform/desktop/folder_launcher.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
@@ -196,7 +196,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     if (path == null || path.isEmpty) return;
     final directory = Directory(p.dirname(path));
     await directory.create(recursive: true);
-    await launchUrl(Uri.directory(directory.path));
+    await openFolder(directory.path);
   }
 
   String _size(int bytes) {

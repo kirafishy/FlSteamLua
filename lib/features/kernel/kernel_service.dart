@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
@@ -204,6 +205,7 @@ class KernelService extends ChangeNotifier {
     LocalTomlBuilderRunner? localTomlBuilderRunner,
     String? dedicatedRoot,
     this.createDedicatedShortcut,
+    this.removeDedicatedShortcut,
   }) : _client = client ?? NetworkHttpClient(settings: settings),
        _ownsClient = client == null,
        _isSteamRunning = isSteamRunning ?? _steamRunning,
@@ -220,10 +222,12 @@ class KernelService extends ChangeNotifier {
   final SettingsStore settings;
   final http.Client _client;
   final bool _ownsClient;
+  late final DownloadManager _downloads = DownloadManager(_client);
   final Future<bool> Function() _isSteamRunning;
   final KernelFileWriter _fileWriter;
   final String _dedicatedRoot;
   final Future<String> Function()? createDedicatedShortcut;
+  final Future<void> Function()? removeDedicatedShortcut;
   final ManifestCodeSourceProvider _manifestCodeSources;
   final ManifestRequestCodeResolver _resolveManifestRequestCode;
   final LocalTomlBuilderRunner _localTomlBuilderRunner;
@@ -421,9 +425,8 @@ class KernelService extends ChangeNotifier {
             _isUnderRoot(from, to)) {
           throw FileSystemException('Installation roots overlap', to);
         }
-        await _normalizeKernelConfigForMigration(
+        final migratedConfig = await _kernelConfigForMigration(
           from,
-          currentMode: current,
           targetMode: mode,
         );
         const extraFiles = {
@@ -453,12 +456,19 @@ class KernelService extends ChangeNotifier {
         }
 
         await Directory(to).create(recursive: true);
-        final replacementNames = {...files, ...directoryNames};
+        final replacementNames = {
+          ...files,
+          ...directoryNames,
+          'opensteamtool.toml',
+        };
         final migrationBackup = await _backupMigrationTarget(
           to,
           replacementNames,
           context: context,
         );
+        Directory? stagedSource;
+        final movedFiles = <String>[];
+        final movedDirectories = <String>[];
         try {
           context?.report('Migrating kernel files');
           for (final name in files) {
@@ -508,26 +518,56 @@ class KernelService extends ChangeNotifier {
               );
             }
           }
-        } catch (_) {
-          await _restoreMigrationTarget(to, replacementNames, migrationBackup);
-          rethrow;
-        }
-        try {
+          final config = File(p.join(to, 'opensteamtool.toml'));
+          if (await Directory(config.path).exists()) {
+            await Directory(config.path).delete(recursive: true);
+          }
+          await _atomicBytes(config, utf8.encode(migratedConfig));
+          context?.checkCancelled();
+          if (files.isNotEmpty || directoryNames.isNotEmpty) {
+            stagedSource = await Directory(
+              from,
+            ).createTemp('.flsteamlua-install-mode-');
+          }
           for (final name in files) {
             context?.checkCancelled();
-            await File(p.join(from, name)).delete();
+            final staged = File(p.join(stagedSource!.path, name));
+            await staged.parent.create(recursive: true);
+            await File(p.join(from, name)).rename(staged.path);
+            movedFiles.add(name);
           }
           for (final name in directoryNames) {
             context?.checkCancelled();
-            await Directory(p.join(from, name)).delete(recursive: true);
+            await Directory(
+              p.join(from, name),
+            ).rename(p.join(stagedSource!.path, name));
+            movedDirectories.add(name);
           }
+          context?.checkCancelled();
+          await settings.set('kernelInstallMode', mode.name);
         } catch (_) {
+          if (stagedSource != null) {
+            for (final name in movedDirectories.reversed) {
+              await Directory(
+                p.join(stagedSource.path, name),
+              ).rename(p.join(from, name));
+            }
+            for (final name in movedFiles.reversed) {
+              await File(
+                p.join(stagedSource.path, name),
+              ).rename(p.join(from, name));
+            }
+            await stagedSource.delete(recursive: true);
+          }
+          await _restoreMigrationTarget(to, replacementNames, migrationBackup);
           rethrow;
         }
 
-        await settings.set('kernelInstallMode', mode.name);
-        await _syncInstallationModeFlag();
+        if (stagedSource != null) {
+          await stagedSource.delete(recursive: true);
+        }
         if (mode == KernelInstallMode.steamDirectory) {
+          await removeDedicatedShortcut?.call();
           final launchConfig = File(p.join(dedicatedRoot, 'launch.ini'));
           if (await launchConfig.exists()) await launchConfig.delete();
         }
@@ -628,14 +668,21 @@ class KernelService extends ChangeNotifier {
     }
   }
 
-  Future<void> _normalizeKernelConfigForMigration(
+  Future<String> _kernelConfigForMigration(
     String root, {
-    required KernelInstallMode currentMode,
     required KernelInstallMode targetMode,
   }) async {
     final config = KernelConfig(root);
-    if (!await config.file.exists()) return;
-    final document = config.readSync();
+    final bytes = await config.file.exists()
+        ? await config.file.readAsBytes()
+        : <int>[];
+    final hasBom =
+        bytes.length >= 3 &&
+        bytes[0] == 0xef &&
+        bytes[1] == 0xbb &&
+        bytes[2] == 0xbf;
+    final original = '${hasBom ? '\uFEFF' : ''}${utf8.decode(bytes)}';
+    final document = KernelConfig.decode(original);
     final luaTable = document['lua'];
     final raw = luaTable is Map ? luaTable['paths'] : null;
     if (raw != null && raw is! List) {
@@ -658,13 +705,10 @@ class KernelService extends ChangeNotifier {
       }
     }
     final implicit = p.normalize(p.join(root, 'config', 'lua'));
-    if (currentMode == KernelInstallMode.dedicatedDirectory &&
-        targetMode == KernelInstallMode.steamDirectory) {
-      paths.removeWhere((path) => p.equals(path, implicit));
-    } else if (!paths.any((path) => p.equals(path, implicit))) {
+    if (!paths.any((path) => p.equals(path, implicit))) {
       paths.add(implicit);
     }
-    await config.update('lua', {'paths': paths});
+    var updated = KernelConfig.updateText(original, 'lua', {'paths': paths});
     final cloudTable = document['cloud'];
     final library = cloudTable is Map ? cloudTable['library'] : null;
     if (library is String && library.trim().isNotEmpty) {
@@ -672,11 +716,14 @@ class KernelService extends ChangeNotifier {
         p.isAbsolute(library) ? library : p.join(root, library),
       );
       if (p.equals(p.dirname(resolved), root) || _isUnderRoot(resolved, root)) {
-        await config.update('cloud', {
+        updated = KernelConfig.updateText(updated, 'cloud', {
           'library': p.relative(resolved, from: root),
         });
       }
     }
+    return KernelConfig.updateText(updated, 'diversion', {
+      'enabled': targetMode == KernelInstallMode.dedicatedDirectory,
+    });
   }
 
   Future<void> loadLocal() async {
@@ -1038,7 +1085,9 @@ class KernelService extends ChangeNotifier {
     TaskContext? context,
   }) async {
     if (isCached(package)) {
-      return package.copyWith(zipPath: _zipPath(package.id));
+      final cached = package.copyWith(zipPath: _zipPath(package.id));
+      context?.setOutputPath(cached.zipPath!);
+      return cached;
     }
     final uri = Uri.tryParse(package.downloadUrl ?? '');
     final expectedRepository = ReleaseRepository.parse(
@@ -1049,41 +1098,15 @@ class KernelService extends ChangeNotifier {
         'Kernel download must be from the subscribed repository releases',
       );
     }
-    context?.checkCancelled();
-    context?.report('Downloading ${package.version}', 0);
-    final response = await _client
-        .send(
-          http.Request('GET', uri)..headers.addAll(expectedRepository.headers),
-        )
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw HttpException(
-        'Kernel download HTTP ${response.statusCode}',
-        uri: uri,
-      );
-    }
-    if ((response.contentLength ?? 0) > _maxPackageBytes) {
-      throw const FormatException('Kernel ZIP exceeds 200 MB');
-    }
-    final bytes = <int>[];
-    final expectedBytes =
-        response.contentLength ??
-        (package.sizeBytes > 0 ? package.sizeBytes : null);
-    await for (final chunk in response.stream.timeout(
-      const Duration(seconds: 60),
-    )) {
-      context?.checkCancelled();
-      bytes.addAll(chunk);
-      if (bytes.length > _maxPackageBytes) {
-        throw const FormatException('Kernel ZIP exceeds 200 MB');
-      }
-      context?.report(
-        'Downloading ${package.version}',
-        expectedBytes == null || expectedBytes == 0
-            ? null
-            : bytes.length / expectedBytes,
-      );
-    }
+    final expectedBytes = package.sizeBytes > 0 ? package.sizeBytes : null;
+    final bytes = await _downloads.bytes(
+      uri,
+      task: context,
+      headers: expectedRepository.headers,
+      expectedBytes: expectedBytes,
+      maxBytes: _maxPackageBytes,
+      label: 'Downloading ${package.version}',
+    );
     await _decodePackageAsync(bytes);
     final digest = sha256.convert(bytes).toString();
     if (package.sha256Digest != null && package.sha256Digest != digest) {
@@ -1100,6 +1123,7 @@ class KernelService extends ChangeNotifier {
     );
     await _writeMeta(cached);
     _replacePackage(cached);
+    context?.setOutputPath(cached.zipPath!);
     notifyListeners();
     return cached;
   }

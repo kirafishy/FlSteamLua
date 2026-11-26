@@ -271,14 +271,9 @@ extension CloudBackupOperations on CloudService {
     );
     await _assertTarget(target);
     context?.checkCancelled();
+    final cloudRoot = p.join(_kernelRoot(), 'cloud_redirect');
     final cache = Directory(
-      p.join(
-        settings.steamPath,
-        'cloud_redirect',
-        'storage',
-        save.accountId,
-        '${save.appId}',
-      ),
+      p.join(cloudRoot, 'storage', save.accountId, '${save.appId}'),
     );
     try {
       final result = await _nativeRunner(
@@ -286,7 +281,7 @@ extension CloudBackupOperations on CloudService {
         provider: target.provider,
         accountId: save.accountId,
         appId: save.appId,
-        cloudRoot: p.join(settings.steamPath, 'cloud_redirect'),
+        cloudRoot: cloudRoot,
         context: context,
       );
       if (result['success'] != true ||
@@ -296,16 +291,7 @@ extension CloudBackupOperations on CloudService {
           result['local_file_count'] is! int) {
         throw StateError(_l10n.cloudSyncNotVerified);
       }
-      final local = File(
-        p.join(
-          settings.steamPath,
-          'cloud_redirect',
-          'storage',
-          save.accountId,
-          '${save.appId}',
-          'cn.cloudredirect',
-        ),
-      );
+      final local = File(p.join(cache.path, 'cn.cloudredirect'));
       if (!await local.exists() ||
           BigInt.tryParse((await local.readAsString()).trim()) !=
               BigInt.from(result['local_cn'] as int)) {
@@ -329,6 +315,7 @@ extension CloudBackupOperations on CloudService {
       );
       syncResults[save.id] = receipt;
       await settings.set('cloudSync:${save.id}', receipt.toJson());
+      context?.setOutputPath(cache.path);
       await _refreshAfterMutation(appId: save.appId);
       return receipt;
     } catch (_) {

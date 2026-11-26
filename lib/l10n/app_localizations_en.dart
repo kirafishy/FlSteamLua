@@ -1518,7 +1518,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchToolsDescription =>
-      'Patch archives are not installed generically. Inspect game files against Steam manifests or use the network patch downloader.';
+      'Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.';
 
   @override
   String get gameFileVerification => 'Game file verification';
@@ -1532,7 +1532,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get gamePatchDownloadDescription =>
-      'Download and extract a network patch package without installing it.';
+      'Download network patch archives, then install or uninstall them from the patch manager.';
 
   @override
   String get goldbergEmulator => 'Goldberg emulator';
@@ -1590,10 +1590,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This game has no entry in the configured network patch table.';
 
   @override
-  String get gamePatchDownloadFooter =>
-      'The downloaded archive is extracted to the application downloads folder. Nothing is copied into the game.';
-
-  @override
   String downloadingPatch(String label) {
     return 'Downloading $label';
   }
@@ -1630,6 +1626,209 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vbsPatch => 'VBS patch';
+
+  @override
+  String get vnsScript => 'VNS script';
+
+  @override
+  String get configurationScripts => 'Configuration scripts';
+
+  @override
+  String configurationScriptLabel(String label) {
+    return '$label · configuration script';
+  }
+
+  @override
+  String get vbsConfigurationScript => 'VBS';
+
+  @override
+  String get vnsConfigurationScript => 'VNS';
+
+  @override
+  String get virtualMachinePrerequisite =>
+      'Required before using a virtual-machine patch.';
+
+  @override
+  String get configurationScriptDescription =>
+      'A pre-run configuration script. It is not installed as a game patch.';
+
+  @override
+  String patchManifestVersion(String count) {
+    return '$count manifest versions from the patch source';
+  }
+
+  @override
+  String get lockPatchVersion => 'Lock patch version';
+
+  @override
+  String patchManifestLockConfirmation(String gameName, String changes) {
+    return 'Lock this patch\'s manifest versions in $gameName\'s Lua configuration? This will modify the game\'s Lua file.\n\n$changes';
+  }
+
+  @override
+  String patchManifestLockChange(
+    String depotId,
+    String currentVersion,
+    String targetVersion,
+  ) {
+    return 'Depot $depotId: currently locked to $currentVersion → will lock to $targetVersion';
+  }
+
+  @override
+  String get manifestVersionNotLocked => 'Not locked';
+
+  @override
+  String get patchManifestLockUnavailable =>
+      'A matching Lua file is required to lock manifest versions.';
+
+  @override
+  String get lockVersion => 'Lock version';
+
+  @override
+  String get lockingPatchVersion =>
+      'Locking the manifest versions from the patch source';
+
+  @override
+  String get patchVersionLocked =>
+      'The patch manifest versions were written to the Lua file.';
+
+  @override
+  String get downloadedPatches => 'Downloaded patches';
+
+  @override
+  String get downloadedPatchesDescription =>
+      'Install or uninstall downloaded patch archives for a bound game.';
+
+  @override
+  String get install => 'Install';
+
+  @override
+  String get installPatch => 'Install patch';
+
+  @override
+  String get patchInstallComplete =>
+      'The patch was installed and the original files were backed up.';
+
+  @override
+  String get patchPackage => 'Patch package';
+
+  @override
+  String patchFileCount(String count) {
+    return '$count files';
+  }
+
+  @override
+  String get installedPatchState => 'Installed';
+
+  @override
+  String get patchConflictTitle => 'Possible conflict';
+
+  @override
+  String patchConflictWarning(String count) {
+    return '$count files were already touched by an installed patch. Installing this archive may override its files.';
+  }
+
+  @override
+  String get patchWillReplaceFiles => 'Files to back up and replace';
+
+  @override
+  String get noFilesWillBeReplaced =>
+      'No existing game files will be replaced.';
+
+  @override
+  String get patchWillAddFiles => 'Files to add';
+
+  @override
+  String get noFilesWillBeAdded => 'This patch adds no new files.';
+
+  @override
+  String andMoreFiles(String count) {
+    return 'and $count more files';
+  }
+
+  @override
+  String get uninstallPatch => 'Uninstall patch';
+
+  @override
+  String get uninstallPatchConfirmation =>
+      'Restore the original files recorded by the patch manifest and remove files added by this patch?';
+
+  @override
+  String get patchUninstallComplete =>
+      'The patch was uninstalled and the recorded files were restored.';
+
+  @override
+  String get patchArchiveUnavailable =>
+      'The downloaded patch archive is no longer available.';
+
+  @override
+  String get gameVersionUnavailable =>
+      'The Steam build ID could not be read from appmanifest. Patch files cannot be changed safely without it.';
+
+  @override
+  String gameBuildVersion(String version) {
+    return 'Steam build $version';
+  }
+
+  @override
+  String get gameVersionMismatchShort =>
+      'backup invalid for the current game version';
+
+  @override
+  String get patchVersionChangedBeforeInstall =>
+      'The game version changed after the existing patch was installed. Uninstall the existing patch and validate the game files in Steam before installing another patch.';
+
+  @override
+  String get patchBackupInvalidatedTitle => 'Game version changed';
+
+  @override
+  String patchBackupInvalidatedMessage(String installed, String current) {
+    return 'The patch was installed for build $installed, but the current build is $current. FlSteamLua removed files added by this patch and kept existing game files unchanged because the old-version backup is no longer safe. Validate the game files in Steam to restore updated originals.';
+  }
+
+  @override
+  String get bindGame => 'Bind game';
+
+  @override
+  String boundGame(String game, String appId) {
+    return '$game · AppID $appId';
+  }
+
+  @override
+  String get bindGameToManagePatches => 'Bind a game to manage patches';
+
+  @override
+  String get bindGameToManagePatchesDescription =>
+      'Patch installation, conflict checks, backups, and uninstall records belong to one installed game.';
+
+  @override
+  String get gameDirectoryRequiredForPatchManager => 'Game directory required';
+
+  @override
+  String get gameDirectoryRequiredForPatchManagerDescription =>
+      'The patch manager cannot install or uninstall files until this game has a local installation directory.';
+
+  @override
+  String get installedPatches => 'Installed patches';
+
+  @override
+  String get noInstalledPatches =>
+      'No patch from this manager is currently installed.';
+
+  @override
+  String installedAtLabel(String date) {
+    return 'Installed $date';
+  }
+
+  @override
+  String get patchArchives => 'Downloaded archives';
+
+  @override
+  String get noDownloadedPatches => 'No downloaded patches';
+
+  @override
+  String get noDownloadedPatchesDescription =>
+      'Download a patch from this game\'s patch download page first.';
 
   @override
   String get searchFiles => 'Search files';
@@ -1964,9 +2163,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get thisArchiveContainsManifestsOnlyImportItFromTheLibrary =>
       'This archive contains manifests only. Import it from the library.';
-
-  @override
-  String get installPatch => 'Install patch';
 
   @override
   String get restorePatchBackup => 'Restore patch backup';
@@ -2588,6 +2784,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourceOnlineFixMe => 'Source: online-fix.me';
+
+  @override
+  String get onlineFixPatchSource => 'Online patches (OnlineFix)';
 
   @override
   String get fixActions => 'Fix actions';
@@ -5821,4 +6020,172 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewChangelogHistory => 'View changelog history';
+
+  @override
+  String get gamePatches => 'Game patches';
+
+  @override
+  String get acquirePatches => 'Get patches';
+
+  @override
+  String get localPatches => 'Local patches';
+
+  @override
+  String get launchPatches => 'Launch patches';
+
+  @override
+  String get patchCatalogSource => 'Patch catalog';
+
+  @override
+  String get patchSource => 'Patch source';
+
+  @override
+  String get patchRelatedTools => 'Related tools';
+
+  @override
+  String get patchUnbound => 'Unbound';
+
+  @override
+  String patchBindConfirmation(String patch, String game, String appId) {
+    return 'Bind “$patch” to $game (AppID $appId)? Verify the source instructions before choosing a game.';
+  }
+
+  @override
+  String get patchImport => 'Import package';
+
+  @override
+  String get patchRemoveDownload => 'Remove download';
+
+  @override
+  String get patchRemoveDownloadConfirmation =>
+      'Remove this managed download? Installed files and their restore snapshots are kept.';
+
+  @override
+  String get patchNotDirectlyInstallable =>
+      'This file can be downloaded and managed, but cannot be installed directly.';
+
+  @override
+  String get patchNoGameDownloads =>
+      'Choose a game to browse its catalog. Local and unbound downloads remain available in Local patches.';
+
+  @override
+  String get patchCatalogFailed => 'The patch catalog could not be loaded.';
+
+  @override
+  String get patchTargetBuild => 'Patch target build';
+
+  @override
+  String get patchUnknownCompatibility =>
+      'Compatibility unknown — confirm the package is suitable for this game.';
+
+  @override
+  String get patchArchiveRoot => 'Package root';
+
+  @override
+  String get patchArchiveRootHint =>
+      'Leave empty to map the full package to the game directory.';
+
+  @override
+  String get patchInstallOptions => 'Installation options';
+
+  @override
+  String get patchPreview => 'Preview file changes';
+
+  @override
+  String patchPathMapping(String source, String target) {
+    return '$source → $target';
+  }
+
+  @override
+  String get patchPackageRoot => 'Package root';
+
+  @override
+  String get patchWillRemoveFiles => 'Files to remove';
+
+  @override
+  String get patchWillRestoreFiles => 'Files to restore';
+
+  @override
+  String get patchWillReapplyFiles => 'Files restored from other patches';
+
+  @override
+  String get patchWillPreserveFiles => 'Modified files to keep';
+
+  @override
+  String get patchAffectedInstallations => 'Affected installed patches';
+
+  @override
+  String get patchRestoreIncomplete =>
+      'Some files were kept because they changed after installation or the game build changed. Verify game files if originals still need to be restored.';
+
+  @override
+  String get patchRecoveryRequired => 'Patch recovery needs attention';
+
+  @override
+  String get patchRecoveryRetry => 'Retry recovery';
+
+  @override
+  String get patchAlreadyInstalled =>
+      'This package version is already installed.';
+
+  @override
+  String get patchTargetChanged =>
+      'The target game changed. Create a new preview before installing.';
+
+  @override
+  String patchDownloadedForGame(String game, String appId) {
+    return '$game · AppID $appId';
+  }
+
+  @override
+  String get patchOnlineFixBindingNotice =>
+      'OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.';
+
+  @override
+  String get goldbergDeploymentTargets => 'Goldberg deployment targets';
+
+  @override
+  String get goldbergConfigurationLocation => 'Configuration location';
+
+  @override
+  String get goldbergRestoreConfiguration => 'Restore configuration';
+
+  @override
+  String get goldbergRestoreConfigurationConfirm =>
+      'Restore the configuration files to their state before editing with FlSteamLua?';
+
+  @override
+  String goldbergDeployedVersion(String version) {
+    return 'Deployed: $version';
+  }
+
+  @override
+  String goldbergCachedVersion(String version) {
+    return 'Downloaded: $version';
+  }
+
+  @override
+  String get goldbergSelectTarget =>
+      'Choose the Steam API directory to configure.';
+
+  @override
+  String get goldbergNoDeployment => 'Not deployed to this game';
+
+  @override
+  String get goldbergPreviewDeployment => 'Preview deployment';
+
+  @override
+  String get goldbergNoApiFiles =>
+      'No Steam API DLLs found in this game directory.';
+
+  @override
+  String get goldbergInvalidIds =>
+      'Enter positive DLC and depot IDs separated by commas or spaces.';
+
+  @override
+  String get goldbergInvalidJsonDefinitions =>
+      'Achievements and stats must be arrays; items and default_items must be JSON objects.';
+
+  @override
+  String get patchOnlineFixSource => 'OnlineFix';
 }

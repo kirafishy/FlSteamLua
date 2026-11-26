@@ -22,6 +22,7 @@ import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
+import '../../platform/desktop/folder_launcher.dart';
 import '../../platform/windows/dedicated_steam_launcher.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../kernel/kernel_models.dart';
@@ -250,7 +251,9 @@ class LibraryService extends ChangeNotifier {
   }
 
   static Future<bool> _openUri(Uri uri) =>
-      launchUrl(uri, mode: LaunchMode.externalApplication);
+      uri.scheme == 'file'
+      ? openFolder(uri.toFilePath(windows: Platform.isWindows))
+      : launchUrl(uri, mode: LaunchMode.externalApplication);
 
   Future<String?> detectSteamPath() async {
     final custom = settings.steamPath.trim();
@@ -1212,14 +1215,17 @@ class LibraryService extends ChangeNotifier {
     final root = await _requireSteam();
     if (await isSteamRunning()) return;
     if (kernelInstallModeOf(settings) == KernelInstallMode.dedicatedDirectory) {
-      await _dedicatedLauncher.launch(
-        steamRoot: root,
-        kernelRoot: kernelInstallRootOf(
-          settings,
-          dedicatedRoot: _dedicatedRoot,
-        ),
+      final kernelRoot = kernelInstallRootOf(
+        settings,
+        dedicatedRoot: _dedicatedRoot,
       );
-      return;
+      if (await File(p.join(kernelRoot, 'OpenSteamTool.dll')).exists()) {
+        await _dedicatedLauncher.launch(
+          steamRoot: root,
+          kernelRoot: kernelRoot,
+        );
+        return;
+      }
     }
     await _startSteamProcess(
       p.join(root, 'steam.exe'),

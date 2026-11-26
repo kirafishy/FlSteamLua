@@ -242,6 +242,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
             : () => _open(
                 LuaDirectoriesPage(
                   steamPath: services.settings.steamPath,
+                  configRoot: kernelInstallRootOf(services.settings),
                   onSaved: () async {
                     await services.library.scan();
                     await services.lanTransfer.refreshDirectories();

@@ -19,6 +19,10 @@ import '../features/library/library_service.dart';
 import '../features/manifests/manifest_source_service.dart';
 import '../features/network/network_preferences.dart';
 import '../features/network/network_proxy.dart';
+import '../features/patching/emulator_service.dart';
+import '../features/patching/goldberg_config.dart';
+import '../features/patching/patch_library.dart';
+import '../features/patching/patching_service.dart';
 import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
@@ -69,6 +73,7 @@ class AppServices extends ChangeNotifier {
           kernelRoot: kernel.installRoot,
         );
       },
+      removeDedicatedShortcut: dedicatedSteamShortcut.remove,
       manifestCodeSources: () => contentSources.sources
           .where(
             (source) =>
@@ -121,6 +126,10 @@ class AppServices extends ChangeNotifier {
       tasks: tasks,
       kernel: kernel,
     );
+    patching = PatchingService(paths: paths, settings: settings);
+    patches = PatchLibrary(paths: paths, onlineFix: tools.onlineFix);
+    emulator = EmulatorService(paths: paths, patching: patching);
+    goldberg = GoldbergConfigService(patching);
     preferences = PreferencesController(
       paths: paths,
       settings: settings,
@@ -164,6 +173,10 @@ class AppServices extends ChangeNotifier {
   late final SteamProtocolService steam;
   late final LanTransferService lanTransfer;
   late final ToolsController tools;
+  late final PatchingService patching;
+  late final PatchLibrary patches;
+  late final EmulatorService emulator;
+  late final GoldbergConfigService goldberg;
   late final TrainerLifecycle _trainerLifecycle;
   late final PreferencesController preferences;
   final TaskCenter tasks = TaskCenter();
@@ -280,6 +293,8 @@ class AppServices extends ChangeNotifier {
     preferences.dispose();
     _trainerLifecycle.detach();
     settings.removeListener(_settingsChanged);
+    patches.dispose();
+    emulator.close();
     tools.dispose();
     lanTransfer.dispose();
     library.dispose();

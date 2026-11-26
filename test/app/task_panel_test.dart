@@ -43,4 +43,52 @@ void main() {
     expect(opened?.actionId, 'session-1');
     tasks.dispose();
   });
+
+  testWidgets(
+    'completed download keeps a full progress bar and opens its output',
+    (tester) async {
+      final tasks = TaskCenter();
+      final context = tasks.begin('Download fixture');
+      context.setOutputPath(r'C:\Downloads\fixture.zip');
+      tasks.complete(context);
+      TaskProgress? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => ui.showModalSideSheet<void>(
+                    context: context,
+                    builder: (_) => TaskPanel(
+                      tasks: tasks,
+                      onTaskPressed: (task) => opened = task,
+                    ),
+                  ),
+                  child: const Text('open tasks'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open tasks'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final progress = tester.widget<ui.CommonProgressBar>(
+        find.byKey(ValueKey('task-progress-${context.task.id}')),
+      );
+      expect(progress.value, 1);
+      expect(find.text('100%'), findsOneWidget);
+      await tester.tap(find.text('Download fixture'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(opened?.outputPath, r'C:\Downloads\fixture.zip');
+      tasks.dispose();
+    },
+  );
 }

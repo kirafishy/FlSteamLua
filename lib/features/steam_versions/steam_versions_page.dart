@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
+import '../../platform/desktop/folder_launcher.dart';
 import '../../ui/ui.dart' as ui;
 import '../../ui/localization.dart';
 import 'steam_version_service.dart';
@@ -556,7 +556,7 @@ class _VersionDetailState extends State<_VersionDetail> {
                 title: Text(text.openFolder),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
                 onPressed: () => _run(text.openFolder, (_) async {
-                  await launchUrl(Uri.directory(service.directory(v)));
+                  await openFolder(service.directory(v));
                 }),
               ),
               ui.DecorationListItem(

@@ -248,7 +248,7 @@ void main() {
     );
     await expectLater(
       service.download(asset, directory),
-      throwsA(isA<HttpException>()),
+      throwsFormatException,
     );
     expect(await directory.list().toList(), isEmpty);
   });

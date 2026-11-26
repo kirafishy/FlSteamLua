@@ -80,4 +80,26 @@ void main() {
       tasks.dispose();
     },
   );
+
+  test(
+    'progress updates stay out of logs and completed downloads expose output',
+    () async {
+      final tasks = TaskCenter();
+      try {
+        await tasks.run('Download', (context) async {
+          context.report('Resolving');
+          context.report('Downloading file', .25);
+          context.report('Downloading file', .75);
+          context.setOutputPath(r'C:\Downloads\fixture.zip');
+        });
+        final task = tasks.tasks.single;
+        expect(task.status, TaskStatus.succeeded);
+        expect(task.progress, 1);
+        expect(task.logs, ['Resolving']);
+        expect(task.outputPath, r'C:\Downloads\fixture.zip');
+      } finally {
+        tasks.dispose();
+      }
+    },
+  );
 }

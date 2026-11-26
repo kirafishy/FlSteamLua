@@ -673,6 +673,7 @@ class SteamProtocolService extends ChangeNotifier {
         }
       }
     }
+    task?.setOutputPath(destination);
     return SteamExtractionResult(
       luaFile: luaFile.path,
       keyCount: keys.length,

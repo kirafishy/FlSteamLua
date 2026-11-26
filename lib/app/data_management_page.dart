@@ -4,10 +4,10 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_paths.dart';
 import '../core/storage_manager.dart';
+import '../platform/desktop/folder_launcher.dart';
 import '../ui/context.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
@@ -117,7 +117,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
   Future<void> _openFolder(String name) async {
     final directory = Directory(paths.storageLocation(name));
     await directory.create(recursive: true);
-    if (!await launchUrl(Uri.directory(directory.path))) {
+    if (!await openFolder(directory.path)) {
       throw StateError('Could not open folder');
     }
   }

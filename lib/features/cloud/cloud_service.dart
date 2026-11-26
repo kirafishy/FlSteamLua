@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
@@ -73,6 +74,7 @@ class CloudService extends ChangeNotifier {
   final AppPaths paths;
   final SettingsStore settings;
   final http.Client client;
+  late final DownloadManager _downloads = DownloadManager(client);
   final String configDirectory;
   final RemoteStore? _remoteOverride;
   late final CloudCredentialStore credentials;
@@ -632,7 +634,7 @@ class CloudService extends ChangeNotifier {
     if (steam.isEmpty || !await File(p.join(steam, 'steam.exe')).exists()) {
       throw StateError('Select a valid Steam directory first');
     }
-    context?.report('Downloading CloudRedirect native library');
+    context?.reportProgress('Downloading CloudRedirect native library');
     final tag = await latestPluginVersion();
     final encodedTag = Uri.encodeComponent(tag);
     final base =
@@ -655,13 +657,14 @@ class CloudService extends ChangeNotifier {
       throw const FormatException('Invalid CloudRedirect checksum');
     }
     context?.checkCancelled();
-    final response = await client
-        .get(Uri.parse('$base/cloud_redirect.dll'))
-        .timeout(const Duration(minutes: 2));
-    if (response.statusCode != 200) {
-      throw HttpException('CloudRedirect DLL HTTP ${response.statusCode}');
-    }
-    if (sha256.convert(response.bodyBytes).toString() != expected) {
+    final response = await _downloads.bytes(
+      Uri.parse('$base/cloud_redirect.dll'),
+      task: context,
+      requestTimeout: const Duration(minutes: 2),
+      maxBytes: 64 * 1024 * 1024,
+      label: 'Downloading CloudRedirect',
+    );
+    if (sha256.convert(response).toString() != expected) {
       throw const FormatException('CloudRedirect DLL SHA256 mismatch');
     }
     context?.checkCancelled();
@@ -677,7 +680,8 @@ class CloudService extends ChangeNotifier {
       await backup.parent.create(recursive: true);
       await existing.copy(backup.path);
     }
-    await atomicWrite(existing, response.bodyBytes);
+    await atomicWrite(existing, response);
+    context?.setOutputPath(existing.path);
     await atomicWrite(
       File(paths.file(_pluginMetadataFile)),
       utf8.encode(
@@ -1321,8 +1325,14 @@ class CloudService extends ChangeNotifier {
     try {
       if (save.isRemote) {
         final remote = await remoteFor(save.storageId);
-        for (final file in await _remoteFiles(remote, save.path, context)) {
+        final files = await _remoteFiles(remote, save.path, context);
+        for (var index = 0; index < files.length; index++) {
           context?.checkCancelled();
+          final file = files[index];
+          context?.reportProgress(
+            'Copying save files',
+            files.isEmpty ? 1 : (index + 1) / files.length,
+          );
           final relative = p.posix.relative(file.path, from: save.path);
           _validateRelative(relative);
           await atomicWrite(
@@ -1331,8 +1341,14 @@ class CloudService extends ChangeNotifier {
           );
         }
       } else {
-        for (final file in await _localFiles(save.path)) {
+        final files = await _localFiles(save.path);
+        for (var index = 0; index < files.length; index++) {
           context?.checkCancelled();
+          final file = files[index];
+          context?.reportProgress(
+            'Copying save files',
+            files.isEmpty ? 1 : (index + 1) / files.length,
+          );
           await atomicWrite(
             File(p.join(stage.path, p.relative(file.path, from: save.path))),
             await file.readAsBytes(),
@@ -1346,6 +1362,7 @@ class CloudService extends ChangeNotifier {
         await target.delete();
       }
       await stage.rename(destination);
+      context?.setOutputPath(destination);
     } finally {
       if (await stage.exists()) await stage.delete(recursive: true);
     }

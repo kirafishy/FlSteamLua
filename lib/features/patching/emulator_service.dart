@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
 import 'patching_service.dart';
 
@@ -87,6 +88,8 @@ class EmulatorService {
   final PatchingService patching;
   final http.Client client;
   final bool _ownsClient;
+  late final DownloadManager _downloads = DownloadManager(client);
+  static Future<void> _cacheCommit = Future<void>.value();
   String get cacheDirectory => paths.file(p.join('cache', 'goldberg'));
 
   Future<EmulatorRelease> latestRelease() async {
@@ -146,84 +149,115 @@ class EmulatorService {
     if (release.size > 512 * 1024 * 1024) {
       throw const FormatException('Emulator package exceeds 512 MiB');
     }
-    final request = http.Request('GET', release.url)
-      ..headers['User-Agent'] = 'FlSteamLua';
-    final response = await client
-        .send(request)
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw HttpException(
-        'Emulator download returned HTTP ${response.statusCode}',
-      );
+    if (release.filename.isEmpty ||
+        RegExp(r'[<>:"/\\|?*\x00-\x1f]').hasMatch(release.filename) ||
+        release.filename.endsWith('.') ||
+        release.filename.endsWith(' ')) {
+      throw const FormatException('Invalid emulator package filename');
     }
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in response.stream.timeout(
-      const Duration(seconds: 60),
-    )) {
-      context?.checkCancelled();
-      bytes.add(chunk);
-      if (bytes.length > 512 * 1024 * 1024) {
-        throw const FormatException('Emulator package exceeds 512 MiB');
-      }
-      context?.report(
-        'Downloading Goldberg',
-        release.size == 0 ? null : bytes.length / release.size,
-      );
-    }
-    if (release.size != 0 && bytes.length != release.size) {
-      throw const FormatException('Emulator download size mismatch');
-    }
-    final content = bytes.takeBytes();
-    if (release.sha256Digest != null &&
-        sha256.convert(content).toString() !=
-            release.sha256Digest!.toLowerCase()) {
-      throw const FormatException('Emulator SHA256 verification failed');
-    }
-    final archive = File(
-      paths.file(
-        p.join(
-          'downloads',
-          'goldberg-${DateTime.now().microsecondsSinceEpoch}.7z',
-        ),
-      ),
-    );
-    await archive.parent.create(recursive: true);
-    await archive.writeAsBytes(content);
+    context?.checkCancelled();
+    final downloadRoot = await paths
+        .directory('downloads/goldberg')
+        .create(recursive: true);
+    final incoming = await downloadRoot.createTemp('incoming-');
+    final archive = File(p.join(incoming.path, release.filename));
     try {
+      await _downloads.file(
+        release.url,
+        archive,
+        task: context,
+        headers: const {'User-Agent': 'FlSteamLua'},
+        receiveTimeout: const Duration(seconds: 60),
+        expectedBytes: release.size > 0 ? release.size : null,
+        maxBytes: 512 * 1024 * 1024,
+        label: 'Downloading Goldberg',
+      );
+      final digest = (await sha256.bind(archive.openRead()).first).toString();
+      if (release.sha256Digest != null &&
+          digest != release.sha256Digest!.toLowerCase()) {
+        throw const FormatException('Emulator SHA256 verification failed');
+      }
+      context?.checkCancelled();
       final files = await readArchiveFiles(archive.path);
       final x86 = _locateDll(files, false);
       final x64 = _locateDll(files, true);
-      await Directory(cacheDirectory).create(recursive: true);
-      await File(
-        p.join(cacheDirectory, 'steam_api.dll'),
-      ).writeAsBytes(x86, flush: true);
-      await File(
-        p.join(cacheDirectory, 'steam_api64.dll'),
-      ).writeAsBytes(x64, flush: true);
-      await File(
-        p.join(cacheDirectory, 'version.txt'),
-      ).writeAsString(release.version, flush: true);
+      final root = cacheDirectory;
+      final staging = await Directory(
+        root,
+      ).create(recursive: true).then((root) => root.createTemp('incoming-'));
+      try {
+        await File(
+          p.join(staging.path, 'steam_api.dll'),
+        ).writeAsBytes(x86, flush: true);
+        await File(
+          p.join(staging.path, 'steam_api64.dll'),
+        ).writeAsBytes(x64, flush: true);
+        await _publishCache(
+          root,
+          staging,
+          _CachedEmulator(release.version, digest),
+          context,
+        );
+      } finally {
+        if (await staging.exists()) await staging.delete(recursive: true);
+      }
+      context?.setOutputPath(root);
     } finally {
-      await archive.delete();
+      await incoming.delete(recursive: true);
     }
   }
 
-  Future<String?> installedVersion() async {
-    final file = File(p.join(cacheDirectory, 'version.txt'));
-    return await file.exists() ? (await file.readAsString()).trim() : null;
+  Future<String?> installedVersion() async => (await _currentCache())?.version;
+
+  Future<_CachedEmulator?> _currentCache() async {
+    final file = File(p.join(cacheDirectory, 'current.json'));
+    if (!await file.exists()) return null;
+    return _CachedEmulator.fromJson(
+      jsonDecode(await file.readAsString(encoding: utf8)),
+    );
   }
 
-  Future<PatchBackup> deploy(
+  static Future<void> _publishCache(
+    String root,
+    Directory staging,
+    _CachedEmulator cached,
+    TaskContext? context,
+  ) {
+    final commit = _cacheCommit.then((_) async {
+      context?.checkCancelled();
+      final object = Directory(p.join(root, 'objects', cached.archiveSha256));
+      await object.parent.create(recursive: true);
+      if (!await object.exists()) await staging.rename(object.path);
+      final pointer = File(
+        p.join(root, 'current-${DateTime.now().microsecondsSinceEpoch}.tmp'),
+      );
+      try {
+        await pointer.writeAsString(
+          jsonEncode(cached.toJson()),
+          encoding: utf8,
+          flush: true,
+        );
+        context?.checkCancelled();
+        await pointer.rename(p.join(root, 'current.json'));
+      } finally {
+        if (await pointer.exists()) await pointer.delete();
+      }
+    });
+    _cacheCommit = commit.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return commit;
+  }
+
+  Future<List<String>> deploymentTargets(
     String gameDirectory, {
     TaskContext? context,
   }) async {
-    final root = Directory(gameDirectory);
-    if (!await root.exists()) {
-      throw FileSystemException('Game directory does not exist', gameDirectory);
-    }
-    final targets = <String, Uint8List>{};
-    final cached = <String, Uint8List>{};
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
+    final targets = <String>[];
+    await for (final entity in Directory(
+      gameDirectory,
+    ).list(recursive: true, followLinks: false)) {
       context?.checkCancelled();
       if (entity is! File) continue;
       final name = p.basename(entity.path).toLowerCase();
@@ -234,19 +268,56 @@ class EmulatorService {
           'Steam API architecture/name mismatch: ${entity.path}',
         );
       }
-      cached[name] ??= await File(p.join(cacheDirectory, name)).readAsBytes();
+      targets.add(p.relative(entity.path, from: gameDirectory));
+    }
+    targets.sort();
+    return targets;
+  }
+
+  Future<PatchInstallPlan> prepareDeployment(
+    PatchTarget target, {
+    List<String>? selectedFiles,
+    TaskContext? context,
+  }) async {
+    final root = cacheDirectory;
+    final cachedVersion = await _currentCache();
+    if (cachedVersion == null) {
+      throw StateError('Download Goldberg before deployment');
+    }
+    final candidates = await deploymentTargets(
+      target.directory,
+      context: context,
+    );
+    final selected = selectedFiles ?? candidates;
+    if (selected.any((file) => !candidates.contains(file))) {
+      throw const FormatException('Selected Steam API file is not in the game');
+    }
+    final targets = <String, Uint8List>{};
+    final cached = <String, Uint8List>{};
+    for (final relative in selected) {
+      context?.checkCancelled();
+      final name = p.basename(relative).toLowerCase();
+      cached[name] ??= await File(
+        p.join(root, 'objects', cachedVersion.archiveSha256, name),
+      ).readAsBytes();
       final replacement = PeInspection.parse(cached[name]!);
-      if (replacement.is64Bit != inspection.is64Bit) {
+      if (replacement.is64Bit != (name == 'steam_api64.dll')) {
         throw const FormatException('Cached emulator architecture mismatch');
       }
-      targets[p.relative(entity.path, from: gameDirectory)] = cached[name]!;
+      targets[relative] = cached[name]!;
     }
     if (targets.isEmpty) {
       throw StateError(
         'No steam_api.dll or steam_api64.dll found in game directory',
       );
     }
-    return patching.installFiles(gameDirectory, targets, context: context);
+    return patching.prepareFiles(
+      target,
+      targets,
+      downloadId: 'goldberg',
+      kind: 'goldberg',
+      label: cachedVersion.version,
+    );
   }
 
   Uint8List _locateDll(Map<String, Uint8List> files, bool x64) {
@@ -271,5 +342,33 @@ class EmulatorService {
 
   void close() {
     if (_ownsClient) client.close();
+  }
+}
+
+class _CachedEmulator {
+  const _CachedEmulator(this.version, this.archiveSha256);
+
+  final String version;
+  final String archiveSha256;
+
+  Map<String, Object> toJson() => {
+    'schemaVersion': 1,
+    'version': version,
+    'archiveSha256': archiveSha256,
+  };
+
+  factory _CachedEmulator.fromJson(Object? value) {
+    if (value is! Map<String, dynamic> || value['schemaVersion'] != 1) {
+      throw const FormatException('Invalid Goldberg cache metadata');
+    }
+    final version = value['version'];
+    final digest = value['archiveSha256'];
+    if (version is! String ||
+        version.isEmpty ||
+        digest is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) {
+      throw const FormatException('Invalid Goldberg cache metadata');
+    }
+    return _CachedEmulator(version, digest);
   }
 }

@@ -81,17 +81,21 @@ void main() {
     return file.writeAsString(text);
   }
 
-  CloudService create({RemoteStore? remote, CloudNativeRunner? native}) =>
-      CloudService(
-        paths: paths,
-        settings: settings,
-        configDirectory: p.join(temp.path, 'config'),
-        credentialCodec: codec,
-        processReader: () async => [],
-        remoteStore: remote,
-        nativeRunner: native,
-        client: MockClient((_) async => http.Response('offline', 503)),
-      );
+  CloudService create({
+    RemoteStore? remote,
+    CloudNativeRunner? native,
+    String Function()? kernelRoot,
+  }) => CloudService(
+    paths: paths,
+    settings: settings,
+    configDirectory: p.join(temp.path, 'config'),
+    credentialCodec: codec,
+    processReader: () async => [],
+    remoteStore: remote,
+    nativeRunner: native,
+    kernelRoot: kernelRoot,
+    client: MockClient((_) async => http.Response('offline', 503)),
+  );
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cloud-management-');
     paths = AppPaths(p.join(temp.path, 'app'));
@@ -416,89 +420,110 @@ void main() {
     },
   );
 
-  test(
-    'native pull requires verified cache content, snapshots and rolls back failed output',
-    () async {
-      final bytes = utf8.encode('remote');
-      final store = ObjectStore()
-        ..files.addAll({
-          '123/440/cn.cloudredirect': utf8.encode('2'),
-          '123/440/manifest.cloudredirect': utf8.encode(
-            jsonEncode({
-              'slot': {
-                'sha': sha1.convert(bytes).toString(),
-                'size': bytes.length,
-                'ts': 1,
+  for (final dedicatedMode in [false, true]) {
+    test(
+      'native pull verifies and rolls back ${dedicatedMode ? 'dedicated' : 'Steam'} cache content',
+      () async {
+        final kernelRoot = dedicatedMode
+            ? p.join(temp.path, 'dedicated')
+            : settings.steamPath;
+        final bytes = utf8.encode('remote');
+        final store = ObjectStore()
+          ..files.addAll({
+            '123/440/cn.cloudredirect': utf8.encode('2'),
+            '123/440/manifest.cloudredirect': utf8.encode(
+              jsonEncode({
+                'slot': {
+                  'sha': sha1.convert(bytes).toString(),
+                  'size': bytes.length,
+                  'ts': 1,
+                },
+              }),
+            ),
+          });
+        var corrupt = false;
+        String? calledCloudRoot;
+        service.dispose();
+        service = create(
+          remote: store,
+          kernelRoot: () => kernelRoot,
+          native:
+              ({
+                required library,
+                required provider,
+                required accountId,
+                required appId,
+                required cloudRoot,
+                context,
+              }) async {
+                calledCloudRoot = cloudRoot;
+                expect(provider, 's3');
+                expect(appId, 440);
+                expect(accountId, '123');
+                await write(
+                  p.join(
+                    cloudRoot,
+                    'storage',
+                    accountId,
+                    '$appId',
+                    'cn.cloudredirect',
+                  ),
+                  '2',
+                );
+                await write(
+                  p.join(cloudRoot, 'storage', accountId, '$appId', 'slot'),
+                  corrupt ? 'broken' : 'remote',
+                );
+                return {
+                  'success': true,
+                  'drained': true,
+                  'local_cn': 2,
+                  'local_file_count': 1,
+                  'had_newer': true,
+                };
               },
-            }),
-          ),
-        });
-      var corrupt = false;
-      service.dispose();
-      service = create(
-        remote: store,
-        native:
-            ({
-              required library,
-              required provider,
-              required accountId,
-              required appId,
-              required cloudRoot,
-              context,
-            }) async {
-              expect(provider, 's3');
-              expect(appId, 440);
-              expect(accountId, '123');
-              await write(
+        );
+        await File(
+          p.join(kernelRoot, 'cloud_redirect.dll'),
+        ).parent.create(recursive: true);
+        await File(
+          p.join(kernelRoot, 'cloud_redirect.dll'),
+        ).writeAsBytes([77, 90]);
+        final cache = await write(
+          p.join(kernelRoot, 'cloud_redirect', 'storage', '123', '440', 'slot'),
+          'local',
+        );
+        final otherCache = dedicatedMode
+            ? await write(
                 p.join(
-                  cloudRoot,
+                  settings.steamPath,
+                  'cloud_redirect',
                   'storage',
-                  accountId,
-                  '$appId',
-                  'cn.cloudredirect',
+                  '123',
+                  '440',
+                  'slot',
                 ),
-                '2',
-              );
-              await write(
-                p.join(cloudRoot, 'storage', accountId, '$appId', 'slot'),
-                corrupt ? 'broken' : 'remote',
-              );
-              return {
-                'success': true,
-                'drained': true,
-                'local_cn': 2,
-                'local_file_count': 1,
-                'had_newer': true,
-              };
-            },
-      );
-      await File(
-        p.join(settings.steamPath, 'cloud_redirect.dll'),
-      ).parent.create(recursive: true);
-      await File(
-        p.join(settings.steamPath, 'cloud_redirect.dll'),
-      ).writeAsBytes([77, 90]);
-      final cache = await write(
-        p.join(
-          settings.steamPath,
-          'cloud_redirect',
-          'storage',
-          '123',
-          '440',
-          'slot',
-        ),
-        'local',
-      );
-      await service.configureProvider('s3', s3('a'));
-      await service.refresh();
-      final row = service.saves.firstWhere((v) => v.isRemote);
-      final receipt = await service.synchronize(row);
-      expect(receipt.changed, isTrue);
-      expect(await cache.readAsString(), 'remote');
-      expect((await service.backups()).single.reason, 'beforeSync');
-      corrupt = true;
-      await expectLater(service.synchronize(row), throwsStateError);
-      expect(await cache.readAsString(), 'remote');
-    },
-  );
+                'unrelated Steam cache',
+              )
+            : null;
+        await service.configureProvider('s3', s3('a'));
+        await service.refresh();
+        final row = service.saves.firstWhere((v) => v.isRemote);
+        final receipt = await service.synchronize(row);
+        expect(receipt.changed, isTrue);
+        expect(calledCloudRoot, p.join(kernelRoot, 'cloud_redirect'));
+        expect(await cache.readAsString(), 'remote');
+        if (otherCache != null) {
+          expect(await otherCache.readAsString(), 'unrelated Steam cache');
+        }
+        expect((await service.backups()).single.reason, 'beforeSync');
+        corrupt = true;
+        await expectLater(service.synchronize(row), throwsStateError);
+        expect(await cache.readAsString(), 'remote');
+        if (otherCache != null) {
+          expect(await otherCache.readAsString(), 'unrelated Steam cache');
+        }
+      },
+    );
+  }
 }

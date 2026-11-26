@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../core/steam_process_actions.dart';
@@ -46,6 +47,7 @@ class SteamVersionService extends ChangeNotifier {
   final SettingsStore settings;
   final LibraryService library;
   final http.Client client;
+  late final DownloadManager _downloads = DownloadManager(client);
   final DateTime Function() _clock;
   final Future<String> Function() _builtInCatalog;
   final SteamVersionRunner _runner;
@@ -516,15 +518,20 @@ class SteamVersionService extends ChangeNotifier {
       utf8.encode(version.manifest),
     );
     final files = version.files;
+    final totalBytes = files.fold<int>(0, (sum, file) => sum + file.size);
+    var completedBytes = 0;
     for (var i = 0; i < files.length; i++) {
       context?.checkCancelled();
       final file = files[i];
-      context?.report(
+      context?.reportProgress(
         texts.steamVersionDownloading(file.name),
         i / files.length,
       );
       final target = File(p.join(folder.path, file.name));
-      if (await _validPackage(target, file)) continue;
+      if (await _validPackage(target, file)) {
+        completedBytes += file.size;
+        continue;
+      }
       final candidates = [
         Uri.parse('$cdn/${file.name}'),
         if (version.snapshot != null)
@@ -535,7 +542,16 @@ class SteamVersionService extends ChangeNotifier {
       Object? failure;
       for (final url in candidates) {
         try {
-          await _downloadFile(url, target, file, context);
+          await _downloadFile(
+            url,
+            target,
+            file,
+            context,
+            progressStart: totalBytes == 0 ? 0 : completedBytes / totalBytes,
+            progressEnd: totalBytes == 0
+                ? 1
+                : (completedBytes + file.size) / totalBytes,
+          );
           failure = null;
           break;
         } on TaskCancelled {
@@ -545,7 +561,9 @@ class SteamVersionService extends ChangeNotifier {
         }
       }
       if (failure != null) throw failure;
+      completedBytes += file.size;
     }
+    context?.setOutputPath(folder.path);
     await refreshLocal();
   });
 
@@ -557,8 +575,10 @@ class SteamVersionService extends ChangeNotifier {
     Uri uri,
     File target,
     SteamPackageFile expected,
-    TaskContext? context,
-  ) async {
+    TaskContext? context, {
+    required double progressStart,
+    required double progressEnd,
+  }) async {
     final partial = File('${target.path}.part');
     var offset = await partial.exists() ? await partial.length() : 0;
     if (offset > expected.size) {
@@ -573,75 +593,24 @@ class SteamVersionService extends ChangeNotifier {
       await partial.delete();
       offset = 0;
     }
-    final abort = Completer<void>();
-    final timer = Timer.periodic(const Duration(milliseconds: 120), (_) {
-      if (context?.isCancelled == true && !abort.isCompleted) abort.complete();
-    });
-    RandomAccessFile? output;
-    try {
-      final request = http.AbortableRequest(
-        'GET',
-        uri,
-        abortTrigger: abort.future,
-      );
-      request.headers['Accept-Encoding'] = 'identity';
-      if (offset > 0) request.headers['Range'] = 'bytes=$offset-';
-      final response = await client
-          .send(request)
-          .timeout(const Duration(seconds: 45));
-      if (response.statusCode != 200 && response.statusCode != 206) {
-        await response.stream.drain<void>();
-        throw HttpException('HTTP ${response.statusCode}', uri: uri);
-      }
-      if (response.statusCode == 206) {
-        final range = RegExp(
-          r'^bytes (\d+)-(\d+)/(\d+)$',
-        ).firstMatch(response.headers['content-range'] ?? '');
-        if (range == null ||
-            int.parse(range[1]!) != offset ||
-            int.parse(range[3]!) != expected.size) {
-          throw FormatException(texts.steamVersionRangeInvalid);
-        }
-      } else {
-        offset = 0;
-      }
-      output = await partial.open(
-        mode: offset == 0 ? FileMode.write : FileMode.append,
-      );
-      var received = offset;
-      await for (final chunk in response.stream.timeout(
-        const Duration(seconds: 45),
-      )) {
-        context?.checkCancelled();
-        received += chunk.length;
-        if (received > expected.size) {
-          throw FormatException(texts.steamVersionChecksumFailed);
-        }
-        await output.writeFrom(chunk);
-        context?.reportProgress(
-          texts.steamVersionDownloadProgress(
-            expected.name,
-            '$received',
-            '${expected.size}',
-          ),
-          received / expected.size,
-        );
-      }
-      await output.close();
-      output = null;
-      if (!await _validPackage(partial, expected)) {
-        await partial.delete();
-        throw FormatException(texts.steamVersionChecksumFailed);
-      }
-      await partial.rename(target.path);
-    } on http.RequestAbortedException {
-      context?.checkCancelled();
-      rethrow;
-    } finally {
-      timer.cancel();
-      if (!abort.isCompleted) abort.complete();
-      await output?.close();
-    }
+    await _downloads.file(
+      uri,
+      target,
+      task: context,
+      headers: const {'Accept-Encoding': 'identity'},
+      requestTimeout: const Duration(seconds: 45),
+      receiveTimeout: const Duration(seconds: 45),
+      expectedBytes: expected.size,
+      label: texts.steamVersionDownloadProgress(
+        expected.name,
+        '$offset',
+        '${expected.size}',
+      ),
+      resume: true,
+      verify: (file) => _validPackage(file, expected),
+      progressStart: progressStart,
+      progressEnd: progressEnd,
+    );
   }
 
   Future<void> verify(

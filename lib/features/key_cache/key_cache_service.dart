@@ -4,13 +4,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
@@ -79,6 +79,7 @@ class KeyCacheService extends ChangeNotifier {
   final AppPaths paths;
   final SettingsStore settings;
   final http.Client _http;
+  late final DownloadManager _downloads = DownloadManager(_http);
   final bool _ownsHttp;
   final ManifestScriptRunner _dynamicScriptRunner;
   final String Function(String) _protect;
@@ -258,7 +259,7 @@ class KeyCacheService extends ChangeNotifier {
         );
       }
     }
-    task?.report('Downloading depot keys');
+    task?.reportProgress('Downloading depot keys');
     final downloads = await Future.wait([
       _download(Uri.parse(source.depotKeysUrl), task),
       _download(Uri.parse(source.tokenKeysUrl), task),
@@ -358,55 +359,16 @@ class KeyCacheService extends ChangeNotifier {
 
   Future<String> _download(Uri uri, TaskContext? task) async {
     _validateUrl(uri.toString());
-    var current = uri;
-    http.StreamedResponse? response;
-    for (var redirects = 0; redirects <= 5; redirects++) {
-      task?.checkCancelled();
-      final request = http.Request('GET', current)
-        ..headers['User-Agent'] = 'FlSteamLua/0.1.0'
-        ..followRedirects = false;
-      try {
-        response = await _http
-            .send(request)
-            .timeout(const Duration(seconds: 30));
-      } on http.ClientException {
-        // Source query parameters can be credentials; keep them out of task logs.
-        throw HttpException(
-          'Cannot connect to key subscription host ${current.host}',
-        );
-      }
-      if (![301, 302, 303, 307, 308].contains(response.statusCode)) break;
-      await response.stream.timeout(const Duration(seconds: 30)).drain<void>();
-      final location = response.headers['location'];
-      if (redirects == 5 || location == null) {
-        throw const HttpException(
-          'Invalid or excessive key subscription redirects',
-        );
-      }
-      current = current.resolve(location);
-      _validateUrl(current.toString());
-    }
-    final received = response!;
-    if (received.statusCode != 200) {
-      await received.stream.timeout(const Duration(seconds: 30)).drain<void>();
-      throw HttpException('Key subscription HTTP ${received.statusCode}');
-    }
     const maximum = 256 * 1024 * 1024;
-    if ((received.contentLength ?? 0) > maximum) {
-      throw const FormatException('Key subscription exceeds 256 MiB');
-    }
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in received.stream.timeout(
-      const Duration(seconds: 30),
-    )) {
-      task?.checkCancelled();
-      if (bytes.length + chunk.length > maximum) {
-        throw const FormatException('Key subscription exceeds 256 MiB');
-      }
-      bytes.add(chunk);
-    }
-    task?.checkCancelled();
-    return utf8.decode(bytes.takeBytes());
+    final bytes = await _downloads.bytes(
+      uri,
+      task: task,
+      headers: const {'User-Agent': 'FlSteamLua/0.1.0'},
+      maxBytes: maximum,
+      label: 'Downloading depot keys',
+      validateRedirect: (_, target) => _validateUrl(target.toString()),
+    );
+    return utf8.decode(bytes);
   }
 
   Future<void> refreshAppMetadata(

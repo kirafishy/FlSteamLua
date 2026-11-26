@@ -184,14 +184,16 @@ class GoldbergConfigService {
     return GoldbergLoadResult(config, folder, true, warnings);
   }
 
-  Future<PatchBackup> save(
-    String gameDirectory,
+  Future<PatchInstallPlan> prepareSave(
+    PatchTarget target,
     GoldbergConfig config, {
-    TaskContext? context,
+    String apiDirectory = '.',
   }) async {
     _validate(config);
-    final folder = settingsDirectory(gameDirectory);
-    await Directory(folder).create(recursive: true);
+    if (config.appId != '${target.appId}') {
+      throw const FormatException('Configuration AppID must match the game');
+    }
+    final folder = settingsDirectory(p.join(target.directory, apiDirectory));
     final files = <String, Uint8List>{};
     Future<void> ini(
       String filename,
@@ -256,7 +258,52 @@ class GoldbergConfigService {
     for (final entry in texts.entries) {
       files[entry.key] = Uint8List.fromList(utf8.encode(entry.value));
     }
-    return patching.installFiles(folder, files, context: context);
+    final images = Directory(p.join(folder, 'achievement_images'));
+    if (await images.exists()) {
+      await for (final entity in images.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is Link) {
+          throw const FormatException(
+            'Configuration image directory contains a symbolic link',
+          );
+        }
+        if (entity is File) {
+          files[p.relative(entity.path, from: folder)] = await entity
+              .readAsBytes();
+        }
+      }
+    }
+    return _prepare(target, apiDirectory, files);
+  }
+
+  Future<PatchInstallResult> save(
+    PatchTarget target,
+    GoldbergConfig config, {
+    String apiDirectory = '.',
+    TaskContext? context,
+  }) async => patching.executeInstall(
+    await prepareSave(target, config, apiDirectory: apiDirectory),
+    context: context,
+  );
+
+  Future<PatchInstallPlan> _prepare(
+    PatchTarget target,
+    String apiDirectory,
+    Map<String, Uint8List> files,
+  ) {
+    final relative = p.normalize(p.join(apiDirectory, 'steam_settings'));
+    validateArchivePath(relative);
+    return patching.prepareFiles(
+      target,
+      {
+        for (final file in files.entries)
+          p.join(relative, file.key): file.value,
+      },
+      downloadId: 'goldberg-config:${relative.toLowerCase()}',
+      kind: 'goldbergConfig',
+    );
   }
 
   Future<void> exportZip(String gameDirectory, String destination) async {
@@ -285,12 +332,26 @@ class GoldbergConfigService {
     await File(destination).writeAsBytes(encoded, flush: true);
   }
 
-  Future<PatchBackup> importZip(
-    String gameDirectory,
+  Future<PatchInstallPlan> prepareImport(
+    PatchTarget target,
     String archivePath, {
-    TaskContext? context,
+    String apiDirectory = '.',
   }) async {
-    final files = await readArchiveFiles(archivePath);
+    final decoded = await readArchiveFiles(archivePath);
+    final files = <String, Uint8List>{};
+    for (final entry in decoded.entries) {
+      var relative = entry.key.replaceAll('\\', '/');
+      if (relative.startsWith('steam_settings/')) {
+        relative = relative.substring('steam_settings/'.length);
+      }
+      final normalized = validateArchivePath(relative);
+      if (files.keys.any(
+        (name) => name.toLowerCase() == normalized.toLowerCase(),
+      )) {
+        throw const FormatException('Duplicate configuration file');
+      }
+      files[normalized] = entry.value;
+    }
     const known = {
       'steam_appid.txt',
       'dlc.txt',
@@ -316,9 +377,12 @@ class GoldbergConfigService {
         'Archive contains files outside Goldberg configuration',
       );
     }
-    final folder = settingsDirectory(gameDirectory);
-    await Directory(folder).create(recursive: true);
-    return patching.installFiles(folder, files, context: context);
+    final appIdFile = files['steam_appid.txt'];
+    if (appIdFile != null &&
+        utf8.decode(appIdFile).trim() != '${target.appId}') {
+      throw const FormatException('Configuration AppID must match the game');
+    }
+    return _prepare(target, apiDirectory, files);
   }
 
   void _validate(GoldbergConfig config) {

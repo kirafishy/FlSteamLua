@@ -505,9 +505,10 @@ class ManifestSourceService extends ChangeNotifier {
     );
     await directory.create(recursive: true);
     task?.checkCancelled();
-    return File(
-      p.join(directory.path, artifact.filename),
-    ).writeAsBytes(artifact.bytes, flush: true);
+    final output = File(p.join(directory.path, artifact.filename));
+    await output.writeAsBytes(artifact.bytes, flush: true);
+    task?.setOutputPath(output.path);
+    return output;
   }
 
   Future<void> importScript(File file) async {
