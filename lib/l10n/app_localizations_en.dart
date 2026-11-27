@@ -9,7 +9,73 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get cloudCleanupScanHint =>
+      'Scan Lua games for files spread from the shared AppID 760 cloud. Review suspect files before cleaning; a verified backup is kept for restoration.';
+
+  @override
+  String cloudCleanupScanSummary(int games, int affected, int count) {
+    return 'Scanned $games games; $count suspect files in $affected games';
+  }
+
+  @override
+  String cloudCleanupGameFiles(int count, String size) {
+    return '$count files · $size';
+  }
+
+  @override
+  String cloudCleanupSuspectFiles(int count, String size) {
+    return '$count suspect files · $size';
+  }
+
+  @override
+  String get cloudCleanupCleanAll => 'Clean all suspect files';
+
+  @override
+  String get cloudCleanupViewFiles => 'View files';
+
+  @override
+  String get cloudCleanupCollapse => 'Collapse';
+
+  @override
+  String get cloudCleanupSkippedPaths =>
+      'Linked paths and unreadable or invalid caches were skipped. Their save files were left unchanged.';
+
+  @override
+  String get cloudCacheReset => 'Reset local CloudRedirect cache';
+
+  @override
+  String get cloudCacheResetDescription =>
+      'Delete the plugin\'s local cache. The provider will synchronize again the next time Steam starts.';
+
+  @override
+  String get cloudCacheResetConfirm =>
+      'The cache directories below will be cleared, including local changes that have not been uploaded. Plugin settings, provider repositories and cloud files are kept. Synchronization resumes the next time Steam starts.';
+
+  @override
+  String get cloudCacheResetComplete =>
+      'Local cache reset. Synchronization resumes the next time Steam starts.';
+
+  @override
+  String get cloudCacheResetPathInvalid =>
+      'Configure a valid Steam or core directory first.';
+
+  @override
+  String get cloudCacheResetPathChanged =>
+      'The runtime directory changed. Review the cache reset again.';
+
+  @override
+  String get cloudCacheResetLinkedPath =>
+      'The cache path contains a link and cannot be reset.';
+
+  @override
+  String get cloudCacheResetStorageOverlap =>
+      'The cache directory overlaps a storage folder and cannot be reset.';
+
+  @override
   String get languageName => 'English';
+
+  @override
+  String get quickStartBrand => 'FlSteamLua';
 
   @override
   String get quickStart => 'Quick start';
@@ -5732,8 +5798,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Settings saved. Verify runtime behavior after restarting Steam.';
 
   @override
-  String get cloudLoadFailedRetained =>
-      'Refresh failed; previous results retained';
+  String get cloudLoadFailed => 'Could not load cloud saves';
 
   @override
   String get cloudDisconnectConfirm =>
@@ -6188,4 +6253,417 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchOnlineFixSource => 'OnlineFix';
+
+  @override
+  String get cloudPluginRepository => 'Update repository';
+
+  @override
+  String get cloudPluginUpstream => 'Upstream';
+
+  @override
+  String get cloudPluginCommunity => '760 enabled fork';
+
+  @override
+  String get cloudPluginRepositoryHint =>
+      'GitHub owner/repository or GitHub/Gitee HTTPS URL';
+
+  @override
+  String get cloudPluginSource => 'Installed from';
+
+  @override
+  String get cloudPluginHash => 'SHA256';
+
+  @override
+  String get cloudPluginReplace => 'Replace the installed plugin?';
+
+  @override
+  String get cloudCleanupTitle => 'SteamTools save contamination repair';
+
+  @override
+  String get cloudCleanupRefresh => 'Scan for contamination';
+
+  @override
+  String get cloudCleanupCleanSelected => 'Clean selected suspect files';
+
+  @override
+  String get cloudCleanupExecuteCleanup => 'Back up and clean';
+
+  @override
+  String get cloudCleanupRestoreBackup => 'Restore backup';
+
+  @override
+  String get cloudCleanupNoFindings => 'No cleanup candidates were found.';
+
+  @override
+  String cloudCleanupSelectedCount(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String cloudCleanupBackupAt(String path) {
+    return 'Verified backup: $path';
+  }
+
+  @override
+  String get cloudCleanupGhost => 'Ghost remotecache entry';
+
+  @override
+  String get cloudCleanupForeignAppId => 'Foreign AppID directory';
+
+  @override
+  String get cloudCleanupMangledPath => 'Mangled AppID filename';
+
+  @override
+  String get cloudCleanupCrossAppName => 'Cross-app filename';
+
+  @override
+  String get cloudCleanupOrphanUnknown => 'Untracked file; review only';
+
+  @override
+  String get cloudCleanupTrackedSave => 'Tracked save';
+
+  @override
+  String get cloudCleanupReviewOnly => 'Review only';
+
+  @override
+  String get cloudCleanupBackupVerified => 'Backup verified';
+
+  @override
+  String cloudCleanupAccountLabel(String account) {
+    return 'Account $account';
+  }
+
+  @override
+  String cloudCleanupGameLabel(int appId) {
+    return 'App $appId';
+  }
+
+  @override
+  String get cloudCleanupConfirmCleanup => 'Clean these suspect files?';
+
+  @override
+  String get cloudCleanupConfirmCleanupMessage =>
+      'A verified backup will be created before any selected files are changed. Steam must remain closed.';
+
+  @override
+  String get cloudCleanupConfirmRestore => 'Restore this backup?';
+
+  @override
+  String get cloudCleanupConfirmRestoreMessage =>
+      'Existing files will be preserved in a new backup before the saved files are restored. Steam must remain closed.';
+
+  @override
+  String cloudStatsSummary(String playtime, int unlocked, int total) {
+    return '$playtime · $unlocked/$total achievements';
+  }
+
+  @override
+  String cloudStatsRecentPlaytime(String playtime) {
+    return 'Last two weeks: $playtime';
+  }
+
+  @override
+  String cloudStatsAchievementsCount(int count) {
+    return 'Achievements ($count)';
+  }
+
+  @override
+  String cloudStatsValuesCount(int count) {
+    return 'Statistics ($count)';
+  }
+
+  @override
+  String get cloudStatsEmptyHint =>
+      'This storage has no playtime, achievement or statistics records uploaded by CloudRedirect yet.';
+
+  @override
+  String get cloudStatsLoadFailed => 'Could not load cloud statistics';
+
+  @override
+  String get cloudStatsNoAchievements =>
+      'No cloud achievement records for this game';
+
+  @override
+  String get cloudStatsNoValues => 'No cloud statistic values for this game';
+
+  @override
+  String get cloudRemoteStats => 'Cloud stats';
+
+  @override
+  String get cloudRemoteMigration => 'Storage migration';
+
+  @override
+  String get cloudMigrationScanning => 'Scanning source games';
+
+  @override
+  String get cloudMigrationPreparing => 'Preparing migration preview';
+
+  @override
+  String get cloudMigrationChooseStorage => 'Choose storage';
+
+  @override
+  String get cloudMigrationSwap => 'Swap source and destination';
+
+  @override
+  String get cloudMigrationStart => 'Start migration';
+
+  @override
+  String get cloudMigrationComplete => 'Migration complete';
+
+  @override
+  String get cloudMigrationPartial => 'Migration finished with errors';
+
+  @override
+  String get cloudMigrationPreserveSource =>
+      'Source data stays in place. Enable the destination explicitly after migration.';
+
+  @override
+  String get cloudMigrationBack => 'Back to game selection';
+
+  @override
+  String get cloudMigrationNeedStorages =>
+      'Configure at least two storages to migrate';
+
+  @override
+  String get cloudMigrationNoSourceData =>
+      'No game data found in the source storage';
+
+  @override
+  String get cloudMigrationScanFailed => 'Could not scan source games';
+
+  @override
+  String cloudMigrationProgressCount(int done, int total) {
+    return '$done / $total files processed';
+  }
+
+  @override
+  String cloudMigrationTransfer(String size, String speed) {
+    return 'Transferred $size · $speed/s';
+  }
+
+  @override
+  String cloudMigrationEta(int seconds) {
+    return 'About $seconds seconds remaining';
+  }
+
+  @override
+  String cloudMigrationPreviewSummary(int count, String size) {
+    return '$count files · $size';
+  }
+
+  @override
+  String get cloudRemoteAccount => 'Account';
+
+  @override
+  String get cloudRemoteUnlockTime => 'Unlock time';
+
+  @override
+  String get cloudRemoteFailed => 'Failed';
+
+  @override
+  String get cloudRemoteSource => 'Source storage';
+
+  @override
+  String get cloudRemoteDestination => 'Destination storage';
+
+  @override
+  String get cloudRemotePreview => 'Preview';
+
+  @override
+  String get cloudRemoteConflicts => 'Conflicts';
+
+  @override
+  String get cloudRemoteSameContent => 'Identical';
+
+  @override
+  String get cloudRemoteCopying => 'Copying';
+
+  @override
+  String get cloudRemoteActivateDestination => 'Activate destination storage';
+
+  @override
+  String get cloudRemoteRetryFailed => 'Retry failed items';
+
+  @override
+  String get cloudRemoteBackup => 'Conflict backup';
+
+  @override
+  String get cloudRemoteStatsEmpty => 'No cloud statistics found';
+
+  @override
+  String get cloudRemoteFilesToCopy => 'Files to copy';
+
+  @override
+  String get cloudRemoteConflictsNeedReview =>
+      'Conflicting files will be backed up before replacement';
+
+  @override
+  String get cloudRemoteProgress => 'Migration progress';
+
+  @override
+  String get cloud760Mode => 'Steam Cloud 760';
+
+  @override
+  String get cloud760StorageDescription =>
+      'Managed AppID 760 files use the signed-in Steam account.';
+
+  @override
+  String get cloud760OAuthUnavailable =>
+      'Steam 760 uses the signed-in Steam account.';
+
+  @override
+  String get cloud760DirectManagement =>
+      'Use the Steam 760 file manager for this storage.';
+
+  @override
+  String get cloud760AccountChanged =>
+      'The signed-in Steam account changed. Refresh the save list before continuing.';
+
+  @override
+  String get cloud760Title => 'Steam Cloud 760 files';
+
+  @override
+  String get cloud760Connect => 'Connect / refresh';
+
+  @override
+  String get cloud760Search => 'Search games, AppIDs or file paths';
+
+  @override
+  String get cloud760OtherFiles => 'Other files';
+
+  @override
+  String get cloud760GameFilter => 'Filter by game';
+
+  @override
+  String get cloud760AllGames => 'All files';
+
+  @override
+  String cloud760Game(int appId) {
+    return 'AppID $appId';
+  }
+
+  @override
+  String get cloud760ClearGame => 'Clear one game';
+
+  @override
+  String get cloud760ClearAll => 'Clear all 760 files';
+
+  @override
+  String get cloud760DeleteSelected => 'Delete selected files';
+
+  @override
+  String get cloud760Target => 'Steam Cloud AppID';
+
+  @override
+  String get cloud760FileDetails => 'File details';
+
+  @override
+  String get cloud760Persisted => 'Native persisted flag';
+
+  @override
+  String get cloud760Yes => 'Yes';
+
+  @override
+  String get cloud760No => 'No';
+
+  @override
+  String get cloud760SharedQuota => 'Shared AppID 760 quota';
+
+  @override
+  String cloud760QuotaUsage(String used, String total) {
+    return '$used used / $total';
+  }
+
+  @override
+  String cloud760Selection(int selected, int total) {
+    return '$selected selected / $total visible files';
+  }
+
+  @override
+  String get cloud760InventoryHint =>
+      'This is Steam’s currently known AppID 760 inventory. All game namespaces share the same quota.';
+
+  @override
+  String get cloud760DeleteWarning =>
+      'The native API submits these deletion requests. Accepted does not confirm permanent removal from the remote server. Refresh the list to check Steam’s current inventory.';
+
+  @override
+  String get cloud760ClearAllWarning =>
+      'Submit deletion requests for every file Steam currently knows under AppID 760, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone here.';
+
+  @override
+  String get cloud760Accepted => 'Accepted';
+
+  @override
+  String get cloud760AcceptedHint =>
+      'Accepted means the native FileDelete call returned true. Permanent remote deletion has not been verified; refresh the list before further actions.';
+
+  @override
+  String cloud760DeleteResult(int accepted, int failed) {
+    return '$accepted accepted · $failed failed';
+  }
+
+  @override
+  String get cloud760DeletionResults => 'Deletion results';
+
+  @override
+  String get cloud760OpenConsole => 'Open Steam console';
+
+  @override
+  String get cloud760CopyCommand => 'Copy cloud_sync_up 760';
+
+  @override
+  String get cloud760CommandCopied => 'Copied cloud_sync_up 760';
+
+  @override
+  String get cloud760ConsoleFailed => 'Steam console could not be opened.';
+
+  @override
+  String get cloud760SteamRequired =>
+      'Start Steam and sign in before connecting to AppID 760.';
+
+  @override
+  String get cloud760Unsupported =>
+      'The installed CloudRedirect DLL does not provide the complete Steam 760 API version 2.';
+
+  @override
+  String get cloud760SwitchStorageFirst =>
+      'Switch the active storage away from Steam 760 before replacing the plugin with a DLL that does not support it.';
+
+  @override
+  String get cloud760Connecting => 'Connecting to Steam Cloud 760';
+
+  @override
+  String cloud760OperationFailed(String error) {
+    return 'Steam Cloud 760 operation failed: $error';
+  }
+
+  @override
+  String get cloudParentalSettings => 'Family settings';
+
+  @override
+  String get cloudUploadBuffer => 'Google Drive upload buffer (MiB)';
+
+  @override
+  String get cloudUploadBufferHint =>
+      'Saved with this Google Drive storage, from 24 to 64 MiB. Applies after enabling this storage and restarting Steam. Increasing it can cause large save uploads to fail.';
+
+  @override
+  String get cloudParentalBypass => 'Override family playtime limits';
+
+  @override
+  String get cloudParentalIgnore => 'Ignore family playtime accounting';
+
+  @override
+  String get cloudUploadBufferInvalid =>
+      'Enter a Google Drive upload buffer from 24 to 64 MiB.';
+
+  @override
+  String get cloudChangeNumber => 'Change number';
+
+  @override
+  String get cloudRootTokens => 'Root tokens';
+
+  @override
+  String get cloudFileTokens => 'File tokens';
 }

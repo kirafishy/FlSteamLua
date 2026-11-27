@@ -135,6 +135,9 @@ class _Cloud extends CloudService {
     bool includeRemote = true,
   }) async {}
   @override
+  Future<void> refreshIfNeeded({int? appId, TaskContext? context}) =>
+      refresh(appId: appId, context: context);
+  @override
   Future<Map<String, dynamic>?> providerConfiguration(String selected) async =>
       null;
   @override

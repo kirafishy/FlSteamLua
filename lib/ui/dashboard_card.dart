@@ -721,9 +721,20 @@ class DashboardIconButton extends StatelessWidget {
           minimumSize: const Size.square(40),
           fixedSize: const Size.square(40),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: selected
+              ? selectedBackgroundColor ?? colorScheme.primary
+              : null,
+          disabledBackgroundColor: selected
+              ? selectedBackgroundColor ?? colorScheme.primary
+              : null,
           foregroundColor: selected
               ? selectedForegroundColor ?? colorScheme.onPrimary
               : colorScheme.onSurfaceVariant,
+          disabledForegroundColor: selected
+              ? (selectedForegroundColor ?? colorScheme.onPrimary).withValues(
+                  alpha: .38,
+                )
+              : null,
           shape: const CircleBorder(),
         ),
         icon: AnimatedSwitcher(

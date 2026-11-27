@@ -1,0 +1,191 @@
+part of 'cloud_service.dart';
+
+class Cloud760File {
+  const Cloud760File({
+    required this.name,
+    required this.size,
+    required this.timestamp,
+    required this.persisted,
+  });
+  final String name;
+  final int size, timestamp;
+  final bool persisted;
+  int? get gameAppId => int.tryParse(
+    RegExp(r'^st/([1-9][0-9]*)/').firstMatch(name)?.group(1) ?? '',
+  );
+
+  factory Cloud760File.fromJson(Map<String, dynamic> json) {
+    if (json['name'] is! String ||
+        json['size'] is! int ||
+        json['timestamp'] is! int ||
+        json['persisted'] is! bool) {
+      throw const FormatException('Invalid Steam 760 file');
+    }
+    return Cloud760File(
+      name: json['name'],
+      size: json['size'],
+      timestamp: json['timestamp'],
+      persisted: json['persisted'],
+    );
+  }
+}
+
+class Cloud760Inventory {
+  const Cloud760Inventory({required this.accountId, required this.files});
+  final String accountId;
+  final List<Cloud760File> files;
+
+  factory Cloud760Inventory.fromJson(Map<String, dynamic> json) {
+    final account = json['account_id'];
+    if (json['inventory'] != 'steam_known_files' ||
+        account is! String ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(account) ||
+        (int.tryParse(account) ?? 0x100000000) > 0xffffffff ||
+        json['files'] is! List) {
+      throw const FormatException('Invalid Steam 760 inventory');
+    }
+    return Cloud760Inventory(
+      accountId: account,
+      files: (json['files'] as List)
+          .map(
+            (v) => Cloud760File.fromJson(Map<String, dynamic>.from(v as Map)),
+          )
+          .toList(),
+    );
+  }
+}
+
+extension CloudSteam760 on CloudService {
+  bool get supportsSteam760 =>
+      _capabilities.apiVersion == 2 && _capabilities.steam760;
+  CloudPluginCapabilities get pluginCapabilities => _capabilities;
+  List<String> get availableProviders => [
+    ...CloudService.providers,
+    if (supportsSteam760) 'steam760',
+  ];
+
+  Future<void> refreshPluginCapabilities({bool force = false}) async {
+    if (_cloudClosed) return;
+    final config = _kernelRoot().isEmpty ? '' : (await _readKernelConfig()).$2;
+    final path = _kernelRoot().isEmpty ? '' : _pluginTarget(config);
+    final file = File(path);
+    final exists = path.isNotEmpty && await file.exists();
+    final stat = exists ? await file.stat() : null;
+    if (_cloudClosed) return;
+    final identity =
+        '$path|${stat?.size}|${stat?.modified.microsecondsSinceEpoch}|${stat?.changed.microsecondsSinceEpoch}';
+    if (!force && identity == _capabilityIdentity) return;
+    final generation = ++_capabilityGeneration;
+    CloudPluginCapabilities capabilities = const CloudPluginCapabilities();
+    if (exists) {
+      try {
+        capabilities = await _capabilityProbe(path);
+      } catch (_) {
+        // A failed external probe provides no capability proof.
+      }
+    }
+    if (generation != _capabilityGeneration) return;
+    if (_cloudClosed) return;
+    if (_capabilityIdentity != identity) _providerCapabilities.clear();
+    _capabilityIdentity = identity;
+    final lost =
+        supportsSteam760 &&
+        !(capabilities.apiVersion == 2 && capabilities.steam760);
+    _capabilities = capabilities;
+    if (lost) {
+      _worker.cancel760();
+      _providerCapabilities.clear();
+      _saves.removeWhere(
+        (save) =>
+            save.isRemote &&
+            usesNativeProvider(storage(save.storageId).provider),
+      );
+    }
+    _watchPlugin(file.parent.path);
+    _notify();
+  }
+
+  void _watchPlugin(String directory) {
+    if (_watchedPluginDirectory == directory && _pluginWatcher != null) return;
+    _pluginWatcher?.cancel();
+    _pluginWatcher = null;
+    _watchedPluginDirectory = null;
+    if (!Directory(directory).existsSync()) return;
+    _pluginWatcher = Directory(directory).watch().listen((_) {
+      _probeDebounce?.cancel();
+      _probeDebounce = Timer(const Duration(milliseconds: 250), () {
+        unawaited(refreshPluginCapabilities(force: true));
+      });
+    }, onError: (Object _) {});
+    _watchedPluginDirectory = directory;
+  }
+
+  Future<void> _validatePluginCandidate(String library) async {
+    final config = await _readConfig();
+    if (config['provider'] == 'steam760') {
+      final capabilities = await _capabilityProbe(library);
+      if (capabilities.apiVersion != 2 || !capabilities.steam760) {
+        throw StateError(_l10n.cloud760SwitchStorageFirst);
+      }
+    }
+  }
+
+  Future<void> _require760() async {
+    await refreshPluginCapabilities();
+    if (_cloudClosed) throw const TaskCancelled();
+    if (!supportsSteam760) throw StateError(_l10n.cloud760Unsupported);
+  }
+
+  Future<void> _requireSteam760Running() async {
+    final running = await _processReader();
+    if (!running.any(
+      (v) => p.basename(v.executablePath).toLowerCase() == 'steam.exe',
+    )) {
+      throw StateError(_l10n.cloud760SteamRequired);
+    }
+  }
+
+  Future<Map<String, dynamic>> runSteam760(
+    Map<String, dynamic> request, {
+    TaskContext? context,
+  }) async {
+    await _require760();
+    await _requireSteam760Running();
+    final library = _pluginTarget((await _readKernelConfig()).$2);
+    context?.report(_l10n.cloud760Connecting);
+    final result = await _steam760Runner(
+      library: library,
+      steamPath: settings.steamPath,
+      request: request,
+      context: context,
+    );
+    if (result['app_id'] != 760 || result['ok'] is! bool) {
+      throw const FormatException('Invalid Steam 760 result');
+    }
+    if (result['ok'] != true && result['results'] is! List) {
+      throw StateError(_l10n.cloud760OperationFailed('${result['error']}'));
+    }
+    return result;
+  }
+
+  Future<Cloud760Inventory> readSteam760Inventory({
+    TaskContext? context,
+  }) async {
+    final result = await runSteam760({'operation': 'list'}, context: context);
+    return Cloud760Inventory.fromJson(result);
+  }
+
+  Future<List<Cloud760File>> listSteam760({TaskContext? context}) async =>
+      (await readSteam760Inventory(context: context)).files;
+
+  Future<Map<String, dynamic>> quotaSteam760({TaskContext? context}) async {
+    final result = await runSteam760({'operation': 'quota'}, context: context);
+    final value = result['quota'];
+    if (value is! Map ||
+        value['total_bytes'] is! int ||
+        value['available_bytes'] is! int) {
+      throw const FormatException('Invalid Steam 760 quota');
+    }
+    return Map<String, dynamic>.from(value);
+  }
+}

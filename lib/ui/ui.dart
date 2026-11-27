@@ -65,6 +65,7 @@ export 'select_field.dart';
 export 'shape.dart';
 export 'side_sheet.dart';
 export 'skeleton.dart';
+export 'storage_usage_bar.dart';
 export 'surface.dart';
 export 'switch.dart';
 export 'table_layout.dart';

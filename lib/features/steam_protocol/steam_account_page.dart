@@ -93,6 +93,7 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
                 Padding(
                   padding: const EdgeInsets.only(top: 24),
                   child: ui.NullStatus(
+                    scrollable: false,
                     label: texts.noSteamAccounts,
                     description: texts.noSteamAccountsDescription,
                     illustration: ui.NullStatusIllustration.steam,

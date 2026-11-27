@@ -1,0 +1,42 @@
+// Offline fixture: creates no Steam connection and performs no save operations.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <cstdio>
+#include <cwchar>
+#include <string>
+
+int wmain(int argc, wchar_t** argv) {
+  wchar_t path[32768];
+  DWORD length = GetEnvironmentVariableW(
+      L"FL_CLOUD760_HELPER_PID_FILE", path,
+      static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
+  if (!length) {
+    length = GetEnvironmentVariableW(
+        L"CLOUDREDIRECT_CONFIG_DIR", path,
+        static_cast<DWORD>(sizeof(path) / sizeof(path[0])));
+    if (!length || length >= sizeof(path) / sizeof(path[0])) return 2;
+    const std::wstring trace = std::wstring(path) + L"\\started.pid";
+    if (trace.size() >= sizeof(path) / sizeof(path[0])) return 2;
+    wcscpy_s(path, trace.c_str());
+  }
+  if (!length || length >= sizeof(path) / sizeof(path[0])) return 2;
+  FILE* output = nullptr;
+  if (_wfopen_s(&output, path, L"wb") || !output) return 3;
+  const int written = std::fprintf(output, "%lu", GetCurrentProcessId());
+  const int closed = std::fclose(output);
+  if (written <= 0 || closed != 0) return 4;
+  if (argc == 9 && std::wcscmp(argv[1], L"--cli") == 0 &&
+      std::wcscmp(argv[4], L"sync-remote-app") == 0 &&
+      std::wcscmp(argv[2], L"fixture-hold") != 0) {
+    if (_wfopen_s(&output, argv[3], L"wb") || !output) return 5;
+    const bool valid = std::wcscmp(argv[2], L"fixture-valid") == 0;
+    const char* result = valid
+        ? "{\"success\":true,\"drained\":true,\"local_cn\":2,\"local_file_count\":1,\"had_newer\":true}"
+        : "{\"success\":true,\"drained\":true,\"local_cn\":\"2\",\"local_file_count\":1,\"had_newer\":true}";
+    const int count = std::fputs(result, output);
+    return std::fclose(output) == 0 && count >= 0 ? 0 : 6;
+  }
+  Sleep(INFINITE);
+  return 0;
+}

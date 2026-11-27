@@ -31,6 +31,7 @@ class _KernelBackupSheet extends StatelessWidget {
         children: [
           if (service.backups.isEmpty)
             ui.NullStatus(
+              scrollable: false,
               label: context.l10n.switchAndRecoveryBackups,
               description: context
                   .l10n

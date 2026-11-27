@@ -7,18 +7,22 @@ import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:html/parser.dart' as html;
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_paths.dart';
 import '../../core/download_manager.dart';
+import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
 import '../../ui/localization.dart';
 import '../library/process_observer.dart';
 import 'remote/folder_store.dart';
+import 'remote/native_provider_store.dart';
 import 'cloud_native_sync.dart';
+import 'cloud_worker.dart';
 import 'cloud_credentials.dart';
 import '../kernel/kernel_config.dart';
 import 'cloud_models.dart';
@@ -30,6 +34,10 @@ export 'cloud_models.dart';
 
 part 'cloud_profile_operations.dart';
 part 'cloud_backup_operations.dart';
+part 'cloud_plugin_updates.dart';
+part 'cloud_steam760.dart';
+part 'cloud_settings.dart';
+part 'cloud_cache_reset.dart';
 
 class CloudService extends ChangeNotifier {
   CloudService({
@@ -41,6 +49,9 @@ class CloudService extends ChangeNotifier {
     Future<bool> Function(Uri)? openBrowser,
     RemoteStore? remoteStore,
     CloudNativeRunner? nativeRunner,
+    CloudWorker? worker,
+    CloudCapabilityProbe? capabilityProbe,
+    Cloud760OperationRunner? steam760Runner,
     Future<List<RunningProcess>> Function()? processReader,
     String Function()? kernelRoot,
   }) : client = client ?? http.Client(),
@@ -51,9 +62,13 @@ class CloudService extends ChangeNotifier {
              'CloudRedirect',
            ),
        _remoteOverride = remoteStore,
-       _nativeRunner = nativeRunner ?? runCloudNativeSync,
        _processReader = processReader ?? readRunningProcesses,
        _kernelRoot = kernelRoot ?? (() => settings.steamPath) {
+    _worker =
+        worker ?? CloudWorker(configurationDirectory: this.configDirectory);
+    _capabilityProbe = capabilityProbe ?? _worker.probe;
+    _steam760Runner = steam760Runner ?? _worker.steam760;
+    _nativeRunner = nativeRunner ?? _worker.sync;
     credentials = CloudCredentialStore(
       this.configDirectory,
       credentialCodec ??
@@ -77,9 +92,15 @@ class CloudService extends ChangeNotifier {
   late final DownloadManager _downloads = DownloadManager(client);
   final String configDirectory;
   final RemoteStore? _remoteOverride;
+  late final CloudWorker _worker;
+  late final CloudCapabilityProbe _capabilityProbe;
+  late final Cloud760OperationRunner _steam760Runner;
   late final CloudCredentialStore credentials;
   late final CloudOAuth oauth;
-  static final _pluginMetadataFile = 'data/cloud-redirect-plugin.json';
+  static const _pluginMetadataFile = 'data/cloud-redirect-plugin.json';
+  CloudPluginRelease? _latestPluginRelease;
+  final Map<String, Future<CloudPluginRelease>> _pluginReleaseRequests = {};
+  final Map<String, Future<CloudPluginRelease>> _pluginReleaseResults = {};
   static const providers = [
     'folder',
     'gdrive',
@@ -88,6 +109,24 @@ class CloudService extends ChangeNotifier {
     's3',
     'webdav',
   ];
+  // Native-only suppliers implement the common provider interface in the DLL.
+  // Registration selects a backend; storage layout comes from the plugin.
+  static const _nativeProviders = {'steam760'};
+  bool usesNativeProvider(String kind) => _nativeProviders.contains(kind);
+  bool providerAvailable(String kind) =>
+      providers.contains(kind) || usesNativeProvider(kind) && supportsSteam760;
+  bool hasProviderCredentials(String kind) =>
+      kind != 'folder' && !usesNativeProvider(kind);
+  final Map<String, CloudProviderCapabilities> _providerCapabilities = {};
+  bool repositoryStorage(String id) {
+    final kind = storage(id).provider;
+    return !usesNativeProvider(kind) ||
+        _providerCapabilities[kind]?.layout == 'repository';
+  }
+
+  bool requiresSteamSession(String id) =>
+      _providerCapabilities[storage(id).provider]?.requiresSteamSession ??
+      false;
   List<CloudSave> _saves = [];
   List<CloudSave> get saves => List.unmodifiable(_saves);
   CloudStatus status = const CloudStatus(
@@ -97,16 +136,28 @@ class CloudService extends ChangeNotifier {
     configured: false,
   );
   String get provider => status.provider;
+  String get kernelRoot => _kernelRoot();
   String? lastError;
   bool loading = false;
-  final CloudNativeRunner _nativeRunner;
+  late final CloudNativeRunner _nativeRunner;
   final Future<List<RunningProcess>> Function() _processReader;
   final String Function() _kernelRoot;
   List<CloudStorageProfile> _profiles = [];
   String _activeStorageId = 'current';
   String? _browsingStorageId;
+  CloudPluginCapabilities _capabilities = const CloudPluginCapabilities();
+  String? _capabilityIdentity;
+  String? _watchedPluginDirectory;
+  int _capabilityGeneration = 0;
+  bool _cloudClosed = false;
+  StreamSubscription<FileSystemEvent>? _pluginWatcher;
+  Timer? _probeDebounce;
   bool _mutating = false;
   int _refreshGeneration = 0;
+  String? _inventoryIdentity;
+  final Set<int?> _inventoryScopes = {};
+  final Map<(String, int?), ({int generation, Future<void> result})>
+  _inventoryRequests = {};
   DateTime? checkedAt;
   final Map<String, CloudSyncResult> syncResults = {};
   final Map<String, String> locationErrors = {};
@@ -148,6 +199,8 @@ class CloudService extends ChangeNotifier {
   Future<void> _writeConfig(Map<String, dynamic> values) async {
     final config = await _readConfig();
     config.addAll(values);
+    config['steam_path'] = settings.steamPath;
+    config['steam760_helper_path'] = _worker.helper;
     config['flsteamlua_changed_at'] = DateTime.now().toUtc().toIso8601String();
     final running = await _processReader();
     config['flsteamlua_changed_pid'] = running
@@ -163,7 +216,8 @@ class CloudService extends ChangeNotifier {
   Future<void> refreshStatus() async {
     final config = await _readConfig();
     final selected = config['provider'] as String? ?? 'folder';
-    if (!providers.contains(selected)) {
+    await refreshPluginCapabilities();
+    if (!providers.contains(selected) && !usesNativeProvider(selected)) {
       throw FormatException(_l10n.cloudUnknownStorage);
     }
     final token =
@@ -176,6 +230,7 @@ class CloudService extends ChangeNotifier {
     );
     final configured =
         selected == 'folder' ||
+        usesNativeProvider(selected) ||
         _remoteOverride != null ||
         await credential.read(selected) != null;
     final plugin = await inspectPlugin();
@@ -229,41 +284,140 @@ class CloudService extends ChangeNotifier {
     int? appId,
     TaskContext? context,
     bool includeRemote = true,
+  }) => _requestRefresh(
+    appId: appId,
+    context: context,
+    includeRemote: includeRemote,
+    force: true,
+  );
+
+  /// Page entry reuses this session's inventory, including a failed attempt.
+  /// The toolbar refresh remains the explicit way to retry or check changes.
+  Future<void> refreshIfNeeded({int? appId, TaskContext? context}) =>
+      _requestRefresh(appId: appId, context: context, force: false);
+
+  Future<String> _inventoryCacheIdentity({TaskContext? context}) async {
+    final selected = browsingStorage;
+    final values = Map<String, dynamic>.from(await storageValues(selected.id));
+    // Token renewal does not change the repository being browsed. Keep the
+    // persistent account identity and all endpoint/root configuration instead.
+    if (selected.provider == 'gdrive' || selected.provider == 'onedrive') {
+      values.remove('access_token');
+      values.remove('expires_at');
+      if (values['remote_account_id'] != null) values.remove('refresh_token');
+    }
+    return sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              selected.id,
+              selected.provider,
+              values,
+              if (usesNativeProvider(selected.provider))
+                (await targetFor(selected.id, context: context)).fingerprint,
+              activeStorageId,
+              settings.steamPath,
+              kernelRoot,
+              syncPath,
+            ]),
+          ),
+        )
+        .toString();
+  }
+
+  Future<void> _requestRefresh({
+    int? appId,
+    TaskContext? context,
+    bool includeRemote = true,
+    required bool force,
   }) async {
     if (!includeRemote) {
       await refreshStatus();
       return;
     }
-    final generation = ++_refreshGeneration;
-    loading = true;
-    lastError = null;
-    notifyListeners();
+    context?.checkCancelled();
+    late final String identity;
     try {
       await refreshStatus();
+      identity = await _inventoryCacheIdentity(context: context);
+    } on TaskCancelled {
+      rethrow;
+    } catch (error) {
+      lastError = error.toString();
+      notifyListeners();
+      rethrow;
+    }
+    context?.checkCancelled();
+    final key = (identity, appId);
+    final exact = _inventoryRequests[key];
+    final pending = exact?.generation == _refreshGeneration
+        ? exact
+        : _inventoryRequests[(identity, null)];
+    if (pending != null && pending.generation == _refreshGeneration) {
+      await pending.result;
+      context?.checkCancelled();
+      return;
+    }
+    if (!force &&
+        _inventoryIdentity == identity &&
+        (_inventoryScopes.contains(null) || _inventoryScopes.contains(appId))) {
+      return;
+    }
+    final generation = ++_refreshGeneration;
+    final result = _refreshInventory(
+      appId: appId,
+      context: context,
+      generation: generation,
+      identity: identity,
+    );
+    _inventoryRequests[key] = (generation: generation, result: result);
+    try {
+      await result;
+    } finally {
+      if (_inventoryRequests[key]?.generation == generation) {
+        _inventoryRequests.remove(key);
+      }
+    }
+  }
+
+  Future<void> _refreshInventory({
+    required int? appId,
+    required TaskContext? context,
+    required int generation,
+    required String identity,
+  }) async {
+    loading = true;
+    lastError = null;
+    var remember = true;
+    notifyListeners();
+    try {
       final selected = browsingStorage;
       final storageId = selected.id;
       fileDetails.clear();
       locationErrors.clear();
-      final folderRoot = selected.provider == 'folder'
-          ? selected.folder
-          : syncPath;
+      final folderRoot = selected.provider == 'folder' ? selected.folder : null;
+      final cacheStorageId = activeStorageId;
       final cacheRoot = _kernelRoot().isEmpty
           ? null
           : p.join(_kernelRoot(), 'cloud_redirect', 'storage');
       final local = await Isolate.run(
         () => [
-          ..._scanLocalSaves(
-            folderRoot,
-            CloudSaveLocation.folder,
-            appId: appId,
-            storageId: storageId,
-          ),
-          if (cacheRoot != null && !p.equals(cacheRoot, folderRoot))
+          if (folderRoot != null)
+            ..._scanLocalSaves(
+              folderRoot,
+              CloudSaveLocation.folder,
+              appId: appId,
+              storageId: storageId,
+            ),
+          if (cacheRoot != null &&
+              (folderRoot == null ||
+                  storageId != cacheStorageId ||
+                  !p.equals(cacheRoot, folderRoot)))
             ..._scanLocalSaves(
               cacheRoot,
               CloudSaveLocation.cache,
               appId: appId,
-              storageId: storageId,
+              storageId: cacheStorageId,
             ),
         ],
       );
@@ -272,15 +426,24 @@ class CloudService extends ChangeNotifier {
           .where(
             (v) =>
                 v.storageId == storageId &&
-                (v.isRemote || appId != null && v.appId != appId),
+                (selected.provider != 'folder' || !v.isRemote) &&
+                (v.isRemote ||
+                    appId != null &&
+                        v.appId != appId &&
+                        v.location != CloudSaveLocation.cache),
           )
           .toList();
       _saves = [...keep, ...local];
       notifyListeners();
       if (selected.provider != 'folder') {
-        final remote = await remoteFor(storageId);
+        final remote = await remoteFor(storageId, context: context);
         final found = <CloudSave>[];
-        for (final account in await remote.list('')) {
+        final accounts = await remote.list('');
+        final accountPaths = accounts.map((account) => account.path).toSet();
+        keep.removeWhere(
+          (save) => save.isRemote && !accountPaths.contains(save.accountId),
+        );
+        for (final account in accounts) {
           context?.checkCancelled();
           if (!account.isDirectory ||
               int.tryParse(p.posix.basename(account.path)) == null) {
@@ -301,6 +464,11 @@ class CloudService extends ChangeNotifier {
                 accountId: p.posix.basename(account.path),
                 path: app.path,
                 location: CloudSaveLocation.remote,
+                format:
+                    remote is NativeProviderRemoteStore &&
+                        remote.capabilities.layout == 'files'
+                    ? CloudSaveFormat.files
+                    : CloudSaveFormat.repository,
                 storageId: storageId,
                 detailsLoaded: false,
                 modifiedAt: app.modifiedAt,
@@ -323,12 +491,22 @@ class CloudService extends ChangeNotifier {
           ...found,
         ];
       }
+      context?.checkCancelled();
       checkedAt = DateTime.now();
+    } on TaskCancelled {
+      remember = false;
+      if (_inventoryIdentity == identity) _inventoryScopes.clear();
+      rethrow;
     } catch (error) {
       if (generation == _refreshGeneration) lastError = error.toString();
       rethrow;
     } finally {
       if (generation == _refreshGeneration) {
+        if (remember) {
+          if (_inventoryIdentity != identity) _inventoryScopes.clear();
+          _inventoryIdentity = identity;
+          _inventoryScopes.add(appId);
+        }
         loading = false;
         notifyListeners();
       }
@@ -342,7 +520,7 @@ class CloudService extends ChangeNotifier {
     try {
       final files = save.isRemote
           ? (await _remoteFiles(
-                  await remoteFor(save.storageId),
+                  await remoteFor(save.storageId, context: context),
                   save.path,
                   context,
                 ))
@@ -374,6 +552,7 @@ class CloudService extends ChangeNotifier {
         accountId: save.accountId,
         path: save.path,
         location: save.location,
+        format: save.format,
         storageId: save.storageId,
         fileCount: files.length,
         size: files.fold(0, (sum, v) => sum + v.size),
@@ -445,11 +624,12 @@ class CloudService extends ChangeNotifier {
     String selected,
     Map<String, dynamic> values,
   ) async {
-    if (!providers.contains(selected)) {
+    if (usesNativeProvider(selected)) await _require760();
+    if (!providerAvailable(selected)) {
       throw ArgumentError.value(selected, 'provider');
     }
     var storedValues = values;
-    if (selected != 'folder' &&
+    if (hasProviderCredentials(selected) &&
         selected != 'gdrive' &&
         selected != 'onedrive') {
       // Config constructors validate the external form before it is written for the DLL.
@@ -474,7 +654,7 @@ class CloudService extends ChangeNotifier {
     final tokenPaths = Map<String, dynamic>.from(
       config['token_paths'] as Map? ?? {},
     );
-    if (selected != 'folder') {
+    if (hasProviderCredentials(selected)) {
       for (final provider in const [
         'gdrive',
         'onedrive',
@@ -493,15 +673,21 @@ class CloudService extends ChangeNotifier {
       'auto_update_dll': false,
       'token_paths': tokenPaths,
       'flsteamlua_storage_id': 'current',
-      if (selected != 'folder') 'token_path': credentials.path(selected),
+      if (hasProviderCredentials(selected))
+        'token_path': credentials.path(selected),
     });
     await refresh(includeRemote: false);
   }
 
   Future<Map<String, dynamic>?> providerConfiguration(String selected) =>
-      credentials.read(selected);
+      hasProviderCredentials(selected)
+      ? credentials.read(selected)
+      : Future.value(null);
 
   Future<void> authorize(String selected, {TaskContext? context}) async {
+    if (usesNativeProvider(selected)) {
+      throw StateError(_l10n.cloud760OAuthUnavailable);
+    }
     await oauth.authorize(selected, context: context);
     await configureProvider(selected, {});
   }
@@ -533,7 +719,7 @@ class CloudService extends ChangeNotifier {
       );
     }
     final stat = await file.stat();
-    final metadata = await _readPluginMetadata();
+    final metadata = await installedPluginMetadata();
     return CloudPluginStatus(
       installed: true,
       enabled: _tomlValue(config.$2, 'cloud', 'enabled') == 'true',
@@ -541,34 +727,8 @@ class CloudService extends ChangeNotifier {
       size: stat.size,
       modifiedAt: stat.modified,
       version: await _pluginVersion(file),
-      managedVersion: metadata?['tag'] as String?,
+      managedVersion: metadata?.tag,
     );
-  }
-
-  Future<String> latestPluginVersion() async {
-    final response = await client
-        .get(
-          Uri.parse(
-            'https://api.github.com/repos/huanyuejue/CloudRedirect/'
-            'releases/latest',
-          ),
-          headers: const {
-            'Accept': 'application/vnd.github+json',
-            'User-Agent': 'FlSteamLua',
-          },
-        )
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw HttpException(
-        'CloudRedirect release lookup HTTP ${response.statusCode}',
-      );
-    }
-    final value = jsonDecode(utf8.decode(response.bodyBytes));
-    final tag = value is Map ? value['tag_name'] : null;
-    if (tag is! String || tag.trim().isEmpty) {
-      throw const FormatException('Invalid CloudRedirect release response');
-    }
-    return tag.trim();
   }
 
   DateTime? _versionStamp;
@@ -629,89 +789,8 @@ class CloudService extends ChangeNotifier {
     return remoteFor(activeStorageId);
   }
 
-  Future<void> installPlugin({TaskContext? context}) async {
-    final steam = settings.steamPath;
-    if (steam.isEmpty || !await File(p.join(steam, 'steam.exe')).exists()) {
-      throw StateError('Select a valid Steam directory first');
-    }
-    context?.reportProgress('Downloading CloudRedirect native library');
-    final tag = await latestPluginVersion();
-    final encodedTag = Uri.encodeComponent(tag);
-    final base =
-        'https://github.com/huanyuejue/CloudRedirect/releases/download/'
-        '$encodedTag';
-    final checksums = await client
-        .get(Uri.parse('$base/cloud_redirect.dll.sha256'))
-        .timeout(const Duration(seconds: 30));
-    if (checksums.statusCode != 200) {
-      throw HttpException(
-        'CloudRedirect checksum HTTP ${checksums.statusCode}',
-      );
-    }
-    final expected = checksums.body
-        .trim()
-        .split(RegExp(r'\s+'))
-        .first
-        .toLowerCase();
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
-      throw const FormatException('Invalid CloudRedirect checksum');
-    }
-    context?.checkCancelled();
-    final response = await _downloads.bytes(
-      Uri.parse('$base/cloud_redirect.dll'),
-      task: context,
-      requestTimeout: const Duration(minutes: 2),
-      maxBytes: 64 * 1024 * 1024,
-      label: 'Downloading CloudRedirect',
-    );
-    if (sha256.convert(response).toString() != expected) {
-      throw const FormatException('CloudRedirect DLL SHA256 mismatch');
-    }
-    context?.checkCancelled();
-    final toml = await _readKernelConfig();
-    final target = _pluginTarget(toml.$2);
-    final existing = File(target);
-    if (await existing.exists()) {
-      final backup = File(
-        paths.file(
-          'backups/cloud-dll/${DateTime.now().microsecondsSinceEpoch}.dll',
-        ),
-      );
-      await backup.parent.create(recursive: true);
-      await existing.copy(backup.path);
-    }
-    await atomicWrite(existing, response);
-    context?.setOutputPath(existing.path);
-    await atomicWrite(
-      File(paths.file(_pluginMetadataFile)),
-      utf8.encode(
-        jsonEncode({
-          'tag': tag,
-          'sha256': expected,
-          'installedAt': DateTime.now().toUtc().toIso8601String(),
-        }),
-      ),
-    );
-    await Directory(syncPath).create(recursive: true);
-    await _writeConfig({
-      'provider': provider,
-      'sync_path': syncPath,
-      'auto_update_dll': false,
-    });
-    await refresh(includeRemote: false);
-  }
-
-  Future<Map<String, dynamic>?> _readPluginMetadata() async {
-    final file = File(paths.file(_pluginMetadataFile));
-    if (!await file.exists()) return null;
-    final value = jsonDecode(await file.readAsString());
-    if (value is! Map<String, dynamic> || value['tag'] is! String) {
-      return null;
-    }
-    return value;
-  }
-
   Future<void> enableRedirect({TaskContext? context}) async {
+    if (usesNativeProvider(provider)) await _require760();
     final plugin = await inspectPlugin();
     if (!plugin.installed) {
       throw StateError('Install the CloudRedirect plugin first');
@@ -770,6 +849,9 @@ class CloudService extends ChangeNotifier {
     required bool achievements,
     required bool playtime,
   }) async {
+    if (usesNativeProvider(provider) && (achievements || playtime)) {
+      await _require760();
+    }
     await _writeConfig({
       'sync_achievements': achievements,
       'sync_playtime': playtime,
@@ -830,8 +912,10 @@ class CloudService extends ChangeNotifier {
     }
     if ((selectedKind == null || selectedKind == 'remote') &&
         profile.provider != 'folder' &&
-        (await storageValues(profile.id)).isNotEmpty) {
-      final remote = await remoteFor(profile.id);
+        (!hasProviderCredentials(profile.provider) ||
+            _remoteOverride != null ||
+            (await storageValues(profile.id)).isNotEmpty)) {
+      final remote = await remoteFor(profile.id, context: context);
       for (final account in await remote.list('')) {
         context?.checkCancelled();
         if (!account.isDirectory ||
@@ -907,7 +991,10 @@ class CloudService extends ChangeNotifier {
       await targetDir.create(recursive: true);
       final files = <Map<String, dynamic>>[];
       if (target.isRemote) {
-        final remote = await remoteFor(preview.target!.storageId);
+        final remote = await remoteFor(
+          preview.target!.storageId,
+          context: context,
+        );
         for (final file in await _remoteFiles(remote, target.path, context)) {
           context?.checkCancelled();
           final relative = p.posix.relative(file.path, from: target.path);
@@ -1023,7 +1110,10 @@ class CloudService extends ChangeNotifier {
         context?.checkCancelled();
         final file = value as Map<String, dynamic>;
         final bytes = target['kind'] == 'remote'
-            ? await (await remoteFor(preview.target!.storageId)).read(
+            ? await (await remoteFor(
+                preview.target!.storageId,
+                context: context,
+              )).read(
                 p.posix.join(target['path'] as String, file['path'] as String),
               )
             : await File(
@@ -1042,7 +1132,7 @@ class CloudService extends ChangeNotifier {
         context?.checkCancelled();
         if (target.isRemote) {
           await _deleteRemoteTree(
-            await remoteFor(preview.target!.storageId),
+            await remoteFor(preview.target!.storageId, context: context),
             target.path,
             context,
           );
@@ -1246,11 +1336,15 @@ class CloudService extends ChangeNotifier {
           } else {
             await (await remoteFor(
               backup.target!.storageId,
+              context: context,
             )).write('$account/${backup.appId}/$relative', bytes);
           }
         }
         if (stage == null) {
-          final remote = await remoteFor(backup.target!.storageId);
+          final remote = await remoteFor(
+            backup.target!.storageId,
+            context: context,
+          );
           final expected = {
             for (final f in target['files'] as List)
               '$account/${backup.appId}/${f['path']}',
@@ -1324,7 +1418,7 @@ class CloudService extends ChangeNotifier {
     await stage.create(recursive: true);
     try {
       if (save.isRemote) {
-        final remote = await remoteFor(save.storageId);
+        final remote = await remoteFor(save.storageId, context: context);
         final files = await _remoteFiles(remote, save.path, context);
         for (var index = 0; index < files.length; index++) {
           context?.checkCancelled();
@@ -1372,6 +1466,9 @@ class CloudService extends ChangeNotifier {
     if (save.location != CloudSaveLocation.folder) {
       throw ArgumentError('Only a folder repository can be copied directly');
     }
+    if (!repositoryStorage(activeStorageId)) {
+      throw StateError(_l10n.cloudSyncMetadataMissing);
+    }
     final target = await targetFor(activeStorageId);
     if (target.provider == 'folder') {
       throw ArgumentError('Select a remote sync target');
@@ -1390,7 +1487,7 @@ class CloudService extends ChangeNotifier {
       'beforeUpload',
       context,
     );
-    final remote = await remoteFor(target.storageId);
+    final remote = await remoteFor(target.storageId, context: context);
     try {
       for (final file in await _localFiles(save.path)) {
         context?.checkCancelled();
@@ -1422,6 +1519,44 @@ class CloudService extends ChangeNotifier {
     if (!await launchUrl(Uri.directory(save.path))) {
       throw StateError('Could not open save folder');
     }
+  }
+
+  Future<String> runNativeCloudCommand(
+    List<String> arguments, {
+    TaskContext? context,
+  }) async {
+    final kind = arguments.length > 1 ? arguments[1] : null;
+    var requiresSession = false;
+    final plugin = await inspectPlugin();
+    if (!plugin.installed) throw StateError(_l10n.cloudCoreMissing);
+    if (kind != null && usesNativeProvider(kind)) {
+      await _require760();
+      final capabilities = await _worker.providerInfo(plugin.path, kind);
+      _providerCapabilities[kind] = capabilities;
+      requiresSession = capabilities.requiresSteamSession;
+      if (requiresSession) await _requireSteam760Running();
+    }
+    return _worker.cli(
+      plugin.path,
+      arguments,
+      context: context,
+      requiresSteamSession: requiresSession,
+    );
+  }
+
+  Future<void> shutdown() async {
+    if (_cloudClosed) return;
+    _cloudClosed = true;
+    ++_capabilityGeneration;
+    _probeDebounce?.cancel();
+    await _pluginWatcher?.cancel();
+    await _worker.close();
+  }
+
+  @override
+  void dispose() {
+    unawaited(shutdown());
+    super.dispose();
   }
 }
 

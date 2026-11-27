@@ -74,22 +74,34 @@ extension CloudProfileOperations on CloudService {
   Future<Map<String, dynamic>> storageValues(String id) async {
     final profile = storage(id);
     if (profile.provider == 'folder') return {'folder': profile.folder};
+    if (usesNativeProvider(profile.provider)) return {};
     if (_nativeCurrent(id)) {
       final cfg = await _readConfig();
       final token = await _nativeTokenPath(profile.provider, cfg);
-      return await CloudCredentialStore(
+      final values =
+          await CloudCredentialStore(
             configDirectory,
             credentials.codec,
             overrides: {profile.provider: token},
           ).read(profile.provider) ??
           {};
+      return {
+        ...values,
+        if (profile.provider == 'gdrive')
+          'upload_inflight_mb': _googleDriveUploadBuffer(cfg),
+      };
     }
-    return await CloudCredentialStore(
+    final values =
+        await CloudCredentialStore(
           configDirectory,
           credentials.codec,
           overrides: {profile.provider: _profileToken(id)},
         ).read(profile.provider) ??
         {};
+    if (profile.provider == 'gdrive') {
+      values['upload_inflight_mb'] = _googleDriveUploadBuffer(values);
+    }
+    return values;
   }
 
   Map<String, dynamic> validateStorage(
@@ -97,6 +109,10 @@ extension CloudProfileOperations on CloudService {
     Map<String, dynamic> input,
   ) {
     final values = {...input};
+    if (usesNativeProvider(kind)) {
+      if (!supportsSteam760) throw StateError(_l10n.cloud760Unsupported);
+      return {};
+    }
     for (final key in [
       'url',
       'endpoint',
@@ -142,6 +158,9 @@ extension CloudProfileOperations on CloudService {
     if ((values['refresh_token'] as String? ?? '').isEmpty) {
       throw StateError(_l10n.cloudAuthorizeFirst);
     }
+    if (kind == 'gdrive') {
+      values['upload_inflight_mb'] = _googleDriveUploadBuffer(values);
+    }
     return values;
   }
 
@@ -149,8 +168,47 @@ extension CloudProfileOperations on CloudService {
     String kind,
     Map<String, dynamic> values, {
     Future<void> Function(Map<String, dynamic>)? persist,
+    TaskContext? context,
   }) async {
     if (_remoteOverride != null && kind != 'folder') return _remoteOverride;
+    if (usesNativeProvider(kind)) {
+      await _require760();
+      final plugin = await inspectPlugin();
+      final capabilities = await _worker.providerInfo(plugin.path, kind);
+      _providerCapabilities[kind] = capabilities;
+      if (capabilities.requiresSteamSession) await _requireSteam760Running();
+      final init = File(p.join(configDirectory, 'host-provider.json'));
+      await atomicWrite(
+        init,
+        utf8.encode(
+          jsonEncode({
+            'steam_path': settings.steamPath,
+            'steam760_helper_path': _worker.helper,
+          }),
+        ),
+      );
+      return NativeProviderRemoteStore(
+        provider: kind,
+        initPath: init.path,
+        capabilities: capabilities,
+        context: context,
+        execute:
+            ({
+              required provider,
+              required initPath,
+              required request,
+              required requiresSteamSession,
+              context,
+            }) => _worker.providerFiles(
+              library: plugin.path,
+              provider: provider,
+              initPath: initPath,
+              request: request,
+              requiresSteamSession: requiresSteamSession,
+              context: context,
+            ),
+      );
+    }
     Future<String> token() => oauth.tokenFor(
       kind,
       values,
@@ -170,11 +228,12 @@ extension CloudProfileOperations on CloudService {
     };
   }
 
-  Future<RemoteStore> remoteFor(String id) async {
+  Future<RemoteStore> remoteFor(String id, {TaskContext? context}) async {
     final profile = storage(id);
     return _storeFor(
       profile.provider,
       await storageValues(id),
+      context: context,
       persist: (values) async {
         final cfg = await _readConfig();
         final token = _nativeCurrent(id)
@@ -189,7 +248,25 @@ extension CloudProfileOperations on CloudService {
     );
   }
 
-  CloudTarget _target(String id, String kind, Map<String, dynamic> values) {
+  Future<CloudTarget> _target(
+    String id,
+    String kind,
+    Map<String, dynamic> values, {
+    TaskContext? context,
+  }) async {
+    if (usesNativeProvider(kind)) {
+      final remote =
+          await _storeFor(kind, values, context: context)
+              as NativeProviderRemoteStore;
+      final identity = await remote.identity();
+      if (identity.isEmpty) throw StateError(_l10n.cloudAuthorizeFirst);
+      return CloudTarget(
+        storageId: id,
+        provider: kind,
+        fingerprint: sha256.convert(utf8.encode('$kind|$identity')).toString(),
+        summary: '${remote.capabilities.provider} · $identity',
+      );
+    }
     final identity = switch (kind) {
       'folder' => p.normalize(values['folder'] as String),
       'webdav' =>
@@ -216,43 +293,72 @@ extension CloudProfileOperations on CloudService {
 
   Map<String, dynamic> _r2IfNeeded(String kind, Map<String, dynamic> values) =>
       kind == 'r2' ? _r2Config(values) : values;
-  Future<CloudTarget> targetFor(String id) async {
+  Future<CloudTarget> targetFor(String id, {TaskContext? context}) async {
     final profile = storage(id);
-    return _target(id, profile.provider, await storageValues(id));
+    return _target(
+      id,
+      profile.provider,
+      await storageValues(id),
+      context: context,
+    );
   }
 
   Future<Map<String, dynamic>> authorizeStorage(
     String kind, {
     TaskContext? context,
+    Future<void>? cancelled,
   }) async {
-    final values = await oauth.authorizeDraft(kind, context: context);
-    final token = values['access_token'] as String;
-    final uri = kind == 'gdrive'
-        ? Uri.https('www.googleapis.com', '/drive/v3/about', {
-            'fields': 'user(displayName,emailAddress,permissionId)',
-          })
-        : Uri.https('graph.microsoft.com', '/v1.0/me/drive', {
-            r'$select': 'id,owner',
-          });
-    final response = await client
-        .get(uri, headers: {'Authorization': 'Bearer $token'})
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200) {
-      throw HttpException(_l10n.cloudAccountLookupFailed);
+    final cancellation = CloudAuthorizationCancellation(
+      cancelled: cancelled,
+      context: context,
+    );
+    try {
+      final values = await oauth.authorizeDraft(
+        kind,
+        context: context,
+        cancelled: cancellation.future,
+      );
+      cancellation.checkCancelled();
+      final token = values['access_token'] as String;
+      final uri = kind == 'gdrive'
+          ? Uri.https('www.googleapis.com', '/drive/v3/about', {
+              'fields': 'user(displayName,emailAddress,permissionId)',
+            })
+          : Uri.https('graph.microsoft.com', '/v1.0/me/drive', {
+              r'$select': 'id,owner',
+            });
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: cancellation.future,
+      )..headers['Authorization'] = 'Bearer $token';
+      final response = await cancellation.wait(
+        client
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(const Duration(seconds: 30)),
+      );
+      cancellation.checkCancelled();
+      if (response.statusCode != 200) {
+        throw HttpException(_l10n.cloudAccountLookupFailed);
+      }
+      final data = jsonDecode(response.body) as Map;
+      final user = kind == 'gdrive'
+          ? data['user'] as Map
+          : (data['owner'] as Map?)?['user'] as Map? ?? {};
+      final identity = kind == 'gdrive' ? user['permissionId'] : data['id'];
+      if (identity is! String || identity.isEmpty) {
+        throw FormatException(_l10n.cloudAccountLookupFailed);
+      }
+      return {
+        ...values,
+        'remote_account_id': identity,
+        'account_label':
+            user['emailAddress'] ?? user['displayName'] ?? identity,
+      };
+    } finally {
+      cancellation.dispose();
     }
-    final data = jsonDecode(response.body) as Map;
-    final user = kind == 'gdrive'
-        ? data['user'] as Map
-        : (data['owner'] as Map?)?['user'] as Map? ?? {};
-    final identity = kind == 'gdrive' ? user['permissionId'] : data['id'];
-    if (identity is! String || identity.isEmpty) {
-      throw FormatException(_l10n.cloudAccountLookupFailed);
-    }
-    return {
-      ...values,
-      'remote_account_id': identity,
-      'account_label': user['emailAddress'] ?? user['displayName'] ?? identity,
-    };
   }
 
   Future<CloudConnectionResult> testStorage(
@@ -285,7 +391,7 @@ extension CloudProfileOperations on CloudService {
     return CloudConnectionResult(
       checkedAt: DateTime.now(),
       writeVerified: write,
-      target: _target('draft', kind, values),
+      target: await _target('draft', kind, values),
     );
   }
 
@@ -319,7 +425,7 @@ extension CloudProfileOperations on CloudService {
     final key = id == null || _nativeCurrent(id)
         ? 's${DateTime.now().microsecondsSinceEpoch}'
         : id;
-    final target = _target(key, kind, normalized);
+    final target = await _target(key, kind, normalized);
     final oldProfiles = [..._profiles];
     final tokenFile = File(_profileToken(key));
     final oldToken = await tokenFile.exists()
@@ -328,7 +434,7 @@ extension CloudProfileOperations on CloudService {
     try {
       if (kind == 'folder') {
         await Directory(normalized['folder'] as String).create(recursive: true);
-      } else {
+      } else if (hasProviderCredentials(kind)) {
         await CloudCredentialStore(
           configDirectory,
           credentials.codec,
@@ -380,7 +486,7 @@ extension CloudProfileOperations on CloudService {
         _nativeCurrent('current')) {
       final current = storage('current');
       final values = await storageValues('current');
-      if (current.provider != 'folder' && values.isNotEmpty) {
+      if (hasProviderCredentials(current.provider) && values.isNotEmpty) {
         await CloudCredentialStore(
           configDirectory,
           credentials.codec,
@@ -404,7 +510,7 @@ extension CloudProfileOperations on CloudService {
           : utf8.encode('{}'),
     );
     final config = await _readConfig();
-    final tokenPath = profile.provider == 'folder'
+    final tokenPath = !hasProviderCredentials(profile.provider)
         ? ''
         : _nativeCurrent(id)
         ? ((config['token_paths'] as Map?)?[profile.provider] as String? ??
@@ -414,14 +520,18 @@ extension CloudProfileOperations on CloudService {
     final tokenPaths = Map<String, dynamic>.from(
       config['token_paths'] as Map? ?? {},
     );
-    tokenPaths[profile.provider] = tokenPath;
+    if (hasProviderCredentials(profile.provider)) {
+      tokenPaths[profile.provider] = tokenPath;
+    }
     try {
       await _writeConfig({
         'provider': profile.provider,
         'flsteamlua_storage_id': id,
         if (profile.provider == 'folder') 'sync_path': values['folder'],
-        if (profile.provider != 'folder') 'token_path': tokenPath,
-        if (profile.provider != 'folder') 'token_paths': tokenPaths,
+        if (profile.provider == 'gdrive')
+          'upload_inflight_mb': values['upload_inflight_mb'],
+        if (hasProviderCredentials(profile.provider)) 'token_path': tokenPath,
+        if (hasProviderCredentials(profile.provider)) 'token_paths': tokenPaths,
       });
       _activeStorageId = id;
       if (_browsingStorageId == 'current') _browsingStorageId = null;

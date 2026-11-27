@@ -1,0 +1,271 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
+import 'package:fl_steam_lua/features/library/process_observer.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'support/native_inventory_worker.dart';
+
+void main() {
+  late Directory directory;
+  late SettingsStore settings;
+  late CloudService service;
+  var supported = true;
+  Future<void> setup(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp(
+        'cloud-ui-regressions-',
+      );
+      final paths = AppPaths(p.join(directory.path, 'app'));
+      await paths.initialize();
+      settings = SettingsStore(paths);
+      await settings.set('language', 'en');
+      await settings.set('steamPath', p.join(directory.path, 'steam'));
+      final dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
+      await dll.parent.create(recursive: true);
+      await dll.writeAsBytes([77, 90]);
+      await File(
+        p.join(settings.steamPath, 'steam.exe'),
+      ).writeAsBytes([77, 90]);
+      supported = true;
+      service = CloudService(
+        paths: paths,
+        settings: settings,
+        configDirectory: p.join(directory.path, 'config'),
+        credentialCodec: CredentialCodec(
+          protect: (value) => value,
+          unprotect: (value) => value,
+        ),
+        processReader: () async => [
+          RunningProcess(
+            pid: 1,
+            executablePath: p.join(settings.steamPath, 'steam.exe'),
+          ),
+        ],
+        capabilityProbe: (_) async =>
+            CloudPluginCapabilities(apiVersion: 2, steam760: supported),
+        worker: NativeInventoryWorker(() => service.readSteam760Inventory()),
+        steam760Runner:
+            ({
+              required library,
+              required steamPath,
+              required request,
+              context,
+            }) async => {
+              'ok': true,
+              'app_id': 760,
+              'inventory': 'steam_known_files',
+              'account_id': '123',
+              if (request['operation'] == 'list')
+                'files': [
+                  {
+                    'name': 'st/440/save.dat',
+                    'size': 1,
+                    'timestamp': 100,
+                    'persisted': true,
+                  },
+                ],
+              if (request['operation'] == 'quota')
+                'quota': {'total_bytes': 100, 'available_bytes': 90},
+            },
+        client: MockClient((request) async {
+          if (request.url.host == 'api.github.com') {
+            return http.Response(
+              jsonEncode({
+                'tag_name': 'v2.6.10',
+                'assets': [
+                  {
+                    'name': 'cloud_redirect.dll',
+                    'browser_download_url':
+                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll',
+                  },
+                  {
+                    'name': 'cloud_redirect.dll.sha256',
+                    'browser_download_url':
+                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll.sha256',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
+          return http.Response('offline', 503);
+        }),
+      );
+      await service.setSyncPath(p.join(directory.path, 'saves'));
+    });
+  }
+
+  Future<void> cleanup(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() async {
+      await service.shutdown();
+      service.dispose();
+      settings.dispose();
+      await directory.delete(recursive: true);
+    });
+  }
+
+  Widget app(Widget home) => MaterialApp(
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('en'),
+    home: home,
+  );
+  Future<void> settleIO(WidgetTester tester) async {
+    // Let real filesystem/process futures run between fake-clock frames;
+    // pumpAndSettle alone only advances the animated loading indicator.
+    for (var i = 0; i < 200; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      if (i >= 10 && !tester.binding.hasScheduledFrame) return;
+    }
+    fail('UI operation did not finish within the bounded IO pump');
+  }
+
+  testWidgets('losing capability closes a 760 details sheet and its page', (
+    tester,
+  ) async {
+    await setup(tester);
+    try {
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CloudSteam760Page(service: service),
+                  ),
+                ),
+                child: const Text('Open fixture'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open fixture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('cloud760-refresh')));
+      await settleIO(tester);
+      expect(
+        find.byKey(const ValueKey('cloud760-file-st/440/save.dat')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('cloud760-expand-440')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('cloud760-file-st/440/save.dat')),
+        findsWidgets,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('cloud760-file-st/440/save.dat')).last,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      supported = false;
+      await tester.runAsync(
+        () => service.refreshPluginCapabilities(force: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudSteam760Page), findsNothing);
+      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.text('Open fixture'), findsOneWidget);
+    } finally {
+      await cleanup(tester);
+    }
+  });
+
+  testWidgets(
+    'unsupported 760 profile is absent from order sheet and retained when saved',
+    (tester) async {
+      await setup(tester);
+      try {
+        await tester.runAsync(() async {
+          await service.saveStorage(
+            name: 'A folder',
+            kind: 'folder',
+            values: {'folder': p.join(directory.path, 'a')},
+          );
+          await service.saveStorage(
+            name: '760 hidden fixture',
+            kind: 'steam760',
+            values: {},
+          );
+          await service.saveStorage(
+            name: 'B folder',
+            kind: 'folder',
+            values: {'folder': p.join(directory.path, 'b')},
+          );
+          supported = false;
+          await service.refreshPluginCapabilities(force: true);
+        });
+        final ids = service.savedStorageProfiles
+            .map((profile) => profile.id)
+            .toList();
+        await tester.pumpWidget(app(CloudStoragePage(service: service)));
+        await tester.pumpAndSettle();
+        expect(find.text('760 hidden fixture'), findsNothing);
+        await tester.tap(find.byTooltip('Storage order'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.text('760 hidden fixture'), findsNothing);
+        await tester.tap(find.byTooltip('Save'));
+        await settleIO(tester);
+        expect(service.savedStorageProfiles.map((profile) => profile.id), ids);
+      } finally {
+        await cleanup(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'failed source switch clears the former release candidate in the plugin page',
+    (tester) async {
+      await setup(tester);
+      try {
+        await tester.pumpWidget(app(CloudRedirectPluginPage(service: service)));
+        await settleIO(tester);
+        expect(
+          find.byKey(const ValueKey('cloud-redirect-update')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(
+            const ValueKey(
+              'cloud-plugin-source-https://gitee.com/LoyDgIk/CloudRedirect',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save').last);
+        await settleIO(tester);
+        expect(service.pluginRepository, cloudPluginCommunityRepository);
+        expect(
+          find.byKey(const ValueKey('cloud-redirect-update')),
+          findsNothing,
+        );
+        expect(service.latestPluginRelease, isNull);
+      } finally {
+        await cleanup(tester);
+      }
+    },
+  );
+}

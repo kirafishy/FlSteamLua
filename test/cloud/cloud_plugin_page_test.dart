@@ -1,0 +1,570 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/steam_process_actions.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+
+class _PluginUiService extends CloudService {
+  _PluginUiService({
+    required super.paths,
+    required super.settings,
+    required super.configDirectory,
+    required super.client,
+    bool supports760 = false,
+  }) : super(
+         credentialCodec: CredentialCodec(
+           protect: (b) => b,
+           unprotect: (b) => b,
+         ),
+         processReader: () async => [],
+         capabilityProbe: (_) async => CloudPluginCapabilities(
+           apiVersion: supports760 ? 2 : 0,
+           steam760: supports760,
+         ),
+       );
+
+  @override
+  Future<CloudPluginStatus> inspectPlugin() async => CloudPluginStatus(
+    installed: true,
+    enabled: true,
+    path: p.join(settings.steamPath, 'cloud_redirect.dll'),
+    managedVersion: 'v2.6.10',
+  );
+}
+
+Future<void> _flush(WidgetTester tester, [int count = 15]) async {
+  for (var i = 0; i < count; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Widget _app(Widget child) => MaterialApp(
+  locale: const Locale('en'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  theme: ui.buildAppTheme(),
+  home: child,
+);
+
+void main() {
+  late Directory temp;
+  late SettingsStore settings;
+  late CloudService service;
+  late File dll, metadata;
+  final requests = <Uri>[];
+  var giteeOffline = false;
+  var latestTag = 'v2.6.11';
+
+  Future<void> create({bool community = false, bool steam760 = false}) async {
+    temp = await Directory.systemTemp.createTemp('cloud-plugin-ui-');
+    final paths = AppPaths(p.join(temp.path, 'app'));
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    await settings.set('steamPath', p.join(temp.path, 'Steam'));
+    await settings.set('language', 'en');
+    if (community) {
+      await settings.set(
+        'cloudPluginRepository',
+        cloudPluginCommunityRepository,
+      );
+    }
+    dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
+    await dll.parent.create(recursive: true);
+    await dll.writeAsBytes([77, 90, 1, 2]);
+    await File(p.join(settings.steamPath, 'steam.exe')).writeAsBytes([77, 90]);
+    metadata = File(paths.file('data/cloud-redirect-plugin.json'));
+    await metadata.writeAsString(
+      jsonEncode({
+        'repository': cloudPluginDefaultRepository,
+        'tag': 'v2.6.10',
+        'sha256': sha256.convert(await dll.readAsBytes()).toString(),
+        'path': dll.path,
+        'installedAt': DateTime.now().toUtc().toIso8601String(),
+      }),
+    );
+    final config = File(p.join(temp.path, 'config', 'config.json'));
+    await config.parent.create();
+    await config.writeAsString(
+      jsonEncode({
+        'provider': steam760 ? 'steam760' : 'folder',
+        'sync_path': p.join(temp.path, 'saves'),
+      }),
+    );
+    requests.clear();
+    service = _PluginUiService(
+      paths: paths,
+      settings: settings,
+      configDirectory: config.parent.path,
+      supports760: steam760,
+      client: MockClient((request) async {
+        requests.add(request.url);
+        if (request.url.host == 'gitee.com' && giteeOffline) {
+          return http.Response('offline', 503);
+        }
+        if (request.url.host == 'gitee.com') {
+          return http.Response('''
+<div class="releases-layout"><div class="release-tag-item" data-tag="$latestTag">
+<textarea>fixture release</textarea><div class="releases-download-list">
+<div class="item"><a href="/LoyDgIk/CloudRedirect/releases/download/$latestTag/cloud_redirect.dll">DLL</a></div>
+<div class="item"><a href="/LoyDgIk/CloudRedirect/releases/download/$latestTag/cloud_redirect.dll.sha256">SHA</a></div>
+</div></div></div>''', 200);
+        }
+        return http.Response(
+          jsonEncode({
+            'tag_name': latestTag,
+            'assets': [
+              for (final name in [
+                'cloud_redirect.dll',
+                'cloud_redirect.dll.sha256',
+              ])
+                {
+                  'name': name,
+                  'browser_download_url':
+                      'https://github.com/huanyuejue/CloudRedirect/releases/download/$latestTag/$name',
+                },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    await service.refresh(includeRemote: false);
+  }
+
+  Future<void> close() async {
+    await service.shutdown();
+    service.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
+  }
+
+  testWidgets(
+    'cache reset previews exact directories, cancels safely, then stops Steam and resets through task center',
+    (tester) async {
+      latestTag = 'v2.6.10';
+      giteeOffline = false;
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final tasks = TaskCenter();
+      var steamRunning = true;
+      var stopCalls = 0;
+      late List<String> directories;
+      late Map<String, List<int>> cacheBytes, retainedBytes;
+      await tester.runAsync(() async {
+        await create();
+        directories = [
+          for (final name in ['storage', 'blobs', 'saves'])
+            p.join(settings.steamPath, 'cloud_redirect', name),
+        ];
+        cacheBytes = {};
+        for (final directory in directories) {
+          final file = File(p.join(directory, '123', '440', 'slot.sav'));
+          await file.parent.create(recursive: true);
+          await file.writeAsString('cached ${p.basename(directory)}');
+          cacheBytes[file.path] = await file.readAsBytes();
+        }
+        final providerSave = File(p.join(temp.path, 'saves', 'slot.sav'));
+        await providerSave.parent.create(recursive: true);
+        await providerSave.writeAsString('provider repository save');
+        final pluginConfig = File(
+          p.join(settings.steamPath, 'cloud_redirect', 'config.json'),
+        );
+        await pluginConfig.writeAsString('{"fixture":"retained"}');
+        retainedBytes = {
+          for (final file in [
+            dll,
+            metadata,
+            File(p.join(service.configDirectory, 'config.json')),
+            providerSave,
+            pluginConfig,
+          ])
+            file.path: await file.readAsBytes(),
+        };
+      });
+      final steam = SteamProcessActions(
+        isRunning: () async => steamRunning,
+        start: () async {},
+        stop: () async {
+          expect(tasks.tasks, isEmpty);
+          for (final directory in directories) {
+            expect(await Directory(directory).exists(), isTrue);
+          }
+          stopCalls++;
+          steamRunning = false;
+        },
+        restart: () async {},
+      );
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(
+              ui.StatusManager(
+                child: CloudRedirectPluginPage(
+                  service: service,
+                  tasks: tasks,
+                  steamProcess: steam,
+                ),
+              ),
+            ),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        final row = find.byKey(const ValueKey('cloud-plugin-reset-cache'));
+        expect(requests, hasLength(1));
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget(row), isA<ui.DecorationListItem>());
+        expect(
+          tester.widget<ui.DecorationListItem>(row).trailing,
+          isA<ui.TonalButton>(),
+        );
+        final reset = find.descendant(
+          of: row,
+          matching: find.byType(ui.TonalButton),
+        );
+
+        await tester.runAsync(() async {
+          await tester.tap(reset);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+
+        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(
+          tester
+              .widgetList<SelectableText>(
+                find.descendant(
+                  of: find.byType(ui.SideSheetScaffold),
+                  matching: find.byType(SelectableText),
+                ),
+              )
+              .map((widget) => widget.data),
+          unorderedEquals(directories),
+        );
+        expect(
+          find.text(localizationsFor('en').cloudStopAndContinue),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(localizationsFor('en').cancel));
+        await _flush(tester);
+        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(stopCalls, 0);
+        expect(steamRunning, isTrue);
+        expect(tasks.tasks, isEmpty);
+        await tester.runAsync(() async {
+          for (final original in cacheBytes.entries) {
+            expect(await File(original.key).readAsBytes(), original.value);
+          }
+        });
+
+        await tester.runAsync(() async {
+          await tester.tap(reset);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-confirm-operation')),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+
+        expect(stopCalls, 1);
+        expect(steamRunning, isFalse);
+        expect(tasks.tasks, hasLength(1));
+        expect(
+          tasks.tasks.single.title,
+          localizationsFor('en').cloudCacheReset,
+        );
+        expect(tasks.tasks.single.status, TaskStatus.succeeded);
+        expect(
+          find.text(localizationsFor('en').cloudCacheResetComplete),
+          findsOneWidget,
+        );
+        await tester.runAsync(() async {
+          for (final directory in directories) {
+            expect(await Directory(directory).exists(), isFalse);
+          }
+          for (final original in retainedBytes.entries) {
+            expect(
+              await File(original.key).readAsBytes(),
+              original.value,
+              reason: 'Reset must preserve ${original.key}',
+            );
+          }
+        });
+        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(
+          requests,
+          hasLength(1),
+          reason: 'Local cache reset does not query releases',
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tasks.dispose();
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
+    'family switches are inline and preserve provider upload settings',
+    (tester) async {
+      latestTag = 'v2.6.10';
+      giteeOffline = false;
+      await tester.runAsync(() async {
+        await create();
+        final config = File(p.join(service.configDirectory, 'config.json'));
+        final values = jsonDecode(await config.readAsString()) as Map;
+        await config.writeAsString(
+          jsonEncode({
+            ...values,
+            'upload_inflight_mb': 44,
+            'max_upload_mb': 128,
+            'parental_ignore_playtime': true,
+            'parental_bypass_playtime': false,
+            'token_paths': {'s3': 'retained.json'},
+          }),
+        );
+      });
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        final ignore = find.byKey(const ValueKey('cloud-parental-ignore'));
+        final bypass = find.byKey(const ValueKey('cloud-parental-bypass'));
+        expect(find.text('Family settings'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cloud-plugin-advanced')),
+          findsNothing,
+        );
+        expect(find.byType(ui.FormPage), findsNothing);
+        expect(find.text('Google Drive upload buffer (MiB)'), findsNothing);
+        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isTrue);
+        expect(tester.widget<ui.FormRowSwitch>(bypass).value, isFalse);
+        expect(
+          tester.getTopLeft(ignore).dy,
+          lessThan(tester.getTopLeft(bypass).dy),
+        );
+
+        await Scrollable.ensureVisible(tester.element(ignore), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(ignore);
+          while (service.busy) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+        });
+        await _flush(tester);
+        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isFalse);
+        await Scrollable.ensureVisible(tester.element(bypass), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(bypass);
+          while (service.busy) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+        });
+        await _flush(tester);
+        expect(tester.widget<ui.FormRowSwitch>(bypass).value, isTrue);
+        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isFalse);
+        expect(find.byType(ui.FormPage), findsNothing);
+        await tester.runAsync(() async {
+          final config =
+              jsonDecode(
+                    await File(
+                      p.join(service.configDirectory, 'config.json'),
+                    ).readAsString(),
+                  )
+                  as Map;
+          expect(config['provider'], 'folder');
+          expect(config['sync_path'], p.join(temp.path, 'saves'));
+          expect(config['upload_inflight_mb'], 44);
+          expect(config['max_upload_mb'], 128);
+          expect(config['token_paths'], {'s3': 'retained.json'});
+          expect(config['parental_ignore_playtime'], isFalse);
+          expect(config['parental_bypass_playtime'], isTrue);
+          expect(config['auto_update_dll'], isFalse);
+        });
+        expect(
+          requests,
+          hasLength(1),
+          reason: 'Family settings do not query releases',
+        );
+        await tester.runAsync(() async {
+          await tester.tap(find.byTooltip('Refresh'));
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(
+          requests,
+          hasLength(2),
+          reason: 'Toolbar refresh explicitly checks releases',
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
+    'complete current 760 DLL exposes achievement and playtime sync switches',
+    (tester) async {
+      latestTag = 'v2.6.10';
+      giteeOffline = false;
+      await tester.runAsync(() => create(steam760: true));
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        await tester.scrollUntilVisible(
+          find.text('Sync achievements and statistics'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Sync achievements and statistics'), findsOneWidget);
+        expect(find.text('Sync playtime'), findsOneWidget);
+        await tester.runAsync(
+          () => service.setMetadataSync(achievements: true, playtime: true),
+        );
+        await tester.pump();
+        expect(service.status.syncAchievements, true);
+        expect(service.status.syncPlaytime, true);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
+    'failed repository refresh clears the previous source release candidate',
+    (tester) async {
+      latestTag = 'v2.6.11';
+      giteeOffline = false;
+      await tester.runAsync(() => create());
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(
+          find.byKey(const ValueKey('cloud-redirect-update')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find
+              .byKey(const ValueKey('cloud-plugin-repository-input'))
+              .hitTestable(),
+          cloudPluginCommunityRepository,
+        );
+        giteeOffline = true;
+        await tester.tap(find.text('Save'));
+        await _flush(tester);
+        expect(service.pluginRepository, cloudPluginCommunityRepository);
+        expect(
+          find.byKey(const ValueKey('cloud-redirect-update')),
+          findsNothing,
+        );
+        expect(find.byType(ui.LogRecordCard), findsOneWidget);
+        expect(requests.where((uri) => uri.host == 'gitee.com'), isNotEmpty);
+        expect(requests.where((uri) => uri.path.endsWith('.dll')), isEmpty);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
+    'same-tag different-source replacement asks confirmation; cancel preserves DLL and provenance',
+    (tester) async {
+      latestTag = 'v2.6.10';
+      giteeOffline = false;
+      await tester.runAsync(() => create(community: true));
+      late List<int> originalDll, originalMetadata;
+      await tester.runAsync(() async {
+        originalDll = await dll.readAsBytes();
+        originalMetadata = await metadata.readAsBytes();
+      });
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        final update = find.byKey(const ValueKey('cloud-redirect-update'));
+        expect(update, findsOneWidget);
+        await tester.tap(update);
+        await tester.pumpAndSettle();
+        expect(find.byType(ui.CommonDialog), findsOneWidget);
+        expect(find.text('Replace the installed plugin?'), findsOneWidget);
+        expect(
+          find.textContaining(cloudPluginCommunityRepository),
+          findsWidgets,
+        );
+        expect(find.textContaining('v2.6.10'), findsWidgets);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ui.CommonDialog), findsNothing);
+        await tester.runAsync(() async {
+          expect(await dll.readAsBytes(), originalDll);
+          expect(await metadata.readAsBytes(), originalMetadata);
+        });
+        expect(
+          requests.where(
+            (uri) => uri.path.endsWith('.dll') || uri.path.endsWith('.sha256'),
+          ),
+          isEmpty,
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+}

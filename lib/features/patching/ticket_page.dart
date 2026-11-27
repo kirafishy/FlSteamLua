@@ -535,6 +535,7 @@ class _TicketPageState extends State<TicketPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 22),
                     child: ui.NullStatus(
+                      scrollable: false,
                       label: texts.noActiveAuthorization,
                       illustration: ui.NullStatusIllustration.data,
                       action: ui.TonalButton(

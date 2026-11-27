@@ -113,7 +113,10 @@ void main() {
     expect(service.sourceIds, [null]);
     service.sourceIds.clear();
     final selector = find.byKey(const ValueKey('dlc-analysis-content-source'));
-    expect(find.text('不使用订阅缓存'), findsOneWidget);
+    expect(
+      find.text(localizationsFor('zh').doNotUseASubscriptionCache),
+      findsOneWidget,
+    );
     await tester.tap(selector);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fixture source').last);

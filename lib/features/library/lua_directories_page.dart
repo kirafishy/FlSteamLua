@@ -186,6 +186,7 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
         ),
         if (_paths.isEmpty)
           ui.NullStatus(
+            scrollable: false,
             label: context.l10n.noCustomLuaDirectories,
             illustration: ui.NullStatusIllustration.data,
           ),

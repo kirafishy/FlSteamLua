@@ -98,11 +98,113 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @cloudCleanupScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Lua games for files spread from the shared AppID 760 cloud. Review suspect files before cleaning; a verified backup is kept for restoration.'**
+  String get cloudCleanupScanHint;
+
+  /// No description provided for @cloudCleanupScanSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanned {games} games; {count} suspect files in {affected} games'**
+  String cloudCleanupScanSummary(int games, int affected, int count);
+
+  /// No description provided for @cloudCleanupGameFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files · {size}'**
+  String cloudCleanupGameFiles(int count, String size);
+
+  /// No description provided for @cloudCleanupSuspectFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} suspect files · {size}'**
+  String cloudCleanupSuspectFiles(int count, String size);
+
+  /// No description provided for @cloudCleanupCleanAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean all suspect files'**
+  String get cloudCleanupCleanAll;
+
+  /// No description provided for @cloudCleanupViewFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'View files'**
+  String get cloudCleanupViewFiles;
+
+  /// No description provided for @cloudCleanupCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse'**
+  String get cloudCleanupCollapse;
+
+  /// No description provided for @cloudCleanupSkippedPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked paths and unreadable or invalid caches were skipped. Their save files were left unchanged.'**
+  String get cloudCleanupSkippedPaths;
+
+  /// No description provided for @cloudCacheReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset local CloudRedirect cache'**
+  String get cloudCacheReset;
+
+  /// No description provided for @cloudCacheResetDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the plugin\'s local cache. The provider will synchronize again the next time Steam starts.'**
+  String get cloudCacheResetDescription;
+
+  /// No description provided for @cloudCacheResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'The cache directories below will be cleared, including local changes that have not been uploaded. Plugin settings, provider repositories and cloud files are kept. Synchronization resumes the next time Steam starts.'**
+  String get cloudCacheResetConfirm;
+
+  /// No description provided for @cloudCacheResetComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Local cache reset. Synchronization resumes the next time Steam starts.'**
+  String get cloudCacheResetComplete;
+
+  /// No description provided for @cloudCacheResetPathInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure a valid Steam or core directory first.'**
+  String get cloudCacheResetPathInvalid;
+
+  /// No description provided for @cloudCacheResetPathChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The runtime directory changed. Review the cache reset again.'**
+  String get cloudCacheResetPathChanged;
+
+  /// No description provided for @cloudCacheResetLinkedPath.
+  ///
+  /// In en, this message translates to:
+  /// **'The cache path contains a link and cannot be reset.'**
+  String get cloudCacheResetLinkedPath;
+
+  /// No description provided for @cloudCacheResetStorageOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'The cache directory overlaps a storage folder and cannot be reset.'**
+  String get cloudCacheResetStorageOverlap;
+
   /// The native name of this language, shown in the language picker.
   ///
   /// In en, this message translates to:
   /// **'English'**
   String get languageName;
+
+  /// No description provided for @quickStartBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua'**
+  String get quickStartBrand;
 
   /// No description provided for @quickStart.
   ///
@@ -10333,11 +10435,11 @@ abstract class AppLocalizations {
   /// **'Settings saved. Verify runtime behavior after restarting Steam.'**
   String get cloudRestartForSettings;
 
-  /// No description provided for @cloudLoadFailedRetained.
+  /// No description provided for @cloudLoadFailed.
   ///
   /// In en, this message translates to:
-  /// **'Refresh failed; previous results retained'**
-  String get cloudLoadFailedRetained;
+  /// **'Could not load cloud saves'**
+  String get cloudLoadFailed;
 
   /// No description provided for @cloudDisconnectConfirm.
   ///
@@ -11104,6 +11206,720 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'OnlineFix'**
   String get patchOnlineFixSource;
+
+  /// No description provided for @cloudPluginRepository.
+  ///
+  /// In en, this message translates to:
+  /// **'Update repository'**
+  String get cloudPluginRepository;
+
+  /// No description provided for @cloudPluginUpstream.
+  ///
+  /// In en, this message translates to:
+  /// **'Upstream'**
+  String get cloudPluginUpstream;
+
+  /// No description provided for @cloudPluginCommunity.
+  ///
+  /// In en, this message translates to:
+  /// **'760 enabled fork'**
+  String get cloudPluginCommunity;
+
+  /// No description provided for @cloudPluginRepositoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub owner/repository or GitHub/Gitee HTTPS URL'**
+  String get cloudPluginRepositoryHint;
+
+  /// No description provided for @cloudPluginSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed from'**
+  String get cloudPluginSource;
+
+  /// No description provided for @cloudPluginHash.
+  ///
+  /// In en, this message translates to:
+  /// **'SHA256'**
+  String get cloudPluginHash;
+
+  /// No description provided for @cloudPluginReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the installed plugin?'**
+  String get cloudPluginReplace;
+
+  /// No description provided for @cloudCleanupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SteamTools save contamination repair'**
+  String get cloudCleanupTitle;
+
+  /// No description provided for @cloudCleanupRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan for contamination'**
+  String get cloudCleanupRefresh;
+
+  /// No description provided for @cloudCleanupCleanSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean selected suspect files'**
+  String get cloudCleanupCleanSelected;
+
+  /// No description provided for @cloudCleanupExecuteCleanup.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up and clean'**
+  String get cloudCleanupExecuteCleanup;
+
+  /// No description provided for @cloudCleanupRestoreBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore backup'**
+  String get cloudCleanupRestoreBackup;
+
+  /// No description provided for @cloudCleanupNoFindings.
+  ///
+  /// In en, this message translates to:
+  /// **'No cleanup candidates were found.'**
+  String get cloudCleanupNoFindings;
+
+  /// No description provided for @cloudCleanupSelectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String cloudCleanupSelectedCount(int count);
+
+  /// No description provided for @cloudCleanupBackupAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified backup: {path}'**
+  String cloudCleanupBackupAt(String path);
+
+  /// No description provided for @cloudCleanupGhost.
+  ///
+  /// In en, this message translates to:
+  /// **'Ghost remotecache entry'**
+  String get cloudCleanupGhost;
+
+  /// No description provided for @cloudCleanupForeignAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Foreign AppID directory'**
+  String get cloudCleanupForeignAppId;
+
+  /// No description provided for @cloudCleanupMangledPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Mangled AppID filename'**
+  String get cloudCleanupMangledPath;
+
+  /// No description provided for @cloudCleanupCrossAppName.
+  ///
+  /// In en, this message translates to:
+  /// **'Cross-app filename'**
+  String get cloudCleanupCrossAppName;
+
+  /// No description provided for @cloudCleanupOrphanUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Untracked file; review only'**
+  String get cloudCleanupOrphanUnknown;
+
+  /// No description provided for @cloudCleanupTrackedSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracked save'**
+  String get cloudCleanupTrackedSave;
+
+  /// No description provided for @cloudCleanupReviewOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Review only'**
+  String get cloudCleanupReviewOnly;
+
+  /// No description provided for @cloudCleanupBackupVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup verified'**
+  String get cloudCleanupBackupVerified;
+
+  /// No description provided for @cloudCleanupAccountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account {account}'**
+  String cloudCleanupAccountLabel(String account);
+
+  /// No description provided for @cloudCleanupGameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App {appId}'**
+  String cloudCleanupGameLabel(int appId);
+
+  /// No description provided for @cloudCleanupConfirmCleanup.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean these suspect files?'**
+  String get cloudCleanupConfirmCleanup;
+
+  /// No description provided for @cloudCleanupConfirmCleanupMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'A verified backup will be created before any selected files are changed. Steam must remain closed.'**
+  String get cloudCleanupConfirmCleanupMessage;
+
+  /// No description provided for @cloudCleanupConfirmRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this backup?'**
+  String get cloudCleanupConfirmRestore;
+
+  /// No description provided for @cloudCleanupConfirmRestoreMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing files will be preserved in a new backup before the saved files are restored. Steam must remain closed.'**
+  String get cloudCleanupConfirmRestoreMessage;
+
+  /// No description provided for @cloudStatsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{playtime} · {unlocked}/{total} achievements'**
+  String cloudStatsSummary(String playtime, int unlocked, int total);
+
+  /// No description provided for @cloudStatsRecentPlaytime.
+  ///
+  /// In en, this message translates to:
+  /// **'Last two weeks: {playtime}'**
+  String cloudStatsRecentPlaytime(String playtime);
+
+  /// No description provided for @cloudStatsAchievementsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements ({count})'**
+  String cloudStatsAchievementsCount(int count);
+
+  /// No description provided for @cloudStatsValuesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics ({count})'**
+  String cloudStatsValuesCount(int count);
+
+  /// No description provided for @cloudStatsEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This storage has no playtime, achievement or statistics records uploaded by CloudRedirect yet.'**
+  String get cloudStatsEmptyHint;
+
+  /// No description provided for @cloudStatsLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load cloud statistics'**
+  String get cloudStatsLoadFailed;
+
+  /// No description provided for @cloudStatsNoAchievements.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud achievement records for this game'**
+  String get cloudStatsNoAchievements;
+
+  /// No description provided for @cloudStatsNoValues.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud statistic values for this game'**
+  String get cloudStatsNoValues;
+
+  /// No description provided for @cloudRemoteStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud stats'**
+  String get cloudRemoteStats;
+
+  /// No description provided for @cloudRemoteMigration.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage migration'**
+  String get cloudRemoteMigration;
+
+  /// No description provided for @cloudMigrationScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning source games'**
+  String get cloudMigrationScanning;
+
+  /// No description provided for @cloudMigrationPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing migration preview'**
+  String get cloudMigrationPreparing;
+
+  /// No description provided for @cloudMigrationChooseStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose storage'**
+  String get cloudMigrationChooseStorage;
+
+  /// No description provided for @cloudMigrationSwap.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap source and destination'**
+  String get cloudMigrationSwap;
+
+  /// No description provided for @cloudMigrationStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start migration'**
+  String get cloudMigrationStart;
+
+  /// No description provided for @cloudMigrationComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Migration complete'**
+  String get cloudMigrationComplete;
+
+  /// No description provided for @cloudMigrationPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Migration finished with errors'**
+  String get cloudMigrationPartial;
+
+  /// No description provided for @cloudMigrationPreserveSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source data stays in place. Enable the destination explicitly after migration.'**
+  String get cloudMigrationPreserveSource;
+
+  /// No description provided for @cloudMigrationBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to game selection'**
+  String get cloudMigrationBack;
+
+  /// No description provided for @cloudMigrationNeedStorages.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure at least two storages to migrate'**
+  String get cloudMigrationNeedStorages;
+
+  /// No description provided for @cloudMigrationNoSourceData.
+  ///
+  /// In en, this message translates to:
+  /// **'No game data found in the source storage'**
+  String get cloudMigrationNoSourceData;
+
+  /// No description provided for @cloudMigrationScanFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not scan source games'**
+  String get cloudMigrationScanFailed;
+
+  /// No description provided for @cloudMigrationProgressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} / {total} files processed'**
+  String cloudMigrationProgressCount(int done, int total);
+
+  /// No description provided for @cloudMigrationTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Transferred {size} · {speed}/s'**
+  String cloudMigrationTransfer(String size, String speed);
+
+  /// No description provided for @cloudMigrationEta.
+  ///
+  /// In en, this message translates to:
+  /// **'About {seconds} seconds remaining'**
+  String cloudMigrationEta(int seconds);
+
+  /// No description provided for @cloudMigrationPreviewSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files · {size}'**
+  String cloudMigrationPreviewSummary(int count, String size);
+
+  /// No description provided for @cloudRemoteAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get cloudRemoteAccount;
+
+  /// No description provided for @cloudRemoteUnlockTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock time'**
+  String get cloudRemoteUnlockTime;
+
+  /// No description provided for @cloudRemoteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get cloudRemoteFailed;
+
+  /// No description provided for @cloudRemoteSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source storage'**
+  String get cloudRemoteSource;
+
+  /// No description provided for @cloudRemoteDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination storage'**
+  String get cloudRemoteDestination;
+
+  /// No description provided for @cloudRemotePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get cloudRemotePreview;
+
+  /// No description provided for @cloudRemoteConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts'**
+  String get cloudRemoteConflicts;
+
+  /// No description provided for @cloudRemoteSameContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Identical'**
+  String get cloudRemoteSameContent;
+
+  /// No description provided for @cloudRemoteCopying.
+  ///
+  /// In en, this message translates to:
+  /// **'Copying'**
+  String get cloudRemoteCopying;
+
+  /// No description provided for @cloudRemoteActivateDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate destination storage'**
+  String get cloudRemoteActivateDestination;
+
+  /// No description provided for @cloudRemoteRetryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry failed items'**
+  String get cloudRemoteRetryFailed;
+
+  /// No description provided for @cloudRemoteBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflict backup'**
+  String get cloudRemoteBackup;
+
+  /// No description provided for @cloudRemoteStatsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud statistics found'**
+  String get cloudRemoteStatsEmpty;
+
+  /// No description provided for @cloudRemoteFilesToCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to copy'**
+  String get cloudRemoteFilesToCopy;
+
+  /// No description provided for @cloudRemoteConflictsNeedReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicting files will be backed up before replacement'**
+  String get cloudRemoteConflictsNeedReview;
+
+  /// No description provided for @cloudRemoteProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Migration progress'**
+  String get cloudRemoteProgress;
+
+  /// No description provided for @cloud760Mode.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Cloud 760'**
+  String get cloud760Mode;
+
+  /// No description provided for @cloud760StorageDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed AppID 760 files use the signed-in Steam account.'**
+  String get cloud760StorageDescription;
+
+  /// No description provided for @cloud760OAuthUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam 760 uses the signed-in Steam account.'**
+  String get cloud760OAuthUnavailable;
+
+  /// No description provided for @cloud760DirectManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Steam 760 file manager for this storage.'**
+  String get cloud760DirectManagement;
+
+  /// No description provided for @cloud760AccountChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The signed-in Steam account changed. Refresh the save list before continuing.'**
+  String get cloud760AccountChanged;
+
+  /// No description provided for @cloud760Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Cloud 760 files'**
+  String get cloud760Title;
+
+  /// No description provided for @cloud760Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect / refresh'**
+  String get cloud760Connect;
+
+  /// No description provided for @cloud760Search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search games, AppIDs or file paths'**
+  String get cloud760Search;
+
+  /// No description provided for @cloud760OtherFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Other files'**
+  String get cloud760OtherFiles;
+
+  /// No description provided for @cloud760GameFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by game'**
+  String get cloud760GameFilter;
+
+  /// No description provided for @cloud760AllGames.
+  ///
+  /// In en, this message translates to:
+  /// **'All files'**
+  String get cloud760AllGames;
+
+  /// No description provided for @cloud760Game.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID {appId}'**
+  String cloud760Game(int appId);
+
+  /// No description provided for @cloud760ClearGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear one game'**
+  String get cloud760ClearGame;
+
+  /// No description provided for @cloud760ClearAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all 760 files'**
+  String get cloud760ClearAll;
+
+  /// No description provided for @cloud760DeleteSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selected files'**
+  String get cloud760DeleteSelected;
+
+  /// No description provided for @cloud760Target.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Cloud AppID'**
+  String get cloud760Target;
+
+  /// No description provided for @cloud760FileDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'File details'**
+  String get cloud760FileDetails;
+
+  /// No description provided for @cloud760Persisted.
+  ///
+  /// In en, this message translates to:
+  /// **'Native persisted flag'**
+  String get cloud760Persisted;
+
+  /// No description provided for @cloud760Yes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get cloud760Yes;
+
+  /// No description provided for @cloud760No.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get cloud760No;
+
+  /// No description provided for @cloud760SharedQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared AppID 760 quota'**
+  String get cloud760SharedQuota;
+
+  /// No description provided for @cloud760QuotaUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} used / {total}'**
+  String cloud760QuotaUsage(String used, String total);
+
+  /// No description provided for @cloud760Selection.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected} selected / {total} visible files'**
+  String cloud760Selection(int selected, int total);
+
+  /// No description provided for @cloud760InventoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This is Steam’s currently known AppID 760 inventory. All game namespaces share the same quota.'**
+  String get cloud760InventoryHint;
+
+  /// No description provided for @cloud760DeleteWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The native API submits these deletion requests. Accepted does not confirm permanent removal from the remote server. Refresh the list to check Steam’s current inventory.'**
+  String get cloud760DeleteWarning;
+
+  /// No description provided for @cloud760ClearAllWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Submit deletion requests for every file Steam currently knows under AppID 760, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone here.'**
+  String get cloud760ClearAllWarning;
+
+  /// No description provided for @cloud760Accepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
+  String get cloud760Accepted;
+
+  /// No description provided for @cloud760AcceptedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted means the native FileDelete call returned true. Permanent remote deletion has not been verified; refresh the list before further actions.'**
+  String get cloud760AcceptedHint;
+
+  /// No description provided for @cloud760DeleteResult.
+  ///
+  /// In en, this message translates to:
+  /// **'{accepted} accepted · {failed} failed'**
+  String cloud760DeleteResult(int accepted, int failed);
+
+  /// No description provided for @cloud760DeletionResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletion results'**
+  String get cloud760DeletionResults;
+
+  /// No description provided for @cloud760OpenConsole.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Steam console'**
+  String get cloud760OpenConsole;
+
+  /// No description provided for @cloud760CopyCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy cloud_sync_up 760'**
+  String get cloud760CopyCommand;
+
+  /// No description provided for @cloud760CommandCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied cloud_sync_up 760'**
+  String get cloud760CommandCopied;
+
+  /// No description provided for @cloud760ConsoleFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam console could not be opened.'**
+  String get cloud760ConsoleFailed;
+
+  /// No description provided for @cloud760SteamRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Steam and sign in before connecting to AppID 760.'**
+  String get cloud760SteamRequired;
+
+  /// No description provided for @cloud760Unsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The installed CloudRedirect DLL does not provide the complete Steam 760 API version 2.'**
+  String get cloud760Unsupported;
+
+  /// No description provided for @cloud760SwitchStorageFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch the active storage away from Steam 760 before replacing the plugin with a DLL that does not support it.'**
+  String get cloud760SwitchStorageFirst;
+
+  /// No description provided for @cloud760Connecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to Steam Cloud 760'**
+  String get cloud760Connecting;
+
+  /// No description provided for @cloud760OperationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Cloud 760 operation failed: {error}'**
+  String cloud760OperationFailed(String error);
+
+  /// No description provided for @cloudParentalSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Family settings'**
+  String get cloudParentalSettings;
+
+  /// No description provided for @cloudUploadBuffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Drive upload buffer (MiB)'**
+  String get cloudUploadBuffer;
+
+  /// No description provided for @cloudUploadBufferHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved with this Google Drive storage, from 24 to 64 MiB. Applies after enabling this storage and restarting Steam. Increasing it can cause large save uploads to fail.'**
+  String get cloudUploadBufferHint;
+
+  /// No description provided for @cloudParentalBypass.
+  ///
+  /// In en, this message translates to:
+  /// **'Override family playtime limits'**
+  String get cloudParentalBypass;
+
+  /// No description provided for @cloudParentalIgnore.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore family playtime accounting'**
+  String get cloudParentalIgnore;
+
+  /// No description provided for @cloudUploadBufferInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a Google Drive upload buffer from 24 to 64 MiB.'**
+  String get cloudUploadBufferInvalid;
+
+  /// No description provided for @cloudChangeNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Change number'**
+  String get cloudChangeNumber;
+
+  /// No description provided for @cloudRootTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Root tokens'**
+  String get cloudRootTokens;
+
+  /// No description provided for @cloudFileTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'File tokens'**
+  String get cloudFileTokens;
 }
 
 class _AppLocalizationsDelegate

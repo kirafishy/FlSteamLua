@@ -9,7 +9,66 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get cloudCleanupScanHint =>
+      '扫描 Lua 游戏中由 AppID 760 共享云存档传播的污染文件。查看可疑项后再清理，操作会保留已校验备份供恢复。';
+
+  @override
+  String cloudCleanupScanSummary(int games, int affected, int count) {
+    return '已扫描 $games 个游戏，在 $affected 个游戏中发现 $count 个可疑文件';
+  }
+
+  @override
+  String cloudCleanupGameFiles(int count, String size) {
+    return '$count 个文件 · $size';
+  }
+
+  @override
+  String cloudCleanupSuspectFiles(int count, String size) {
+    return '$count 个可疑文件 · $size';
+  }
+
+  @override
+  String get cloudCleanupCleanAll => '一键清除所有可疑文件';
+
+  @override
+  String get cloudCleanupViewFiles => '查看文件';
+
+  @override
+  String get cloudCleanupCollapse => '收起';
+
+  @override
+  String get cloudCleanupSkippedPaths => '已跳过链接路径及无法读取或解析的缓存，对应存档保持不变。';
+
+  @override
+  String get cloudCacheReset => '重置本地 CloudRedirect 缓存';
+
+  @override
+  String get cloudCacheResetDescription => '删除插件本地缓存，下次启动 Steam 时由供应商重新同步。';
+
+  @override
+  String get cloudCacheResetConfirm =>
+      '将清除以下缓存目录，包括尚未上传的本地更改。插件配置、供应商仓库和云端文件保留，下次启动 Steam 时重新同步。';
+
+  @override
+  String get cloudCacheResetComplete => '本地缓存已重置，下次启动 Steam 时重新同步。';
+
+  @override
+  String get cloudCacheResetPathInvalid => '请先配置有效的 Steam 或核心目录。';
+
+  @override
+  String get cloudCacheResetPathChanged => '运行目录已更改，请重新确认缓存重置。';
+
+  @override
+  String get cloudCacheResetLinkedPath => '缓存路径包含链接，无法重置。';
+
+  @override
+  String get cloudCacheResetStorageOverlap => '缓存目录与存储文件夹重叠，无法重置。';
+
+  @override
   String get languageName => '中文';
+
+  @override
+  String get quickStartBrand => 'FlSteamLua';
 
   @override
   String get quickStart => '快速开始';
@@ -5529,7 +5588,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudRestartForSettings => '设置已保存，运行状态需在 Steam 重启后确认。';
 
   @override
-  String get cloudLoadFailedRetained => '刷新失败，保留上次列表';
+  String get cloudLoadFailed => '云存档加载失败';
 
   @override
   String get cloudDisconnectConfirm => '移除此存储的本地授权凭据；远程文件保留。';
@@ -5953,4 +6012,405 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get patchOnlineFixSource => 'OnlineFix';
+
+  @override
+  String get cloudPluginRepository => '更新仓库';
+
+  @override
+  String get cloudPluginUpstream => '上游原版';
+
+  @override
+  String get cloudPluginCommunity => '支持 760 的改版';
+
+  @override
+  String get cloudPluginRepositoryHint =>
+      'GitHub owner/repository 或 GitHub/Gitee HTTPS 地址';
+
+  @override
+  String get cloudPluginSource => '安装来源';
+
+  @override
+  String get cloudPluginHash => 'SHA256';
+
+  @override
+  String get cloudPluginReplace => '替换已安装的插件？';
+
+  @override
+  String get cloudCleanupTitle => 'SteamTools 存档污染修复';
+
+  @override
+  String get cloudCleanupRefresh => '扫描污染';
+
+  @override
+  String get cloudCleanupCleanSelected => '清理所选可疑文件';
+
+  @override
+  String get cloudCleanupExecuteCleanup => '备份并清理';
+
+  @override
+  String get cloudCleanupRestoreBackup => '恢复备份';
+
+  @override
+  String get cloudCleanupNoFindings => '没有找到可清理的候选文件。';
+
+  @override
+  String cloudCleanupSelectedCount(int count) {
+    return '已选 $count 项';
+  }
+
+  @override
+  String cloudCleanupBackupAt(String path) {
+    return '已校验备份：$path';
+  }
+
+  @override
+  String get cloudCleanupGhost => '幽灵 remotecache 条目';
+
+  @override
+  String get cloudCleanupForeignAppId => '其他 AppID 目录';
+
+  @override
+  String get cloudCleanupMangledPath => 'AppID 编码文件名';
+
+  @override
+  String get cloudCleanupCrossAppName => '跨游戏同名文件';
+
+  @override
+  String get cloudCleanupOrphanUnknown => '未追踪文件，仅供检查';
+
+  @override
+  String get cloudCleanupTrackedSave => '已追踪存档';
+
+  @override
+  String get cloudCleanupReviewOnly => '仅供检查';
+
+  @override
+  String get cloudCleanupBackupVerified => '备份已校验';
+
+  @override
+  String cloudCleanupAccountLabel(String account) {
+    return '账号 $account';
+  }
+
+  @override
+  String cloudCleanupGameLabel(int appId) {
+    return 'App $appId';
+  }
+
+  @override
+  String get cloudCleanupConfirmCleanup => '清理这些可疑文件？';
+
+  @override
+  String get cloudCleanupConfirmCleanupMessage =>
+      '更改所选文件前会先创建并校验备份。操作期间必须保持 Steam 关闭。';
+
+  @override
+  String get cloudCleanupConfirmRestore => '恢复此备份？';
+
+  @override
+  String get cloudCleanupConfirmRestoreMessage =>
+      '恢复文件前会将现有文件另存到新备份。操作期间必须保持 Steam 关闭。';
+
+  @override
+  String cloudStatsSummary(String playtime, int unlocked, int total) {
+    return '$playtime · $unlocked/$total 成就';
+  }
+
+  @override
+  String cloudStatsRecentPlaytime(String playtime) {
+    return '近两周：$playtime';
+  }
+
+  @override
+  String cloudStatsAchievementsCount(int count) {
+    return '成就（$count）';
+  }
+
+  @override
+  String cloudStatsValuesCount(int count) {
+    return '统计（$count）';
+  }
+
+  @override
+  String get cloudStatsEmptyHint => '此存储尚未找到 CloudRedirect 上传的时长、成就或统计记录。';
+
+  @override
+  String get cloudStatsLoadFailed => '无法读取云端统计';
+
+  @override
+  String get cloudStatsNoAchievements => '云端尚未记录此游戏的成就';
+
+  @override
+  String get cloudStatsNoValues => '云端尚未记录此游戏的统计值';
+
+  @override
+  String get cloudRemoteStats => '云端统计';
+
+  @override
+  String get cloudRemoteMigration => '跨存储迁移';
+
+  @override
+  String get cloudMigrationScanning => '正在扫描来源游戏';
+
+  @override
+  String get cloudMigrationPreparing => '正在准备迁移预览';
+
+  @override
+  String get cloudMigrationChooseStorage => '选择存储';
+
+  @override
+  String get cloudMigrationSwap => '交换来源与目标';
+
+  @override
+  String get cloudMigrationStart => '开始迁移';
+
+  @override
+  String get cloudMigrationComplete => '迁移完成';
+
+  @override
+  String get cloudMigrationPartial => '迁移完成，部分文件失败';
+
+  @override
+  String get cloudMigrationPreserveSource => '保留来源数据。迁移完成后，由你选择是否启用目标存储。';
+
+  @override
+  String get cloudMigrationBack => '返回游戏选择';
+
+  @override
+  String get cloudMigrationNeedStorages => '请先配置至少两个存储';
+
+  @override
+  String get cloudMigrationNoSourceData => '来源存储中没有找到游戏数据';
+
+  @override
+  String get cloudMigrationScanFailed => '无法扫描来源游戏';
+
+  @override
+  String cloudMigrationProgressCount(int done, int total) {
+    return '已处理 $done / $total 个文件';
+  }
+
+  @override
+  String cloudMigrationTransfer(String size, String speed) {
+    return '已传输 $size · $speed/秒';
+  }
+
+  @override
+  String cloudMigrationEta(int seconds) {
+    return '预计剩余 $seconds 秒';
+  }
+
+  @override
+  String cloudMigrationPreviewSummary(int count, String size) {
+    return '$count 个文件 · $size';
+  }
+
+  @override
+  String get cloudRemoteAccount => '账号';
+
+  @override
+  String get cloudRemoteUnlockTime => '解锁时间';
+
+  @override
+  String get cloudRemoteFailed => '失败';
+
+  @override
+  String get cloudRemoteSource => '来源存储';
+
+  @override
+  String get cloudRemoteDestination => '目标存储';
+
+  @override
+  String get cloudRemotePreview => '预览';
+
+  @override
+  String get cloudRemoteConflicts => '冲突';
+
+  @override
+  String get cloudRemoteSameContent => '内容相同';
+
+  @override
+  String get cloudRemoteCopying => '正在复制';
+
+  @override
+  String get cloudRemoteActivateDestination => '启用目标存储';
+
+  @override
+  String get cloudRemoteRetryFailed => '重试失败项';
+
+  @override
+  String get cloudRemoteBackup => '冲突备份';
+
+  @override
+  String get cloudRemoteStatsEmpty => '暂无云端统计';
+
+  @override
+  String get cloudRemoteFilesToCopy => '待复制文件';
+
+  @override
+  String get cloudRemoteConflictsNeedReview => '覆盖前会备份冲突文件';
+
+  @override
+  String get cloudRemoteProgress => '迁移进度';
+
+  @override
+  String get cloud760Mode => 'Steam Cloud 760';
+
+  @override
+  String get cloud760StorageDescription => 'AppID 760 文件由当前登录的 Steam 账号管理。';
+
+  @override
+  String get cloud760OAuthUnavailable => 'Steam 760 使用当前登录的 Steam 账号。';
+
+  @override
+  String get cloud760DirectManagement => '请使用 Steam 760 文件管理页操作此存储。';
+
+  @override
+  String get cloud760AccountChanged => 'Steam 登录账号已更改，请刷新存档列表后再继续。';
+
+  @override
+  String get cloud760Title => 'Steam Cloud 760 文件';
+
+  @override
+  String get cloud760Connect => '连接／刷新';
+
+  @override
+  String get cloud760Search => '搜索游戏、AppID 或文件路径';
+
+  @override
+  String get cloud760OtherFiles => '其他文件';
+
+  @override
+  String get cloud760GameFilter => '按游戏筛选';
+
+  @override
+  String get cloud760AllGames => '全部文件';
+
+  @override
+  String cloud760Game(int appId) {
+    return 'AppID $appId';
+  }
+
+  @override
+  String get cloud760ClearGame => '按游戏清理';
+
+  @override
+  String get cloud760ClearAll => '清理全部 760 文件';
+
+  @override
+  String get cloud760DeleteSelected => '删除选中文件';
+
+  @override
+  String get cloud760Target => 'Steam Cloud AppID';
+
+  @override
+  String get cloud760FileDetails => '文件详情';
+
+  @override
+  String get cloud760Persisted => '原生持久化标记';
+
+  @override
+  String get cloud760Yes => '是';
+
+  @override
+  String get cloud760No => '否';
+
+  @override
+  String get cloud760SharedQuota => 'AppID 760 共享配额';
+
+  @override
+  String cloud760QuotaUsage(String used, String total) {
+    return '已用 $used／$total';
+  }
+
+  @override
+  String cloud760Selection(int selected, int total) {
+    return '已选 $selected／当前显示 $total 个文件';
+  }
+
+  @override
+  String get cloud760InventoryHint =>
+      '这是 Steam 当前已知的 AppID 760 文件清单，所有游戏命名空间共用此配额。';
+
+  @override
+  String get cloud760DeleteWarning =>
+      '原生接口会提交这些删除请求。“接受”不表示已确认远端永久删除。请刷新清单检查 Steam 当前已知的文件。';
+
+  @override
+  String get cloud760ClearAllWarning =>
+      '将提交删除 Steam 当前已知的全部 AppID 760 文件，包括截图、旧格式文件和 st/<AppID>/ 以外的文件。此处无法撤销。';
+
+  @override
+  String get cloud760Accepted => '接受';
+
+  @override
+  String get cloud760AcceptedHint =>
+      '“接受”仅表示原生 FileDelete 返回 true，尚未验证远端永久删除。继续操作前请刷新文件清单。';
+
+  @override
+  String cloud760DeleteResult(int accepted, int failed) {
+    return '接受 $accepted 项 · 失败 $failed 项';
+  }
+
+  @override
+  String get cloud760DeletionResults => '删除结果';
+
+  @override
+  String get cloud760OpenConsole => '打开 Steam 控制台';
+
+  @override
+  String get cloud760CopyCommand => '复制 cloud_sync_up 760';
+
+  @override
+  String get cloud760CommandCopied => '已复制 cloud_sync_up 760';
+
+  @override
+  String get cloud760ConsoleFailed => '无法打开 Steam 控制台。';
+
+  @override
+  String get cloud760SteamRequired => '连接 AppID 760 前，请启动 Steam 并登录。';
+
+  @override
+  String get cloud760Unsupported =>
+      '当前安装的 CloudRedirect DLL 未提供完整的 Steam 760 第 2 版接口。';
+
+  @override
+  String get cloud760SwitchStorageFirst =>
+      '替换为不支持 Steam 760 的插件前，请先将活动存储显式切换为其他类型。';
+
+  @override
+  String get cloud760Connecting => '正在连接 Steam Cloud 760';
+
+  @override
+  String cloud760OperationFailed(String error) {
+    return 'Steam Cloud 760 操作失败：$error';
+  }
+
+  @override
+  String get cloudParentalSettings => '家庭设置';
+
+  @override
+  String get cloudUploadBuffer => 'Google Drive 上传缓冲（MiB）';
+
+  @override
+  String get cloudUploadBufferHint =>
+      '随当前 Google Drive 存储保存，可设置 24–64 MiB。启用此存储并重启 Steam 后生效，调高可能导致大型存档上传失败。';
+
+  @override
+  String get cloudParentalBypass => '调整家庭游戏时长限制';
+
+  @override
+  String get cloudParentalIgnore => '忽略家庭游戏时长计数';
+
+  @override
+  String get cloudUploadBufferInvalid => '请输入 24 到 64 MiB 的 Google Drive 上传缓冲。';
+
+  @override
+  String get cloudChangeNumber => '同步变更号';
+
+  @override
+  String get cloudRootTokens => 'Root Token';
+
+  @override
+  String get cloudFileTokens => '文件 Token';
 }

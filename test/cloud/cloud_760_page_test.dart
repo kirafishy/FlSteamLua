@@ -1,0 +1,535 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/game_entry.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
+import 'package:fl_steam_lua/features/library/process_observer.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'support/native_inventory_worker.dart';
+
+class _UiCloudService extends CloudService {
+  _UiCloudService({
+    required super.paths,
+    required super.settings,
+    required super.configDirectory,
+    required super.capabilityProbe,
+    required super.steam760Runner,
+    required super.worker,
+  }) : super(
+         credentialCodec: CredentialCodec(
+           protect: (b) => b,
+           unprotect: (b) => b,
+         ),
+         processReader: () async => const [
+           RunningProcess(pid: 123, executablePath: r'C:\Fixture\steam.exe'),
+         ],
+         client: MockClient(
+           (_) async => http.Response.bytes(
+             base64Decode(
+               'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2O6sAAAAASUVORK5CYII=',
+             ),
+             200,
+             headers: {'content-type': 'image/png'},
+           ),
+         ),
+       );
+
+  @override
+  Future<CloudPluginStatus> inspectPlugin() async => CloudPluginStatus(
+    installed: true,
+    enabled: true,
+    path: p.join(settings.steamPath, 'cloud_redirect.dll'),
+    managedVersion: 'v2.6.10',
+  );
+}
+
+Widget _app(Widget child) => MaterialApp(
+  locale: const Locale('en'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  theme: ui.buildAppTheme(),
+  home: child,
+);
+
+Future<void> _flush(WidgetTester tester, CloudService service) async {
+  for (var i = 0; i < 200; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    if (i >= 12 && !service.loading) return;
+  }
+  fail('Cloud listing did not finish within the bounded IO pump');
+}
+
+void main() {
+  late Directory temp;
+  late SettingsStore settings;
+  late CloudService service;
+  var capabilities = const CloudPluginCapabilities();
+
+  Future<void> create({bool grouped = false}) async {
+    temp = await Directory.systemTemp.createTemp('cloud760-ui-');
+    final paths = AppPaths(p.join(temp.path, 'app'));
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    await settings.set('steamPath', p.join(temp.path, 'Steam'));
+    await settings.set('language', 'en');
+    final library = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
+    await library.parent.create(recursive: true);
+    await library.writeAsBytes([77, 90, 1, 2]);
+    final config = File(p.join(temp.path, 'config', 'config.json'));
+    await config.parent.create();
+    await config.writeAsString(
+      jsonEncode({
+        'provider': 'folder',
+        'sync_path': p.join(temp.path, 'saves'),
+      }),
+    );
+    service = _UiCloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: config.parent.path,
+      capabilityProbe: (_) async => capabilities,
+      worker: NativeInventoryWorker(() => service.readSteam760Inventory()),
+      steam760Runner:
+          ({
+            required library,
+            required steamPath,
+            required request,
+            context,
+          }) async => {
+            'app_id': 760,
+            'ok': true,
+            'inventory': 'steam_known_files',
+            'account_id': '123',
+            if (request['operation'] == 'list')
+              'files': [
+                {
+                  'name': 'st/440/slot.sav',
+                  'size': 128,
+                  'timestamp': 1,
+                  'persisted': true,
+                },
+                {
+                  'name': 'st/570/other.sav',
+                  'size': 64,
+                  'timestamp': 2,
+                  'persisted': true,
+                },
+                {
+                  'name': 'screenshots/image.jpg',
+                  'size': 32,
+                  'timestamp': 3,
+                  'persisted': true,
+                },
+                if (grouped) ...[
+                  {
+                    'name': 'st/440/second.sav',
+                    'size': 256,
+                    'timestamp': 4,
+                    'persisted': true,
+                  },
+                  {
+                    'name': 'st/4400/separate.sav',
+                    'size': 16,
+                    'timestamp': 5,
+                    'persisted': true,
+                  },
+                ],
+              ],
+            if (request['operation'] == 'quota')
+              'quota': {
+                'total_bytes': 1024,
+                'available_bytes': 896,
+                'account_enabled': true,
+                'app_enabled': true,
+              },
+          },
+    );
+    await service.refresh(includeRemote: false);
+  }
+
+  Future<void> close() async {
+    await service.shutdown();
+    service.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
+  }
+
+  testWidgets(
+    '760 toolbar entry requires actual complete version 2 capability',
+    (tester) async {
+      capabilities = const CloudPluginCapabilities();
+      await tester.runAsync(create);
+      try {
+        await tester.pumpWidget(_app(CloudPage(service: service)));
+        await _flush(tester, service);
+        expect(
+          find.byKey(const ValueKey('cloud-steam760-entry')),
+          findsNothing,
+        );
+        for (final candidate in const [
+          CloudPluginCapabilities(apiVersion: 2),
+        ]) {
+          capabilities = candidate;
+          await tester.runAsync(
+            () => service.refreshPluginCapabilities(force: true),
+          );
+          await tester.pump();
+          expect(
+            find.byKey(const ValueKey('cloud-steam760-entry')),
+            findsNothing,
+          );
+        }
+        capabilities = const CloudPluginCapabilities(
+          apiVersion: 2,
+          steam760: true,
+        );
+        await tester.runAsync(
+          () => service.refreshPluginCapabilities(force: true),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('cloud-steam760-entry')),
+          findsOneWidget,
+        );
+        expect(service.availableProviders, contains('steam760'));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets('losing support closes an open details sheet and the 760 route', (
+    tester,
+  ) async {
+    capabilities = const CloudPluginCapabilities(apiVersion: 2, steam760: true);
+    await tester.runAsync(create);
+    try {
+      await tester.pumpWidget(_app(CloudPage(service: service)));
+      await _flush(tester, service);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('cloud-steam760-entry')));
+      });
+      await _flush(tester, service);
+      expect(find.byType(CloudSteam760Page), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('cloud760-refresh')));
+      });
+      await _flush(tester, service);
+      await tester.tap(find.byKey(const ValueKey('cloud760-expand-440')));
+      await tester.pumpAndSettle();
+      final file = find.widgetWithText(ui.DecorationListItem, 'slot.sav');
+      expect(file, findsOneWidget);
+      await tester.ensureVisible(file);
+      await tester.tap(file);
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      capabilities = const CloudPluginCapabilities();
+      await tester.runAsync(
+        () => service.refreshPluginCapabilities(force: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudSteam760Page), findsNothing);
+      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(CloudPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('cloud-steam760-entry')), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
+
+  testWidgets('760 files are grouped by game with toolbar selection', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    capabilities = const CloudPluginCapabilities(apiVersion: 2, steam760: true);
+    await tester.runAsync(() => create(grouped: true));
+    try {
+      await tester.pumpWidget(
+        _app(
+          CloudPage(
+            service: service,
+            games: const [
+              GameEntry(appId: 440, name: 'Fixture Alpha'),
+              GameEntry(appId: 570, name: 'Fixture Beta'),
+            ],
+          ),
+        ),
+      );
+      await _flush(tester, service);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('cloud-steam760-entry')));
+      });
+      await _flush(tester, service);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('cloud760-refresh')));
+      });
+      await _flush(tester, service);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fixture Alpha'), findsOneWidget);
+      expect(find.text('Fixture Beta'), findsOneWidget);
+      expect(find.text('Other files'), findsOneWidget);
+      expect(find.text('AppID 440 · 2 files · 384 B'), findsOneWidget);
+      expect(find.text('AppID 4400 · 1 files · 16 B'), findsOneWidget);
+      expect(find.text('slot.sav'), findsNothing);
+      expect(find.text('second.sav'), findsNothing);
+      final accountRow = find.byKey(const ValueKey('cloud760-account'));
+      final accountId = find.byKey(const ValueKey('cloud760-account-id'));
+      final refreshedAt = find.byKey(const ValueKey('cloud760-refreshed-at'));
+      final lastChecked = find.byKey(const ValueKey('cloud760-last-checked'));
+      expect(
+        find.descendant(of: accountRow, matching: lastChecked),
+        findsOneWidget,
+      );
+      expect(
+        find.text(localizationsFor('en').cloudLastChecked),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(refreshedAt).dx,
+        greaterThan(tester.getTopLeft(accountId).dx),
+      );
+      expect(
+        tester.getTopRight(refreshedAt).dx,
+        closeTo(tester.getTopRight(lastChecked).dx, 0.1),
+      );
+      expect(
+        tester.getTopLeft(refreshedAt).dy,
+        closeTo(tester.getTopLeft(accountId).dy, 0.1),
+      );
+      final quotaBar = find.byKey(const ValueKey('cloud760-quota-bar'));
+      expect(tester.getSize(quotaBar).height, 12);
+      expect(
+        tester
+            .widget<ui.StorageUsageBar>(quotaBar)
+            .segments
+            .map((segment) => segment.bytes),
+        [128, 896],
+      );
+      expect(find.text('12.5%'), findsOneWidget);
+      tester.view.physicalSize = const Size(600, 1000);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopRight(refreshedAt).dx,
+        closeTo(tester.getTopRight(lastChecked).dx, 0.1),
+      );
+      expect(
+        tester.getTopLeft(refreshedAt).dy,
+        closeTo(tester.getTopLeft(accountId).dy, 0.1),
+      );
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(1280, 1000);
+      await tester.pumpAndSettle();
+      final scaffold = tester.widget<ui.CommonScaffold>(
+        find.byType(ui.CommonScaffold).last,
+      );
+      final selectAll = find.byKey(const ValueKey('cloud760-select-all'));
+      expect(
+        scaffold.actions.any(
+          (action) => action.key == const ValueKey('cloud760-select-all'),
+        ),
+        isTrue,
+      );
+      expect(
+        find.descendant(of: find.byWidget(scaffold.body), matching: selectAll),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('cloud760-select-game-440')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected / 5 visible files'), findsOneWidget);
+      expect(
+        tester
+            .widget<ui.CommonCheckBox>(
+              find.byKey(const ValueKey('cloud760-select-game-4400')),
+            )
+            .value,
+        isFalse,
+      );
+      await tester.tap(find.byKey(const ValueKey('cloud760-expand-440')));
+      await tester.pumpAndSettle();
+      expect(find.text('slot.sav'), findsOneWidget);
+      expect(find.text('second.sav'), findsOneWidget);
+      for (final path in ['st/440/slot.sav', 'st/440/second.sav']) {
+        expect(
+          tester
+              .widget<ui.CommonCheckBox>(
+                find.byKey(ValueKey('cloud760-select-$path')),
+              )
+              .value,
+          isTrue,
+        );
+      }
+
+      await tester.tap(find.byKey(const ValueKey('cloud760-delete-selected')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.text('st/440/second.sav\nst/440/slot.sav'), findsOneWidget);
+      expect(find.textContaining('st/4400/separate.sav'), findsNothing);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('slot.sav'));
+      await tester.pumpAndSettle();
+      expect(find.text('st/440/slot.sav'), findsOneWidget);
+      Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+      await tester.pumpAndSettle();
+
+      scaffold.searchState!.onSearch('Fixture Beta');
+      await tester.pumpAndSettle();
+      expect(find.text('Fixture Alpha'), findsNothing);
+      expect(find.text('Fixture Beta'), findsOneWidget);
+      expect(find.text('2 selected / 1 visible files'), findsOneWidget);
+      await tester.tap(selectAll);
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected / 1 visible files'), findsOneWidget);
+      expect(tester.widget<ui.DashboardIconButton>(selectAll).selected, isTrue);
+      await tester.tap(selectAll);
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected / 1 visible files'), findsOneWidget);
+      scaffold.searchState!.onSearch('');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ui.CommonCheckBox>(
+              find.byKey(const ValueKey('cloud760-select-game-440')),
+            )
+            .value,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
+
+  testWidgets('760 storage browsing opens only the selected game files', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    capabilities = const CloudPluginCapabilities(apiVersion: 2, steam760: true);
+    late CloudStorageProfile profile;
+    await tester.runAsync(() async {
+      await create();
+      profile = await service.saveStorage(
+        name: '760 archive',
+        kind: 'steam760',
+        values: {},
+      );
+    });
+    try {
+      await tester.pumpWidget(_app(CloudPage(service: service)));
+      await _flush(tester, service);
+      await tester.tap(find.byKey(const ValueKey('cloud-configure')));
+      await tester.pumpAndSettle();
+      final storage = find.byKey(ValueKey(profile.id)).last;
+      await tester.tap(
+        find.descendant(of: storage, matching: find.byTooltip('Manage')),
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Browse saves'));
+      });
+      await _flush(tester, service);
+      // The storage identity is read before the inventory's loading state starts.
+      for (
+        var i = 0;
+        i < 200 &&
+            (service.loading ||
+                !service.saves.any((save) => save.storageId == profile.id));
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(service.browsingStorageId, profile.id);
+      expect(service.activeStorageId, 'current');
+      expect(
+        find.byKey(const ValueKey('cloud-game-440-123')).last,
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('cloud-game-570-123')).last,
+        findsOneWidget,
+      );
+      expect(find.byType(ui.SegmentedControl<String>), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('cloud-game-440-123')).last);
+      await tester.pumpAndSettle();
+      final native = find.byKey(const ValueKey('cloud-save-remote'));
+      expect(native, findsOneWidget);
+      expect(
+        tester
+            .widget<ui.ContextMenuRegion>(native)
+            .menuItems!
+            .map((item) => item.label),
+        containsAll([
+          'Back up selected save location',
+          'Export',
+          'Preview deletion',
+        ]),
+      );
+      final labels = tester
+          .widget<ui.ContextMenuRegion>(native)
+          .menuItems!
+          .map((item) => item.label);
+      final l10n = AppLocalizations.of(tester.element(native));
+      expect(labels, isNot(contains(l10n.diagnostics)));
+      expect(labels, isNot(contains(l10n.cloudPull)));
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.descendant(of: native, matching: find.byType(ui.GlyphIcon)).last,
+        );
+      });
+      await _flush(tester, service);
+      for (
+        var i = 0;
+        i < 200 &&
+            service.fileDetails.isEmpty &&
+            service.locationErrors.isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(service.locationErrors, isEmpty);
+      expect(find.byType(CloudFilesSheet), findsOneWidget);
+      expect(find.byType(CloudSteam760Page), findsNothing);
+      expect(find.text('slot.sav'), findsOneWidget);
+      expect(find.text('other.sav'), findsNothing);
+      expect(find.text('screenshots/image.jpg'), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
+}

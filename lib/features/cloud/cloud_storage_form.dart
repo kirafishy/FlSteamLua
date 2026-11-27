@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
 import '../../ui/localization.dart';
 import 'cloud_service.dart';
@@ -73,10 +74,13 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   final _drafts = <String, Map<String, dynamic>>{};
   final _invalid = <String>{};
   bool _saving = false;
+  Completer<void>? _authorization;
   String? _error;
   bool _dirty = false;
   late final _name = TextEditingController(text: widget.initialName);
   late Map<String, dynamic> _tokens = {...widget.initialValues};
+  late int _uploadBufferMiB =
+      widget.initialValues['upload_inflight_mb'] as int? ?? 24;
   CloudConnectionResult? _tested;
 
   void _edited() {
@@ -85,7 +89,11 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   }
 
   Future<bool> _canClose(BuildContext context) async {
-    if (_saving) return false;
+    if (_authorization != null) {
+      _cancelAuthorization();
+    } else if (_saving) {
+      return false;
+    }
     if (!_dirty) return true;
     return await ui.AppDialogs.confirm(
           context,
@@ -101,22 +109,39 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   }
 
   Future<void> _authorize() async {
+    final authorization = Completer<void>();
+    _authorization = authorization;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
-      final tokens = await widget.service.authorizeStorage(_provider);
-      if (mounted) {
+      final tokens = await widget.service.authorizeStorage(
+        _provider,
+        cancelled: authorization.future,
+      );
+      if (mounted && !authorization.isCompleted) {
         setState(() {
           _tokens = tokens;
           _edited();
         });
       }
+    } on TaskCancelled {
+      // Cancelling login leaves the draft unchanged.
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted && !authorization.isCompleted) {
+        setState(() => _error = ui.appErrorText(context, error));
+      }
     } finally {
+      _authorization = null;
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _cancelAuthorization() {
+    final authorization = _authorization;
+    if (authorization != null && !authorization.isCompleted) {
+      authorization.complete();
     }
   }
 
@@ -192,6 +217,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
         _allowHttp = values['allow_insecure_http'] == true;
         _allowInsecureTls = values['allow_insecure_tls'] == true;
         _signPayload = values['sign_payload'] == true;
+        _uploadBufferMiB = values['upload_inflight_mb'] as int? ?? 24;
         _invalid.clear();
         _error = null;
       });
@@ -205,6 +231,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   @override
   void initState() {
     super.initState();
+    widget.service.addListener(_capabilitiesChanged);
     for (final field in _fields) {
       final value = widget.initialValues[field];
       _controllers[field] = TextEditingController(
@@ -215,8 +242,23 @@ class CloudStorageFormState extends State<CloudStorageForm> {
     }
   }
 
+  void _capabilitiesChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudStorageForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != widget.service) {
+      oldWidget.service.removeListener(_capabilitiesChanged);
+      widget.service.addListener(_capabilitiesChanged);
+    }
+  }
+
   @override
   void dispose() {
+    _cancelAuthorization();
+    widget.service.removeListener(_capabilitiesChanged);
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -296,6 +338,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   }
 
   Map<String, dynamic> _values() {
+    if (widget.service.usesNativeProvider(_provider)) return {};
     final fields = [
       ...?_connectionFields[_provider],
       ..._credentials,
@@ -303,6 +346,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
     ];
     final result = <String, dynamic>{
       if (['gdrive', 'onedrive'].contains(_provider)) ..._tokens,
+      if (_provider == 'gdrive') 'upload_inflight_mb': _uploadBufferMiB,
       for (final field in fields) field: _controllers[field]!.text,
     };
     if (_provider == 'webdav') {
@@ -392,6 +436,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
         title: context.l10n.configureStorage,
         onSave: _save,
         onCancel: _cancel,
+        canSave: widget.service.availableProviders.contains(_provider),
         saving: _saving,
         error: _error,
         children: [
@@ -408,12 +453,18 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                 ),
               ),
               ui.FormRowSelect<String>(
+                key: const ValueKey('cloud-storage-provider'),
                 title: context.l10n.provider,
                 value: _provider,
                 enabled: !_saving,
                 options: [
-                  for (final provider in CloudService.providers)
-                    (provider, cloudProviderName(context, provider)),
+                  for (final provider in widget.service.availableProviders)
+                    (
+                      provider,
+                      widget.service.usesNativeProvider(provider)
+                          ? context.l10n.cloud760Mode
+                          : cloudProviderName(context, provider),
+                    ),
                 ],
                 onChanged: (value) {
                   if (value != null) unawaited(_switchProvider(value));
@@ -480,6 +531,44 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                 ),
               ],
             ),
+          if (_provider == 'gdrive')
+            ui.generateSection(
+              footer: context.l10n.cloudUploadBufferHint,
+              items: [
+                ui.DecorationListItem(
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: Text(context.l10n.cloudUploadBuffer)),
+                          Text('$_uploadBufferMiB'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SliderTheme(
+                        data: ui.SliderDefaultsM3(context),
+                        child: Slider(
+                          key: const ValueKey('cloud-gdrive-upload-buffer'),
+                          padding: EdgeInsets.zero,
+                          min: 24,
+                          max: 64,
+                          divisions: 8,
+                          value: _uploadBufferMiB.toDouble(),
+                          label: '$_uploadBufferMiB',
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() {
+                                  _uploadBufferMiB = value.round();
+                                  _edited();
+                                }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           if (_provider == 'webdav' && ['ntlm', 'negotiate'].contains(_auth))
             ui.ListFooter(
               text: context
@@ -537,27 +626,39 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                 ],
               ),
             ),
-          ui.generateSection(
-            title: context.l10n.testConnection,
-            items: [
-              ui.DecorationListItem(
-                title: Text(context.l10n.cloudTestRead),
-                subtitle: Text(
-                  _tested == null
-                      ? context.l10n.cloudNotTested
-                      : _tested!.writeVerified
-                      ? context.l10n.cloudWriteVerified
-                      : context.l10n.cloudReadVerified,
+          if (widget.service.usesNativeProvider(_provider) &&
+              widget.service.supportsSteam760)
+            ui.generateSection(
+              items: [
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.cloudSync),
+                  title: Text(context.l10n.cloud760Mode),
+                  subtitle: Text(context.l10n.cloud760StorageDescription),
                 ),
-                onPressed: _saving ? null : () => _test(false),
-              ),
-              ui.DecorationListItem(
-                title: Text(context.l10n.cloudTestWrite),
-                subtitle: Text(context.l10n.cloudTestWriteHint),
-                onPressed: _saving ? null : () => _test(true),
-              ),
-            ],
-          ),
+              ],
+            ),
+          if (!widget.service.usesNativeProvider(_provider))
+            ui.generateSection(
+              title: context.l10n.testConnection,
+              items: [
+                ui.DecorationListItem(
+                  title: Text(context.l10n.cloudTestRead),
+                  subtitle: Text(
+                    _tested == null
+                        ? context.l10n.cloudNotTested
+                        : _tested!.writeVerified
+                        ? context.l10n.cloudWriteVerified
+                        : context.l10n.cloudReadVerified,
+                  ),
+                  onPressed: _saving ? null : () => _test(false),
+                ),
+                ui.DecorationListItem(
+                  title: Text(context.l10n.cloudTestWrite),
+                  subtitle: Text(context.l10n.cloudTestWriteHint),
+                  onPressed: _saving ? null : () => _test(true),
+                ),
+              ],
+            ),
         ],
       ),
     );

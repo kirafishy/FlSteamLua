@@ -11,11 +11,17 @@ import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../patching/ticket_authorization.dart';
 import '../library/library_service.dart';
+import '../library/game_card.dart';
 import '../steam_protocol/steam_avatar.dart';
 import 'cloud_service.dart';
 import 'cloud_backups_sheet.dart';
 import 'cloud_storage_page.dart';
 import 'cloud_redirect_plugin_page.dart';
+import 'cloud_steam760_page.dart';
+import 'cloud_cleanup_page.dart';
+import 'cloud_migration_page.dart';
+import 'cloud_stats_page.dart';
+import 'cloud_save_diagnostics_sheet.dart';
 import 'cloud_workflows.dart';
 
 DateTime? _latestCloudSaveAt(Iterable<CloudSave> saves) {
@@ -58,7 +64,7 @@ class _CloudPageState extends State<CloudPage> {
   late final _search = ui.AppBarSearchState(
     onSearch: (v) => setState(() => _query = v.trim().toLowerCase()),
   );
-  String _query = '', _account = '', _location = 'all';
+  String _query = '', _account = '';
   CloudService get service => widget.service;
   Map<String, ({SteamLocalAccount account, String? avatar})> _accounts = {};
   void _readAccounts() {
@@ -103,7 +109,7 @@ class _CloudPageState extends State<CloudPage> {
       }
     }
     if (!mounted) return;
-    await _refresh();
+    await _refresh(automatic: true);
   }
 
   @override
@@ -131,7 +137,7 @@ class _CloudPageState extends State<CloudPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool automatic = false}) async {
     await runCloudOperation(
       context,
       service,
@@ -140,19 +146,50 @@ class _CloudPageState extends State<CloudPage> {
       appId: widget.game?.appId,
       mutation: false,
       announce: false,
-      action: (task) =>
-          service.refresh(appId: widget.game?.appId, context: task),
+      showErrorFeedback: () => _visibleSaves.isNotEmpty,
+      action: (task) => automatic
+          ? service.refreshIfNeeded(appId: widget.game?.appId, context: task)
+          : service.refresh(appId: widget.game?.appId, context: task),
     );
   }
 
-  String _gameName(int id) => widget.game?.appId == id
-      ? widget.game!.name
-      : widget.games.where((v) => v.appId == id).firstOrNull?.name ?? 'App $id';
+  GameEntry _game(int id) => widget.game?.appId == id
+      ? widget.game!
+      : widget.games.where((game) => game.appId == id).firstOrNull ??
+            widget.library?.games
+                .where((game) => game.appId == id)
+                .firstOrNull ??
+            GameEntry(appId: id, name: 'App $id');
+
+  String _gameName(int id) => _game(id).name;
+
+  Iterable<CloudSave> get _visibleSaves => service.saves.where(
+    (save) =>
+        (widget.game == null || save.appId == widget.game!.appId) &&
+        save.storageId == service.browsingStorageId &&
+        save.location != CloudSaveLocation.cache &&
+        (_account.isEmpty || save.accountId == _account) &&
+        '${_gameName(save.appId)} ${save.appId} ${save.accountId}'
+            .toLowerCase()
+            .contains(_query),
+  );
+
   void _backups([int? appId]) => ui.showModalSideSheet(
     context: context,
     builder: (_) => CloudBackupsSheet(
       service: service,
       appId: appId ?? widget.game?.appId,
+      gameName: _gameName,
+      tasks: widget.tasks,
+      steam: widget.steamProcess,
+    ),
+  );
+  void _caches() => ui.showModalSideSheet(
+    context: context,
+    builder: (_) => _CloudCacheSheet(
+      service: service,
+      appId: widget.game?.appId,
+      account: _account,
       gameName: _gameName,
       tasks: widget.tasks,
       steam: widget.steamProcess,
@@ -169,13 +206,47 @@ class _CloudPageState extends State<CloudPage> {
         ),
       ),
     );
-    if (mounted && browsed != true) await _refresh();
+    if (mounted && browsed != true) await _refresh(automatic: true);
+  }
+
+  void _plugin() => Navigator.of(context).push(
+    ui.buildAppPageRoute(
+      builder: (_) => CloudRedirectPluginPage(
+        service: service,
+        tasks: widget.tasks,
+        steamProcess: widget.steamProcess,
+      ),
+    ),
+  );
+
+  Future<void> _steam760() async {
+    try {
+      await service.refreshPluginCapabilities(force: true);
+      if (!mounted || !service.supportsSteam760) return;
+      await Navigator.of(context).push(
+        ui.buildAppPageRoute(
+          builder: (_) => CloudSteam760Page(
+            service: service,
+            tasks: widget.tasks,
+            steamProcess: widget.steamProcess,
+            games: [
+              ...widget.games,
+              if (widget.game != null) widget.game!,
+              ...?widget.library?.games,
+            ],
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
   }
 
   void _showGame(int appId, String account) => ui.showModalSideSheet(
     context: context,
     builder: (_) => _GameSaveSheet(
       service: service,
+      storageId: service.browsingStorageId,
       appId: appId,
       account: account,
       name: _gameName(appId),
@@ -232,21 +303,7 @@ class _CloudPageState extends State<CloudPage> {
   @override
   Widget build(BuildContext context) {
     final groups = <(int, String), List<CloudSave>>{};
-    for (final save in service.saves) {
-      if (widget.game != null && save.appId != widget.game!.appId ||
-          save.storageId != service.browsingStorageId ||
-          _account.isNotEmpty && save.accountId != _account) {
-        continue;
-      }
-      if (_location == 'local' && save.isRemote ||
-          _location == 'remote' && !save.isRemote) {
-        continue;
-      }
-      if (!'${_gameName(save.appId)} ${save.appId} ${save.accountId}'
-          .toLowerCase()
-          .contains(_query)) {
-        continue;
-      }
+    for (final save in _visibleSaves) {
       groups.putIfAbsent((save.appId, save.accountId), () => []).add(save);
     }
     final rows = groups.entries.toList()
@@ -259,40 +316,125 @@ class _CloudPageState extends State<CloudPage> {
       searchState: _search,
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: service.loading,
-      actions: [
-        ui.DashboardIconButton(
-          key: const ValueKey('cloud-account-filter'),
-          glyph: ui.AppGlyphs.account,
-          selected: _account.isNotEmpty,
-          iconSize: _account.isEmpty ? 18 : 28,
-          icon: _account.isEmpty
-              ? null
-              : SteamAvatar(
-                  key: ValueKey('cloud-avatar-$_account'),
-                  path: _accounts[_account]?.avatar,
-                  size: 28,
+      actionGroups: [
+        [
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-stats-entry'),
+            glyph: ui.AppGlyphs.star,
+            tooltip: context.l10n.cloudRemoteStats,
+            onPressed: service.busy
+                ? null
+                : () => Navigator.of(context).push(
+                    ui.buildAppPageRoute(
+                      builder: (_) => CloudStatsPage(
+                        service: service,
+                        games: [
+                          ...widget.games,
+                          if (widget.game != null) widget.game!,
+                        ],
+                        library: widget.library,
+                        tasks: widget.tasks,
+                      ),
+                    ),
+                  ),
+          ),
+          if (service.supportsSteam760)
+            ui.DashboardIconButton(
+              key: const ValueKey('cloud-steam760-entry'),
+              glyph: ui.AppGlyphs.cloudSync,
+              tooltip: context.l10n.cloud760Title,
+              onPressed: service.busy ? null : _steam760,
+            ),
+          ui.CommonPopupBox(
+            targetBuilder: (open) => ui.DashboardIconButton(
+              key: const ValueKey('cloud-maintenance'),
+              glyph: ui.AppGlyphs.wrench,
+              tooltip: context.l10n.manage,
+              onPressed: service.busy ? null : open,
+            ),
+            popupBuilder: (_) => ui.CommonPopupMenu(
+              items: [
+                ui.CommonPopupMenuItem(
+                  label: context.l10n.cloudPluginCache,
+                  glyph: ui.AppGlyphs.memory,
+                  onPressed: _caches,
                 ),
-          tooltip: _account.isEmpty
-              ? context.l10n.cloudAllAccounts
-              : '${context.l10n.cloudAccountFilter} · ${_accountLabel(_account)} ($_account)',
-          onPressed: _filterAccount,
-        ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.clock,
-          tooltip: context.l10n.saveBackups,
-          onPressed: () => _backups(),
-        ),
-        ui.DashboardIconButton(
-          key: const ValueKey('cloud-configure'),
-          glyph: ui.AppGlyphs.settings,
-          tooltip: context.l10n.cloudStorages,
-          onPressed: service.busy ? null : _storages,
-        ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.refresh,
-          tooltip: context.l10n.refresh,
-          onPressed: service.loading || service.busy ? null : _refresh,
-        ),
+                ui.CommonPopupMenuItem(
+                  label: context.l10n.cloudCleanupTitle,
+                  glyph: ui.AppGlyphs.delete,
+                  onPressed: () => Navigator.of(context).push(
+                    ui.buildAppPageRoute(
+                      builder: (_) => CloudCleanupPage(
+                        service: service,
+                        steam: widget.steamProcess,
+                        tasks: widget.tasks,
+                        games: widget.games,
+                      ),
+                    ),
+                  ),
+                ),
+                ui.CommonPopupMenuItem(
+                  label: context.l10n.cloudRemoteMigration,
+                  glyph: ui.AppGlyphs.cloudSync,
+                  onPressed: () => Navigator.of(context).push(
+                    ui.buildAppPageRoute(
+                      builder: (_) => CloudMigrationPage(
+                        service: service,
+                        games: widget.games,
+                        library: widget.library,
+                        tasks: widget.tasks,
+                        steam: widget.steamProcess,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        [
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-account-filter'),
+            glyph: ui.AppGlyphs.account,
+            selected: _account.isNotEmpty,
+            iconSize: _account.isEmpty ? 18 : 28,
+            icon: _account.isEmpty
+                ? null
+                : SteamAvatar(
+                    key: ValueKey('cloud-avatar-$_account'),
+                    path: _accounts[_account]?.avatar,
+                    size: 28,
+                  ),
+            tooltip: _account.isEmpty
+                ? context.l10n.cloudAllAccounts
+                : '${context.l10n.cloudAccountFilter} · ${_accountLabel(_account)} ($_account)',
+            onPressed: _filterAccount,
+          ),
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.clock,
+            tooltip: context.l10n.saveBackups,
+            onPressed: () => _backups(),
+          ),
+        ],
+        [
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-plugin-management'),
+            glyph: ui.AppGlyphs.layers,
+            tooltip: context.l10n.cloudRedirectPlugin,
+            onPressed: service.busy ? null : _plugin,
+          ),
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-configure'),
+            glyph: ui.AppGlyphs.settings,
+            tooltip: context.l10n.cloudStorages,
+            onPressed: service.busy ? null : _storages,
+          ),
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.refresh,
+            tooltip: context.l10n.refresh,
+            onPressed: service.loading || service.busy ? null : _refresh,
+          ),
+        ],
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 24),
@@ -300,12 +442,17 @@ class _CloudPageState extends State<CloudPage> {
           ui.generateSection(
             items: [
               ui.DecorationListItem(
+                key: const ValueKey('cloud-storage-status'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
                 title: Text(
                   '${context.l10n.cloudBrowsing} · ${service.browsingStorage.name}',
                 ),
                 subtitle: Text(
-                  '${context.l10n.cloudActiveTarget} · ${service.storage(service.activeStorageId).name}',
+                  [
+                    '${context.l10n.cloudActiveTarget} · ${service.storage(service.activeStorageId).name}',
+                    if (service.checkedAt != null)
+                      '${context.l10n.cloudLastChecked} · ${_formatCloudSaveAt(context, service.checkedAt)}',
+                  ].join('\n'),
                 ),
                 onPressed: service.busy ? null : _storages,
                 trailing: ui.MetaChip(
@@ -316,64 +463,31 @@ class _CloudPageState extends State<CloudPage> {
                       : context.l10n.disabled,
                 ),
               ),
-              ui.DecorationListItem(
-                key: const ValueKey('cloud-plugin-management'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
-                title: Text(context.l10n.cloudRedirectPlugin),
-                subtitle: Text(
-                  !status.pluginInstalled
-                      ? context.l10n.notInstalled
-                      : !status.coreReady
-                      ? context.l10n.cloudCoreMissing
-                      : context.l10n.cloudCoreReady,
-                ),
-                trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
-                onPressed: () => Navigator.of(context).push(
-                  ui.buildAppPageRoute(
-                    builder: (_) => CloudRedirectPluginPage(
-                      service: service,
-                      tasks: widget.tasks,
-                      steamProcess: widget.steamProcess,
-                    ),
-                  ),
-                ),
-              ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: ui.SegmentedControl<String>(
-              segments: [
-                ('all', context.l10n.cloudAllLocations),
-                ('local', context.l10n.local),
-                ('remote', context.l10n.remote),
-              ],
-              value: _location,
-              onChanged: (v) => setState(() => _location = v),
-            ),
-          ),
-          if (service.lastError != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ui.CommonCard(
-                isError: true,
-                inert: true,
-                padding: const EdgeInsets.all(16),
-                child: SelectableText(
-                  '${context.l10n.cloudLoadFailedRetained}\n${service.lastError}',
-                ),
-              ),
-            ),
+          const ui.ListSectionGap(),
           if (rows.isEmpty && !service.loading)
-            SizedBox(
-              height: 300,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 300),
               child: ui.NullStatus(
-                label: _query.isNotEmpty
+                scrollable: false,
+                label: service.lastError != null
+                    ? context.l10n.cloudLoadFailed
+                    : _query.isNotEmpty
                     ? context.l10n.noSearchResults
                     : context.l10n.noRedirectedSavesFound,
-                illustration: _query.isNotEmpty
+                description: service.lastError,
+                illustration: service.lastError != null
+                    ? ui.NullStatusIllustration.error
+                    : _query.isNotEmpty
                     ? ui.NullStatusIllustration.search
                     : ui.NullStatusIllustration.data,
+                action: service.lastError == null
+                    ? null
+                    : ui.TonalButton(
+                        label: context.l10n.retry,
+                        onPressed: service.busy ? null : _refresh,
+                      ),
               ),
             ),
           ui.AnimatedEntries(
@@ -382,16 +496,26 @@ class _CloudPageState extends State<CloudPage> {
               for (final row in rows)
                 ui.DecorationListItem(
                   key: ValueKey('cloud-game-${row.key.$1}-${row.key.$2}'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                  leading: ClipRRect(
+                    key: ValueKey(
+                      'cloud-game-cover-${row.key.$1}-${row.key.$2}',
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    child: SizedBox(
+                      width: 72,
+                      height: 48,
+                      child: GameCoverImage(
+                        game: _game(row.key.$1),
+                        settings: service.settings,
+                      ),
+                    ),
+                  ),
                   title: Text(_gameName(row.key.$1)),
                   subtitle: Text(
                     [
-                      if (row.value.any(
-                        (v) => v.location != CloudSaveLocation.cache,
-                      ))
-                        '${row.key.$2} · ${row.value.where((v) => v.location != CloudSaveLocation.cache).map((v) => cloudLocationName(context, v.location.name)).join(' / ')}'
-                      else
-                        row.key.$2,
+                      _accountLabel(row.key.$2) == row.key.$2
+                          ? row.key.$2
+                          : '${_accountLabel(row.key.$2)} · ${row.key.$2}',
                       '${context.l10n.cloudLastSaved} · ${_formatCloudSaveAt(context, _latestCloudSaveAt(row.value))}',
                     ].join('\n'),
                   ),
@@ -400,11 +524,6 @@ class _CloudPageState extends State<CloudPage> {
                 ),
             ],
           ),
-          if (service.checkedAt != null)
-            ui.ListFooter(
-              text:
-                  '${context.l10n.cloudLastChecked} · ${service.checkedAt!.toLocal().toString().split('.').first}',
-            ),
         ],
       ),
     );
@@ -414,6 +533,7 @@ class _CloudPageState extends State<CloudPage> {
 class _GameSaveSheet extends StatefulWidget {
   const _GameSaveSheet({
     required this.service,
+    required this.storageId,
     required this.appId,
     required this.account,
     required this.name,
@@ -421,6 +541,7 @@ class _GameSaveSheet extends StatefulWidget {
     this.steam,
   });
   final CloudService service;
+  final String storageId;
   final int appId;
   final String account, name;
   final TaskCenter? tasks;
@@ -453,16 +574,14 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         (v) =>
             v.appId == widget.appId &&
             v.accountId == widget.account &&
-            v.storageId == service.browsingStorageId,
+            v.storageId == widget.storageId,
       )
       .toList();
 
   String _locationTag(BuildContext context, CloudSave save) =>
-      switch (save.location) {
-        CloudSaveLocation.folder => context.l10n.local,
-        CloudSaveLocation.remote => context.l10n.remote,
-        CloudSaveLocation.cache => context.l10n.cloudPluginCache,
-      };
+      save.location == CloudSaveLocation.cache
+      ? context.l10n.cloudPluginCache
+      : service.storage(save.storageId).name;
 
   ui.Glyph _locationGlyph(CloudSave save) => switch (save.location) {
     CloudSaveLocation.folder => ui.AppGlyphs.resources,
@@ -492,11 +611,19 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       onPressed: busy ? null : () => _action('backup', save),
     ),
     ui.CommonPopupMenuItem(
-      label: context.l10n.cloudExportRepository,
+      label: save.isRepository
+          ? context.l10n.cloudExportRepository
+          : context.l10n.export,
       glyph: ui.AppGlyphs.export,
       onPressed: busy ? null : () => _action('export', save),
     ),
-    if (save.isRemote)
+    if (save.isRepository)
+      ui.CommonPopupMenuItem(
+        label: context.l10n.diagnostics,
+        glyph: ui.AppGlyphs.info,
+        onPressed: busy ? null : () => _action('diagnostics', save),
+      ),
+    if (save.isRemote && save.isRepository)
       ui.CommonPopupMenuItem(
         label: context.l10n.cloudPull,
         subtitle: save.storageId == service.activeStorageId
@@ -506,7 +633,8 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         onPressed: busy || !_canPull(save) ? null : () => _action('pull', save),
       ),
     if (save.location == CloudSaveLocation.folder &&
-        service.provider != 'folder')
+        service.provider != 'folder' &&
+        service.repositoryStorage(service.activeStorageId))
       ui.CommonPopupMenuItem(
         label: context.l10n.cloudRepositoryCopy,
         glyph: ui.AppGlyphs.sync,
@@ -592,6 +720,14 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         );
         return;
       }
+      if (action == 'diagnostics') {
+        await ui.showModalSideSheet(
+          context: context,
+          builder: (_) =>
+              CloudSaveDiagnosticsSheet(service: service, save: save),
+        );
+        return;
+      }
       String title;
       Future<void> Function(TaskContext?) operation;
       var backup = false;
@@ -599,7 +735,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       String? explanation;
       final details = <(String, String)>[
         (context.l10n.cloudGameAccount, '${widget.name} · ${save.accountId}'),
-        (cloudLocationName(context, save.location.name), save.path),
+        (_locationTag(context, save), save.path),
       ];
       if (action == 'backup') {
         title = context.l10n.backUpThisGame;
@@ -609,7 +745,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         };
       } else if (action == 'delete') {
         title = context.l10n.deleteThisGameSSaves;
-        stop = true;
+        stop = !save.isRemote || !service.requiresSteamSession(save.storageId);
         backup = true;
         final preview = await service.previewDelete(
           save.appId,
@@ -625,8 +761,10 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
           await service.delete(preview, context: task);
         };
       } else if (action == 'export') {
-        title = context.l10n.cloudExportRepository;
-        explanation = context.l10n.cloudExportHint;
+        title = save.isRepository
+            ? context.l10n.cloudExportRepository
+            : context.l10n.export;
+        explanation = save.isRepository ? context.l10n.cloudExportHint : null;
         final folder = await FilePicker.platform.getDirectoryPath();
         if (folder == null || !mounted) return;
         final destination = p.join(folder, save.accountId, '${save.appId}');
@@ -706,7 +844,10 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
               if (result.localOnly.isEmpty &&
                   result.remoteOnly.isEmpty &&
                   result.changed.isEmpty)
-                ui.NullStatus(label: sheet.l10n.cloudManifestEqual),
+                ui.NullStatus(
+                  label: sheet.l10n.cloudManifestEqual,
+                  scrollable: false,
+                ),
               for (final group in [
                 (sheet.l10n.cloudLocalOnly, result.localOnly),
                 (sheet.l10n.cloudRemoteOnly, result.remoteOnly),
@@ -783,7 +924,10 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
             ],
           ),
           if (saves.isEmpty)
-            ui.NullStatus(label: context.l10n.noRedirectedSavesFound),
+            ui.NullStatus(
+              label: context.l10n.noRedirectedSavesFound,
+              scrollable: false,
+            ),
           if (repositories.isNotEmpty)
             ui.generateSection(
               title: context.l10n.cloudRepositoryGroup,
@@ -798,7 +942,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
                 for (final save in caches) _saveCard(context, save, busy),
               ],
             ),
-          if (local != null && remote != null)
+          if (local != null && remote != null && remote.isRepository)
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
@@ -807,6 +951,113 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
                 ),
               ],
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CloudCacheSheet extends StatefulWidget {
+  const _CloudCacheSheet({
+    required this.service,
+    required this.gameName,
+    required this.account,
+    this.appId,
+    this.tasks,
+    this.steam,
+  });
+
+  final CloudService service;
+  final String Function(int) gameName;
+  final String account;
+  final int? appId;
+  final TaskCenter? tasks;
+  final SteamProcessActions? steam;
+
+  @override
+  State<_CloudCacheSheet> createState() => _CloudCacheSheetState();
+}
+
+class _CloudCacheSheetState extends State<_CloudCacheSheet> {
+  @override
+  void initState() {
+    super.initState();
+    widget.service.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.service.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = widget.service;
+    final caches =
+        service.saves
+            .where(
+              (save) =>
+                  save.location == CloudSaveLocation.cache &&
+                  save.storageId == service.activeStorageId &&
+                  (widget.appId == null || save.appId == widget.appId) &&
+                  (widget.account.isEmpty || save.accountId == widget.account),
+            )
+            .toList()
+          ..sort((a, b) {
+            final name = widget
+                .gameName(a.appId)
+                .compareTo(widget.gameName(b.appId));
+            return name == 0 ? a.accountId.compareTo(b.accountId) : name;
+          });
+    return ui.SideSheetScaffold(
+      title: context.l10n.cloudPluginCache,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          ui.SideSheetScaffold.headerHeight + 16,
+          16,
+          24,
+        ),
+        children: [
+          ui.ListFooter(
+            text:
+                '${context.l10n.cloudActiveTarget} · ${service.storage(service.activeStorageId).name}',
+          ),
+          if (caches.isEmpty)
+            ui.NullStatus(
+              label: context.l10n.noRedirectedSavesFound,
+              scrollable: false,
+            ),
+          ui.AnimatedEntries(
+            grouped: true,
+            children: [
+              for (final save in caches)
+                ui.DecorationListItem(
+                  key: ValueKey('cloud-cache-${save.appId}-${save.accountId}'),
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.memory),
+                  title: Text(widget.gameName(save.appId)),
+                  subtitle: Text('${save.accountId}\n${save.path}'),
+                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  onPressed: () => ui.showModalSideSheet(
+                    context: context,
+                    builder: (_) => _GameSaveSheet(
+                      service: service,
+                      storageId: service.activeStorageId,
+                      appId: save.appId,
+                      account: save.accountId,
+                      name: widget.gameName(save.appId),
+                      tasks: widget.tasks,
+                      steam: widget.steam,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -9,6 +9,8 @@ logs are kept outside the repository and are not linked here.
 - [Features](FEATURES.md)
 - [Architecture](ARCHITECTURE.md)
 - [Data management](DATA_MANAGEMENT.md)
+- [Cloud saves and plugin integration](CLOUD_SAVES.md)
+- [Local cloud-save cleanup](CLOUD_CLEANUP.md)
 - [OpenSteamTool kernel management](KERNEL_MANAGEMENT.md)
 - [LAN transfer](LAN_TRANSFER.md)
 - [Network and download sources](NETWORK_PREFERENCES.md)

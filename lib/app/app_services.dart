@@ -279,6 +279,7 @@ class AppServices extends ChangeNotifier {
 
   Future<void> shutdown() async {
     tasks.requestCancellation();
+    await cloud.shutdown();
     await preferences.shutdown();
     await library.stopProcessMonitoring();
     await _trainerLifecycle.stop();

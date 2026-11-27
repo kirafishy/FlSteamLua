@@ -186,7 +186,7 @@ extension CloudBackupOperations on CloudService {
           ),
         );
       } else {
-        final remote = await remoteFor(target!.storageId);
+        final remote = await remoteFor(target!.storageId, context: context);
         final directory = '${location.accountId}/$appId';
         final files = await _remoteFiles(remote, directory, context);
         if (files.isEmpty) continue;
@@ -224,6 +224,7 @@ extension CloudBackupOperations on CloudService {
     if (!save.isRemote || save.storageId != activeStorageId) {
       throw StateError(_l10n.cloudSyncActiveOnly);
     }
+    if (!save.isRepository) throw StateError(_l10n.cloudSyncMetadataMissing);
     if ((await _processReader()).any(
       (v) => p.basename(v.executablePath).toLowerCase() == 'steam.exe',
     )) {
@@ -232,7 +233,7 @@ extension CloudBackupOperations on CloudService {
     final plugin = await inspectPlugin();
     if (!plugin.installed) throw StateError(_l10n.cloudInstallPluginFirst);
     final target = await targetFor(save.storageId);
-    final remote = await remoteFor(save.storageId);
+    final remote = await remoteFor(save.storageId, context: context);
     final cn = BigInt.tryParse(
       utf8.decode(await remote.read('${save.path}/cn.cloudredirect')).trim(),
     );

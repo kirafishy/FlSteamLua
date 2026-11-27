@@ -1,0 +1,298 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../../core/task_center.dart';
+import 'remote/native_provider_store.dart';
+
+class CloudPluginCapabilities {
+  const CloudPluginCapabilities({this.apiVersion = 0, this.steam760 = false});
+
+  final int apiVersion;
+  final bool steam760;
+
+  factory CloudPluginCapabilities.fromJson(Map<String, dynamic> value) {
+    final version = value['api_version'];
+    if (value['ok'] != true || version is! int || value['steam760'] is! bool) {
+      throw const FormatException('Invalid CloudRedirect capability result');
+    }
+    return CloudPluginCapabilities(
+      apiVersion: version,
+      steam760: version == 2 && value['steam760'] == true,
+    );
+  }
+}
+
+typedef CloudCapabilityProbe =
+    Future<CloudPluginCapabilities> Function(String library);
+
+typedef Cloud760OperationRunner =
+    Future<Map<String, dynamic>> Function({
+      required String library,
+      required String steamPath,
+      required Map<String, dynamic> request,
+      TaskContext? context,
+    });
+
+/// Owns short-lived DLL hosts. Loading the pinned plugin never locks Flutter.
+class CloudWorker {
+  CloudWorker({String? executable, String? helper, this.configurationDirectory})
+    : executable =
+          executable ??
+          p.join(
+            p.dirname(Platform.resolvedExecutable),
+            'cloud_sync_worker.exe',
+          ),
+      helper =
+          helper ??
+          p.join(p.dirname(Platform.resolvedExecutable), 'cloud760_tool.exe');
+
+  final String executable;
+  final String helper;
+  final String? configurationDirectory;
+  final Set<Process> _processes = {};
+  final Set<Process> _sessionOperations = {};
+  final Set<Completer<void>> _runs = {};
+  int _sessionGeneration = 0;
+  bool _closed = false;
+  Future<void>? _closing;
+
+  Future<String> _run(
+    List<String> Function(String output) arguments, {
+    Map<String, dynamic>? request,
+    TaskContext? context,
+    bool requiresSteamSession = false,
+    bool providerResult = false,
+    Duration timeout = const Duration(seconds: 130),
+  }) async {
+    if (_closed) throw const TaskCancelled();
+    final sessionGeneration = _sessionGeneration;
+    context?.checkCancelled();
+    final completed = Completer<void>();
+    _runs.add(completed);
+    Directory? directory;
+    Process? process;
+    Timer? timer;
+    Future<void>? stdout;
+    Future<String>? stderr;
+    try {
+      directory = await Directory.systemTemp.createTemp('fl-cloud-worker-');
+      final output = File(p.join(directory.path, 'result.json'));
+      final input = File(p.join(directory.path, 'request.json'));
+      if (request != null) await input.writeAsString(jsonEncode(request));
+      if (_closed ||
+          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+        throw const TaskCancelled();
+      }
+      context?.checkCancelled();
+      final args = arguments(
+        output.path,
+      ).map((v) => v == '<request>' ? input.path : v).toList();
+      process = await Process.start(
+        executable,
+        args,
+        environment: configurationDirectory == null
+            ? null
+            : {'CLOUDREDIRECT_CONFIG_DIR': configurationDirectory!},
+      );
+      _processes.add(process);
+      if (requiresSteamSession) _sessionOperations.add(process);
+      final child = process;
+      stdout = child.stdout.drain<void>();
+      stderr = utf8.decodeStream(child.stderr);
+      if (_closed ||
+          context?.isCancelled == true ||
+          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+        child.kill();
+      }
+      timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (_closed || context?.isCancelled == true) child.kill();
+      });
+      final exit = await child.exitCode.timeout(
+        timeout,
+        onTimeout: () async {
+          child.kill();
+          await child.exitCode;
+          throw TimeoutException('CloudRedirect worker deadline');
+        },
+      );
+      await stdout;
+      final diagnostics = await stderr;
+      context?.checkCancelled();
+      if (_closed ||
+          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+        throw const TaskCancelled();
+      }
+      if (exit != 0 && !providerResult) {
+        throw ProcessException(executable, args, diagnostics.trim(), exit);
+      }
+      if (!await output.exists() || await output.length() > 64 * 1024 * 1024) {
+        throw const FormatException('Invalid CloudRedirect worker result file');
+      }
+      final result = await output.readAsString();
+      if (exit != 0 && _object(result)['success'] != false) {
+        throw ProcessException(executable, args, diagnostics.trim(), exit);
+      }
+      return result;
+    } finally {
+      timer?.cancel();
+      if (process != null) {
+        _processes.remove(process);
+        _sessionOperations.remove(process);
+        process.kill();
+        await process.exitCode;
+      }
+      // Drain both channels even when cancellation or timeout bypasses normal
+      // result parsing; no stream future may outlive the owned process.
+      try {
+        await stdout;
+        await stderr;
+      } finally {
+        try {
+          if (directory != null) await directory.delete(recursive: true);
+        } finally {
+          _runs.remove(completed);
+          completed.complete();
+        }
+      }
+    }
+  }
+
+  Future<CloudPluginCapabilities> probe(String library) async {
+    final text = await _run((output) => ['--probe', library, output]);
+    return CloudPluginCapabilities.fromJson(_object(text));
+  }
+
+  Future<Map<String, dynamic>> steam760({
+    required String library,
+    required String steamPath,
+    required Map<String, dynamic> request,
+    TaskContext? context,
+  }) async => _object(
+    await _run(
+      (output) => [
+        '--steam760',
+        library,
+        steamPath,
+        helper,
+        '<request>',
+        output,
+      ],
+      request: request,
+      context: context,
+      requiresSteamSession: true,
+    ),
+  );
+
+  Future<String> cli(
+    String library,
+    List<String> arguments, {
+    TaskContext? context,
+    bool requiresSteamSession = false,
+  }) => _run(
+    (output) => ['--cli', library, output, ...arguments],
+    context: context,
+    requiresSteamSession: requiresSteamSession,
+  );
+
+  Future<CloudProviderCapabilities> providerInfo(
+    String library,
+    String provider,
+  ) async => CloudProviderCapabilities.fromJson(
+    _object(
+      await _run(
+        (output) => ['--cli', library, output, 'provider-info', provider],
+        providerResult: true,
+      ),
+    ),
+  );
+
+  Future<Map<String, dynamic>> providerFiles({
+    required String library,
+    required String provider,
+    required String initPath,
+    required Map<String, dynamic> request,
+    required bool requiresSteamSession,
+    TaskContext? context,
+  }) async => _object(
+    await _run(
+      (output) => [
+        '--cli',
+        library,
+        output,
+        'provider-files',
+        provider,
+        initPath,
+        '<request>',
+      ],
+      request: request,
+      context: context,
+      requiresSteamSession: requiresSteamSession,
+      providerResult: true,
+    ),
+  );
+
+  Future<Map<String, dynamic>> sync({
+    required String library,
+    required String provider,
+    required String accountId,
+    required int appId,
+    required String cloudRoot,
+    TaskContext? context,
+  }) async {
+    final value = _object(
+      await _run(
+        (output) => [
+          '--cli',
+          library,
+          output,
+          'sync-remote-app',
+          provider,
+          accountId,
+          '$appId',
+          cloudRoot,
+        ],
+        context: context,
+        timeout: const Duration(minutes: 5),
+      ),
+    );
+    if (value['success'] != true ||
+        value['drained'] != true ||
+        value['local_cn'] is! int ||
+        value['local_file_count'] is! int ||
+        value['had_newer'] is! bool) {
+      throw const FormatException(
+        'CloudRedirect did not confirm synchronization',
+      );
+    }
+    return value;
+  }
+
+  void cancel760() {
+    ++_sessionGeneration;
+    for (final child in _sessionOperations) {
+      child.kill();
+    }
+  }
+
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    _closed = true;
+    final children = _processes.toList();
+    for (final child in children) {
+      child.kill();
+    }
+    await Future.wait(_runs.map((run) => run.future));
+  }
+
+  static Map<String, dynamic> _object(String text) {
+    final value = jsonDecode(text);
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Invalid CloudRedirect result');
+    }
+    return value;
+  }
+}

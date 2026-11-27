@@ -1,6 +1,26 @@
 {
+  "cloudCleanupScanHint": "扫描 Lua 游戏中由 AppID 760 共享云存档传播的污染文件。查看可疑项后再清理，操作会保留已校验备份供恢复。",
+  "cloudCleanupScanSummary": "已扫描 {games} 个游戏，在 {affected} 个游戏中发现 {count} 个可疑文件",
+  "cloudCleanupGameFiles": "{count} 个文件 · {size}",
+  "cloudCleanupSuspectFiles": "{count} 个可疑文件 · {size}",
+  "cloudCleanupCleanAll": "一键清除所有可疑文件",
+  "cloudCleanupViewFiles": "查看文件",
+  "cloudCleanupCollapse": "收起",
+  "cloudCleanupSkippedPaths": "已跳过链接路径及无法读取或解析的缓存，对应存档保持不变。",
+  "cloudCacheReset": "重置本地 CloudRedirect 缓存",
+  "cloudCacheResetDescription": "删除插件本地缓存，下次启动 Steam 时由供应商重新同步。",
+  "cloudCacheResetConfirm": "将清除以下缓存目录，包括尚未上传的本地更改。插件配置、供应商仓库和云端文件保留，下次启动 Steam 时重新同步。",
+  "cloudCacheResetComplete": "本地缓存已重置，下次启动 Steam 时重新同步。",
+  "cloudCacheResetPathInvalid": "请先配置有效的 Steam 或核心目录。",
+  "cloudCacheResetPathChanged": "运行目录已更改，请重新确认缓存重置。",
+  "cloudCacheResetLinkedPath": "缓存路径包含链接，无法重置。",
+  "cloudCacheResetStorageOverlap": "缓存目录与存储文件夹重叠，无法重置。",
+  "@cloudCleanupScanSummary": {"placeholders": {"games": {"type": "int"}, "affected": {"type": "int"}, "count": {"type": "int"}}},
+  "@cloudCleanupGameFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "@cloudCleanupSuspectFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
   "@@locale": "zh",
   "languageName": "中文",
+  "quickStartBrand": "FlSteamLua",
   "quickStart": "快速开始",
   "quickStartSkip": "跳过引导",
   "quickStartBack": "上一步",
@@ -2222,7 +2242,7 @@
   "cloudExportNotEmpty": "请选择空目录；现有文件未被覆盖。",
   "cloudNoRestoreTargets": "备份没有可恢复的位置。",
   "cloudRestartForSettings": "设置已保存，运行状态需在 Steam 重启后确认。",
-  "cloudLoadFailedRetained": "刷新失败，保留上次列表",
+  "cloudLoadFailed": "云存档加载失败",
   "cloudDisconnectConfirm": "移除此存储的本地授权凭据；远程文件保留。",
   "cloudNoFiles": "没有文件",
   "steamVersionTitle": "Steam 版本管理",
@@ -2464,5 +2484,193 @@
   "goldbergNoApiFiles": "游戏目录中未找到 Steam API DLL。",
   "goldbergInvalidIds": "请输入正整数 DLC 或 Depot ID，并用逗号或空格分隔。",
   "goldbergInvalidJsonDefinitions": "achievements 和 stats 必须是数组，items 和 default_items 必须是 JSON 对象。",
-  "patchOnlineFixSource": "OnlineFix"
+  "patchOnlineFixSource": "OnlineFix",
+  "cloudPluginRepository": "更新仓库",
+  "cloudPluginUpstream": "上游原版",
+  "cloudPluginCommunity": "支持 760 的改版",
+  "cloudPluginRepositoryHint": "GitHub owner/repository 或 GitHub/Gitee HTTPS 地址",
+  "cloudPluginSource": "安装来源",
+  "cloudPluginHash": "SHA256",
+  "cloudPluginReplace": "替换已安装的插件？",
+  "cloudCleanupTitle": "SteamTools 存档污染修复",
+  "cloudCleanupRefresh": "扫描污染",
+  "cloudCleanupCleanSelected": "清理所选可疑文件",
+  "cloudCleanupExecuteCleanup": "备份并清理",
+  "cloudCleanupRestoreBackup": "恢复备份",
+  "cloudCleanupNoFindings": "没有找到可清理的候选文件。",
+  "cloudCleanupSelectedCount": "已选 {count} 项",
+  "cloudCleanupBackupAt": "已校验备份：{path}",
+  "cloudCleanupGhost": "幽灵 remotecache 条目",
+  "cloudCleanupForeignAppId": "其他 AppID 目录",
+  "cloudCleanupMangledPath": "AppID 编码文件名",
+  "cloudCleanupCrossAppName": "跨游戏同名文件",
+  "cloudCleanupOrphanUnknown": "未追踪文件，仅供检查",
+  "cloudCleanupTrackedSave": "已追踪存档",
+  "cloudCleanupReviewOnly": "仅供检查",
+  "cloudCleanupBackupVerified": "备份已校验",
+  "cloudCleanupAccountLabel": "账号 {account}",
+  "cloudCleanupGameLabel": "App {appId}",
+  "cloudCleanupConfirmCleanup": "清理这些可疑文件？",
+  "cloudCleanupConfirmCleanupMessage": "更改所选文件前会先创建并校验备份。操作期间必须保持 Steam 关闭。",
+  "cloudCleanupConfirmRestore": "恢复此备份？",
+  "cloudCleanupConfirmRestoreMessage": "恢复文件前会将现有文件另存到新备份。操作期间必须保持 Steam 关闭。",
+  "cloudStatsSummary": "{playtime} · {unlocked}/{total} 成就",
+  "@cloudStatsSummary": {
+    "placeholders": {
+      "playtime": { "type": "String" },
+      "unlocked": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "cloudStatsRecentPlaytime": "近两周：{playtime}",
+  "@cloudStatsRecentPlaytime": {
+    "placeholders": { "playtime": { "type": "String" } }
+  },
+  "cloudStatsAchievementsCount": "成就（{count}）",
+  "@cloudStatsAchievementsCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "cloudStatsValuesCount": "统计（{count}）",
+  "@cloudStatsValuesCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "cloudStatsEmptyHint": "此存储尚未找到 CloudRedirect 上传的时长、成就或统计记录。",
+  "cloudStatsLoadFailed": "无法读取云端统计",
+  "cloudStatsNoAchievements": "云端尚未记录此游戏的成就",
+  "cloudStatsNoValues": "云端尚未记录此游戏的统计值",
+  "cloudRemoteStats": "云端统计",
+  "cloudRemoteMigration": "跨存储迁移",
+  "cloudMigrationScanning": "正在扫描来源游戏",
+  "cloudMigrationPreparing": "正在准备迁移预览",
+  "cloudMigrationChooseStorage": "选择存储",
+  "cloudMigrationSwap": "交换来源与目标",
+  "cloudMigrationStart": "开始迁移",
+  "cloudMigrationComplete": "迁移完成",
+  "cloudMigrationPartial": "迁移完成，部分文件失败",
+  "cloudMigrationPreserveSource": "保留来源数据。迁移完成后，由你选择是否启用目标存储。",
+  "cloudMigrationBack": "返回游戏选择",
+  "cloudMigrationNeedStorages": "请先配置至少两个存储",
+  "cloudMigrationNoSourceData": "来源存储中没有找到游戏数据",
+  "cloudMigrationScanFailed": "无法扫描来源游戏",
+  "cloudMigrationProgressCount": "已处理 {done} / {total} 个文件",
+  "@cloudMigrationProgressCount": { "placeholders": { "done": { "type": "int" }, "total": { "type": "int" } } },
+  "cloudMigrationTransfer": "已传输 {size} · {speed}/秒",
+  "@cloudMigrationTransfer": { "placeholders": { "size": { "type": "String" }, "speed": { "type": "String" } } },
+  "cloudMigrationEta": "预计剩余 {seconds} 秒",
+  "@cloudMigrationEta": { "placeholders": { "seconds": { "type": "int" } } },
+  "cloudMigrationPreviewSummary": "{count} 个文件 · {size}",
+  "@cloudMigrationPreviewSummary": { "placeholders": { "count": { "type": "int" }, "size": { "type": "String" } } },
+  "cloudRemoteAccount": "账号",
+  "cloudRemoteUnlockTime": "解锁时间",
+  "cloudRemoteFailed": "失败",
+  "cloudRemoteSource": "来源存储",
+  "cloudRemoteDestination": "目标存储",
+  "cloudRemotePreview": "预览",
+  "cloudRemoteConflicts": "冲突",
+  "cloudRemoteSameContent": "内容相同",
+  "cloudRemoteCopying": "正在复制",
+  "cloudRemoteActivateDestination": "启用目标存储",
+  "cloudRemoteRetryFailed": "重试失败项",
+  "cloudRemoteBackup": "冲突备份",
+  "cloudRemoteStatsEmpty": "暂无云端统计",
+  "cloudRemoteFilesToCopy": "待复制文件",
+  "cloudRemoteConflictsNeedReview": "覆盖前会备份冲突文件",
+  "cloudRemoteProgress": "迁移进度",
+  "cloud760Mode": "Steam Cloud 760",
+  "cloud760StorageDescription": "AppID 760 文件由当前登录的 Steam 账号管理。",
+  "cloud760OAuthUnavailable": "Steam 760 使用当前登录的 Steam 账号。",
+  "cloud760DirectManagement": "请使用 Steam 760 文件管理页操作此存储。",
+  "cloud760AccountChanged": "Steam 登录账号已更改，请刷新存档列表后再继续。",
+  "cloud760Title": "Steam Cloud 760 文件",
+  "cloud760Connect": "连接／刷新",
+  "cloud760Search": "搜索游戏、AppID 或文件路径",
+  "cloud760OtherFiles": "其他文件",
+  "cloud760GameFilter": "按游戏筛选",
+  "cloud760AllGames": "全部文件",
+  "cloud760Game": "AppID {appId}",
+  "cloud760ClearGame": "按游戏清理",
+  "cloud760ClearAll": "清理全部 760 文件",
+  "cloud760DeleteSelected": "删除选中文件",
+  "cloud760Target": "Steam Cloud AppID",
+  "cloud760FileDetails": "文件详情",
+  "cloud760Persisted": "原生持久化标记",
+  "cloud760Yes": "是",
+  "cloud760No": "否",
+  "cloud760SharedQuota": "AppID 760 共享配额",
+  "cloud760QuotaUsage": "已用 {used}／{total}",
+  "cloud760Selection": "已选 {selected}／当前显示 {total} 个文件",
+  "cloud760InventoryHint": "这是 Steam 当前已知的 AppID 760 文件清单，所有游戏命名空间共用此配额。",
+  "cloud760DeleteWarning": "原生接口会提交这些删除请求。“接受”不表示已确认远端永久删除。请刷新清单检查 Steam 当前已知的文件。",
+  "cloud760ClearAllWarning": "将提交删除 Steam 当前已知的全部 AppID 760 文件，包括截图、旧格式文件和 st/<AppID>/ 以外的文件。此处无法撤销。",
+  "cloud760Accepted": "接受",
+  "cloud760AcceptedHint": "“接受”仅表示原生 FileDelete 返回 true，尚未验证远端永久删除。继续操作前请刷新文件清单。",
+  "cloud760DeleteResult": "接受 {accepted} 项 · 失败 {failed} 项",
+  "cloud760DeletionResults": "删除结果",
+  "cloud760OpenConsole": "打开 Steam 控制台",
+  "cloud760CopyCommand": "复制 cloud_sync_up 760",
+  "cloud760CommandCopied": "已复制 cloud_sync_up 760",
+  "cloud760ConsoleFailed": "无法打开 Steam 控制台。",
+  "cloud760SteamRequired": "连接 AppID 760 前，请启动 Steam 并登录。",
+  "cloud760Unsupported": "当前安装的 CloudRedirect DLL 未提供完整的 Steam 760 第 2 版接口。",
+  "cloud760SwitchStorageFirst": "替换为不支持 Steam 760 的插件前，请先将活动存储显式切换为其他类型。",
+  "cloud760Connecting": "正在连接 Steam Cloud 760",
+  "cloud760OperationFailed": "Steam Cloud 760 操作失败：{error}",
+  "@cloud760Game": {
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloud760QuotaUsage": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloud760Selection": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloud760DeleteResult": {
+    "placeholders": {
+      "accepted": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloud760OperationFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupSelectedCount": { "placeholders": { "count": { "type": "int" } } },
+  "@cloudCleanupBackupAt": { "placeholders": { "path": { "type": "String" } } },
+  "@cloudCleanupAccountLabel": { "placeholders": { "account": { "type": "String" } } },
+  "@cloudCleanupGameLabel": { "placeholders": { "appId": { "type": "int" } } },
+  "@cloudRemoteSelectionCount": { "placeholders": { "count": { "type": "int" } } },
+  "cloudParentalSettings": "家庭设置",
+  "cloudUploadBuffer": "Google Drive 上传缓冲（MiB）",
+  "cloudUploadBufferHint": "随当前 Google Drive 存储保存，可设置 24–64 MiB。启用此存储并重启 Steam 后生效，调高可能导致大型存档上传失败。",
+  "cloudParentalBypass": "调整家庭游戏时长限制",
+  "cloudParentalIgnore": "忽略家庭游戏时长计数",
+  "cloudUploadBufferInvalid": "请输入 24 到 64 MiB 的 Google Drive 上传缓冲。",
+  "cloudChangeNumber": "同步变更号",
+  "cloudRootTokens": "Root Token",
+  "cloudFileTokens": "文件 Token"
 }

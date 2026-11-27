@@ -194,6 +194,7 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 24),
                         child: ui.NullStatus(
+                          scrollable: false,
                           label: texts.noMatchingFiles,
                           illustration: ui.NullStatusIllustration.search,
                         ),
@@ -202,6 +203,7 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 28),
                       child: ui.NullStatus(
+                        scrollable: false,
                         label: texts.verifyGameFiles,
                         description: texts.verificationEmptyDescription,
                         illustration: ui.NullStatusIllustration.steam,

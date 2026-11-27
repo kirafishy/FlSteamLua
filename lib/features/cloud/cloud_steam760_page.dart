@@ -1,0 +1,851 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/game_entry.dart';
+import '../../core/steam_process_actions.dart';
+import '../../core/storage_manager.dart';
+import '../../core/task_center.dart';
+import '../../ui/localization.dart';
+import '../../ui/ui.dart' as ui;
+import '../network/network_cover_image.dart';
+import 'cloud_service.dart';
+import 'cloud_workflows.dart';
+
+class CloudSteam760Page extends StatefulWidget {
+  const CloudSteam760Page({
+    super.key,
+    required this.service,
+    this.tasks,
+    this.steamProcess,
+    this.initialGameAppId,
+    this.accountId,
+    this.games = const [],
+  });
+
+  final CloudService service;
+  final TaskCenter? tasks;
+  final SteamProcessActions? steamProcess;
+  final int? initialGameAppId;
+  final String? accountId;
+  final List<GameEntry> games;
+
+  @override
+  State<CloudSteam760Page> createState() => _CloudSteam760PageState();
+}
+
+class _PartialDeletion implements Exception {
+  const _PartialDeletion(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class _CloudSteam760PageState extends State<CloudSteam760Page> {
+  final _scroll = ScrollController();
+  late final _search = ui.AppBarSearchState(
+    onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
+  );
+  List<Cloud760File> _files = [];
+  final _selected = <String>{};
+  final _expanded = <int?>{};
+  Map<String, dynamic>? _quota, _deletion;
+  TaskContext? _activeTask;
+  String _query = '';
+  String? _error;
+  String? _accountId;
+  DateTime? _checkedAt;
+  int? _game;
+  bool _busy = false, _leaving = false;
+  ModalRoute<dynamic>? _pageRoute;
+
+  CloudService get service => widget.service;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _pageRoute = ModalRoute.of(context);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _game = widget.initialGameAppId;
+    service.addListener(_capabilitiesChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _capabilitiesChanged();
+      if (service.supportsSteam760 && widget.initialGameAppId != null) {
+        unawaited(_refresh());
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudSteam760Page oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.service != service) {
+      oldWidget.service.removeListener(_capabilitiesChanged);
+      service.addListener(_capabilitiesChanged);
+      _capabilitiesChanged();
+    }
+  }
+
+  void _cancelActive() {
+    final task = _activeTask;
+    if (task == null) return;
+    task.task.cancellationRequested = true;
+    widget.tasks?.cancel(task.task.id);
+  }
+
+  void _capabilitiesChanged() {
+    if (!mounted || _leaving) return;
+    if (!service.supportsSteam760) {
+      _leaving = true;
+      _cancelActive();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final route = _pageRoute;
+        final navigator = route?.navigator;
+        if (route == null || navigator == null) return;
+        navigator.popUntil((candidate) => candidate == route);
+        if (route.isCurrent) navigator.pop();
+      });
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _cancelActive();
+    service.removeListener(_capabilitiesChanged);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(
+    String title,
+    Future<void> Function(TaskContext) action,
+  ) async {
+    if (_busy || !service.supportsSteam760) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    Future<void> execute(TaskContext task) async {
+      _activeTask = task;
+      await action(task);
+      task.checkCancelled();
+    }
+
+    try {
+      final tasks = widget.tasks;
+      if (tasks == null) {
+        await execute(
+          TaskContext(TaskProgress('cloud760-page', title, appId: 760), () {}),
+        );
+      } else {
+        await tasks.run(title, execute, appId: 760);
+      }
+    } on TaskCancelled {
+      if (mounted && !_leaving) {
+        ui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
+    } on _PartialDeletion {
+      // Individual native rejections remain visible in the result list.
+    } catch (error) {
+      if (mounted && !_leaving) setState(() => _error = '$error');
+    } finally {
+      _activeTask = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _refresh() async {
+    final accountChanged = context.l10n.cloud760AccountChanged;
+    final steam = widget.steamProcess;
+    if (steam != null && !await steam.isRunning()) {
+      if (mounted) {
+        ui.showAppFeedback(context, context.l10n.cloud760SteamRequired);
+      }
+      return;
+    }
+    if (!mounted) return;
+    await _run(context.l10n.cloud760Connect, (task) async {
+      final inventory = await service.readSteam760Inventory(context: task);
+      if (widget.accountId != null && inventory.accountId != widget.accountId) {
+        throw StateError(accountChanged);
+      }
+      task.checkCancelled();
+      final quota = await service.quotaSteam760(context: task);
+      task.checkCancelled();
+      if (!mounted) return;
+      setState(() {
+        if (_accountId != inventory.accountId) {
+          _selected.clear();
+          _expanded.clear();
+          _deletion = null;
+        }
+        final files = inventory.files;
+        _accountId = inventory.accountId;
+        _files = files..sort((a, b) => a.name.compareTo(b.name));
+        _quota = quota;
+        _checkedAt = DateTime.now();
+        _selected.retainAll(files.map((file) => file.name));
+        _expanded.retainAll(files.map((file) => file.gameAppId));
+      });
+    });
+  }
+
+  List<Cloud760File> get _visible => _files
+      .where(
+        (file) =>
+            (_game == null || file.gameAppId == _game) &&
+            ('${file.name} ${file.gameAppId == null ? context.l10n.cloud760OtherFiles : _gameEntry(file.gameAppId!).name}')
+                .toLowerCase()
+                .contains(_query),
+      )
+      .toList();
+
+  List<int> get _gameIds =>
+      _files.map((file) => file.gameAppId).nonNulls.toSet().toList()..sort();
+
+  GameEntry _gameEntry(int id) =>
+      widget.games.where((game) => game.appId == id).firstOrNull ??
+      GameEntry(appId: id, name: context.l10n.cloud760Game(id));
+
+  List<MapEntry<int?, List<Cloud760File>>> _groups(List<Cloud760File> files) {
+    final groups = <int?, List<Cloud760File>>{};
+    for (final file in files) {
+      groups.putIfAbsent(file.gameAppId, () => []).add(file);
+    }
+    return groups.entries.toList()..sort((a, b) {
+      if (a.key == null) return b.key == null ? 0 : 1;
+      if (b.key == null) return -1;
+      return a.key!.compareTo(b.key!);
+    });
+  }
+
+  void _toggleFiles(List<Cloud760File> files) => setState(() {
+    final names = files.map((file) => file.name).toSet();
+    if (_selected.containsAll(names)) {
+      _selected.removeAll(names);
+    } else {
+      _selected.addAll(names);
+    }
+  });
+
+  String _timestamp(Cloud760File file) => file.timestamp <= 0
+      ? context.l10n.notRecorded
+      : DateTime.fromMillisecondsSinceEpoch(
+          file.timestamp * 1000,
+        ).toLocal().toString().split('.').first;
+
+  Future<int?> _pickGame({required bool includeAll}) =>
+      ui.showModalSideSheet<int>(
+        context: context,
+        builder: (sheet) => ui.SideSheetScaffold(
+          title: includeAll
+              ? sheet.l10n.cloud760GameFilter
+              : sheet.l10n.cloud760ClearGame,
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24,
+            ),
+            children: [
+              ui.generateSection(
+                items: [
+                  if (includeAll)
+                    ui.DecorationListItem(
+                      title: Text(sheet.l10n.cloud760AllGames),
+                      trailing: _game == null
+                          ? const ui.GlyphIcon(ui.AppGlyphs.checkCircle)
+                          : null,
+                      onPressed: () => Navigator.of(sheet).pop(0),
+                    ),
+                  for (final id in _gameIds)
+                    ui.DecorationListItem(
+                      title: Text(_gameEntry(id).name),
+                      subtitle: Text(
+                        '${sheet.l10n.cloud760Game(id)} · st/$id/',
+                      ),
+                      trailing: _game == id
+                          ? const ui.GlyphIcon(ui.AppGlyphs.checkCircle)
+                          : null,
+                      onPressed: () => Navigator.of(sheet).pop(id),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Future<void> _filterGame() async {
+    final id = await _pickGame(includeAll: true);
+    if (id != null && mounted) setState(() => _game = id == 0 ? null : id);
+  }
+
+  Future<void> _delete(
+    Map<String, dynamic> request, {
+    required String title,
+    required List<(String, String)> details,
+    bool all = false,
+  }) async {
+    if (_busy ||
+        !await confirmCloudOperation(
+          context,
+          title: title,
+          details: details,
+          explanation: all
+              ? context.l10n.cloud760ClearAllWarning
+              : context.l10n.cloud760DeleteWarning,
+        ) ||
+        !mounted ||
+        !service.supportsSteam760) {
+      return;
+    }
+    await _run(title, (task) async {
+      final result = await service.runSteam760(request, context: task);
+      task.checkCancelled();
+      if (!mounted) return;
+      final accepted = result['accepted'] as int? ?? 0;
+      final failed = result['failed'] as int? ?? 0;
+      final summary = context.l10n.cloud760DeleteResult(accepted, failed);
+      task.log(summary);
+      setState(() {
+        _deletion = result;
+        _selected
+          ..clear()
+          ..addAll([
+            for (final item in result['results'] as List? ?? const [])
+              if (item['accepted'] != true) item['name'] as String,
+          ]);
+      });
+      if (failed > 0) throw _PartialDeletion(summary);
+      if (result['ok'] != true) {
+        throw StateError(result['error'] as String? ?? context.l10n.failed);
+      }
+    });
+  }
+
+  Future<void> _deleteSelected() => _delete(
+    {'operation': 'delete', 'files': _selected.toList()..sort()},
+    title: context.l10n.cloud760DeleteSelected,
+    details: [(context.l10n.files, _selected.join('\n'))],
+  );
+
+  Future<void> _clearGame() async {
+    final id = await _pickGame(includeAll: false);
+    if (id == null || !mounted) return;
+    await _delete(
+      {'operation': 'clear-game', 'game_app_id': id},
+      title: context.l10n.cloud760ClearGame,
+      details: [
+        (context.l10n.cloud760Game(id), 'st/$id/'),
+        (
+          context.l10n.files,
+          _files
+              .where((file) => file.gameAppId == id)
+              .map((file) => file.name)
+              .join('\n'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _clearAll() => _delete(
+    {'operation': 'clear-all'},
+    title: context.l10n.cloud760ClearAll,
+    details: [
+      (context.l10n.cloud760Target, '760'),
+      (context.l10n.files, _files.map((file) => file.name).join('\n')),
+    ],
+    all: true,
+  );
+
+  Future<void> _console() {
+    final failure = context.l10n.cloud760ConsoleFailed;
+    return _run(context.l10n.cloud760OpenConsole, (_) async {
+      if (!await launchUrl(
+        Uri.parse('steam://open/console'),
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw StateError(failure);
+      }
+    });
+  }
+
+  Future<void> _copyCommand() => _run(context.l10n.cloud760CopyCommand, (
+    _,
+  ) async {
+    await Clipboard.setData(const ClipboardData(text: 'cloud_sync_up 760'));
+    if (mounted) ui.showAppSuccess(context, context.l10n.cloud760CommandCopied);
+  });
+
+  void _fileDetails(Cloud760File file) => ui.showModalSideSheet(
+    context: context,
+    builder: (sheet) => ui.SideSheetScaffold(
+      title: sheet.l10n.cloud760FileDetails,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          ui.SideSheetScaffold.headerHeight + 16,
+          16,
+          24,
+        ),
+        children: [
+          ui.generateSection(
+            items: [
+              ui.DecorationListItem(
+                title: Text(sheet.l10n.path),
+                subtitle: SelectableText(file.name),
+              ),
+              ui.DecorationListItem(
+                title: Text(sheet.l10n.fileSizeLabel),
+                subtitle: Text(formatStorageBytes(file.size)),
+              ),
+              ui.DecorationListItem(
+                title: Text(sheet.l10n.updatedLabel),
+                subtitle: Text(_timestamp(file)),
+              ),
+              ui.DecorationListItem(
+                title: Text(sheet.l10n.cloud760Persisted),
+                subtitle: Text(
+                  file.persisted
+                      ? sheet.l10n.cloud760Yes
+                      : sheet.l10n.cloud760No,
+                ),
+              ),
+              ui.DecorationListItem(
+                title: Text(sheet.l10n.cloud760Target),
+                subtitle: const Text('760'),
+              ),
+            ],
+          ),
+          ui.generateSection(
+            items: [
+              ui.DecorationListItem(
+                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                title: Text(sheet.l10n.delete),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        Navigator.of(sheet).pop();
+                        unawaited(
+                          _delete(
+                            {
+                              'operation': 'delete',
+                              'files': [file.name],
+                            },
+                            title: context.l10n.delete,
+                            details: [(context.l10n.path, file.name)],
+                          ),
+                        );
+                      },
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _deletionDetails() {
+    final deletion = _deletion!;
+    ui.showModalSideSheet(
+      context: context,
+      builder: (sheet) => ui.SideSheetScaffold(
+        title: sheet.l10n.cloud760DeletionResults,
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.SideSheetScaffold.headerHeight + 16,
+            16,
+            24,
+          ),
+          children: [
+            ui.ListFooter(text: sheet.l10n.cloud760AcceptedHint),
+            ui.generateSection(
+              items: [
+                for (final item in deletion['results'] as List? ?? const [])
+                  ui.DecorationListItem(
+                    title: SelectableText(item['name'] as String),
+                    trailing: ui.MetaChip(
+                      label: item['accepted'] == true
+                          ? sheet.l10n.cloud760Accepted
+                          : sheet.l10n.failed,
+                    ),
+                    invalid: item['accepted'] != true,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<ui.CommonPopupMenuItem> _menu() => [
+    ui.CommonPopupMenuItem(
+      label: context.l10n.clearSelection,
+      glyph: ui.AppGlyphs.close,
+      onPressed: _busy || _selected.isEmpty
+          ? null
+          : () => setState(_selected.clear),
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloud760ClearGame,
+      glyph: ui.AppGlyphs.resources,
+      onPressed: _busy || _gameIds.isEmpty ? null : _clearGame,
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloud760ClearAll,
+      glyph: ui.AppGlyphs.delete,
+      danger: true,
+      onPressed: _busy || _files.isEmpty ? null : _clearAll,
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloud760OpenConsole,
+      glyph: ui.AppGlyphs.logs,
+      onPressed: _busy ? null : _console,
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloud760CopyCommand,
+      glyph: ui.AppGlyphs.copy,
+      onPressed: _busy ? null : _copyCommand,
+    ),
+  ];
+
+  Widget _fileRow(Cloud760File file) => ui.DecorationListItem(
+    key: ValueKey('cloud760-file-${file.name}'),
+    isSelected: _selected.contains(file.name),
+    leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+    title: Text(
+      file.gameAppId == null
+          ? file.name
+          : file.name.substring('st/${file.gameAppId}/'.length),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    subtitle: Text('${formatStorageBytes(file.size)} · ${_timestamp(file)}'),
+    onPressed: () => _fileDetails(file),
+    trailing: ui.CommonCheckBox(
+      key: ValueKey('cloud760-select-${file.name}'),
+      value: _selected.contains(file.name),
+      onChanged: _busy ? null : (_) => _toggleFiles([file]),
+    ),
+  );
+
+  Widget _gameGroup(int? id, List<Cloud760File> files) {
+    final game = id == null ? null : _gameEntry(id);
+    final expanded = _expanded.contains(id);
+    final size = files.fold<int>(0, (sum, file) => sum + file.size);
+    final selected = files.every((file) => _selected.contains(file.name));
+    void expand() => setState(() {
+      if (!_expanded.remove(id)) _expanded.add(id);
+    });
+
+    return Padding(
+      key: ValueKey('cloud760-game-${id ?? 'other'}'),
+      padding: const EdgeInsets.only(top: 12),
+      child: ui.AnimatedEntries(
+        grouped: true,
+        children: [
+          ui.DecorationListItem(
+            key: ValueKey('cloud760-game-summary-${id ?? 'other'}'),
+            isSelected: selected,
+            leading: game == null
+                ? const ui.GlyphIcon(ui.AppGlyphs.profiles)
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: NetworkCoverImage(
+                      key: ValueKey('cloud760-cover-$id'),
+                      settings: service.settings,
+                      client: service.client,
+                      appId: id!,
+                      url: game.imageUrl,
+                      width: 88,
+                      height: 42,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+            title: Text(
+              game?.name ?? context.l10n.cloud760OtherFiles,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              '${id == null ? '' : '${context.l10n.cloud760Game(id)} · '}'
+              '${context.l10n.cloudCleanupGameFiles(files.length, formatStorageBytes(size))}',
+            ),
+            onPressed: expand,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ui.TonalButton(
+                  key: ValueKey('cloud760-expand-${id ?? 'other'}'),
+                  size: ui.TonalButtonSize.compact,
+                  label: expanded
+                      ? context.l10n.cloudCleanupCollapse
+                      : context.l10n.cloudCleanupViewFiles,
+                  glyph: expanded
+                      ? ui.AppGlyphs.chevronUp
+                      : ui.AppGlyphs.chevronDown,
+                  onPressed: expand,
+                ),
+                ui.CommonCheckBox(
+                  key: ValueKey('cloud760-select-game-${id ?? 'other'}'),
+                  value: selected,
+                  onChanged: _busy ? null : (_) => _toggleFiles(files),
+                ),
+              ],
+            ),
+          ),
+          if (expanded) ...files.map(_fileRow),
+        ],
+      ),
+    );
+  }
+
+  Widget _accountOverview() => ui.DecorationListItem(
+    key: const ValueKey('cloud760-account'),
+    title: Row(
+      children: [
+        Expanded(child: Text(context.l10n.accountId)),
+        Text(
+          context.l10n.cloudLastChecked,
+          key: const ValueKey('cloud760-last-checked'),
+        ),
+      ],
+    ),
+    subtitle: Row(
+      children: [
+        Expanded(
+          child: Text(_accountId!, key: const ValueKey('cloud760-account-id')),
+        ),
+        Text(
+          _checkedAt!.toLocal().toString().split('.').first,
+          key: const ValueKey('cloud760-refreshed-at'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _quotaOverview(Map<String, dynamic> quota) {
+    final total = quota['total_bytes'] as int;
+    final available = quota['available_bytes'] as int;
+    final used = total - available;
+    final scheme = Theme.of(context).colorScheme;
+    return ui.DecorationListItem(
+      key: const ValueKey('cloud760-quota'),
+      title: Row(
+        children: [
+          Expanded(child: Text(context.l10n.cloud760SharedQuota)),
+          ui.MetaChip(
+            label:
+                quota['account_enabled'] == true && quota['app_enabled'] == true
+                ? context.l10n.configurationEnabled
+                : context.l10n.disabled,
+          ),
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 18),
+          ui.StorageUsageBar(
+            key: const ValueKey('cloud760-quota-bar'),
+            segments: [
+              if (used > 0) (color: scheme.primary, bytes: used),
+              if (available > 0)
+                (color: scheme.surfaceContainerHighest, bytes: available),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.l10n.cloud760QuotaUsage(
+                    formatStorageBytes(used),
+                    formatStorageBytes(total),
+                  ),
+                ),
+              ),
+              Text(
+                '${(total > 0 ? used * 100 / total : 0).toStringAsFixed(1)}%',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!service.supportsSteam760) return const SizedBox.shrink();
+    final visible = _visible;
+    final quota = _quota;
+    final deletion = _deletion;
+    final allVisibleSelected =
+        visible.isNotEmpty &&
+        visible.every((file) => _selected.contains(file.name));
+    return ui.CommonScaffold(
+      title: context.l10n.cloud760Title,
+      titleWidget: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.cloud760Title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ui.AppTextStyle.pageTitle.of(context),
+          ),
+          if (_checkedAt != null)
+            Text(
+              context.l10n.cloud760Selection(_selected.length, visible.length),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ui.AppTextStyle.caption1.of(context),
+            ),
+        ],
+      ),
+      isLoading: _busy,
+      searchState: _search,
+      searchHint: context.l10n.cloud760Search,
+      actions: [
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud760-select-all'),
+          glyph: ui.AppGlyphs.checkCircle,
+          selected: allVisibleSelected,
+          tooltip: allVisibleSelected
+              ? context.l10n.clearSelection
+              : context.l10n.selectAllFiltered,
+          onPressed: _busy || visible.isEmpty
+              ? null
+              : () => _toggleFiles(visible),
+        ),
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud760-game-filter'),
+          glyph: ui.AppGlyphs.filter,
+          selected: _game != null,
+          tooltip: context.l10n.cloud760GameFilter,
+          onPressed: _busy || _gameIds.isEmpty ? null : _filterGame,
+        ),
+        if (_selected.isNotEmpty)
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud760-delete-selected'),
+            glyph: ui.AppGlyphs.delete,
+            tooltip: context.l10n.cloud760DeleteSelected,
+            onPressed: _busy ? null : _deleteSelected,
+          ),
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud760-refresh'),
+          glyph: ui.AppGlyphs.refresh,
+          tooltip: _checkedAt == null
+              ? context.l10n.cloud760Connect
+              : context.l10n.refresh,
+          onPressed: _busy ? null : _refresh,
+        ),
+        ui.CommonPopupBox(
+          targetBuilder: (open) => ui.DashboardIconButton(
+            key: const ValueKey('cloud760-actions'),
+            glyph: ui.AppGlyphs.more,
+            tooltip: context.l10n.actions,
+            onPressed: open,
+          ),
+          popupBuilder: (_) => ui.CommonPopupMenu(items: _menu()),
+        ),
+      ],
+      body: ui.CommonScrollBar(
+        controller: _scroll,
+        child: ListView(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.pageContentTopInset,
+            16,
+            24,
+          ),
+          children: [
+            if (quota != null)
+              ui.generateSection(
+                footer: context.l10n.cloud760InventoryHint,
+                items: [_accountOverview(), _quotaOverview(quota)],
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: ui.LogRecordCard(
+                  time: DateTime.now().toLocal().toString().split('.').first,
+                  level: context.l10n.failed,
+                  message: _error!,
+                  tone: ui.RecordTone.error,
+                ),
+              ),
+            if (deletion != null)
+              ui.generateSection(
+                items: [
+                  ui.DecorationListItem(
+                    key: const ValueKey('cloud760-deletion-results'),
+                    leading: const ui.GlyphIcon(ui.AppGlyphs.logs),
+                    title: Text(
+                      context.l10n.cloud760DeleteResult(
+                        deletion['accepted'] as int? ?? 0,
+                        deletion['failed'] as int? ?? 0,
+                      ),
+                    ),
+                    subtitle: Text(context.l10n.cloud760AcceptedHint),
+                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    onPressed: _deletionDetails,
+                  ),
+                ],
+              ),
+            if (_checkedAt == null && !_busy)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 320),
+                child: ui.NullStatus(
+                  scrollable: false,
+                  label: context.l10n.cloud760Connect,
+                  description: context.l10n.cloud760SteamRequired,
+                  illustration: ui.NullStatusIllustration.steam,
+                  action: ui.TonalButton(
+                    label: context.l10n.cloud760Connect,
+                    glyph: ui.AppGlyphs.cloudSync,
+                    onPressed: _refresh,
+                  ),
+                ),
+              )
+            else if (visible.isEmpty && !_busy)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 280),
+                child: ui.NullStatus(
+                  scrollable: false,
+                  label: _query.isNotEmpty || _game != null
+                      ? context.l10n.noSearchResults
+                      : context.l10n.cloudNoFiles,
+                  illustration: _query.isNotEmpty || _game != null
+                      ? ui.NullStatusIllustration.search
+                      : ui.NullStatusIllustration.data,
+                ),
+              ),
+            ui.AnimatedEntries(
+              children: [
+                for (final group in _groups(visible))
+                  _gameGroup(group.key, group.value),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

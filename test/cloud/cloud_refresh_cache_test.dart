@@ -1,0 +1,221 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/remote/cloud_remote.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+class _CountingStore extends RemoteStore {
+  final requests = <String>[];
+  Completer<void>? gate;
+  final entered = Completer<void>();
+  bool fail = false;
+
+  @override
+  Future<List<RemoteEntry>> list(String path) async {
+    requests.add(path);
+    if (path.isEmpty) {
+      if (!entered.isCompleted) entered.complete();
+      await gate?.future;
+      if (fail) throw const RemoteStoreException('offline fixture');
+      return const [RemoteEntry(path: '123', isDirectory: true)];
+    }
+    return const [
+      RemoteEntry(path: '123/440', isDirectory: true),
+      RemoteEntry(path: '123/730', isDirectory: true),
+    ];
+  }
+
+  @override
+  Future<void> delete(String path) async {}
+  @override
+  Future<Uint8List> read(String path) async => Uint8List(0);
+  @override
+  Future<void> testConnection() async {}
+  @override
+  Future<void> write(String path, List<int> bytes) async {}
+}
+
+void main() {
+  late Directory temp;
+  late SettingsStore settings;
+  late CloudService service;
+  late _CountingStore remote;
+  const configuration = {
+    'endpoint': 'https://example.test',
+    'bucket': 'saves',
+    'region': 'test-1',
+    'access_key_id': 'test',
+    'secret_access_key': 'secret',
+  };
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('cloud-refresh-cache-');
+    final paths = AppPaths(p.join(temp.path, 'app'));
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    await settings.set('steamPath', p.join(temp.path, 'Steam'));
+    remote = _CountingStore();
+    service = CloudService(
+      paths: paths,
+      settings: settings,
+      remoteStore: remote,
+      configDirectory: p.join(temp.path, 'config'),
+      credentialCodec: CredentialCodec(
+        protect: (bytes) => bytes,
+        unprotect: (bytes) => bytes,
+      ),
+      processReader: () async => [],
+    );
+    await service.configureProvider('s3', configuration);
+  });
+
+  tearDown(() async {
+    await service.shutdown();
+    service.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
+  });
+
+  test(
+    'passive entry reuses inventory while manual refresh checks again',
+    () async {
+      await service.refreshIfNeeded();
+      final checkedAt = service.checkedAt;
+      expect(remote.requests, ['', '123']);
+      await service.refreshIfNeeded();
+      await service.refreshIfNeeded(appId: 440);
+      expect(remote.requests, ['', '123']);
+      expect(service.checkedAt, checkedAt);
+      await service.refresh();
+      expect(remote.requests, ['', '123', '', '123']);
+    },
+  );
+
+  test('single-game inventory does not satisfy an all-games request', () async {
+    await service.refreshIfNeeded(appId: 440);
+    expect(service.saves.single.appId, 440);
+    await service.refreshIfNeeded(appId: 440);
+    expect(remote.requests, ['', '123']);
+    await service.refreshIfNeeded();
+    expect(
+      service.saves.map((save) => save.appId),
+      unorderedEquals([440, 730]),
+    );
+    expect(remote.requests, ['', '123', '', '123']);
+  });
+
+  test('concurrent refreshes share one pending inventory request', () async {
+    remote.gate = Completer<void>();
+    final first = service.refreshIfNeeded();
+    await remote.entered.future;
+    final second = service.refresh();
+    // Let the second caller finish its local configuration reads while the
+    // shared remote request is held at the provider boundary.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    remote.gate!.complete();
+    await Future.wait([first, second]);
+    expect(remote.requests, ['', '123']);
+  });
+
+  test('failed listing is not retried on passive entry', () async {
+    remote.fail = true;
+    await expectLater(
+      service.refreshIfNeeded(),
+      throwsA(isA<RemoteStoreException>()),
+    );
+    expect(service.lastError, contains('offline fixture'));
+    await service.refreshIfNeeded();
+    expect(remote.requests, ['']);
+    remote.fail = false;
+    await service.refresh();
+    expect(service.lastError, isNull);
+    expect(remote.requests, ['', '', '123']);
+  });
+
+  test(
+    'cancelled inventory is not remembered as a completed attempt',
+    () async {
+      remote.gate = Completer<void>();
+      final context = TaskContext(TaskProgress('refresh', 'refresh'), () {});
+      final first = service.refreshIfNeeded(context: context);
+      final cancelled = expectLater(first, throwsA(isA<TaskCancelled>()));
+      await remote.entered.future;
+      context.task.cancellationRequested = true;
+      remote.gate!.complete();
+      await cancelled;
+      await service.refreshIfNeeded();
+      expect(remote.requests, ['', '', '123']);
+    },
+  );
+
+  test('target settings changes invalidate passive inventory', () async {
+    await service.refreshIfNeeded();
+    await service.configureProvider('s3', {
+      ...configuration,
+      'bucket': 'other',
+    });
+    await service.refreshIfNeeded();
+    expect(remote.requests, ['', '123', '', '123']);
+  });
+
+  test(
+    'OAuth token renewal retains inventory while an account change invalidates it',
+    () async {
+      await service.credentials.write('gdrive', {
+        'access_token': 'first',
+        'refresh_token': 'renew-first',
+        'remote_account_id': 'account-a',
+        'expires_at': 100,
+      });
+      await service.configureProvider('gdrive', {});
+      await service.refreshIfNeeded();
+      await service.credentials.write('gdrive', {
+        'access_token': 'renewed',
+        'refresh_token': 'renew-next',
+        'remote_account_id': 'account-a',
+        'expires_at': 200,
+      });
+      await service.refreshIfNeeded();
+      expect(remote.requests, ['', '123']);
+      await service.credentials.write('gdrive', {
+        'access_token': 'different-account',
+        'remote_account_id': 'account-b',
+      });
+      await service.refreshIfNeeded();
+      expect(remote.requests, ['', '123', '', '123']);
+    },
+  );
+
+  test(
+    'Steam and kernel paths participate in passive inventory identity',
+    () async {
+      await service.refreshIfNeeded();
+      await settings.set('steamPath', p.join(temp.path, 'Another Steam'));
+      await service.refreshIfNeeded();
+      expect(remote.requests, ['', '123', '', '123']);
+    },
+  );
+
+  test(
+    'a mutation refresh replaces an inventory invalidated in flight',
+    () async {
+      remote.gate = Completer<void>();
+      final first = service.refreshIfNeeded();
+      await remote.entered.future;
+      await service.runMutation(() async {
+        remote.gate!.complete();
+        await service.refresh();
+      });
+      await first;
+      expect(remote.requests, ['', '123', '', '123']);
+      await service.refreshIfNeeded();
+      expect(remote.requests, ['', '123', '', '123']);
+    },
+  );
+}

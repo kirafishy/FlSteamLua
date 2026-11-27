@@ -151,13 +151,25 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
   }
 
   Future<void> _sort() async {
+    final all = service.savedStorageProfiles;
+    final available = all
+        .where((profile) => service.providerAvailable(profile.provider))
+        .toList();
     final order = await ui.showModalSideSheet<List<String>>(
       context: context,
-      builder: (_) => _StorageSortSheet(profiles: service.savedStorageProfiles),
+      builder: (_) => _StorageSortSheet(profiles: available),
     );
     if (order == null) return;
     try {
-      await service.reorderStorages(order);
+      final visible = available.map((profile) => profile.id).toSet();
+      final reordered = order.iterator;
+      await service.reorderStorages([
+        for (final profile in all)
+          if (visible.contains(profile.id) && reordered.moveNext())
+            reordered.current
+          else
+            profile.id,
+      ]);
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     }
@@ -166,6 +178,9 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
   @override
   Widget build(BuildContext context) {
     final disabled = _busy || service.busy;
+    final profiles = service.storageProfiles.where(
+      (profile) => service.providerAvailable(profile.provider),
+    );
     return ui.CommonScaffold(
       title: context.l10n.cloudStorages,
       isLoading: _busy,
@@ -178,9 +193,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
         ui.DashboardIconButton(
           glyph: ui.AppGlyphs.sort,
           tooltip: context.l10n.cloudSortStorages,
-          onPressed: disabled || service.savedStorageProfiles.length < 2
-              ? null
-              : _sort,
+          onPressed: disabled || profiles.length < 2 ? null : _sort,
         ),
       ],
       body: ListView(
@@ -189,13 +202,15 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
           ui.AnimatedEntries(
             grouped: true,
             children: [
-              for (final profile in service.storageProfiles)
+              for (final profile in profiles)
                 ui.DecorationListItem(
                   key: ValueKey(profile.id),
                   leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
                   title: Text(profile.name),
                   subtitle: Text(
-                    '${cloudProviderName(context, profile.provider)} · ${profile.summary}\n${profile.checkedAt == null ? context.l10n.cloudNotTested : '${profile.writeTested ? context.l10n.cloudWriteVerified : context.l10n.cloudReadVerified} · ${profile.checkedAt!.toLocal()}'}',
+                    service.usesNativeProvider(profile.provider)
+                        ? context.l10n.cloud760StorageDescription
+                        : '${cloudProviderName(context, profile.provider)} · ${profile.summary}\n${profile.checkedAt == null ? context.l10n.cloudNotTested : '${profile.writeTested ? context.l10n.cloudWriteVerified : context.l10n.cloudReadVerified} · ${profile.checkedAt!.toLocal()}'}',
                   ),
                   onPressed: disabled ? null : () => _edit(profile),
                   trailing: Row(
@@ -239,7 +254,9 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
                               glyph: ui.AppGlyphs.copy,
                               onPressed: () => _action('copy', profile),
                             ),
-                            if (profile.provider != 'folder')
+                            if (service.hasProviderCredentials(
+                              profile.provider,
+                            ))
                               ui.CommonPopupMenuItem(
                                 label: context.l10n.disconnect,
                                 glyph: ui.AppGlyphs.close,

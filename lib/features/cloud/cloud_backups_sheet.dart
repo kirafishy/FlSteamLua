@@ -235,11 +235,16 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
   Future<void> _restore() async {
     try {
       final targets = widget.service.restoreLocations(_backup);
+      final remote = targets.any((target) => target.location.kind == 'remote');
+      if (remote) await widget.service.targetFor(_backup.target!.storageId);
+      if (!mounted) return;
       if (!await confirmCloudOperation(
         context,
         title: context.l10n.restoreBackup,
         steam: widget.steam,
-        stopSteam: true,
+        stopSteam:
+            targets.any((target) => target.location.kind != 'remote') ||
+            !widget.service.requiresSteamSession(_backup.target!.storageId),
         backup: true,
         details: [
           if (_backup.target != null)

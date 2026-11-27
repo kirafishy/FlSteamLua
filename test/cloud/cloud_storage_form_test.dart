@@ -1,0 +1,258 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_storage_form.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+
+Future<void> _flush(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 50)),
+  );
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Widget _app(CloudService service, {Map<String, dynamic> values = const {}}) =>
+    MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ui.buildAppTheme(),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => ui.TonalButton(
+            label: 'Open form',
+            onPressed: () => ui.showFormSheet(
+              context: context,
+              builder: (_) => CloudStorageForm(
+                service: service,
+                initialProvider: 'gdrive',
+                initialName: 'Fixture',
+                initialValues: values,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  late Directory temp;
+  late AppPaths paths;
+  late SettingsStore settings;
+  late CloudService service;
+  late Completer<bool> browser;
+  late Completer<Uri> opened;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('cloud-storage-form-');
+    paths = AppPaths(p.join(temp.path, 'app'));
+    await paths.initialize();
+    settings = SettingsStore(paths);
+    browser = Completer<bool>();
+    opened = Completer<Uri>();
+    service = CloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: p.join(temp.path, 'config'),
+      credentialCodec: CredentialCodec(protect: (b) => b, unprotect: (b) => b),
+      processReader: () async => [],
+      openBrowser: (uri) {
+        opened.complete(uri);
+        return browser.future;
+      },
+      client: MockClient((_) async => throw StateError('Unexpected request')),
+    );
+  });
+
+  tearDown(() async {
+    await service.shutdown();
+    service.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
+  });
+
+  testWidgets('Cancel closes an authorizing storage form and frees its port', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(service));
+    await tester.tap(find.text('Open form'));
+    await tester.pumpAndSettle();
+    final authorization = await tester.runAsync(() async {
+      await tester.tap(find.text('Authorize'));
+      return opened.future;
+    });
+    await tester.pump();
+    try {
+      await tester.tap(find.text('Cancel'));
+      await _flush(tester);
+      expect(find.byType(CloudStorageForm), findsNothing);
+      final redirect = Uri.parse(
+        authorization!.queryParameters['redirect_uri']!,
+      );
+      await tester.runAsync(() async {
+        final rebound = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          redirect.port,
+        );
+        await rebound.close(force: true);
+      });
+      expect(service.savedStorageProfiles, isEmpty);
+    } finally {
+      browser.complete(false);
+      await _flush(tester);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  for (final closeByBack in [true, false]) {
+    testWidgets(
+      '${closeByBack ? 'back' : 'disposal'} cancels authorization without saving',
+      (tester) async {
+        await tester.pumpWidget(_app(service));
+        await tester.tap(find.text('Open form'));
+        await tester.pumpAndSettle();
+        final authorization = await tester.runAsync(() async {
+          await tester.tap(find.text('Authorize'));
+          return opened.future;
+        });
+        await tester.pump();
+        try {
+          if (closeByBack) {
+            await tester.binding.handlePopRoute();
+          } else {
+            await tester.pumpWidget(const SizedBox());
+          }
+          await _flush(tester);
+          expect(find.byType(CloudStorageForm), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          final redirect = Uri.parse(
+            authorization!.queryParameters['redirect_uri']!,
+          );
+          await tester.runAsync(() async {
+            final rebound = await HttpServer.bind(
+              InternetAddress.loopbackIPv4,
+              redirect.port,
+            );
+            await rebound.close(force: true);
+          });
+          browser.complete(true);
+          await _flush(tester);
+          expect(service.savedStorageProfiles, isEmpty);
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!browser.isCompleted) browser.complete(false);
+          await _flush(tester);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'cancelled login keeps an edited draft when discard is declined',
+    (tester) async {
+      await tester.pumpWidget(_app(service));
+      await tester.tap(find.text('Open form'));
+      await tester.pumpAndSettle();
+      final buffer = find.byKey(const ValueKey('cloud-gdrive-upload-buffer'));
+      tester.widget<Slider>(buffer).onChanged!(44);
+      await tester.pump();
+      final authorization = await tester.runAsync(() async {
+        await tester.tap(find.text('Authorize'));
+        return opened.future;
+      });
+      await tester.pump();
+      try {
+        await tester.tap(find.text('Cancel'));
+        await _flush(tester);
+        expect(find.byType(ui.CommonDialog), findsOneWidget);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ui.CommonDialog),
+            matching: find.text('Cancel'),
+          ),
+        );
+        await _flush(tester);
+        expect(find.byType(ui.CommonDialog), findsNothing);
+        final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+        expect(form.saving, isFalse);
+        expect(form.error, isNull);
+        expect(tester.widget<Slider>(buffer).value, 44);
+        final redirect = Uri.parse(
+          authorization!.queryParameters['redirect_uri']!,
+        );
+        await tester.runAsync(() async {
+          final rebound = await HttpServer.bind(
+            InternetAddress.loopbackIPv4,
+            redirect.port,
+          );
+          await rebound.close(force: true);
+        });
+        expect(service.savedStorageProfiles, isEmpty);
+      } finally {
+        browser.complete(false);
+        await _flush(tester);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets(
+    'Google Drive buffer is provider scoped and saved with its profile',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          service,
+          values: const {
+            'refresh_token': 'refresh-fixture',
+            'remote_account_id': 'google-fixture',
+            'account_label': 'Fixture account',
+            'upload_inflight_mb': 34,
+          },
+        ),
+      );
+      await tester.tap(find.text('Open form'));
+      await tester.pumpAndSettle();
+      final buffer = find.byKey(const ValueKey('cloud-gdrive-upload-buffer'));
+      expect(tester.widget<Slider>(buffer).value, 34);
+      tester.widget<Slider>(buffer).onChanged!(44);
+      await tester.pump();
+      final provider = find.byKey(const ValueKey('cloud-storage-provider'));
+      tester.widget<ui.FormRowSelect<String>>(provider).onChanged!('onedrive');
+      await tester.pumpAndSettle();
+      expect(buffer, findsNothing);
+      tester.widget<ui.FormRowSelect<String>>(provider).onChanged!('gdrive');
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(buffer).value, 44);
+      await tester.runAsync(() async {
+        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(CloudStorageForm), findsNothing);
+      final saved = await tester.runAsync(
+        () => service.storageValues(service.savedStorageProfiles.single.id),
+      );
+      expect(saved!['upload_inflight_mb'], 44);
+      expect(saved['refresh_token'], 'refresh-fixture');
+      expect(saved['remote_account_id'], 'google-fixture');
+      expect(
+        await tester.runAsync(
+          () => File(p.join(service.configDirectory, 'config.json')).exists(),
+        ),
+        isFalse,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+}

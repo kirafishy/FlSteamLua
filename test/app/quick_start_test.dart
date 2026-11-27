@@ -7,6 +7,9 @@ import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/app/theme_settings_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/lua_directories_page.dart';
@@ -46,11 +49,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  Future<void> mount(WidgetTester tester, {double width = 1200}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    double width = 1200,
+    bool settleAfterMount = true,
+    bool disableAnimations = false,
+  }) async {
     tester.view.physicalSize = Size(width, 850);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    if (disableAnimations) {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+    }
     await tester.runAsync(() async {
       await tester.pumpWidget(
         ProviderScope(
@@ -60,17 +75,19 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
-    await settle(tester);
+    if (settleAfterMount) await settle(tester);
   }
 
-  Future<void> selectStep(WidgetTester tester, int index) async {
-    tester
-        .widget<ui.SegmentedControl<int>>(
-          find.byKey(const ValueKey('quick-start-steps')),
-        )
-        .onChanged(index);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+  Future<void> revealRow(WidgetTester tester, String id) async {
+    final row = find.byKey(ValueKey('quick-start-$id'));
+    await tester.ensureVisible(row);
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> advanceStep(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('quick-start-next')));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 16));
   }
 
   testWidgets(
@@ -80,16 +97,24 @@ void main() {
       expect(find.byType(QuickStartWindow), findsOneWidget);
       expect(find.byType(AppShell), findsNothing);
       expect(find.byType(ui.WindowHeader), findsOneWidget);
+      expect(find.byKey(const ValueKey('quick-start-step-0')), findsOneWidget);
       expect(
-        tester
-            .getTopLeft(find.byKey(const ValueKey('quick-start-language')))
-            .dy,
-        lessThan(
-          tester
-              .getTopLeft(find.byKey(const ValueKey('quick-start-theme-mode')))
-              .dy,
-        ),
+        find.byKey(const ValueKey('quick-start-cloud-plugin')),
+        findsNothing,
       );
+      await advanceStep(tester);
+      await advanceStep(tester);
+      await revealRow(tester, 'cloud-plugin');
+      expect(
+        find.byKey(const ValueKey('quick-start-cloud-plugin')),
+        findsOneWidget,
+      );
+      await revealRow(tester, 'cloud-storage');
+      expect(
+        find.byKey(const ValueKey('quick-start-cloud-storage')),
+        findsOneWidget,
+      );
+      expect(services.cloud.storageProfiles, isNotEmpty);
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('quick-start-skip')));
         await Future<void>.delayed(const Duration(milliseconds: 80));
@@ -123,6 +148,47 @@ void main() {
     },
   );
 
+  testWidgets('entry animation reveals the guide and respects reduced motion', (
+    tester,
+  ) async {
+    await tester.runAsync(() => services.settings.set('theme', 'light'));
+    await mount(tester, settleAfterMount: false);
+    expect(
+      find.byKey(const ValueKey('quick-start-entry-animation')),
+      findsOneWidget,
+    );
+    final pageContext = tester.element(find.byType(QuickStartPage));
+    final lightSurface = Theme.of(
+      pageContext,
+    ).colorScheme.surfaceContainerLowest;
+    final background = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey('quick-start-entry-background')),
+    );
+    expect(
+      (background.decoration as BoxDecoration).gradient!.colors.first,
+      lightSurface,
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(
+      find.byKey(const ValueKey('quick-start-entry-animation')),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    await tester.runAsync(() => services.settings.set('theme', 'dark'));
+    await mount(tester, disableAnimations: true);
+    expect(
+      find.byKey(const ValueKey('quick-start-entry-animation')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('quick-start-next')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'language and appearance changes apply without leaving the guide',
     (tester) async {
@@ -133,14 +199,15 @@ void main() {
       });
       await settle(tester);
       expect(services.settings.language, 'en');
-      expect(find.text('Quick start'), findsOneWidget);
+      expect(find.text('Make it yours'), findsOneWidget);
       expect(find.byType(QuickStartPage), findsOneWidget);
 
       await tester.runAsync(() async {
         tester
-            .widget<ui.SegmentedControl<String>>(
+            .widgetList<ui.SegmentedControl<String>>(
               find.byKey(const ValueKey('quick-start-theme-mode')),
             )
+            .last
             .onChanged('dark');
         await Future<void>.delayed(const Duration(milliseconds: 80));
       });
@@ -151,9 +218,10 @@ void main() {
       );
       await tester.runAsync(() async {
         tester
-            .widget<ThemeColorSwatches>(
+            .widgetList<ThemeColorSwatches>(
               find.byKey(const ValueKey('quick-start-colors')),
             )
+            .last
             .onSelect(0xff34c759);
         await Future<void>.delayed(const Duration(milliseconds: 80));
       });
@@ -162,9 +230,10 @@ void main() {
       expect(services.settings.themeFollowSystem, isFalse);
       await tester.runAsync(() async {
         tester
-            .widget<ui.SegmentedControl<bool>>(
+            .widgetList<ui.SegmentedControl<bool>>(
               find.byKey(const ValueKey('quick-start-sidebar-style')),
             )
+            .last
             .onChanged(true);
         await Future<void>.delayed(const Duration(milliseconds: 80));
       });
@@ -172,13 +241,12 @@ void main() {
       expect(services.settings.sidebarFloating, isTrue);
       expect(services.settings.quickStartDismissed, isFalse);
 
-      await selectStep(tester, 1);
-      await selectStep(tester, 0);
       expect(
         tester
-            .widget<ui.SegmentedControl<String>>(
+            .widgetList<ui.SegmentedControl<String>>(
               find.byKey(const ValueKey('quick-start-theme-mode')),
             )
+            .last
             .value,
         'dark',
       );
@@ -187,43 +255,41 @@ void main() {
     },
   );
 
-  testWidgets(
-    'all steps are optional and navigation stays fixed while changing steps',
-    (tester) async {
-      await mount(tester, width: 600);
-      final footer = find.byKey(const ValueKey('quick-start-navigation'));
-      final before = tester.getRect(footer);
-      await tester.tap(find.byKey(const ValueKey('quick-start-next')));
-      for (final millis in [0, 16, 100, 300]) {
-        await tester.pump(Duration(milliseconds: millis));
-        expect(tester.getRect(footer), before);
-        expect(tester.takeException(), isNull);
-      }
-      expect(find.byKey(const ValueKey('quick-start-steam')), findsOneWidget);
-      expect(
-        tester
-            .widget<ui.DecorationListItem>(
-              find.byKey(const ValueKey('quick-start-lua')),
-            )
-            .onPressed,
-        isNull,
-      );
-      await tester.tap(find.byKey(const ValueKey('quick-start-next')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.getRect(footer), before);
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const ValueKey('quick-start-next')));
-        await Future<void>.delayed(const Duration(milliseconds: 80));
-      });
-      await settle(tester);
-      expect(find.byType(AppShell), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+  testWidgets('wizard keeps toolbar navigation fixed while each step scrolls', (
+    tester,
+  ) async {
+    await mount(tester, width: 600);
+    tester.view.physicalSize = const Size(600, 560);
+    await tester.pump();
+    final next = find.byKey(const ValueKey('quick-start-next'));
+    final before = tester.getRect(next);
+    await advanceStep(tester);
+    expect(find.byKey(const ValueKey('quick-start-steam')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-start-lua')), findsOneWidget);
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -400),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getRect(next), before);
+    await advanceStep(tester);
+    expect(find.byKey(const ValueKey('quick-start-network')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-start-finish')), findsOneWidget);
+    await tester.drag(
+      find.byType(SingleChildScrollView).last,
+      const Offset(0, -400),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester.getRect(find.byKey(const ValueKey('quick-start-finish'))),
+      before,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
-    'configuration destinations use existing services and retain the guide step',
+    'configuration destinations use existing services and return to the overview',
     (tester) async {
       final steam = Directory(p.join(temp.path, 'steam'));
       await tester.runAsync(() async {
@@ -232,15 +298,17 @@ void main() {
         await services.settings.set('steamPath', steam.path);
       });
       await mount(tester);
-      await selectStep(tester, 1);
+      await advanceStep(tester);
       expect(find.text(LuaDirectories(steam.path).coreDefault), findsOneWidget);
+      await revealRow(tester, 'steam');
       await tester.tap(find.byKey(const ValueKey('quick-start-steam')));
       await settle(tester);
       expect(find.byType(SteamFilesPage), findsOneWidget);
       expect(find.byType(ui.WindowHeader), findsOneWidget);
       Navigator.of(tester.element(find.byType(SteamFilesPage))).pop();
       await settle(tester);
-      expect(find.byKey(const ValueKey('quick-start-step-1')), findsOneWidget);
+      expect(find.byType(QuickStartPage), findsOneWidget);
+      await revealRow(tester, 'lua');
       await tester.tap(find.byKey(const ValueKey('quick-start-lua')));
       await settle(tester);
       expect(
@@ -257,7 +325,8 @@ void main() {
       );
       Navigator.of(tester.element(find.byType(LuaDirectoriesPage))).pop();
       await settle(tester);
-      await selectStep(tester, 2);
+      await advanceStep(tester);
+      await revealRow(tester, 'kernel');
       await tester.tap(find.byKey(const ValueKey('quick-start-kernel')));
       await settle(tester);
       expect(
@@ -268,7 +337,22 @@ void main() {
       );
       Navigator.of(tester.element(find.byType(KernelSettingsPage))).pop();
       await settle(tester);
-      expect(find.byKey(const ValueKey('quick-start-step-2')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('quick-start-cloud-plugin')),
+        findsOneWidget,
+      );
+      await revealRow(tester, 'cloud-plugin');
+      await tester.tap(find.byKey(const ValueKey('quick-start-cloud-plugin')));
+      await settle(tester);
+      expect(find.byType(CloudRedirectPluginPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(CloudRedirectPluginPage))).pop();
+      await settle(tester);
+      await revealRow(tester, 'cloud-storage');
+      await tester.tap(find.byKey(const ValueKey('quick-start-cloud-storage')));
+      await settle(tester);
+      expect(find.byType(CloudStoragePage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(CloudStoragePage))).pop();
+      await settle(tester);
       expect(services.settings.quickStartDismissed, isFalse);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -316,19 +400,27 @@ void main() {
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       await tester.pump();
+      await tester.ensureVisible(find.text('English'));
+      await tester.pump();
       expect(find.text('English').hitTestable(), findsOneWidget);
-      for (var step = 0; step < 3; step++) {
-        await selectStep(tester, step);
-        expect(
-          find.byKey(const ValueKey('quick-start-next')).hitTestable(),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('quick-start-skip')).hitTestable(),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-      }
+      expect(
+        find.byKey(const ValueKey('quick-start-next')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('quick-start-skip')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.drag(
+        find.byType(SingleChildScrollView).last,
+        const Offset(0, -500),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const ValueKey('quick-start-next')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

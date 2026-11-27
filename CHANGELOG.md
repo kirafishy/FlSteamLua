@@ -3,6 +3,80 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.15] - 2026-11-27
+
+### 中文
+
+#### 新增
+
+- 云存档新增 Steam 760 文件管理，可查看共享配额、按游戏浏览和筛选文件、批量删除、按游戏清理及全部清理。以实际安装的 CloudRedirect 接口探测结果决定是否显示入口。
+- Steam 760 由 CloudRedirect 作为原生供应商接入，复用常规存档列表、文件详情、备份、导出、删除和恢复流程。FlSteamLua 内置并管理独立的 760 工具进程，插件发行包只需提供 DLL 和校验文件。
+- 新增云端统计页面，按账号和游戏查看云端时长、成就及统计，与本地 Steam 成就编辑分别呈现。当前修改版插件也支持将这些元数据保存到 Steam 760；该存储不会修改各游戏官方 Steam 统计。
+- 新增 SteamTools 本地存档污染扫描、按游戏分类预览、选择清理、`remotecache.vdf` 修正，以及经过校验的备份和恢复。
+- 新增跨存储迁移，可选择源与目标、筛选游戏、预览差异和覆盖冲突，校验复制结果，取消或重试失败项。源数据保留，迁移后由用户显式启用目标存储。
+- CloudRedirect 支持切换 GitHub/Gitee 插件更新仓库，提供 Gitee 自维护仓库快捷项。安装前校验 DLL 的 SHA256，记录来源、标签和文件哈希，关闭插件独立自动更新。
+- 游戏补丁新增统一入口，管理目录补丁、OnlineFix 和本地导入包，区分已下载文件、待绑定资源与游戏内安装记录。
+- 补丁安装支持文件预览、原文件备份、分层部署和卸载恢复；Goldberg 可选择实际 Steam API DLL 位置和架构，并分别管理配置与 DLL 部署。
+- 完成的下载任务支持直接打开下载目录或定位输出文件。
+
+#### 改进
+
+- 云存档及新增管理页面统一使用透明渐变工具栏、搜索、状态组件和侧边工作流；插件入口移入工具栏，操作按钮按用途分组。
+- 云存档列表使用游戏封面，最近检查时间显示在顶部存储状态区域。返回页面和修改本地设置时复用已有清单及发行查询，手动刷新或切换来源时再请求，减少重复网络访问。
+- Google Drive 上传缓冲按供应商分别设置；家庭时长选项直接显示在插件页，并新增本地插件缓存重置和同步诊断信息。
+- 下载统一接入任务中心，改进取消、进度、临时文件和完成路径处理；Steam 版本下载保留断点续传与内容校验。
+- 快速配置页加入云存档、供应商和插件配置入口，更新步骤展示与进入动画。
+
+#### 修复
+
+- 修复云存储登录过程中取消无效的问题，取消后释放回调监听并停止后续授权和凭据写入。
+- 修复空状态引入多余滚动条、错误反馈重复占用页面和内容避让不一致的问题。
+- Windows 打开文件夹改为独立启动资源管理器，避免等待 Shell 调用时阻塞应用窗口。
+- 修复切换内核安装目录时的部分失败恢复，并在退出专用目录模式时清理对应快捷方式。
+- 修复专用 Steam 启动器退出时运行数据未回存，以及部分桥接失败时原文件恢复不完整的问题。
+
+#### 使用说明
+
+- 760 操作需要 Steam 正在运行并已登录；普通单游戏拉取仍要求先退出 Steam。
+- 760 删除结果表示原生接口接受操作，不代表已确认远端永久删除。
+- 本次未进行真实远端删除或跨机器存档恢复验收。
+
+### English
+
+#### Added
+
+- Added Steam 760 file management with shared quota, game grouping and filtering, selected deletion, per-game cleanup and full cleanup. Entries appear only after probing the installed CloudRedirect interface.
+- Integrated Steam 760 as a native CloudRedirect provider, reusing the regular save list, file details, backup, export, deletion and restore workflows. FlSteamLua bundles and manages the independent 760 helper; plugin releases need only the DLL and checksum file.
+- Added a cloud statistics page for account/game playtime, achievements and statistics, separate from local Steam achievement editing. The current modified plugin can also store this metadata in Steam 760; this does not update each game's official Steam statistics.
+- Added SteamTools local save contamination scanning, grouped previews, selected cleanup, `remotecache.vdf` repair, and verified backup and restoration.
+- Added cross-storage migration with source/destination selection, game filtering, difference and overwrite previews, copy verification, cancellation and failed-item retries. Source data remains intact, and activating the destination is an explicit action.
+- Added GitHub/Gitee repository selection for CloudRedirect updates, including a shortcut to the maintained Gitee fork. Installation verifies the DLL's SHA256, records its source, tag and digest, and disables the plugin's independent updater.
+- Added a unified game patch entry for directory patches, OnlineFix and local imports, with separate records for downloads, unbound resources and in-game installations.
+- Added patch file previews, original-file backups, layered deployment and uninstall restoration. Goldberg supports selecting the actual Steam API DLL path and architecture, with configuration and DLL deployment managed separately.
+- Completed downloads can open their output directory or reveal the output file.
+
+#### Improved
+
+- Cloud-save management pages now share the transparent gradient toolbar, search, status components and side-sheet workflows. Plugin management moved to the toolbar, with actions split into groups by purpose.
+- Save rows use game covers, and the last check time appears in the storage status row. Returning to a page or changing local settings reuses inventory and release queries; manual refresh and source changes request fresh data.
+- Google Drive upload buffers are configured per provider. Family playtime options appear directly on the plugin page, alongside local plugin-cache reset and synchronization diagnostics.
+- Downloads use the task center consistently, improving cancellation, progress, temporary-file handling and output paths. Steam version downloads retain resumable transfers and content verification.
+- Quick setup includes cloud-save, provider and plugin configuration entries, with updated step presentation and entry animation.
+
+#### Fixed
+
+- Fixed cloud-storage login cancellation, releasing callback listeners and preventing further authorization or credential writes after cancellation.
+- Fixed unnecessary empty-state scrollbars, duplicate inline error space and inconsistent toolbar insets.
+- Opening Windows folders now launches Explorer independently, avoiding UI blocking while waiting for Shell calls.
+- Fixed partial-failure recovery when switching kernel installation directories and removed the dedicated shortcut when leaving dedicated-directory mode.
+- Fixed runtime data not being copied back after the dedicated Steam launcher exits, and incomplete original-file restoration after some bridge failures.
+
+#### Usage notes
+
+- Steam 760 operations require Steam to be running and signed in; ordinary single-game pulls still require Steam to be closed.
+- An accepted 760 deletion reports native API acceptance, not confirmed permanent server deletion.
+- Real remote deletion and cross-machine save restoration were not acceptance-tested for this release.
+
 ## [0.1.14] - 2026-11-25
 
 ### 中文

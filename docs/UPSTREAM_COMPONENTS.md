@@ -37,6 +37,8 @@ Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
 ## Integrated
 
 - `CommonScaffold` toolbar actions use `TonalButtonGroup`.
+  Scrollable page bodies keep a full-page viewport beneath its gradient header;
+  the initial content inset belongs in list padding or slivers.
 - `CommonDialogAction` keeps alert actions inside the shared FlClash dialog
   styling instead of rebuilding Material buttons in business pages.
 - `FadeEdge` masks scrolling content at fixed header and footer boundaries.
@@ -44,6 +46,9 @@ Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
   preview sheets.
 - `FormPage` uses `FloatingHeader` and `CommonCircleLoading`.
 - `NullStatusSwitcher` uses `CommonCircleLoading.page`.
+- `NullStatus` uses `scrollable: false` when embedded in a list or sliver. Its
+  content then grows within the page's scroll view; minimum-height constraints
+  preserve empty-state spacing without adding a nested viewport.
 - `FormRowTextField` explicitly suppresses input and parent-row focus outlines.
 - `ThemePreview` uses the shared `SelectionCheck`.
 - `FormRow` labels use `TooltipLabel`.
@@ -164,7 +169,13 @@ contains account, destination, backup and Steam-stop information. No rendered
 visual parity is claimed; this round used interaction tests and a release build.
 
 
-The cloud overview's status rows both provide a shared GlyphIcon leading slot.
+The cloud overview's storage status row provides a shared GlyphIcon leading slot
+and includes the last inventory-check time. Plugin management belongs in the
+app bar. `CommonScaffold.actionGroups` composes the existing `TonalButtonGroup`
+with the eight-pixel separation used by FlClash `pages/editor.dart`; the cloud
+browser separates management, account/backup and plugin/refresh actions. Search
+remains in the final group and retains the shared toolbar search animation.
+Save rows reuse the library's cached `GameCoverImage` in a rounded 72-by-48 slot.
 Account filtering uses DashboardIconButton.selected in the toolbar and the
 existing account side sheet; it no longer renders an ungrouped rectangular row
 between the location segments and the animated game list.
@@ -246,3 +257,61 @@ complex JSON remains an explicit editing action. Patch operations report through
 the shared task panel and feedback components. Component reuse describes the
 source and integration choices; it is not a claim of rendered visual parity or
 real-game acceptance.
+
+## Cloud storage and maintenance
+
+Cloud save, 760, local cleanup and migration pages compose the existing
+FlClash `views/resources.dart` and `views/profiles/profiles.dart` resource-browser
+patterns through `CommonScaffold`, app-bar search, title menus,
+`SegmentedControl`, `DecorationListItem`, `CommonScrollBar` and `NullStatus`.
+Repository and provider configuration reuse `showFormSheet`, `FormPage` and
+`FormRow`, following the profile-edit form. Google Drive's provider-only upload
+buffer adapts the slider composition in `views/theme.dart` using the shared
+`SliderDefaultsM3` port from `ui/theme.dart`; family settings directly reuse
+`generateSection` and `FormRowSwitch` on the plugin page. File details, cleanup previews,
+diagnostics and confirmations use `showModalSideSheet` and `SideSheetScaffold`.
+The plugin's local-cache reset adds one `DecorationListItem` with a shared
+`TonalButton`; its exact-directory preview uses the same confirmation side sheet
+and task feedback. Its deletion scope follows the pinned CloudRedirect
+`SettingsPage.xaml.cs` reset handler rather than introducing another settings UI.
+Cloud-specific code supplies storage identities, file lists, task results and
+actions to these shared components. SteamTools contamination repair uses the
+original CloudRedirect scan/search/clean workflow with game groups. Covers reuse
+`NetworkCoverImage`; expandable file rows use `DecorationListItem` and
+`AnimatedEntries`, keeping the shared row surface and unfold motion. The page
+does not expose a whole-game delete mode. FlClash has no Steam 760, contamination repair
+or cloud-storage migration business model, so these adapters add those operations
+without a separate presentation layer.
+
+The 760 inventory also adapts this expandable game-group composition from
+CloudRedirect's pinned `CleanupPage.xaml.cs`: a cover/name/count summary and
+collapsed file rows. It uses the same shared row, cover and unfolding components,
+with `CommonCheckBox` for group/file selection. `DashboardIconButton` owns the
+app-bar select-all action, and the shared two-line title displays selection
+counts. Files outside `st/<AppID>/` remain in a separate expandable group.
+The account row aligns its identifier and last-refresh timestamp in left/right
+columns. The quota section reuses `StorageUsageBar`, extracted unchanged from the
+data-management page's capacity-bar painter, for used and remaining capacity.
+
+The independent cloud statistics page follows `AchievementsPage`'s game browser
+and achievement/statistic detail segments. The library's existing `GameCard`
+and cover renderer live in `features/library/game_card.dart` and are reused by
+both library and cloud statistics. Statistics add only read-only cloud data,
+account grouping and filters; `CommonScaffold`, `CommonScrollBar`, `NullStatus`,
+`SegmentedControl` and `DecorationListItem` retain their shared presentation.
+The cloud-save app bar owns its direct entry; migration remains in the
+maintenance menu.
+
+The dedicated migration page adapts CloudRedirect's pinned
+`ui/Pages/MigrationPage.xaml` source/target, game inventory, progress and result
+phases. Source and destination use standalone `CommonCard` selectors that open
+`showModalSideSheet` with `SideSheetScaffold` and grouped `DecorationListItem`
+options. The current selection uses `SelectionCheck`; the opposite endpoint is
+disabled. Cards stay in the page when the selector opens. Games reuse
+`GameCoverImage`, `CommonCard`, `ListItem` and
+`CommonCheckBox`. Selection reuses the Lua library's toolbar composition: a
+selection-count title, select-all/clear actions and a separate themed check in
+`CommonScaffold.trailingAction`. `CommonProgressBar`, task notifications and `TonalButton`
+provide progress and actions. The exact file/overwrite preview uses
+`SideSheetScaffold`. These are business adapters over existing components;
+the page has no settings-form rows or multi-tool mode menu.

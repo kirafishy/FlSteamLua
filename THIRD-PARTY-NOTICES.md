@@ -79,10 +79,16 @@ official release of either upstream project.
 - Copyright (c) 2026 Selectively11.
 - License: MIT; the full notice is retained in
   `assets/licenses/CloudRedirect-MIT.txt`.
-- Usage: the native save-redirection DLL, downloaded and SHA256-checked only
-  when the user enables redirection. Its companion frontend is not included.
-- Configuration, OAuth, cloud requests, deployment and backup management are
-  reimplemented in Dart. The native DLL retains its original license.
+- Usage: the native save-redirection DLL is downloaded from the selected plugin
+  repository and SHA256-checked during installation or update. FlSteamLua ships
+  its own `cloud760_tool.exe`; the original CloudRedirect frontend is not included.
+- The helper, request parser, JSON implementation and cleanup regression were
+  adapted from the local CloudRedirect extension based on upstream commit
+  `d00e36704873ac580c18b326eadd5a3a35bacfc1`. Their MIT notice is retained in
+  `native/cloud760_tool/LICENSE` and installed at
+  `data/licenses/cloud760_tool/LICENSE`.
+- Configuration, OAuth, deployment and backup management are implemented in
+  Dart. The native DLL and adapted helper sources retain their MIT license.
 
 ## Inno Setup Chinese translation
 

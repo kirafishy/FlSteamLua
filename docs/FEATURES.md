@@ -12,7 +12,7 @@ FlSteamLua 将 Lua 内容、Steam 库、云存档和 OpenSteamTool 内核管理�
 | 内核管理 | 默认从 Gitee 自维护仓库获取内核，也可选择 GitHub 社区分支、已归档官方仓库或自定义 GitHub / Gitee 仓库；支持导入本地 ZIP、安装、切换、启停、恢复和卸载。 |
 | Steam 版本 | 浏览 Steam 客户端版本，按架构筛选，按需缓存并校验安装包，支持安装与客户端备份恢复。 |
 | 内容源 | 统一管理订阅、JS 脚本和本地内容，配置 Lua、清单 ID 与清单文件能力，并执行测试、更新、预览和事务提交。 |
-| 云存档 | 配置 CloudRedirect、多套存档目录和账号头像；管理远端、本地备份以及单游戏拉取。 |
+| 云存档 | 切换 CloudRedirect 更新仓库，管理多套存储、备份和单游戏拉取；提供本地清理、云端统计与跨存储迁移，按实际 DLL 能力显示 760 文件管理。 |
 | WebDAV | 支持 Basic、Auto、Digest、Bearer、None、NTLM 和 Negotiate 认证。 |
 | DLC 与密钥 | 管理 DLC 仓库、订阅密钥缓存、缺密钥提示、离线 Lua/DLC 生成和版本固定。 |
 | D 加密授权 | 导入 AppID 票据，显示登录账号、票据账号和缓存授权身份，备份并事务写入 Steam 注册表。 |

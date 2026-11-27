@@ -353,6 +353,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 20),
                 child: ui.NullStatus(
+                  scrollable: false,
                   label: texts.steamReturnedNoDlcForThisGame,
                   illustration: ui.NullStatusIllustration.data,
                 ),
@@ -361,6 +362,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
               Padding(
                 padding: const EdgeInsets.only(top: 20),
                 child: ui.NullStatus(
+                  scrollable: false,
                   label: texts.noSearchResults,
                   illustration: ui.NullStatusIllustration.search,
                 ),
@@ -379,6 +381,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
             Padding(
               padding: const EdgeInsets.only(top: 24),
               child: ui.NullStatus(
+                scrollable: false,
                 label: texts.dlcAnalysis,
                 illustration: ui.NullStatusIllustration.lua,
                 action: ui.TonalButton(

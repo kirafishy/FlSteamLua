@@ -127,6 +127,7 @@ Future<bool> runCloudOperation(
   int? appId,
   bool mutation = true,
   bool announce = true,
+  bool Function()? showErrorFeedback,
   String? success,
 }) async {
   try {
@@ -146,7 +147,9 @@ Future<bool> runCloudOperation(
       ui.showAppFeedback(context, context.l10n.operationCancelled);
     }
   } catch (error) {
-    if (context.mounted) ui.showAppError(context, error);
+    if (context.mounted && (showErrorFeedback?.call() ?? true)) {
+      ui.showAppError(context, error);
+    }
   }
   return false;
 }

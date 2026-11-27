@@ -44,6 +44,13 @@ apply_standard_settings(cloud_sync_worker)
 target_compile_definitions(cloud_sync_worker PRIVATE NOMINMAX)
 add_dependencies(${BINARY_NAME} cloud_sync_worker)
 
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../native/cloud760_tool"
+  "${CMAKE_CURRENT_BINARY_DIR}/cloud760_tool")
+# Keep the helper beside the worker and app in both build and install trees.
+set_target_properties(cloud760_tool PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:${BINARY_NAME}>")
+add_dependencies(${BINARY_NAME} cloud760_tool)
+
 add_executable(dedicated_steam_launcher WIN32
   "dedicated_steam_launcher.cpp"
   "dedicated_steam_launcher.rc"

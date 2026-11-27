@@ -137,7 +137,12 @@ Cloud save rows distinguish the folder-provider repository, the native cache at
 `Steam/cloud_redirect/storage`, and remote repository objects. Row backups and
 deletions carry account and location scope. Direct exports preserve CloudRedirect
 objects; native cache files are not directly uploaded as a remote repository.
-The plugin inside Steam owns automatic game synchronization. Explicit single-game pulls invoke its exported CLI in `cloud_sync_worker.exe`; Flutter never loads the hook DLL into its own process. Plugin install/update and
+The plugin inside Steam owns automatic game synchronization. Explicit single-game
+pulls invoke its exported CLI in `cloud_sync_worker.exe`; Flutter never loads the
+hook DLL into its own process. `CloudWorker` owns capability probes, native CLI
+commands and 760 operations, including their startup, cancellation and shutdown.
+Results use dedicated files so Steam runtime output cannot corrupt the JSON
+channel. Plugin install/update and
 configuration enable/disable are separate actions; configuration state is never
 presented as proof of a successful native load or synchronization. Achievement
 and playtime sync are separately configured and ordinary storage changes preserve
@@ -172,8 +177,35 @@ The native pull worker rejects a running Steam process. The client snapshots the
 local game cache, requires the CLI's success/drained receipt, checks persisted
 change numbers and verifies downloaded files against remote manifest SHA-1/size.
 A failed or cancelled pull restores the cache snapshot. This confirms core/cache
-synchronization, not game-level save loading. The CLI uses the Windows roaming
-configuration path, so pulls are restricted to the active native storage profile.
+synchronization, not game-level save loading. Workers pass the service's explicit
+configuration directory through `CLOUDREDIRECT_CONFIG_DIR`; without an override,
+the DLL CLI uses the Windows roaming configuration path. Pulls are restricted to
+the active native storage profile.
+
+The built-in `cloud760_tool.exe` is compiled independently from
+`native/cloud760_tool`; its MIT notice is carried in the installation. 760 calls
+follow Flutter → worker → DLL API v2 → helper. The host supplies an absolute
+helper path, while the DLL creates a kill-on-close Windows Job for that helper.
+The helper binds and verifies AppID 760 before acquiring RemoteStorage. It uses
+the running, signed-in Steam session; ordinary single-game pulls retain the
+requirement to close Steam.
+
+The installed DLL's actual export set and API version control 760 availability.
+Only version 2 with Start/Poll/Release enables the 760 route and storage option.
+Capability probes run in short-lived workers and are repeated after deployment,
+path changes or file changes. Losing support cancels 760 operations and closes
+the page. The configured provider remains unchanged until the user switches it.
+Updates are blocked when an active `steam760` provider would lose its required
+API. 760 deletion receipts describe native acceptance and per-file failure, not
+permanent deletion from the server; this mode provides no achievement/playtime
+cloud synchronization.
+
+Plugin updates use the selected GitHub or Gitee repository, preserving the
+upstream default and a shortcut to the local Gitee fork. Release metadata, DLL
+and checksum must belong to the selected source. Cache identity includes source,
+tag and digest, and installed provenance includes the source, tag, path and
+SHA256. The host keeps the DLL's independent updater disabled. See
+[cloud saves](CLOUD_SAVES.md) for deployment and operation details.
 
 UI strings live in ARB resources and use generated `AppLocalizations` members.
 The generated supported locale list drives the application and language picker.

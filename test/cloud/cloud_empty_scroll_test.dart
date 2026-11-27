@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  testWidgets('embedded 760 connection status uses only the page scrollbar', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    late Directory directory;
+    late SettingsStore settings;
+    late CloudService service;
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('cloud-status-scroll-');
+      final paths = AppPaths(p.join(directory.path, 'app'));
+      await paths.initialize();
+      settings = SettingsStore(paths);
+      await settings.set('language', 'en');
+      await settings.set('steamPath', p.join(directory.path, 'Steam'));
+      final dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
+      await dll.parent.create(recursive: true);
+      await dll.writeAsBytes([77, 90]);
+      service = CloudService(
+        paths: paths,
+        settings: settings,
+        configDirectory: p.join(directory.path, 'config'),
+        processReader: () async => [],
+        capabilityProbe: (_) async =>
+            const CloudPluginCapabilities(apiVersion: 2, steam760: true),
+      );
+      await service.refreshPluginCapabilities(force: true);
+    });
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          scrollBehavior: const ui.BaseScrollBehavior(),
+          home: CloudSteam760Page(service: service),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final status = find.byType(ui.NullStatus);
+      expect(status, findsOneWidget);
+      expect(
+        find.descendant(of: status, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
+      expect(find.byType(Scrollable), findsOneWidget);
+      final connect = find.descendant(
+        of: status,
+        matching: find.byType(ui.TonalButton),
+      );
+      expect(tester.widget<ui.TonalButton>(connect).onPressed, isNotNull);
+      expect(connect.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      tester.view.physicalSize = const Size(800, 360);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(connect);
+      await tester.pumpAndSettle();
+      expect(connect.hitTestable(), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+      );
+      expect(
+        find.descendant(of: status, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() async {
+        await service.shutdown();
+        service.dispose();
+        settings.dispose();
+        await directory.delete(recursive: true);
+      });
+    }
+  });
+}

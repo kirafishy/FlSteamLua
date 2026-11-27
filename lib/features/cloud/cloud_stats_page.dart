@@ -1,0 +1,711 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app/widgets.dart' show formatGamePlaytime;
+import '../../core/game_entry.dart';
+import '../../core/task_center.dart';
+import '../../ui/context.dart';
+import '../../ui/localization.dart';
+import '../../ui/ui.dart' as ui;
+import '../library/game_card.dart';
+import '../library/library_service.dart';
+import '../steam_protocol/steam_avatar.dart';
+import 'cloud_remote_data.dart';
+import 'cloud_service.dart';
+
+/// Follows AchievementsPage's game browser and read-only detail layout, using
+/// the library's shared GameCard and the existing FlClash page components.
+class CloudStatsPage extends StatefulWidget {
+  const CloudStatsPage({
+    super.key,
+    required this.service,
+    this.games = const [],
+    this.library,
+    this.tasks,
+  });
+
+  final CloudService service;
+  final List<GameEntry> games;
+  final LibraryService? library;
+  final TaskCenter? tasks;
+
+  @override
+  State<CloudStatsPage> createState() => _CloudStatsPageState();
+}
+
+class _CloudStatsPageState extends State<CloudStatsPage> {
+  final _scroll = ScrollController();
+  late final _search = ui.AppBarSearchState(
+    onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
+  );
+  late final _accounts = {
+    for (final account in widget.library?.accounts ?? <SteamLocalAccount>[])
+      (BigInt.parse(account.steamId) & BigInt.from(0xffffffff)).toString(): (
+        name: account.personaName.isNotEmpty
+            ? account.personaName
+            : account.accountName,
+        avatar: widget.library?.avatarPath(account),
+      ),
+  };
+  List<CloudRemoteStats>? _stats;
+  TaskContext? _task;
+  String _query = '', _account = '';
+  String? _error;
+  bool _busy = false, _grid = true, _cancelled = false;
+  late String _sourceName;
+
+  @override
+  void initState() {
+    super.initState();
+    _sourceName = widget.service.storage(widget.service.activeStorageId).name;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  @override
+  void dispose() {
+    _task?.task.cancellationRequested = true;
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  GameEntry _game(int appId) =>
+      widget.games.where((game) => game.appId == appId).firstOrNull ??
+      widget.library?.games.where((game) => game.appId == appId).firstOrNull ??
+      GameEntry(appId: appId, name: context.l10n.cloudCleanupGameLabel(appId));
+
+  String _accountName(String id) => _accounts[id]?.name ?? id;
+
+  Future<void> _refresh() async {
+    if (_busy) return;
+    final service = widget.service;
+    final provider = service.provider;
+    final sourceName = service.storage(service.activeStorageId).name;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _cancelled = false;
+      _sourceName = sourceName;
+    });
+    try {
+      Future<void> load(TaskContext task) async {
+        _task = task;
+        final result = CloudRemoteStats.parse(
+          await service.runNativeCloudCommand([
+            'list-all-stats',
+            provider,
+          ], context: task),
+        );
+        task.checkCancelled();
+        if (!mounted) return;
+        setState(() {
+          _stats = result;
+          if (_account.isNotEmpty &&
+              !result.any((stat) => stat.game.accountId == _account)) {
+            _account = '';
+          }
+        });
+      }
+
+      if (widget.tasks case final tasks?) {
+        await tasks.run(context.l10n.cloudRemoteStats, load);
+      } else {
+        await load(
+          TaskContext(
+            TaskProgress('cloud-stats', context.l10n.cloudRemoteStats),
+            () {},
+          ),
+        );
+      }
+    } on TaskCancelled {
+      if (mounted) setState(() => _cancelled = true);
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      _task = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _filterAccount() async {
+    final accounts = _stats!.map((stat) => stat.game.accountId).toSet().toList()
+      ..sort();
+    final selected = await ui.showModalSideSheet<String>(
+      context: context,
+      builder: (sheet) => ui.SideSheetScaffold(
+        title: sheet.l10n.cloudAccountFilter,
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.SideSheetScaffold.headerHeight + 16,
+            16,
+            24,
+          ),
+          children: [
+            ui.generateSection(
+              items: [
+                ui.DecorationListItem(
+                  title: Text(sheet.l10n.cloudAllAccounts),
+                  isSelected: _account.isEmpty,
+                  onPressed: () => Navigator.of(sheet).pop(''),
+                ),
+                for (final id in accounts)
+                  ui.DecorationListItem(
+                    leading: SteamAvatar(path: _accounts[id]?.avatar, size: 28),
+                    title: Text(_accountName(id)),
+                    subtitle: _accountName(id) == id ? null : Text(id),
+                    isSelected: _account == id,
+                    onPressed: () => Navigator.of(sheet).pop(id),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected != null && mounted) setState(() => _account = selected);
+  }
+
+  Widget _details(CloudRemoteStats stat) => _CloudStatsGamePage(
+    service: widget.service,
+    game: _game(stat.game.appId),
+    stats: stat,
+    accountName: _accountName(stat.game.accountId),
+  );
+
+  Widget _card(CloudRemoteStats stat) {
+    final unlocked = stat.achievements.where((item) => item.unlocked).length;
+    return GameCard(
+      key: ValueKey('cloud-stats-game-${stat.game.path}'),
+      game: _game(stat.game.appId),
+      settings: widget.service.settings,
+      showStatus: false,
+      detailBuilder: (_) => _details(stat),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'AppID ${stat.game.appId}',
+            style: ui.AppTextStyle.caption1.of(context),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            context.l10n.cloudStatsSummary(
+              formatGamePlaytime(context.l10n, stat.minutesForever),
+              unlocked,
+              stat.achievements.length,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: ui.AppTextStyle.caption1.of(context),
+          ),
+          if (stat.achievements.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ui.CommonProgressBar(value: unlocked / stat.achievements.length),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(CloudRemoteStats stat) => ui.CommonCard(
+    key: ValueKey('cloud-stats-game-${stat.game.path}'),
+    onPressed: () => Navigator.of(
+      context,
+    ).push(ui.buildAppPageRoute(builder: (_) => _details(stat))),
+    child: ui.ListItem(
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 100,
+          height: 54,
+          child: GameCoverImage(
+            game: _game(stat.game.appId),
+            settings: widget.service.settings,
+          ),
+        ),
+      ),
+      title: Text(_game(stat.game.appId).name),
+      subtitle: Text(
+        context.l10n.cloudStatsSummary(
+          formatGamePlaytime(context.l10n, stat.minutesForever),
+          stat.achievements.where((item) => item.unlocked).length,
+          stat.achievements.length,
+        ),
+      ),
+      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+    ),
+  );
+
+  Widget _browser(List<Widget> slivers) => ui.CommonScrollBar(
+    controller: _scroll,
+    child: CustomScrollView(
+      key: const ValueKey('cloud-stats-browser'),
+      controller: _scroll,
+      slivers: [
+        const SliverToBoxAdapter(
+          child: SizedBox(height: ui.pageContentTopInset),
+        ),
+        ...slivers,
+      ],
+    ),
+  );
+
+  Widget _body() {
+    final retry = ui.TonalButton(
+      label: context.l10n.retry,
+      glyph: ui.AppGlyphs.refresh,
+      onPressed: _refresh,
+    );
+    if (_error case final error?) {
+      return _browser([
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: ui.NullStatus(
+            scrollable: false,
+            label: context.l10n.cloudStatsLoadFailed,
+            description: error,
+            illustration: ui.NullStatusIllustration.error,
+            action: retry,
+          ),
+        ),
+      ]);
+    }
+    final stats = _stats;
+    if (stats == null) {
+      return _browser([
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _cancelled
+              ? ui.NullStatus(
+                  scrollable: false,
+                  label: context.l10n.operationCancelled,
+                  action: retry,
+                )
+              : const Center(child: ui.CommonCircleLoading.page()),
+        ),
+      ]);
+    }
+    final groups = <String, List<CloudRemoteStats>>{};
+    for (final stat in stats) {
+      final id = stat.game.accountId;
+      if (_account.isNotEmpty && id != _account) continue;
+      if (!'${_game(stat.game.appId).name} ${stat.game.appId} $id ${_accountName(id)}'
+          .toLowerCase()
+          .contains(_query)) {
+        continue;
+      }
+      groups.putIfAbsent(id, () => []).add(stat);
+    }
+    final accounts = groups.keys.toList()..sort();
+    for (final items in groups.values) {
+      items.sort((a, b) {
+        final recent = b.lastPlayed.compareTo(a.lastPlayed);
+        return recent != 0
+            ? recent
+            : _game(a.game.appId).name.compareTo(_game(b.game.appId).name);
+      });
+    }
+    final searching = _query.isNotEmpty || _account.isNotEmpty;
+    return _browser([
+      if (groups.isEmpty)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: ui.NullStatus(
+            scrollable: false,
+            label: searching
+                ? context.l10n.noMatchingGames
+                : context.l10n.cloudRemoteStatsEmpty,
+            description: searching ? null : context.l10n.cloudStatsEmptyHint,
+            illustration: searching
+                ? ui.NullStatusIllustration.search
+                : ui.NullStatusIllustration.achievement,
+            action: searching ? null : retry,
+          ),
+        )
+      else ...[
+        for (final account in accounts) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  SteamAvatar(path: _accounts[account]?.avatar, size: 28),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _accountName(account) == account
+                          ? '${context.l10n.cloudRemoteAccount} $account'
+                          : '${_accountName(account)} · $account',
+                      style: ui.AppTextStyle.headline.of(context),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            sliver: _grid
+                ? SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 560,
+                          mainAxisExtent: 148,
+                          crossAxisSpacing: 16,
+                          mainAxisSpacing: 16,
+                        ),
+                    itemCount: groups[account]!.length,
+                    itemBuilder: (_, index) => _card(groups[account]![index]),
+                  )
+                : SliverList.separated(
+                    itemCount: groups[account]!.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, index) => _row(groups[account]![index]),
+                  ),
+          ),
+        ],
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => ui.CommonScaffold(
+    title: context.l10n.cloudRemoteStats,
+    titleWidget: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.cloudRemoteStats,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.AppTextStyle.pageTitle.of(context),
+        ),
+        Text(
+          _sourceName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: ui.AppTextStyle.caption1.of(context),
+        ),
+      ],
+    ),
+    searchState: _search,
+    searchHint: context.l10n.searchGamesOrAppid,
+    isLoading: _busy,
+    actions: [
+      ui.DashboardIconButton(
+        key: const ValueKey('cloud-stats-account-filter'),
+        glyph: ui.AppGlyphs.account,
+        selected: _account.isNotEmpty,
+        tooltip: context.l10n.cloudAccountFilter,
+        onPressed: _stats == null || _busy ? null : _filterAccount,
+      ),
+      ui.DashboardIconButton(
+        key: const ValueKey('cloud-stats-layout'),
+        glyph: _grid ? ui.AppGlyphs.appsList : ui.AppGlyphs.dashboard,
+        tooltip: _grid ? context.l10n.listView : context.l10n.gridView,
+        onPressed: () => setState(() => _grid = !_grid),
+      ),
+      if (_busy)
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud-stats-cancel'),
+          glyph: ui.AppGlyphs.close,
+          tooltip: context.l10n.cancel,
+          onPressed: () => _task?.task.cancellationRequested = true,
+        ),
+      ui.DashboardIconButton(
+        key: const ValueKey('cloud-stats-refresh'),
+        glyph: ui.AppGlyphs.refresh,
+        tooltip: context.l10n.refresh,
+        onPressed: _busy ? null : _refresh,
+      ),
+    ],
+    body: _body(),
+  );
+}
+
+class _CloudStatsGamePage extends StatefulWidget {
+  const _CloudStatsGamePage({
+    required this.service,
+    required this.game,
+    required this.stats,
+    required this.accountName,
+  });
+  final CloudService service;
+  final GameEntry game;
+  final CloudRemoteStats stats;
+  final String accountName;
+
+  @override
+  State<_CloudStatsGamePage> createState() => _CloudStatsGamePageState();
+}
+
+class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
+  final _scroll = ScrollController();
+  int _segment = 0;
+  String _query = '', _filter = 'all';
+  late final _search = ui.AppBarSearchState(
+    onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
+  );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  String _date(int value) => value == 0
+      ? context.l10n.notRecorded
+      : DateTime.fromMillisecondsSinceEpoch(
+          value * 1000,
+        ).toLocal().toString().split('.').first;
+
+  @override
+  Widget build(BuildContext context) {
+    final stat = widget.stats;
+    final account = widget.accountName == stat.game.accountId
+        ? stat.game.accountId
+        : '${widget.accountName} · ${stat.game.accountId}';
+    final unlocked = stat.achievements.where((item) => item.unlocked).length;
+    final bitfields = stat.achievements.map((item) => item.statId).toSet();
+    final values = stat.stats
+        .where((item) => !bitfields.contains(item.id))
+        .toList();
+    final achievements =
+        stat.achievements
+            .where(
+              (item) =>
+                  (_filter == 'all' ||
+                      (_filter == 'unlocked') == item.unlocked) &&
+                  '${item.name} ${item.statId}/${item.bit}'
+                      .toLowerCase()
+                      .contains(_query),
+            )
+            .toList()
+          ..sort((a, b) => b.unlockTime.compareTo(a.unlockTime));
+    final matchingValues = values
+        .where((item) => '${item.id}'.contains(_query))
+        .toList();
+    return ui.CommonScaffold(
+      title: widget.game.name,
+      searchState: _search,
+      searchHint: _segment == 0
+          ? context.l10n.searchAchievements
+          : context.l10n.searchStatisticNameOrId,
+      actions: [
+        if (_segment == 0)
+          ui.CommonPopupBox(
+            targetBuilder: (open) => ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.filter,
+              tooltip: context.l10n.filter,
+              onPressed: open,
+            ),
+            popupBuilder: (_) => ui.CommonPopupMenu(
+              items: [
+                for (final option in [
+                  ('all', context.l10n.all),
+                  ('unlocked', context.l10n.unlocked2),
+                  ('locked', context.l10n.locked),
+                ])
+                  ui.CommonPopupMenuItem(
+                    label: option.$2,
+                    checked: option.$1 == _filter,
+                    onPressed: () => setState(() => _filter = option.$1),
+                  ),
+              ],
+            ),
+          ),
+      ],
+      body: ui.CommonScrollBar(
+        controller: _scroll,
+        child: CustomScrollView(
+          key: const ValueKey('cloud-stats-details-browser'),
+          controller: _scroll,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageContentTopInset,
+                  16,
+                  12,
+                ),
+                child: ui.CommonCard(
+                  radius: 24,
+                  inert: true,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox(
+                            width: 120,
+                            height: 68,
+                            child: GameCoverImage(
+                              game: widget.game,
+                              settings: widget.service.settings,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.game.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'AppID ${widget.game.appId} · $account',
+                                style: ui.AppTextStyle.caption1.of(context),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                context.l10n.cloudStatsSummary(
+                                  formatGamePlaytime(
+                                    context.l10n,
+                                    stat.minutesForever,
+                                  ),
+                                  unlocked,
+                                  stat.achievements.length,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${context.l10n.cloudStatsRecentPlaytime(formatGamePlaytime(context.l10n, stat.minutesTwoWeeks))} · ${context.l10n.lastPlayed} ${_date(stat.lastPlayed)}',
+                                style: ui.AppTextStyle.caption1.of(context),
+                              ),
+                              if (stat.achievements.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                ui.CommonProgressBar(
+                                  value: unlocked / stat.achievements.length,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ui.SegmentedControl<int>(
+                  segments: [
+                    (
+                      0,
+                      context.l10n.cloudStatsAchievementsCount(
+                        stat.achievements.length,
+                      ),
+                    ),
+                    (1, context.l10n.cloudStatsValuesCount(values.length)),
+                  ],
+                  value: _segment,
+                  onChanged: (value) => setState(() {
+                    _segment = value;
+                  }),
+                ),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            if (_segment == 0)
+              if (achievements.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: ui.NullStatus(
+                    scrollable: false,
+                    label: stat.achievements.isEmpty
+                        ? context.l10n.cloudStatsNoAchievements
+                        : context.l10n.noMatchingAchievements,
+                    illustration: ui.NullStatusIllustration.achievement,
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                  sliver: SliverList.builder(
+                    itemCount: achievements.length,
+                    itemBuilder: (_, index) {
+                      final achievement = achievements[index];
+                      return ui.ItemPositionProvider(
+                        position: ui.ItemPosition.get(
+                          index,
+                          achievements.length,
+                        ),
+                        child: ui.DecorationListItem(
+                          key: ValueKey(
+                            'cloud-stats-achievement-${achievement.statId}-${achievement.bit}',
+                          ),
+                          leading: ui.GlyphIcon(
+                            achievement.unlocked
+                                ? ui.AppGlyphs.star
+                                : ui.AppGlyphs.lock,
+                            size: 32,
+                            color: achievement.unlocked
+                                ? context.colorScheme.primary
+                                : context.colorScheme.onSurfaceVariant,
+                          ),
+                          title: Text(
+                            achievement.name.isEmpty
+                                ? '${achievement.statId}/${achievement.bit}'
+                                : achievement.name,
+                          ),
+                          subtitle: Text(
+                            achievement.unlocked
+                                ? '${context.l10n.cloudRemoteUnlockTime} · ${_date(achievement.unlockTime)}'
+                                : context.l10n.locked,
+                          ),
+                          trailing: ui.MetaChip(
+                            label: achievement.unlocked
+                                ? context.l10n.unlocked2
+                                : context.l10n.locked,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                )
+            else if (matchingValues.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: ui.NullStatus(
+                  scrollable: false,
+                  label: values.isEmpty
+                      ? context.l10n.cloudStatsNoValues
+                      : context.l10n.noMatchingStatistics,
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                sliver: SliverList.builder(
+                  itemCount: matchingValues.length,
+                  itemBuilder: (_, index) => ui.ItemPositionProvider(
+                    position: ui.ItemPosition.get(index, matchingValues.length),
+                    child: ui.DecorationListItem(
+                      title: Text('${matchingValues[index].id}'),
+                      trailing: SelectableText(
+                        '${matchingValues[index].value}',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

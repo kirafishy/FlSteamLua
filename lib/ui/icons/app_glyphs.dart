@@ -163,6 +163,19 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.line),
   ], matchTextDirection: true);
 
+  static const skipForward = Glyph([
+    GlyphPolyline([
+      GlyphVertex(4.5, 5.5),
+      GlyphVertex(11, 12, 0.4),
+      GlyphVertex(4.5, 18.5),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(12.5, 5.5),
+      GlyphVertex(19, 12, 0.4),
+      GlyphVertex(12.5, 18.5),
+    ], role: GlyphRole.line),
+  ], matchTextDirection: true);
+
   static const chevronDown = Glyph([
     GlyphPolyline([
       GlyphVertex(5.5, 8.75),

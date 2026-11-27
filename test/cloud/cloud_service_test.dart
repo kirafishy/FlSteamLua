@@ -296,7 +296,24 @@ void main() {
     final bytes = [77, 90, 1, 2, 3];
     final client = MockClient((request) async {
       if (request.url.host == 'api.github.com') {
-        return http.Response(jsonEncode({'tag_name': 'v2.0.0'}), 200);
+        return http.Response(
+          jsonEncode({
+            'tag_name': 'v2.0.0',
+            'assets': [
+              {
+                'name': 'cloud_redirect.dll',
+                'browser_download_url':
+                    'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
+              },
+              {
+                'name': 'cloud_redirect.dll.sha256',
+                'browser_download_url':
+                    'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
+              },
+            ],
+          }),
+          200,
+        );
       }
       return request.url.path.endsWith('.sha256')
           ? http.Response('${sha256.convert(bytes)} cloud_redirect.dll', 200)
@@ -381,7 +398,24 @@ void main() {
       settings: settings,
       client: MockClient((request) async {
         if (request.url.host == 'api.github.com') {
-          return http.Response(jsonEncode({'tag_name': 'v2.0.0'}), 200);
+          return http.Response(
+            jsonEncode({
+              'tag_name': 'v2.0.0',
+              'assets': [
+                {
+                  'name': 'cloud_redirect.dll',
+                  'browser_download_url':
+                      'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
+                },
+                {
+                  'name': 'cloud_redirect.dll.sha256',
+                  'browser_download_url':
+                      'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
+                },
+              ],
+            }),
+            200,
+          );
         }
         return request.url.path.endsWith('.sha256')
             ? http.Response('0' * 64, 200)
@@ -444,6 +478,109 @@ void main() {
       other.dispose();
     },
   );
+  test(
+    'cloud browsing excludes folder saves and keeps caches with the active target',
+    () async {
+      await save('123/999/old-folder.sav', 'old folder storage');
+      final cached = File(
+        p.join(
+          settings.steamPath,
+          'cloud_redirect',
+          'storage',
+          '123',
+          '440',
+          'cache',
+        ),
+      );
+      await cached.parent.create(recursive: true);
+      await cached.writeAsString('active cache');
+      final other = CloudService(
+        paths: paths,
+        settings: settings,
+        configDirectory: service.configDirectory,
+        credentialCodec: codec,
+        processReader: () async => [],
+        remoteStore: _MemoryRemoteStore({
+          '123/440/slot': [1],
+        }),
+      );
+      try {
+        await other.configureProvider('webdav', {
+          'url': 'https://fixture.test',
+          'auth': 'none',
+        });
+        await other.refresh();
+        expect(
+          other.saves.where((v) => v.location == CloudSaveLocation.folder),
+          isEmpty,
+        );
+        expect(other.saves.map((v) => v.appId).toSet(), {440});
+        final inactive = await other.saveStorage(
+          name: 'Other cloud',
+          kind: 'webdav',
+          values: {'url': 'https://other.test', 'auth': 'none'},
+        );
+        await other.browseStorage(inactive.id);
+        expect(other.activeStorageId, 'current');
+        expect(other.browsingStorageId, inactive.id);
+        expect(
+          other.saves.singleWhere((v) => v.isRemote).storageId,
+          inactive.id,
+        );
+        final cache = other.saves.singleWhere(
+          (v) => v.location == CloudSaveLocation.cache,
+        );
+        expect(cache.storageId, other.activeStorageId);
+        expect(cache.path, cached.parent.path);
+        expect(
+          other.saves
+              .where((v) => v.storageId == inactive.id)
+              .every((v) => v.isRemote),
+          isTrue,
+        );
+        expect(await cached.readAsString(), 'active cache');
+      } finally {
+        other.dispose();
+      }
+    },
+  );
+
+  test('inactive folder details do not inherit the active cache', () async {
+    final cached = File(
+      p.join(
+        settings.steamPath,
+        'cloud_redirect',
+        'storage',
+        '123',
+        '440',
+        'cache',
+      ),
+    );
+    await cached.parent.create(recursive: true);
+    await cached.writeAsString('active cache');
+    final inactive = await service.saveStorage(
+      name: 'Other folder',
+      kind: 'folder',
+      values: {'folder': p.join(temp.path, 'other saves')},
+    );
+    final stored = File(p.join(inactive.folder, '123', '440', 'slot'));
+    await stored.parent.create(recursive: true);
+    await stored.writeAsString('other storage');
+    await service.browseStorage(inactive.id);
+    final selected = service.saves
+        .where((v) => v.storageId == inactive.id)
+        .toList();
+    expect(selected, hasLength(1));
+    expect(selected.single.location, CloudSaveLocation.folder);
+    expect(selected.single.path, stored.parent.path);
+    expect(
+      service.saves
+          .singleWhere((v) => v.location == CloudSaveLocation.cache)
+          .storageId,
+      'current',
+    );
+  });
+
   test(
     'remote mode scans native cache and preserves independent sync flags',
     () async {

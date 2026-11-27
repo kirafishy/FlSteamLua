@@ -23,6 +23,7 @@ class CommonScaffold extends StatelessWidget {
     this.titleWidget,
     this.titleMenuItems = const [],
     this.actions = const [],
+    this.actionGroups,
     this.actionsKey,
     this.trailingAction,
     this.bottom,
@@ -31,13 +32,16 @@ class CommonScaffold extends StatelessWidget {
     this.isLoading = false,
     this.searchState,
     this.searchHint,
-  }) : assert(title != null || titleWidget != null);
+  }) : assert(title != null || titleWidget != null),
+       assert(actionGroups == null || actions.length == 0),
+       assert(actionGroups == null || actionGroups.length > 0);
 
   final Widget body;
   final String? title;
   final Widget? titleWidget;
   final List<CommonPopupMenuItem> titleMenuItems;
   final List<Widget> actions;
+  final List<List<Widget>>? actionGroups;
   final Object? actionsKey;
   final Widget? trailingAction;
   final PreferredSizeWidget? bottom;
@@ -110,13 +114,39 @@ class CommonScaffold extends StatelessWidget {
                           backAction ?? () => Navigator.of(context).maybePop(),
                     )
                   : null,
-              actions: actions,
+              actions:
+                  actionGroups?.expand((group) => group).toList() ?? actions,
               trailingAction: trailingAction,
               actionsBuilder: (actions) {
-                final group = CommonToolbarGroup(
-                  key: actionsKey == null ? null : ValueKey(actionsKey),
-                  children: actions,
-                );
+                final groups = actionGroups;
+                final Widget group = groups == null
+                    ? CommonToolbarGroup(
+                        key: actionsKey == null ? null : ValueKey(actionsKey),
+                        children: actions,
+                      )
+                    : Row(
+                        key: actionsKey == null ? null : ValueKey(actionsKey),
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 8,
+                        children: [
+                          for (var index = 0; index < groups.length; index++)
+                            CommonToolbarGroup(
+                              key: ValueKey(
+                                'common-scaffold-action-group-$index',
+                              ),
+                              children: [
+                                ...groups[index],
+                                if (index == groups.length - 1)
+                                  ...actions.skip(
+                                    groups.fold<int>(
+                                      0,
+                                      (sum, group) => sum + group.length,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                        ],
+                      );
                 if (actionsKey == null) return group;
                 final duration = context.motionDuration(
                   const Duration(milliseconds: 260),

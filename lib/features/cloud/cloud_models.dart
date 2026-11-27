@@ -43,12 +43,15 @@ class CloudPluginStatus {
 
 enum CloudSaveLocation { folder, cache, remote }
 
+enum CloudSaveFormat { repository, files }
+
 class CloudSave {
   const CloudSave({
     required this.appId,
     required this.accountId,
     required this.path,
     this.location = CloudSaveLocation.folder,
+    this.format = CloudSaveFormat.repository,
     this.modifiedAt,
     this.fileCount = 0,
     this.size = 0,
@@ -60,7 +63,9 @@ class CloudSave {
   final String accountId;
   final String path;
   final CloudSaveLocation location;
+  final CloudSaveFormat format;
   bool get isRemote => location == CloudSaveLocation.remote;
+  bool get isRepository => format == CloudSaveFormat.repository;
   final DateTime? modifiedAt;
   final int fileCount;
   final int size;

@@ -71,7 +71,20 @@ begin
   KillApplicationProcess('steam_worker.exe');
   KillApplicationProcess('lan_transfer_engine.exe');
   KillApplicationProcess('cloud_sync_worker.exe');
+  KillApplicationProcess('cloud760_tool.exe');
   KillApplicationProcess('dedicated_steam_launcher.exe');
   Sleep(300);
   Result := '';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then begin
+    KillApplicationProcess('fl_steam_lua.exe');
+    KillApplicationProcess('cloud_sync_worker.exe');
+    KillApplicationProcess('cloud760_tool.exe');
+    KillApplicationProcess('steam_worker.exe');
+    KillApplicationProcess('lan_transfer_engine.exe');
+    KillApplicationProcess('dedicated_steam_launcher.exe');
+  end;
 end;

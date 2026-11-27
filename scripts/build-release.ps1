@@ -66,6 +66,7 @@ try {
     if (!$SkipChecks) {
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-installer-processes.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-dedicated-launcher.py', '--cmake', $cmakeCommand)
+        Invoke-Checked -Program 'python' -Arguments @('scripts/test-cloud760-native.py', '--cmake', $cmakeCommand)
     }
     Invoke-Checked -Program 'flutter' -Arguments @('--suppress-analytics', 'pub', 'get')
     if (!$SkipChecks) {
@@ -79,6 +80,14 @@ try {
         "--dart-define=APP_VERSION=$version"
     )
     Invoke-Checked -Program 'flutter' -Arguments $buildArguments
+    foreach ($worker in @('cloud_sync_worker.exe', 'cloud760_tool.exe')) {
+        if (!(Test-Path -LiteralPath (Join-Path $releaseDirectory $worker) -PathType Leaf)) {
+            throw "The Windows build did not deploy the bundled cloud worker: $worker"
+        }
+    }
+    $cloudLicenseDirectory = Join-Path $releaseDirectory 'data\licenses\cloud760_tool'
+    New-Item -ItemType Directory -Force -Path $cloudLicenseDirectory | Out-Null
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'native\cloud760_tool\LICENSE') -Destination $cloudLicenseDirectory -Force
     Push-Location -LiteralPath (Join-Path $projectRoot 'native\lan_transfer_engine')
     $previousCgo = $env:CGO_ENABLED
     try {

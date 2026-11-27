@@ -1117,6 +1117,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
             children: [
               if (service.visiblePackages.isEmpty)
                 ui.NullStatus(
+                  scrollable: false,
                   label: context.l10n.availablePackages,
                   description: service.sourceMode == KernelSourceMode.local
                       ? context.l10n.kernelLocalNoUpdates

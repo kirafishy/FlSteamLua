@@ -7,6 +7,7 @@ import 'package:fl_steam_lua/app/library_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_editor_page.dart';
@@ -347,10 +348,7 @@ void main() {
     tester,
   ) async {
     await mount(tester, initialTab: 1);
-    expect(
-      find.byKey(const ValueKey('library-spacewar-480')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('library-spacewar-480')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('library-spacewar-480')));
     await settle(tester);
     expect(find.text('Spacewar (480)'), findsOneWidget);

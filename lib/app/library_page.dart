@@ -7,12 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_entry.dart';
-import '../core/settings_store.dart';
 import '../features/library/library_service.dart';
 import '../features/content_sources/content_import_dialog.dart';
 import '../features/library/lua_editor_page.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
-import '../features/network/network_cover_image.dart';
+import '../features/library/game_card.dart';
 import '../features/patching/cw_authorization.dart';
 import '../features/patching/ticket_page.dart';
 import '../features/tools/online/online_pages.dart';
@@ -932,7 +931,7 @@ class _LibraryPageState extends State<LibraryPage> {
               child: SizedBox(
                 width: 100,
                 height: 54,
-                child: _GameImage(
+                child: GameCoverImage(
                   game: game,
                   settings: widget.services.settings,
                 ),
@@ -1538,170 +1537,5 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       );
     },
-  );
-}
-
-class GameCard extends StatelessWidget {
-  const GameCard({
-    super.key,
-    required this.game,
-    required this.settings,
-    required this.detailBuilder,
-    this.onFavorite,
-    this.onTap,
-    this.footer,
-  });
-  final GameEntry game;
-  final SettingsStore settings;
-  final Widget Function(GameEntry) detailBuilder;
-  final VoidCallback? onFavorite;
-  final VoidCallback? onTap;
-  final Widget? footer;
-  @override
-  Widget build(BuildContext context) => ui.OpenContainer(
-    reduceMotion: MediaQuery.disableAnimationsOf(context),
-    openBuilder: (_) => detailBuilder(game),
-    closedBuilder: (context, open) => ui.CommonCard(
-      radius: 26,
-      enterActionsOnRight: true,
-      onPressed: onTap ?? open,
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                width: 176,
-                height: 96,
-                child: _GameImage(game: game, settings: settings),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          game.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui.AppTextStyle.headline.of(
-                            context,
-                            emphasized: true,
-                          ),
-                        ),
-                      ),
-                      if (onFavorite != null)
-                        IconButton(
-                          onPressed: onFavorite,
-                          tooltip: game.isFavorite
-                              ? context.l10n.unfavorite
-                              : context.l10n.favorite,
-                          visualDensity: VisualDensity.compact,
-                          icon: ui.GlyphIcon(
-                            ui.AppGlyphs.star,
-                            size: 18,
-                            fill: game.isFavorite ? 1 : 0,
-                            color: game.isFavorite
-                                ? context.colorScheme.primary
-                                : context.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      spacing: 6,
-                      children: [
-                        if (game.isRunning)
-                          ui.DashboardChip(
-                            label: context.l10n.running,
-                            tone: ui.DashboardChipTone.ok,
-                            dot: true,
-                          ),
-                        if (game.isInstalled && !game.isRunning)
-                          ui.DashboardChip(label: context.l10n.installed),
-                        if (game.hasLua)
-                          ui.DashboardChip(
-                            label: game.luaEnabled
-                                ? 'Lua'
-                                : context.l10n.luaDisabled,
-                            tone: game.luaEnabled
-                                ? ui.DashboardChipTone.ok
-                                : ui.DashboardChipTone.idle,
-                          ),
-                        if (game.versionPinned)
-                          ui.DashboardChip(
-                            label: context.l10n.versionPinned,
-                            tone: ui.DashboardChipTone.ok,
-                          ),
-                        if (game.ownership == GameOwnership.owned)
-                          ui.DashboardChip(
-                            label: context.l10n.owned,
-                            tone: ui.DashboardChipTone.ok,
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (footer != null) ...[const SizedBox(height: 4), footer!],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _GameImage extends StatelessWidget {
-  const _GameImage({required this.game, required this.settings});
-  final GameEntry game;
-  final SettingsStore settings;
-  @override
-  Widget build(BuildContext context) => NetworkCoverImage(
-    settings: settings,
-    appId: game.appId,
-    url: game.imageUrl,
-    fit: BoxFit.cover,
-    errorBuilder: (_, _, _) => DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Theme.of(context).colorScheme.primaryContainer,
-            Theme.of(context).colorScheme.secondaryContainer,
-          ],
-        ),
-      ),
-      child: Center(
-        child: ui.GlyphIcon(
-          ui.AppGlyphs.photos,
-          size: 36,
-          color: Theme.of(
-            context,
-          ).colorScheme.onPrimaryContainer.withValues(alpha: .55),
-        ),
-      ),
-    ),
-    loadingBuilder: (_, child, progress) => progress == null
-        ? child
-        : ColoredBox(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            child: Center(
-              child: ui.GlyphIcon(
-                ui.AppGlyphs.photos,
-                size: 30,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
   );
 }

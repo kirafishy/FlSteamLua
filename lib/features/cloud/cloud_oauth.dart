@@ -9,6 +9,53 @@ import 'package:http/http.dart' as http;
 import '../../core/task_center.dart';
 import 'cloud_credentials.dart';
 
+/// One authorization lifetime, including browser, callback and account lookup.
+class CloudAuthorizationCancellation {
+  CloudAuthorizationCancellation({Future<void>? cancelled, this.context}) {
+    cancelled?.then((_) => _cancel());
+    if (context != null) {
+      _timer = Timer.periodic(const Duration(milliseconds: 150), (_) {
+        if (context!.isCancelled) _cancel();
+      });
+    }
+  }
+
+  final TaskContext? context;
+  final _cancelled = Completer<void>();
+  Timer? _timer;
+  bool _disposed = false;
+
+  Future<void> get future => _cancelled.future;
+
+  void _cancel() {
+    if (!_disposed && !_cancelled.isCompleted) _cancelled.complete();
+  }
+
+  void checkCancelled() {
+    if (context?.isCancelled == true) _cancel();
+    if (_cancelled.isCompleted) throw const TaskCancelled();
+  }
+
+  Future<T> wait<T>(Future<T> pending) async {
+    try {
+      final value = await Future.any<T>([
+        pending,
+        future.then<T>((_) => throw const TaskCancelled()),
+      ]);
+      checkCancelled();
+      return value;
+    } catch (_) {
+      checkCancelled();
+      rethrow;
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+  }
+}
+
 class CloudOAuth {
   CloudOAuth({
     required this.client,
@@ -21,7 +68,7 @@ class CloudOAuth {
   final CloudCredentialStore credentials;
   final Future<bool> Function(Uri) openBrowser;
   final DateTime Function() clock;
-  HttpServer? _server;
+  bool _authorizing = false;
 
   static const googleClientId =
       '1072944905499-vm2v2i5dvn0a0d2o4ca36i1vge8cvbn0.apps.googleusercontent.com';
@@ -46,51 +93,75 @@ class CloudOAuth {
     return code;
   }
 
-  Future<void> authorize(String provider, {TaskContext? context}) async {
-    await credentials.write(
-      provider,
-      await authorizeDraft(provider, context: context),
+  Future<void> authorize(
+    String provider, {
+    TaskContext? context,
+    Future<void>? cancelled,
+  }) async {
+    final cancellation = CloudAuthorizationCancellation(
+      cancelled: cancelled,
+      context: context,
     );
+    try {
+      final tokens = await authorizeDraft(
+        provider,
+        context: context,
+        cancelled: cancellation.future,
+      );
+      cancellation.checkCancelled();
+      await credentials.write(provider, tokens);
+    } finally {
+      cancellation.dispose();
+    }
   }
 
   Future<Map<String, dynamic>> authorizeDraft(
     String provider, {
     TaskContext? context,
+    Future<void>? cancelled,
   }) async {
     final config = _config(provider);
-    if (_server != null) {
+    if (_authorizing) {
       throw StateError('Another authorization is in progress');
     }
-    final server = await HttpServer.bind(
-      InternetAddress.loopbackIPv4,
-      provider == 'onedrive' ? 53682 : 0,
+    _authorizing = true;
+    final cancellation = CloudAuthorizationCancellation(
+      cancelled: cancelled,
+      context: context,
     );
-    _server = server;
-    final redirect = Uri.parse(
-      'http://localhost:${server.port}/${provider == 'gdrive' ? 'callback' : ''}',
-    );
-    final state = _random(32);
-    final verifier = _random(64);
-    final uri = Uri.parse(config.authUrl).replace(
-      queryParameters: {
-        'client_id': config.clientId,
-        'redirect_uri': redirect.toString(),
-        'response_type': 'code',
-        'scope': config.scope,
-        'state': state,
-        'code_challenge': codeChallenge(verifier),
-        'code_challenge_method': 'S256',
-        'prompt': 'consent',
-        if (provider == 'gdrive') 'access_type': 'offline',
-      },
-    );
+    HttpServer? server;
+    StreamSubscription<HttpRequest>? subscription;
     try {
-      if (!await openBrowser(uri)) {
+      cancellation.checkCancelled();
+      server = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        provider == 'onedrive' ? 53682 : 0,
+      );
+      cancellation.checkCancelled();
+      final redirect = Uri.parse(
+        'http://localhost:${server.port}/${provider == 'gdrive' ? 'callback' : ''}',
+      );
+      final state = _random(32);
+      final verifier = _random(64);
+      final uri = Uri.parse(config.authUrl).replace(
+        queryParameters: {
+          'client_id': config.clientId,
+          'redirect_uri': redirect.toString(),
+          'response_type': 'code',
+          'scope': config.scope,
+          'state': state,
+          'code_challenge': codeChallenge(verifier),
+          'code_challenge_method': 'S256',
+          'prompt': 'consent',
+          if (provider == 'gdrive') 'access_type': 'offline',
+        },
+      );
+      if (!await cancellation.wait(openBrowser(uri))) {
         throw StateError('Could not open authorization browser');
       }
       context?.report('Waiting for authorization in your browser');
       final code = Completer<String>();
-      final subscription = server.listen((request) async {
+      subscription = server.listen((request) async {
         if (!request.uri.queryParameters.containsKey('state')) {
           request.response.statusCode = HttpStatus.noContent;
           await request.response.close();
@@ -102,44 +173,46 @@ class CloudOAuth {
           request.response.write(
             '<html><meta charset="utf-8"><body>Authorization received. You can close this window.</body></html>',
           );
+          await request.response.close();
           if (!code.isCompleted) code.complete(value);
         } catch (error, stack) {
           request.response.statusCode = HttpStatus.badRequest;
           request.response.write(
             'Authorization rejected. Return to the application.',
           );
-          if (!code.isCompleted) code.completeError(error, stack);
-        } finally {
           await request.response.close();
+          if (!code.isCompleted) code.completeError(error, stack);
         }
       });
-      final timer = Timer.periodic(const Duration(milliseconds: 150), (_) {
-        if (context?.isCancelled == true && !code.isCompleted) {
-          code.completeError(const TaskCancelled());
+      final timeout = Timer(const Duration(minutes: 5), () {
+        if (!code.isCompleted) {
+          code.completeError(TimeoutException('OAuth callback timed out'));
         }
       });
+      final String authCode;
       try {
-        final authCode = await code.future.timeout(const Duration(minutes: 5));
-        context?.checkCancelled();
-        final tokens = await _tokenRequest(config, {
-          'code': authCode,
-          'redirect_uri': redirect.toString(),
-          'grant_type': 'authorization_code',
-          'code_verifier': verifier,
-        });
-        if ((tokens['refresh_token'] as String? ?? '').isEmpty) {
-          throw StateError(
-            'Authorization did not return an offline refresh token',
-          );
-        }
-        return tokens;
+        authCode = await cancellation.wait(code.future);
       } finally {
-        timer.cancel();
-        await subscription.cancel();
+        timeout.cancel();
       }
+      final tokens = await _tokenRequest(config, {
+        'code': authCode,
+        'redirect_uri': redirect.toString(),
+        'grant_type': 'authorization_code',
+        'code_verifier': verifier,
+      }, cancellation: cancellation);
+      cancellation.checkCancelled();
+      if ((tokens['refresh_token'] as String? ?? '').isEmpty) {
+        throw StateError(
+          'Authorization did not return an offline refresh token',
+        );
+      }
+      return tokens;
     } finally {
-      await server.close(force: true);
-      _server = null;
+      await server?.close(force: true);
+      await subscription?.cancel();
+      cancellation.dispose();
+      _authorizing = false;
     }
   }
 
@@ -180,19 +253,26 @@ class CloudOAuth {
 
   Future<Map<String, dynamic>> _tokenRequest(
     _OAuthConfig config,
-    Map<String, String> fields,
-  ) async {
-    final response = await client
-        .post(
-          Uri.parse(config.tokenUrl),
-          body: {
+    Map<String, String> fields, {
+    CloudAuthorizationCancellation? cancellation,
+  }) async {
+    final request =
+        http.AbortableRequest(
+            'POST',
+            Uri.parse(config.tokenUrl),
+            abortTrigger: cancellation?.future,
+          )
+          ..bodyFields = {
             ...fields,
             'client_id': config.clientId,
             'client_secret': config.clientSecret,
             if (config.provider == 'onedrive') 'scope': config.scope,
-          },
-        )
+          };
+    final pending = client
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 30));
+    final response = await (cancellation?.wait(pending) ?? pending);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException(
         'OAuth token endpoint returned HTTP ${response.statusCode}',
