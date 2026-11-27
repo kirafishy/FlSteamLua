@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -36,12 +37,16 @@ class ContentImportResult {
     required this.backups,
     required this.wroteLua,
     this.cleanupWarnings = const [],
+    this.validationOutcome = const LuaValidationResult(
+      LuaValidationStatus.notNeeded,
+    ),
   });
   final List<String> written;
   final List<String> skipped;
   final Map<String, String> backups;
   final bool wroteLua;
   final List<String> cleanupWarnings;
+  final LuaValidationResult validationOutcome;
   bool get succeeded => written.isNotEmpty;
 }
 
@@ -135,6 +140,8 @@ class ContentImportService {
     final attempted = <String>[];
     final cleanupErrors = <String, String>{};
     final cleanupWarnings = <String>[];
+    String? beforeLua;
+    late String afterLua;
     var scanAttempted = false;
     final transaction = '${DateTime.now().microsecondsSinceEpoch}';
     try {
@@ -152,14 +159,19 @@ class ContentImportService {
         final file = File(entry.path);
         await _checkTarget(file);
         final exists = await file.exists();
-        final hash = exists
-            ? sha256.convert(await file.readAsBytes()).toString()
+        final originalBytes = exists ? await file.readAsBytes() : null;
+        final hash = originalBytes != null
+            ? sha256.convert(originalBytes).toString()
             : null;
         if (exists != entry.exists || hash != entry.originalHash) {
           throw FileSystemException(
             'Content target changed after preview; prepare again',
             file.path,
           );
+        }
+        if (identical(entry.artifact, preview.bundle.lua)) {
+          beforeLua = originalBytes == null ? null : utf8.decode(originalBytes);
+          afterLua = utf8.decode(entry.artifact.bytes);
         }
         await file.parent.create(recursive: true);
         final temporary = File('${file.path}.$transaction.content-stage');
@@ -195,13 +207,6 @@ class ContentImportService {
       }
       scanAttempted = true;
       await library.scan();
-      return ContentImportResult(
-        written: List.unmodifiable(attempted),
-        skipped: const [],
-        backups: Map.unmodifiable(backups),
-        wroteLua: true,
-        cleanupWarnings: cleanupWarnings,
-      );
     } catch (error) {
       final rollbackErrors = <String, String>{};
       for (final path in attempted.reversed) {
@@ -248,6 +253,22 @@ class ContentImportService {
         _committing = false;
       }
     }
+    // Steam validation is a follow-up request after the import transaction.
+    // A failed request must not roll back files that were already committed.
+    final validationOutcome = await library.requestValidationAfterLuaChange(
+      preview.bundle.appId,
+      beforeLua,
+      afterLua,
+      task: task,
+    );
+    return ContentImportResult(
+      written: List.unmodifiable(attempted),
+      skipped: const [],
+      backups: Map.unmodifiable(backups),
+      wroteLua: true,
+      cleanupWarnings: cleanupWarnings,
+      validationOutcome: validationOutcome,
+    );
   }
 
   static Future<void> _checkTarget(File file) async {

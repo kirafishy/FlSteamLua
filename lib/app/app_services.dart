@@ -53,6 +53,10 @@ class AppServices extends ChangeNotifier {
       paths: paths,
       settings: settings,
       dedicatedLauncher: dedicatedSteamLauncher,
+      canApplyManifestOverrides: () async {
+        await kernel.refreshInstallation();
+        return kernel.installed.installed && kernel.installed.enabled;
+      },
     );
     manifests = ManifestSourceService(paths: paths, settings: settings);
     keyCache = KeyCacheService(paths: paths, settings: settings);

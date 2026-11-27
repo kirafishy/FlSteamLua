@@ -29,10 +29,12 @@ import '../kernel/kernel_models.dart';
 import 'kv1.dart';
 import 'file_recovery.dart';
 import 'lua_directories.dart';
+import 'manifest_pins.dart';
 import 'process_observer.dart';
 import 'steam_update_config.dart';
 
 export 'steam_update_config.dart' show SteamUpdateControlSettings;
+export 'manifest_pins.dart';
 
 typedef LibraryProcessRunner =
     Future<ProcessResult> Function(String executable, List<String> arguments);
@@ -75,6 +77,15 @@ class _GameSession {
   final String executablePath;
 }
 
+class _PendingLuaValidation {
+  _PendingLuaValidation(this.before, this.after);
+  final LuaManifestPins before;
+  LuaManifestPins after;
+  final result = Completer<LuaValidationResult>();
+  var revision = 0;
+  TaskContext? task;
+}
+
 /// Local Steam installation and Lua files share one AppID-indexed catalogue.
 class LibraryService extends ChangeNotifier {
   LibraryService({
@@ -87,11 +98,16 @@ class LibraryService extends ChangeNotifier {
     ObservedProcessStopper? observedProcessStopper,
     DedicatedSteamLauncher? dedicatedLauncher,
     String? dedicatedRoot,
+    Future<void> Function(Duration)? validationDelay,
+    Future<bool> Function()? canApplyManifestOverrides,
   }) : _run = processRunner ?? _runProcess,
        _startSteamProcess = processStarter ?? _startDetached,
        _open = uriOpener ?? _openUri,
        _readProcesses = processSnapshotReader ?? readRunningProcesses,
        _stopObserved = observedProcessStopper ?? stopObservedProcess,
+       _validationDelay = validationDelay ?? Future<void>.delayed,
+       _canApplyManifestOverrides =
+           canApplyManifestOverrides ?? (() async => true),
        _dedicatedRoot = p.normalize(
          p.absolute(dedicatedRoot ?? defaultDedicatedKernelRoot()),
        ),
@@ -107,6 +123,10 @@ class LibraryService extends ChangeNotifier {
   final LibraryUriOpener _open;
   final ProcessSnapshotReader _readProcesses;
   final ObservedProcessStopper _stopObserved;
+  final Future<void> Function(Duration) _validationDelay;
+  final Future<bool> Function() _canApplyManifestOverrides;
+  final Map<int, _PendingLuaValidation> _pendingLuaValidations = {};
+  final Map<int, Future<void>> _validationRequests = {};
   final String _dedicatedRoot;
   final DedicatedSteamLauncher _dedicatedLauncher;
   List<GameEntry> _games = [];
@@ -120,6 +140,7 @@ class LibraryService extends ChangeNotifier {
   bool _processMonitoring = false;
   Future<void>? _processRefresh;
   String? _processWarning;
+  Object? _processError;
   Future<void> _recordWrite = Future.value();
   bool _disposed = false;
   static final _manifestPin = RegExp(
@@ -216,10 +237,14 @@ class LibraryService extends ChangeNotifier {
       }
       _observedProcesses = observed;
       _processWarning = null;
+      _processError = null;
       _syncRunningState();
     } catch (error) {
       // A failed snapshot must not make live games appear to have exited.
-      if (!_disposed) _processWarning = 'Game process detection: $error';
+      if (!_disposed) {
+        _processWarning = 'Game process detection: $error';
+        _processError = error;
+      }
     }
     _emit();
   }
@@ -541,11 +566,97 @@ class LibraryService extends ChangeNotifier {
 
   Future<String> readLua(int appId) => _luaFile(appId).readAsString();
 
-  Future<void> saveLua(int appId, String content) async {
+  Future<String> readLuaDownloadCommands(int appId) async {
+    final pins = LuaManifestPins.parse(await readLua(appId));
+    return pins.values.entries
+        .map((entry) => 'download_depot $appId ${entry.key} ${entry.value}')
+        .join('\n');
+  }
+
+  Future<LuaValidationResult> saveLua(int appId, String content) async {
     final file = _luaFile(appId);
+    final before = await file.readAsString();
     await fileRecovery.capture(file, operation: 'luaEdit', appId: appId);
     await _atomicWrite(file, utf8.encode(content));
     await scan();
+    return requestValidationAfterLuaChange(appId, before, content);
+  }
+
+  Future<LuaValidationResult> requestValidationAfterLuaChange(
+    int appId,
+    String? before,
+    String after, {
+    TaskContext? task,
+  }) async {
+    const notNeeded = LuaValidationResult(LuaValidationStatus.notNeeded);
+    if (_disposed || task?.isCancelled == true) return notNeeded;
+    final previous = LuaManifestPins.parse(before ?? '');
+    final current = LuaManifestPins.parse(after);
+    final game = games.where((game) => game.appId == appId).firstOrNull;
+    if (game == null || !game.isInstalled || !game.hasLua || !game.luaEnabled) {
+      return notNeeded;
+    }
+    final pending = _pendingLuaValidations[appId];
+    if (pending != null) {
+      pending.revision++;
+      pending.task = task;
+      pending.after = current;
+      return pending.result.future;
+    }
+    if (!current.addsOrChanges(previous)) return notNeeded;
+    final request = _PendingLuaValidation(previous, current)..task = task;
+    _pendingLuaValidations[appId] = request;
+    unawaited(_requestLuaValidation(appId, request));
+    return request.result.future;
+  }
+
+  Future<void> _requestLuaValidation(
+    int appId,
+    _PendingLuaValidation pending,
+  ) async {
+    var outcome = const LuaValidationResult(LuaValidationStatus.notNeeded);
+    var lastTarget = pending.before;
+    try {
+      while (true) {
+        final revision = pending.revision;
+        // The kernel waits 500 ms after its last file event before Lua reload.
+        await _validationDelay(const Duration(seconds: 1));
+        if (_disposed || pending.task?.isCancelled == true) break;
+        if (revision != pending.revision) continue;
+        if (!pending.after.addsOrChanges(lastTarget)) break;
+        final game = games.where((game) => game.appId == appId).firstOrNull;
+        if (game == null ||
+            !game.isInstalled ||
+            !game.hasLua ||
+            !game.luaEnabled) {
+          break;
+        }
+        if (!await _canApplyManifestOverrides()) {
+          outcome = const LuaValidationResult(
+            LuaValidationStatus.skippedKernelUnavailable,
+          );
+          break;
+        }
+        if (_disposed || pending.task?.isCancelled == true) break;
+        if (revision != pending.revision) continue;
+        final requestedTarget = pending.after;
+        await validateGameFiles(appId);
+        outcome = const LuaValidationResult(LuaValidationStatus.requested);
+        lastTarget = requestedTarget;
+        if (revision == pending.revision) break;
+      }
+    } on GameValidationUnavailable catch (error) {
+      outcome = LuaValidationResult(
+        error == GameValidationUnavailable.running
+            ? LuaValidationStatus.skippedRunning
+            : LuaValidationStatus.notNeeded,
+      );
+    } catch (error) {
+      outcome = LuaValidationResult(LuaValidationStatus.failed, error: error);
+    } finally {
+      _pendingLuaValidations.remove(appId);
+      pending.result.complete(outcome);
+    }
   }
 
   File _luaFile(int appId) {
@@ -997,6 +1108,34 @@ class LibraryService extends ChangeNotifier {
   }
 
   Future<void> install(int appId) => _launchSteamUri('steam://install/$appId');
+
+  Future<void> openSteamConsole() => _launchSteamUri('steam://open/console');
+
+  /// Requests Steam's own validation. Completion means the request was sent,
+  /// not that Steam finished checking or downloading the game's files.
+  Future<void> validateGameFiles(int appId) {
+    final existing = _validationRequests[appId];
+    if (existing != null) return existing;
+    final request = _validateGameFiles(appId).whenComplete(() {
+      _validationRequests.remove(appId);
+    });
+    _validationRequests[appId] = request;
+    return request;
+  }
+
+  Future<void> _validateGameFiles(int appId) async {
+    final game = games.where((game) => game.appId == appId).firstOrNull;
+    if (game == null || !game.isInstalled) {
+      throw GameValidationUnavailable.notInstalled;
+    }
+    await refreshRunningProcesses();
+    if (_processError != null) throw _processError!;
+    if (runningExecutables.containsKey(appId) ||
+        games.any((game) => game.appId == appId && game.isRunning)) {
+      throw GameValidationUnavailable.running;
+    }
+    await _launchSteamUri('steam://validate/$appId');
+  }
 
   Future<void> _launchSteamUri(String uri) async {
     if (Platform.isWindows &&

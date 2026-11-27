@@ -6664,4 +6664,59 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fileRecoveryLegacy => '未记录原始位置';
+
+  @override
+  String get openSteamConsole => '打开 Steam 控制台';
+
+  @override
+  String get copyLuaDownloadCommands => '复制下载指令';
+
+  @override
+  String get luaDownloadCommandsCopied => '下载指令已复制，可粘贴到 Steam 控制台执行。';
+
+  @override
+  String get luaDownloadCommandsUnavailable => '当前 Lua 没有有效的清单版本，无法生成下载指令。';
+
+  @override
+  String get validateGameFiles => '验证游戏文件';
+
+  @override
+  String gameValidationConfirmation(String gameName) {
+    return '请求 Steam 验证 $gameName 的游戏文件。Steam 会按当前生效的清单检查文件并下载所需内容，必要时也会下载共享运行库。验证与下载进度请在 Steam 中查看。';
+  }
+
+  @override
+  String gameValidationRequested(String gameName) {
+    return '已请求 Steam 验证 $gameName 的游戏文件，请在 Steam 中查看进度。';
+  }
+
+  @override
+  String gameValidationExitFirst(String gameName) {
+    return '$gameName 正在运行，请先退出游戏，再验证游戏文件。';
+  }
+
+  @override
+  String gameValidationNotInstalled(String gameName) {
+    return '未找到 $gameName 的本地安装，无法验证游戏文件。';
+  }
+
+  @override
+  String luaValidationRequested(String gameName) {
+    return '$gameName 的 Lua 已写入，已请求 Steam 按当前清单验证游戏文件。请在 Steam 中查看进度。';
+  }
+
+  @override
+  String luaValidationSkippedRunning(String gameName) {
+    return '$gameName 的 Lua 已写入。游戏正在运行，请退出后在游戏右键菜单选择“验证游戏文件”。';
+  }
+
+  @override
+  String luaValidationSkippedKernelUnavailable(String gameName) {
+    return '$gameName 的 Lua 已写入。内核未启用，未自动验证；启用内核后可在游戏右键菜单选择“验证游戏文件”。';
+  }
+
+  @override
+  String luaValidationFailed(String gameName) {
+    return '$gameName 的 Lua 已写入，但未能请求 Steam 验证。可在游戏右键菜单选择“验证游戏文件”重试。';
+  }
 }

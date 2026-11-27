@@ -3,6 +3,48 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.17] - 2026-11-27
+
+### 中文
+
+#### 新增
+
+- Lua 库已安装游戏的右键菜单新增“验证游戏文件”，确认后请求 Steam 按当前生效清单检查并下载所需文件。
+- 拖入 Lua 或压缩包导入、编辑 Lua 保存后，新增或修改生效的清单 ID 会自动请求 Steam 验证。自动验证仅适用于已安装、Lua 已启用且内核已启用的游戏；普通配置、注释、格式修改和解除固定不会触发。
+- Lua 游戏右键菜单新增“复制下载指令”，按当前脚本中的有效清单生成 `download_depot` 命令，多个 Depot 分行输出，保留完整清单 ID。没有有效清单时提示并保留原剪贴板内容。
+- Steam 客户端设置新增“打开 Steam 控制台”入口，便于手动执行下载指令。
+
+#### 改进
+
+- 连续清单修改按游戏合并验证请求，并为内核热重载预留时间。游戏运行中或内核不可用时跳过自动验证并显示原因。
+- Lua 写入结果与验证请求结果分别反馈。验证请求失败不会撤销已经保存或导入的内容，可从右键菜单重试。
+
+#### 使用说明
+
+- 提示“已请求验证”表示请求已交给 Steam；验证和下载进度在 Steam 中查看，不代表版本切换已经完成。验证可能同时下载共享运行库。
+- 自动清单识别限于顶层直接填写的 `setManifestid` 调用。通过变量、函数或条件计算清单的脚本可使用右键手动验证。
+- “复制下载指令”只复制命令，不会自动执行。
+
+### English
+
+#### Added
+
+- Added Verify game files to the context menu of installed Lua games. After confirmation, Steam checks and downloads files for the currently active manifests.
+- Importing Lua files or archives and saving Lua edits now requests Steam verification when a literal manifest target is added or changed. Automatic requests require an installed game, enabled Lua and an enabled kernel; ordinary settings, comments, formatting changes and removed pins do not trigger verification.
+- Added Copy download commands to Lua game context menus. It generates one `download_depot` command per effective depot target, preserves full manifest IDs, and leaves the clipboard unchanged when no valid targets are available.
+- Added an Open Steam console entry to Steam client settings for running download commands manually.
+
+#### Improved
+
+- Rapid manifest edits are coalesced per game, with time reserved for kernel hot reload. Automatic verification is skipped with an explanation when the game is running or the kernel is unavailable.
+- Lua write results and verification request results are reported separately. A failed verification request does not undo a successful save or import; the context menu provides a manual retry.
+
+#### Usage notes
+
+- Verification requested means the request was handed to Steam, not that the version switch has finished. View verification and download progress in Steam; shared runtimes may also be downloaded.
+- Automatic detection supports top-level literal `setManifestid` calls. Scripts that calculate targets using variables, functions or conditions can use manual verification.
+- Copy download commands only copies text and does not execute the commands.
+
 ## [0.1.16] - 2026-11-27
 
 ### 中文

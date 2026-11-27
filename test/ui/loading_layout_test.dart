@@ -17,7 +17,10 @@ class _EditorLibrary extends LibraryService {
   @override
   Future<String> readLua(int appId) async => 'addappid(10)';
   @override
-  Future<void> saveLua(int appId, String content) => saved.future;
+  Future<LuaValidationResult> saveLua(int appId, String content) async {
+    await saved.future;
+    return const LuaValidationResult(LuaValidationStatus.notNeeded);
+  }
 }
 
 void main() {

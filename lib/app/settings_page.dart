@@ -621,6 +621,17 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         ui.generateSection(
           title: context.l10n.steamState,
           items: [
+            ui.DecorationListItem(
+              key: const ValueKey('open-steam-console'),
+              leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+              title: Text(context.l10n.openSteamConsole),
+              onPressed: () =>
+                  showAction(context, widget.services.library.openSteamConsole),
+              trailing: const ui.GlyphIcon(
+                ui.AppGlyphs.chevronForward,
+                size: 18,
+              ),
+            ),
             ui.ListItem.toggle(
               key: const ValueKey('steam-offline-switch'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.vpn),

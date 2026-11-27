@@ -14,6 +14,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
@@ -68,6 +69,31 @@ class _UpdateServices extends AppServices {
   @override
   void dispose() {
     super.preferences.dispose();
+    super.dispose();
+  }
+}
+
+class _ConsoleServices extends AppServices {
+  _ConsoleServices(super.paths) {
+    _consoleLibrary = LibraryService(
+      paths: paths,
+      settings: settings,
+      uriOpener: (uri) async {
+        openedUris.add(uri);
+        return true;
+      },
+    );
+  }
+
+  LibraryService? _consoleLibrary;
+  final openedUris = <Uri>[];
+
+  @override
+  LibraryService get library => _consoleLibrary ?? super.library;
+
+  @override
+  void dispose() {
+    super.library.dispose();
     super.dispose();
   }
 }
@@ -298,6 +324,35 @@ void main() {
       expect(services.tasks.tasks.single.status.name, 'succeeded');
     },
   );
+
+  testWidgets('Steam client settings opens the Steam console URI', (
+    tester,
+  ) async {
+    late _ConsoleServices consoleServices;
+    await tester.runAsync(() async {
+      services.dispose();
+      consoleServices = _ConsoleServices(
+        AppPaths(p.join(directory.path, 'app')),
+      );
+      services = consoleServices;
+      final steam = await Directory(p.join(directory.path, 'Steam')).create();
+      await File(p.join(steam.path, 'steam.exe')).writeAsBytes([]);
+      await services.settings.set('steamPath', steam.path);
+    });
+
+    await render(tester);
+    await tester.tap(find.byKey(const ValueKey('steam-file-settings')));
+    await tester.pumpAndSettle();
+    expect(opened.last, isA<SteamFilesPage>());
+    final console = find.byKey(const ValueKey('open-steam-console'));
+    await reveal(tester, console);
+    expect(tester.widget<ui.DecorationListItem>(console).onPressed, isNotNull);
+    await press(tester, console);
+
+    expect(consoleServices.openedUris, [Uri.parse('steam://open/console')]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets(
     'installation mode settings show shortcut only for the dedicated mode',

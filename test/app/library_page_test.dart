@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -19,6 +20,7 @@ import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -30,7 +32,29 @@ class _FakeLuaLibrary extends LibraryService {
   Future<String> readLua(int appId) async => 'addappid(550)\n';
 
   @override
-  Future<void> saveLua(int appId, String content) async {}
+  Future<LuaValidationResult> saveLua(int appId, String content) async =>
+      const LuaValidationResult(LuaValidationStatus.notNeeded);
+}
+
+class _FeedbackObserver extends ui.StatusManager {
+  const _FeedbackObserver({required super.child, required this.onMessage});
+
+  final ValueChanged<String> onMessage;
+
+  @override
+  ui.StatusManagerState createState() => _FeedbackObserverState();
+}
+
+class _FeedbackObserverState extends ui.StatusManagerState {
+  @override
+  void message(
+    String text, {
+    ui.MessageLevel level = ui.MessageLevel.info,
+    ui.MessageActionState? actionState,
+  }) {
+    super.message(text, level: level, actionState: actionState);
+    (widget as _FeedbackObserver).onMessage(text);
+  }
 }
 
 void main() {
@@ -91,14 +115,20 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  Widget app({int initialTab = 0, int tabRequest = 0}) => MaterialApp(
+  Widget app({
+    int initialTab = 0,
+    int tabRequest = 0,
+    ValueChanged<String>? onFeedback,
+  }) => MaterialApp(
     theme: ui.buildAppTheme(),
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: true),
-      child: child!,
+      child: onFeedback == null
+          ? child!
+          : _FeedbackObserver(onMessage: onFeedback, child: child!),
     ),
     home: Scaffold(
       body: LibraryPage(
@@ -118,12 +148,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   }
 
-  Future<void> mount(WidgetTester tester, {int initialTab = 0}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    int initialTab = 0,
+    ValueChanged<String>? onFeedback,
+  }) async {
     tester.view.physicalSize = const Size(1440, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(app(initialTab: initialTab));
+    await tester.pumpWidget(
+      app(initialTab: initialTab, onFeedback: onFeedback),
+    );
     await settle(tester);
   }
 
@@ -407,6 +443,7 @@ void main() {
         l10n.openLuaFolder,
         l10n.pinLatestPublicVersion,
         l10n.pinInstalledVersion,
+        l10n.validateGameFiles,
         l10n.clearDownloadedManifests,
         l10n.dlcManagementAndAnalysis,
         l10n.manageGameSaves,
@@ -438,6 +475,10 @@ void main() {
       ),
     );
     expect(labelsOf(pinnedMenu.menuItems!), contains(l10n.unpinVersion));
+    expect(
+      labelsOf(pinnedMenu.menuItems!),
+      isNot(contains(l10n.validateGameFiles)),
+    );
     expect(contextItems.length, lessThanOrEqualTo(7));
     expect(
       contextItems.map((item) => item.label),
@@ -502,6 +543,110 @@ void main() {
     expect(destinations, [('cloud', 20)]);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'Lua More action copies depot commands and preserves clipboard without pins',
+    (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      String? clipboardText;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboardText = (call.arguments as Map)['text'] as String;
+        } else if (call.method == 'Clipboard.getData') {
+          return {'text': clipboardText};
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      Completer<String>? nextFeedback;
+      await mount(
+        tester,
+        initialTab: 1,
+        onFeedback: (message) {
+          final pending = nextFeedback;
+          nextFeedback = null;
+          pending?.complete(message);
+        },
+      );
+
+      List<ui.CommonPopupMenuItem> moreItems(int appId) {
+        final card = find.byWidgetPredicate(
+          (widget) => widget is GameCard && widget.game.appId == appId,
+        );
+        return tester
+            .widget<ui.ContextMenuRegion>(
+              find.ancestor(
+                of: card,
+                matching: find.byType(ui.ContextMenuRegion),
+              ),
+            )
+            .menuItems!
+            .singleWhere((item) => item.label == l10n.more)
+            .subItems;
+      }
+
+      expect(
+        moreItems(20).map((item) => item.label),
+        contains(l10n.copyLuaDownloadCommands),
+      );
+      expect(
+        moreItems(30).map((item) => item.label),
+        isNot(contains(l10n.copyLuaDownloadCommands)),
+      );
+      await selectScope(tester, 'Lua library');
+      expect(
+        moreItems(10).map((item) => item.label),
+        contains(l10n.copyLuaDownloadCommands),
+      );
+
+      Future<String?> copyFromMenu(String name) async {
+        await tester.tap(find.byTooltip(l10n.manage2(name)));
+        await settle(tester);
+        await tester.tap(find.text(l10n.more));
+        await settle(tester);
+        expect(find.text(l10n.copyLuaDownloadCommands), findsOneWidget);
+        late final Completer<String> feedback;
+        // Start the file read and its completion signal outside FakeAsync.
+        // Entering runAsync only to await them leaves their microtasks queued.
+        await tester.runAsync(() async {
+          feedback = Completer<String>();
+          nextFeedback = feedback;
+          await tester.tap(find.text(l10n.copyLuaDownloadCommands));
+        });
+        await settle(tester);
+        final message = await tester.runAsync(
+          () => feedback.future.timeout(const Duration(seconds: 5)),
+        );
+        await settle(tester);
+        return message;
+      }
+
+      expect(
+        await copyFromMenu('Lua Adventure'),
+        l10n.luaDownloadCommandsCopied,
+      );
+      expect(
+        (await Clipboard.getData(Clipboard.kTextPlain))?.text,
+        'download_depot 10 11 123456789',
+      );
+      expect(find.text(l10n.luaDownloadCommandsCopied), findsOneWidget);
+
+      const original = 'Preserve existing clipboard text';
+      await Clipboard.setData(const ClipboardData(text: original));
+      expect(
+        await copyFromMenu('Shared Adventure'),
+        l10n.luaDownloadCommandsUnavailable,
+      );
+      expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, original);
+      expect(find.text(l10n.luaDownloadCommandsUnavailable), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'Lua files have a real desktop drop target and visible drop feedback',
@@ -630,6 +775,50 @@ void main() {
     expect(find.byType(ui.NullStatus), findsOneWidget);
     expect(find.byType(ListTile), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('file verification requires installed Lua and confirmation', (
+    tester,
+  ) async {
+    await mount(tester, initialTab: 1);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    List<ui.CommonPopupMenuItem> manifestItems(int appId) {
+      final card = find.byWidgetPredicate(
+        (widget) => widget is GameCard && widget.game.appId == appId,
+      );
+      return tester
+          .widget<ui.ContextMenuRegion>(
+            find.ancestor(
+              of: card,
+              matching: find.byType(ui.ContextMenuRegion),
+            ),
+          )
+          .menuItems!
+          .singleWhere((item) => item.label == l10n.manifests)
+          .subItems;
+    }
+
+    expect(
+      manifestItems(30).map((item) => item.label),
+      isNot(contains(l10n.validateGameFiles)),
+    );
+    final before = services.tasks.tasks.length;
+    manifestItems(
+      20,
+    ).singleWhere((item) => item.label == l10n.validateGameFiles).onPressed!();
+    await settle(tester);
+
+    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(
+      find.text(l10n.gameValidationConfirmation('Shared Adventure')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(l10n.cancel));
+    await settle(tester);
+    expect(services.tasks.tasks, hasLength(before));
+    expect(find.byType(ui.CommonDialog), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

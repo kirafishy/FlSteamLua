@@ -10,6 +10,7 @@ import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/file_recovery_sheet.dart';
+import '../library/manifest_validation_feedback.dart';
 import 'content_import_service.dart';
 import 'content_resolver.dart';
 import 'content_source_registry.dart';
@@ -47,6 +48,13 @@ Future<ContentImportResult?> showContentImportDialog(
     ),
   );
   if (result != null && result.written.isNotEmpty && context.mounted) {
+    if (showLuaValidationFeedback(
+      context,
+      result.validationOutcome,
+      gameName: gameName,
+    )) {
+      return result;
+    }
     ui.showAppFeedback(
       context,
       context.l10n.luaImportReady(gameName),
@@ -697,6 +705,18 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
             );
             _results[preview.bundle.appId] = result;
             _failures.remove(preview.bundle.appId);
+            if (mounted) {
+              final appId = preview.bundle.appId;
+              final gameName = widget.importer.library.games
+                  .where((game) => game.appId == appId)
+                  .firstOrNull
+                  ?.name;
+              showLuaValidationFeedback(
+                context,
+                result.validationOutcome,
+                gameName: gameName ?? 'AppID $appId',
+              );
+            }
           } on TaskCancelled {
             rethrow;
           } catch (error) {

@@ -6,6 +6,7 @@ import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
 import 'library_service.dart';
 import 'file_recovery_sheet.dart';
+import 'manifest_validation_feedback.dart';
 import '../../ui/localization.dart';
 
 class LuaEditorPage extends StatefulWidget {
@@ -73,13 +74,19 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
     setState(() => _saving = true);
     final text = _editor.text;
     try {
-      await widget.library.saveLua(widget.game.appId, text);
+      final validation = await widget.library.saveLua(widget.game.appId, text);
       if (!mounted) return;
       setState(() {
         _saved = text;
         _error = null;
       });
-      ui.showAppSuccess(context, localeText.luaSavedTheOriginalWasBackedUp);
+      if (!showLuaValidationFeedback(
+        context,
+        validation,
+        gameName: widget.game.name,
+      )) {
+        ui.showAppSuccess(context, localeText.luaSavedTheOriginalWasBackedUp);
+      }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {

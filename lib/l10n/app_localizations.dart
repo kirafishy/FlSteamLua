@@ -12370,6 +12370,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Destination not recorded'**
   String get fileRecoveryLegacy;
+
+  /// No description provided for @openSteamConsole.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Steam console'**
+  String get openSteamConsole;
+
+  /// No description provided for @copyLuaDownloadCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy download commands'**
+  String get copyLuaDownloadCommands;
+
+  /// No description provided for @luaDownloadCommandsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Download commands copied. Paste them into the Steam console to run.'**
+  String get luaDownloadCommandsCopied;
+
+  /// No description provided for @luaDownloadCommandsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This Lua has no valid manifest versions to generate download commands.'**
+  String get luaDownloadCommandsUnavailable;
+
+  /// No description provided for @validateGameFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify game files'**
+  String get validateGameFiles;
+
+  /// No description provided for @gameValidationConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Steam to verify the game files for {gameName}. Steam will check files against the currently active manifests and download the required content, including shared runtimes when needed. View verification and download progress in Steam.'**
+  String gameValidationConfirmation(String gameName);
+
+  /// No description provided for @gameValidationRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Game file verification requested for {gameName}. View progress in Steam.'**
+  String gameValidationRequested(String gameName);
+
+  /// No description provided for @gameValidationExitFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'{gameName} is running. Exit the game before verifying its files.'**
+  String gameValidationExitFirst(String gameName);
+
+  /// No description provided for @gameValidationNotInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'No local installation was found for {gameName}. Its game files cannot be verified.'**
+  String gameValidationNotInstalled(String gameName);
+
+  /// No description provided for @luaValidationRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua saved for {gameName}. Steam has been asked to verify game files against the current manifests. View progress in Steam.'**
+  String luaValidationRequested(String gameName);
+
+  /// No description provided for @luaValidationSkippedRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua saved for {gameName}. The game is running. After exiting, select Verify game files from its context menu.'**
+  String luaValidationSkippedRunning(String gameName);
+
+  /// No description provided for @luaValidationSkippedKernelUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua saved for {gameName}. Automatic verification was skipped because the kernel is not enabled. Enable the kernel, then select Verify game files from the game\'s context menu.'**
+  String luaValidationSkippedKernelUnavailable(String gameName);
+
+  /// No description provided for @luaValidationFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua saved for {gameName}, but the Steam verification request failed. Retry with Verify game files in its context menu.'**
+  String luaValidationFailed(String gameName);
 }
 
 class _AppLocalizationsDelegate

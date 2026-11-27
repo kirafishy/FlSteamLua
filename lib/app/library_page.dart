@@ -537,6 +537,13 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
     ];
     final manifestActions = [
+      if (game.hasLua && game.isInstalled)
+        _menuItem(
+          'validate-files',
+          game,
+          context.l10n.validateGameFiles,
+          ui.AppGlyphs.checkCircle,
+        ),
       if (game.hasLua)
         _menuItem(
           'pin-latest',
@@ -626,6 +633,13 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       ],
       _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
+      if (game.hasLua)
+        _menuItem(
+          'copy-download-commands',
+          game,
+          context.l10n.copyLuaDownloadCommands,
+          ui.AppGlyphs.copy,
+        ),
     ];
     return [
       _menuItem('detail', game, context.l10n.gameDetails, ui.AppGlyphs.info),
@@ -701,6 +715,47 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     } else if (action == 'game-folder') {
       await showAction(context, () => _library.openDirectory(game.appId));
+    } else if (action == 'validate-files') {
+      if (game.isRunning) {
+        ui.showAppFeedback(
+          context,
+          localeText.gameValidationExitFirst(game.name),
+          level: ui.MessageLevel.warning,
+        );
+        return;
+      }
+      final confirmed = await ui.AppDialogs.confirm(
+        context,
+        title: localeText.validateGameFiles,
+        message: localeText.gameValidationConfirmation(game.name),
+        confirmText: localeText.validateGameFiles,
+      );
+      if (confirmed != true || !mounted) return;
+      await showAction(context, () async {
+        try {
+          await widget.services.tasks.run(localeText.validateGameFiles, (
+            task,
+          ) async {
+            task.checkCancelled();
+            await _library.validateGameFiles(game.appId);
+          }, appId: game.appId);
+        } on GameValidationUnavailable catch (reason) {
+          if (!mounted) return;
+          ui.showAppFeedback(context, switch (reason) {
+            GameValidationUnavailable.running =>
+              localeText.gameValidationExitFirst(game.name),
+            GameValidationUnavailable.notInstalled =>
+              localeText.gameValidationNotInstalled(game.name),
+          }, level: ui.MessageLevel.warning);
+          return;
+        }
+        if (mounted) {
+          ui.showAppSuccess(
+            context,
+            localeText.gameValidationRequested(game.name),
+          );
+        }
+      });
     } else if (action == 'lan-send') {
       final session = await showLanTransferSendSheet(
         context,
@@ -723,6 +778,23 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     } else if (action == 'copy-id') {
       await Clipboard.setData(ClipboardData(text: '${game.appId}'));
+    } else if (action == 'copy-download-commands') {
+      await showAction(context, () async {
+        final commands = await _library.readLuaDownloadCommands(game.appId);
+        if (!mounted) return;
+        if (commands.isEmpty) {
+          ui.showAppFeedback(
+            context,
+            localeText.luaDownloadCommandsUnavailable,
+            level: ui.MessageLevel.warning,
+          );
+          return;
+        }
+        await Clipboard.setData(ClipboardData(text: commands));
+        if (mounted) {
+          ui.showAppSuccess(context, localeText.luaDownloadCommandsCopied);
+        }
+      });
     } else if (action == 'clear-manifests') {
       final accepted = await ui.showFlDialog<bool>(
         context: context,

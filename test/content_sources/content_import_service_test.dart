@@ -18,6 +18,9 @@ class _Library extends LibraryService {
     required super.settings,
     required this.steam,
     required this.lua,
+    super.uriOpener,
+    super.validationDelay,
+    super.processSnapshotReader,
   });
   final String steam;
   final String lua;
@@ -44,12 +47,17 @@ void main() {
   late _Library library;
   late SettingsStore settings;
   late ContentImportService importer;
+  late List<Uri> validationRequests;
+  Future<bool> Function(Uri uri)? onValidation;
 
-  ContentBundle bundle({bool withManifest = true}) => ContentBundle(
+  ContentBundle bundle({
+    bool withManifest = true,
+    String lua = 'addappid(440)\n',
+  }) => ContentBundle(
     appId: 440,
     lua: ContentArtifact(
       filename: '440.lua',
-      bytes: utf8.encode('addappid(440)\n'),
+      bytes: utf8.encode(lua),
       capability: ContentCapability.lua,
       sourceId: 'subscription:test',
     ),
@@ -81,11 +89,19 @@ void main() {
     final paths = AppPaths(p.join(directory.path, 'app'));
     await paths.initialize();
     settings = SettingsStore(paths);
+    validationRequests = [];
+    onValidation = null;
     library = _Library(
       paths: paths,
       settings: settings,
       steam: p.join(directory.path, 'Steam'),
       lua: p.join(directory.path, 'Lua'),
+      uriOpener: (uri) async {
+        validationRequests.add(uri);
+        return await onValidation?.call(uri) ?? true;
+      },
+      validationDelay: (_) async {},
+      processSnapshotReader: () async => [],
     );
     importer = ContentImportService(library: library);
   });
@@ -104,6 +120,7 @@ void main() {
       expect(preview.hasConflicts, isFalse);
       expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
       expect(library.scans, 0);
+      expect(validationRequests, isEmpty);
 
       final result = await importer.commit(preview);
       expect(result.written, hasLength(2));
@@ -196,6 +213,7 @@ void main() {
       expect(await oldLua.readAsString(), 'old Lua');
       expect(await oldManifest.readAsString(), 'old manifest');
       expect(library.scans, 0);
+      expect(validationRequests, isEmpty);
     },
   );
 
@@ -272,6 +290,18 @@ void main() {
   test(
     'cancellation after committing starts waits for a complete transaction',
     () async {
+      final oldLua = await write(
+        p.join(library.lua, '440.lua'),
+        'addappid(440)\nsetManifestid(441, "123")\n',
+      );
+      library.entries = [
+        GameEntry(
+          appId: 440,
+          name: 'Installed game',
+          luaPath: oldLua.path,
+          isInstalled: true,
+        ),
+      ];
       final progress = TaskProgress('during-commit', 'Import');
       final task = TaskContext(progress, () {});
       var writes = 0;
@@ -284,12 +314,17 @@ void main() {
         },
       );
       final result = await importer.commit(
-        await importer.preview(bundle()),
+        await importer.preview(
+          bundle(lua: 'addappid(440)\nsetManifestid(441, "456")\n'),
+        ),
+        overwrite: true,
         task: task,
       );
       expect(result.written, hasLength(2));
       expect(result.wroteLua, isTrue);
       expect(library.scans, 1);
+      expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
+      expect(validationRequests, isEmpty);
     },
   );
 
@@ -304,7 +339,7 @@ void main() {
       );
       final previous = await write(
         disabledPath,
-        'addappid(440) -- old disabled',
+        'addappid(440)\nsetManifestid(441, "123")\n',
       );
       library.entries = [
         GameEntry(
@@ -312,32 +347,42 @@ void main() {
           name: 'Disabled game',
           luaPath: disabledPath,
           luaEnabled: false,
+          isInstalled: true,
         ),
       ];
 
-      final preview = await importer.preview(bundle(withManifest: false));
+      const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
+      final preview = await importer.preview(
+        bundle(withManifest: false, lua: updatedLua),
+      );
       expect(preview.entries.single.path, disabledPath);
       expect(preview.hasConflicts, isTrue);
       final result = await importer.commit(preview, overwrite: true);
 
       expect(result.written, [disabledPath]);
-      expect(await previous.readAsString(), 'addappid(440)\n');
+      expect(await previous.readAsString(), updatedLua);
       expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
       expect(library.games.single.luaPath, disabledPath);
       expect(library.games.single.luaEnabled, isFalse);
       expect(library.scans, 1);
+      expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
+      expect(validationRequests, isEmpty);
     },
   );
 
   test(
     'a scan failure rolls files back and rescans to restore catalogue state',
     () async {
-      final oldLua = await write(
-        p.join(library.lua, '440.lua'),
-        'addappid(440) -- original',
-      );
+      const originalLua = 'addappid(440)\nsetManifestid(441, "123")\n';
+      const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
+      final oldLua = await write(p.join(library.lua, '440.lua'), originalLua);
       library.entries = [
-        GameEntry(appId: 440, name: 'Original game', luaPath: oldLua.path),
+        GameEntry(
+          appId: 440,
+          name: 'Original game',
+          luaPath: oldLua.path,
+          isInstalled: true,
+        ),
       ];
       var storedGame = await oldLua.readAsString();
       final observed = <String>[];
@@ -345,7 +390,12 @@ void main() {
         storedGame = await oldLua.readAsString();
         observed.add(storedGame);
         library.entries = [
-          GameEntry(appId: 440, name: storedGame, luaPath: oldLua.path),
+          GameEntry(
+            appId: 440,
+            name: storedGame,
+            luaPath: oldLua.path,
+            isInstalled: true,
+          ),
         ];
         if (library.scans == 1) {
           throw const FileSystemException('scan failed after catalogue update');
@@ -354,17 +404,152 @@ void main() {
 
       await expectLater(
         importer.commit(
-          await importer.preview(bundle(withManifest: false)),
+          await importer.preview(bundle(withManifest: false, lua: updatedLua)),
           overwrite: true,
         ),
         throwsA(isA<ContentImportException>()),
       );
 
-      expect(observed, ['addappid(440)\n', 'addappid(440) -- original']);
-      expect(await oldLua.readAsString(), 'addappid(440) -- original');
-      expect(storedGame, 'addappid(440) -- original');
-      expect(library.games.single.name, 'addappid(440) -- original');
+      expect(observed, [updatedLua, originalLua]);
+      expect(await oldLua.readAsString(), originalLua);
+      expect(storedGame, originalLua);
+      expect(library.games.single.name, originalLua);
       expect(library.scans, 2);
+      expect(validationRequests, isEmpty);
     },
   );
+
+  test(
+    'changed manifest requests Steam validation only after all files and scan commit',
+    () async {
+      final oldLua = await write(
+        p.join(library.lua, '440.lua'),
+        'addappid(440)\nsetManifestid(441, "123")\n',
+      );
+      library.entries = [
+        GameEntry(
+          appId: 440,
+          name: 'Installed game',
+          luaPath: oldLua.path,
+          isInstalled: true,
+        ),
+      ];
+      const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
+      onValidation = (uri) async {
+        expect(uri.toString(), 'steam://validate/440');
+        expect(library.scans, 1);
+        expect(await oldLua.readAsString(), updatedLua);
+        expect(
+          await File(
+            p.join(library.steam, 'depotcache', '441_123.manifest'),
+          ).exists(),
+          isTrue,
+        );
+        expect(
+          await directory
+              .list(recursive: true)
+              .where((entry) => entry.path.endsWith('.content-stage'))
+              .toList(),
+          isEmpty,
+        );
+        return true;
+      };
+
+      final result = await importer.commit(
+        await importer.preview(bundle(lua: updatedLua)),
+        overwrite: true,
+      );
+
+      expect(result.succeeded, isTrue);
+      expect(result.validationOutcome.status, LuaValidationStatus.requested);
+      expect(validationRequests, [Uri.parse('steam://validate/440')]);
+    },
+  );
+
+  for (final failByThrowing in [false, true]) {
+    test(
+      'validation ${failByThrowing ? 'exception' : 'rejection'} keeps the successful import',
+      () async {
+        final oldLua = await write(
+          p.join(library.lua, '440.lua'),
+          'addappid(440)\nsetManifestid(441, "123")\n',
+        );
+        library.entries = [
+          GameEntry(
+            appId: 440,
+            name: 'Installed game',
+            luaPath: oldLua.path,
+            isInstalled: true,
+          ),
+        ];
+        onValidation = (_) async {
+          if (failByThrowing) throw StateError('Steam URI unavailable');
+          return false;
+        };
+        const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
+
+        final result = await importer.commit(
+          await importer.preview(bundle(lua: updatedLua)),
+          overwrite: true,
+        );
+
+        expect(result.succeeded, isTrue);
+        expect(result.written, hasLength(2));
+        expect(result.validationOutcome.status, LuaValidationStatus.failed);
+        expect(result.validationOutcome.error, isNotNull);
+        expect(await oldLua.readAsString(), updatedLua);
+        expect(library.scans, 1);
+        expect(validationRequests, hasLength(1));
+        expect(
+          await File(result.backups[oldLua.path]!).readAsString(),
+          'addappid(440)\nsetManifestid(441, "123")\n',
+        );
+      },
+    );
+  }
+
+  test('same manifest with changed Lua formatting does not validate', () async {
+    final oldLua = await write(
+      p.join(library.lua, '440.lua'),
+      'addappid(440)\nsetManifestid(441, "123")\n',
+    );
+    library.entries = [
+      GameEntry(
+        appId: 440,
+        name: 'Installed game',
+        luaPath: oldLua.path,
+        isInstalled: true,
+      ),
+    ];
+    final result = await importer.commit(
+      await importer.preview(
+        bundle(lua: 'addappid(440) -- edited\nsetManifestid(441, \'123\')\n'),
+      ),
+      overwrite: true,
+    );
+
+    expect(result.succeeded, isTrue);
+    expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
+    expect(validationRequests, isEmpty);
+  });
+
+  test('changed manifest for an uninstalled game does not validate', () async {
+    final oldLua = await write(
+      p.join(library.lua, '440.lua'),
+      'addappid(440)\nsetManifestid(441, "123")\n',
+    );
+    library.entries = [
+      GameEntry(appId: 440, name: 'Not installed', luaPath: oldLua.path),
+    ];
+    final result = await importer.commit(
+      await importer.preview(
+        bundle(lua: 'addappid(440)\nsetManifestid(441, "456")\n'),
+      ),
+      overwrite: true,
+    );
+
+    expect(result.succeeded, isTrue);
+    expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
+    expect(validationRequests, isEmpty);
+  });
 }

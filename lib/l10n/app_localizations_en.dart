@@ -6931,4 +6931,61 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileRecoveryLegacy => 'Destination not recorded';
+
+  @override
+  String get openSteamConsole => 'Open Steam console';
+
+  @override
+  String get copyLuaDownloadCommands => 'Copy download commands';
+
+  @override
+  String get luaDownloadCommandsCopied =>
+      'Download commands copied. Paste them into the Steam console to run.';
+
+  @override
+  String get luaDownloadCommandsUnavailable =>
+      'This Lua has no valid manifest versions to generate download commands.';
+
+  @override
+  String get validateGameFiles => 'Verify game files';
+
+  @override
+  String gameValidationConfirmation(String gameName) {
+    return 'Ask Steam to verify the game files for $gameName. Steam will check files against the currently active manifests and download the required content, including shared runtimes when needed. View verification and download progress in Steam.';
+  }
+
+  @override
+  String gameValidationRequested(String gameName) {
+    return 'Game file verification requested for $gameName. View progress in Steam.';
+  }
+
+  @override
+  String gameValidationExitFirst(String gameName) {
+    return '$gameName is running. Exit the game before verifying its files.';
+  }
+
+  @override
+  String gameValidationNotInstalled(String gameName) {
+    return 'No local installation was found for $gameName. Its game files cannot be verified.';
+  }
+
+  @override
+  String luaValidationRequested(String gameName) {
+    return 'Lua saved for $gameName. Steam has been asked to verify game files against the current manifests. View progress in Steam.';
+  }
+
+  @override
+  String luaValidationSkippedRunning(String gameName) {
+    return 'Lua saved for $gameName. The game is running. After exiting, select Verify game files from its context menu.';
+  }
+
+  @override
+  String luaValidationSkippedKernelUnavailable(String gameName) {
+    return 'Lua saved for $gameName. Automatic verification was skipped because the kernel is not enabled. Enable the kernel, then select Verify game files from the game\'s context menu.';
+  }
+
+  @override
+  String luaValidationFailed(String gameName) {
+    return 'Lua saved for $gameName, but the Steam verification request failed. Retry with Verify game files in its context menu.';
+  }
 }
