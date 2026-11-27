@@ -39,7 +39,9 @@ class WindowCaptionState {
 
 /// The FlClash desktop caption bar, backed by window_manager.
 class WindowHeader extends StatefulWidget {
-  const WindowHeader({super.key});
+  const WindowHeader({super.key, this.leading});
+
+  final Widget? leading;
 
   @override
   State<WindowHeader> createState() => _WindowHeaderState();
@@ -145,6 +147,7 @@ class _WindowHeaderState extends State<WindowHeader> with WindowListener {
   Widget build(BuildContext context) {
     return _WindowHeaderBar(
       state: _state,
+      leading: widget.leading,
       onDragStart: _drag,
       onDoubleTap: _toggleMaximized,
       onPin: _togglePinned,
@@ -158,6 +161,7 @@ class _WindowHeaderState extends State<WindowHeader> with WindowListener {
 class _WindowHeaderBar extends StatelessWidget {
   const _WindowHeaderBar({
     required this.state,
+    this.leading,
     required this.onDragStart,
     required this.onDoubleTap,
     required this.onPin,
@@ -167,6 +171,7 @@ class _WindowHeaderBar extends StatelessWidget {
   });
 
   final WindowCaptionState state;
+  final Widget? leading;
   final Future<void> Function() onDragStart;
   final Future<void> Function() onDoubleTap;
   final Future<void> Function() onPin;
@@ -189,6 +194,13 @@ class _WindowHeaderBar extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onPanStart: (_) => unawaited(onDragStart()),
                 onDoubleTap: () => unawaited(onDoubleTap()),
+                child: Padding(
+                  padding: const EdgeInsets.only(
+                    left: 8,
+                    right: captionButtonWidth * 3 + windowHeaderHeight,
+                  ),
+                  child: Align(alignment: Alignment.centerLeft, child: leading),
+                ),
               ),
             ),
             Positioned(

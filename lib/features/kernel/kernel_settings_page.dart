@@ -18,7 +18,6 @@ import 'kernel_residual_sheet.dart';
 import 'kernel_manifest_settings_page.dart';
 import 'kernel_toml_channel_page.dart';
 import 'kernel_service.dart';
-import 'kernel_toml_sheet.dart';
 
 Future<void> showKernelPackagesSheet({
   required BuildContext context,
@@ -33,6 +32,36 @@ Future<void> showKernelPackagesSheet({
     steamProcess: steamProcess,
   ),
 );
+
+Future<bool?> showKernelUpdateSheet(
+  BuildContext context,
+  KernelUpdateInfo info,
+) {
+  final package = info.package;
+  String normalized(String version) =>
+      version.trim().replaceFirst(RegExp(r'^[vV]'), '');
+  final isCurrent =
+      info.localVersion != null &&
+      normalized(info.localVersion!) == normalized(package.version);
+  return ui.showModalSideSheet<bool>(
+    context: context,
+    builder: (sheetContext) => ui.UpdateReleaseSheet(
+      title: sheetContext.l10n.openSteamtoolCore,
+      version: package.version,
+      currentVersion: info.localVersion,
+      notes: package.releaseNotes,
+      releaseUrl: package.releaseUrl == null
+          ? null
+          : Uri.tryParse(package.releaseUrl!),
+      publishedAt: package.publishedAt,
+      isCurrent: isCurrent,
+      downloadLabel: isCurrent
+          ? sheetContext.l10n.updateReinstall
+          : sheetContext.l10n.downloadUpdate,
+      onDownload: () => Navigator.pop(sheetContext, true),
+    ),
+  );
+}
 
 Future<bool> showKernelSwitchConfirmation(
   BuildContext context,
@@ -104,7 +133,6 @@ class KernelSettingsPage extends StatefulWidget {
 
 class _KernelSettingsPageState extends State<KernelSettingsPage> {
   bool _busy = false;
-  KernelUpdateInfo? _updateInfo;
 
   KernelService get service => widget.service;
 
@@ -200,10 +228,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
 
   Future<void> _refresh() async {
     if (service.sourceMode == KernelSourceMode.local) return;
-    await _run(
-      context.l10n.refreshKernelReleases,
-      (task) => service.refresh(context: task),
-    );
+    await _checkForUpdate();
   }
 
   Future<void> _showAvailablePackages() async {
@@ -219,7 +244,6 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   Future<void> _setSourceMode(KernelSourceMode mode) async {
     if (service.sourceMode == mode || _busy) return;
     await service.setSourceMode(mode);
-    _updateInfo = null;
     if (mounted) setState(() {});
   }
 
@@ -261,11 +285,9 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     if (!mounted || info == null) return;
     await _markUpdateChecked();
     if (!mounted) return;
-    _updateInfo = info;
-    setState(() {});
-    if (!info.hasUpdate) {
-      ui.showAppFeedback(context, context.l10n.kernelNoUpdate);
-    }
+    final download = await showKernelUpdateSheet(context, info);
+    if (download != true || !mounted) return;
+    await _switch(info.package, confirm: false);
   }
 
   Future<void> _installOrUpdate() async {
@@ -273,25 +295,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
       await _import();
       return;
     }
-    final localeText = context.l10n;
-    final info = await _run(
-      localeText.checkKernelUpdate,
-      (task) => service.checkForUpdate(context: task),
-      announce: false,
-    );
-    if (!mounted || info == null) return;
-    await _markUpdateChecked();
-    if (!mounted) return;
-    _updateInfo = info;
-    final package = info.package;
-    if (!await showKernelSwitchConfirmation(
-      context,
-      package,
-      localeText.installOrUpdateKernel,
-    )) {
-      return;
-    }
-    await _switch(package, confirm: false);
+    await _checkForUpdate();
   }
 
   Future<void> _switch(KernelPackage package, {bool confirm = true}) async {
@@ -313,7 +317,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     if (!mounted || result == null) return;
     if (result.success) {
       ui.showAppSuccess(context, result.message);
-      await _checkForUpdate();
+      await _load();
     } else {
       _showError(result.message);
     }
@@ -382,36 +386,6 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
       requiresStoppedSteam: true,
     );
     if (mounted) setState(() {});
-  }
-
-  Future<void> _fetchToml() async {
-    final localeText = context.l10n;
-    final info = await _run(
-      localeText.kernelTomlPreviewTitle,
-      (_) => service.detectSteamDllInfo(),
-      announce: false,
-    );
-    if (!mounted) return;
-    if (info == null) {
-      ui.showAppError(context, localeText.selectYourSteamFolderInSettingsFirst);
-      return;
-    }
-    final proceed = await showKernelTomlPreviewSheet(
-      context: context,
-      info: info,
-    );
-    if (proceed != true || !mounted) return;
-    final results = await _run(
-      localeText.fetchSteamSignatures,
-      (task) => service.fetchTomlFiles(context: task, info: info),
-      announce: false,
-      requiresStoppedSteam: true,
-    );
-    if (!mounted || results == null) return;
-    if (results.every((result) => result.success)) {
-      ui.showAppSuccess(context, localeText.operationCompleted);
-    }
-    await showKernelTomlResultSheet(context: context, results: results);
   }
 
   Future<void> _uninstall() async {
@@ -552,11 +526,6 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
         installed.installed &&
         !_busy &&
         service.installMode == KernelInstallMode.steamDirectory;
-    final updateText = _updateInfo == null
-        ? null
-        : _updateInfo!.hasUpdate
-        ? localeText.kernelUpdateAvailable(_updateInfo!.package.version)
-        : localeText.kernelUpToDate;
     return ui.CommonScaffold(
       title: localeText.kernelManagement,
       isLoading: _busy,
@@ -742,11 +711,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
                         title: Text(localeText.installOrUpdateKernel),
-                        subtitle: Text(
-                          updateText ??
-                              (_updateInfo?.package.version ??
-                                  localeText.checkKernelUpdate),
-                        ),
+                        subtitle: Text(localeText.checkKernelUpdate),
                         onPressed: _busy ? null : _installOrUpdate,
                         trailing: const ui.GlyphIcon(
                           ui.AppGlyphs.chevronForward,
@@ -825,6 +790,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                 ),
               ),
               ui.DecorationListItem(
+                key: const ValueKey('steam-compatibility'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.connections),
                 title: Text(localeText.steamClientDataChannel),
                 subtitle: Text(
@@ -837,19 +803,11 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                         ui.buildAppPageRoute(
                           builder: (_) => KernelTomlChannelPage(
                             service: service,
+                            tasks: widget.tasks,
                             steamProcess: widget.steamProcess,
                           ),
                         ),
                       ),
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
-                title: Text(localeText.fetchSteamSignatures),
-                onPressed: _busy ? null : _fetchToml,
                 trailing: const ui.GlyphIcon(
                   ui.AppGlyphs.chevronForward,
                   size: 18,

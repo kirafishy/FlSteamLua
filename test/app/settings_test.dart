@@ -1,4 +1,5 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
@@ -13,10 +14,63 @@ import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
+import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
+import 'package:fl_steam_lua/platform/desktop/update_service.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+class _UpdateServices extends AppServices {
+  _UpdateServices(super.paths, {required String releaseVersion}) {
+    _preferences = PreferencesController(
+      paths: paths,
+      settings: settings,
+      library: library,
+      tasks: tasks,
+      updateFactory: (repository) => UpdateService(
+        repository: repository,
+        closeClient: true,
+        client: MockClient((request) async {
+          requests++;
+          return http.Response(
+            jsonEncode([
+              {
+                'tag_name': releaseVersion,
+                'body': 'Application release notes',
+                'created_at': '2026-11-27T00:00:00Z',
+                'assets': [
+                  {
+                    'name': 'FlSteamLua-windows-x64.zip',
+                    'size': 4,
+                    'browser_download_url':
+                        '$appGiteeRepository/releases/download/$releaseVersion/FlSteamLua-windows-x64.zip',
+                  },
+                ],
+              },
+            ]),
+            200,
+          );
+        }),
+      ),
+    );
+  }
+
+  late final PreferencesController _preferences;
+  var requests = 0;
+
+  @override
+  PreferencesController get preferences => _preferences;
+
+  @override
+  void dispose() {
+    super.preferences.dispose();
+    super.dispose();
+  }
+}
 
 void main() {
   late Directory directory;
@@ -31,6 +85,7 @@ void main() {
   });
 
   tearDown(() async {
+    if (services is _UpdateServices) await services.preferences.shutdown();
     services.dispose();
     await directory.delete(recursive: true);
   });
@@ -79,6 +134,58 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  Future<void> renderUpdate(
+    WidgetTester tester, {
+    required String releaseVersion,
+  }) async {
+    // Keep SettingsStore's write queue in the same async zone as the check.
+    await tester.runAsync(() async {
+      services.dispose();
+      services = _UpdateServices(
+        AppPaths(p.join(directory.path, 'app')),
+        releaseVersion: releaseVersion,
+      );
+    });
+    await tester.binding.setSurfaceSize(const Size(1200, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (_, child) => ui.StatusManager(child: child!),
+        home: AboutPage(services: services),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> checkApplicationUpdate(WidgetTester tester) async {
+    final preferences = services.preferences;
+    await tester.runAsync(() async {
+      final completed = Completer<void>();
+      void updateStateChanged() {
+        if (!preferences.isCheckingUpdate) completed.complete();
+      }
+
+      preferences.addListener(updateStateChanged);
+      try {
+        final row = tester.widget<ui.ListItem<void>>(
+          find.byKey(const ValueKey('check-update')),
+        );
+        row.onTap!();
+        expect(preferences.isCheckingUpdate, isTrue);
+        await completed.future.timeout(const Duration(seconds: 10));
+      } finally {
+        preferences.removeListener(updateStateChanged);
+      }
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(preferences.isCheckingUpdate, isFalse);
+    expect(preferences.updateError, isNull);
   }
 
   Future<void> reveal(WidgetTester tester, Finder finder) async {
@@ -485,6 +592,56 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('view-changelog-history')));
     await tester.pumpAndSettle();
     expect(find.byType(ChangelogHistorySheet), findsOneWidget);
+  });
+
+  for (final releaseVersion in ['v$appVersion', 'v0.0.1']) {
+    testWidgets(
+      'application update $releaseVersion shows feedback without a release sheet',
+      (tester) async {
+        await renderUpdate(tester, releaseVersion: releaseVersion);
+        await checkApplicationUpdate(tester);
+
+        expect((services as _UpdateServices).requests, 1);
+        expect(find.byType(ReleaseSheet), findsNothing);
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(
+          find.text(
+            localizationsFor('zh').youAreUsingTheLatestPublishedVersion,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('view-available-update')),
+          findsNothing,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets('application update opens details without adding an update row', (
+    tester,
+  ) async {
+    await renderUpdate(tester, releaseVersion: 'v99.0.0');
+    await checkApplicationUpdate(tester);
+
+    expect((services as _UpdateServices).requests, 1);
+    expect(find.byType(ReleaseSheet), findsOneWidget);
+    expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+    expect(find.text('Application release notes'), findsOneWidget);
+    final download = find.byKey(const ValueKey('download-update-sheet'));
+    expect(download, findsOneWidget);
+    expect(
+      tester.widget<ui.SideSheetHeaderButton>(download).onPressed,
+      isNotNull,
+    );
+    expect(find.byKey(const ValueKey('view-available-update')), findsNothing);
+
+    await popFrom(tester, find.byType(ReleaseSheet));
+    expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+    expect(find.byKey(const ValueKey('check-update')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view-available-update')), findsNothing);
+    expect((services as _UpdateServices).requests, 1);
   });
 
   testWidgets('update failure stays outside the rounded settings group', (

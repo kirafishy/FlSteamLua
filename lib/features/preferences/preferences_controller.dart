@@ -11,6 +11,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/startup_registration.dart';
 import '../../platform/desktop/update_service.dart';
+import '../cloud/cloud_service.dart';
 import '../library/kv1.dart';
 import '../library/library_service.dart';
 import '../library/lua_directories.dart';
@@ -35,6 +36,7 @@ class PreferencesController extends ChangeNotifier {
     PreferencesUpdateFactory? updateFactory,
     Future<void> Function()? libraryRefresh,
     this.kernelUpdateCheck,
+    this.cloudPluginUpdateCheck,
     this.keyCacheUpdateDue,
     this.watchFiles = true,
     bool? supportsStartup,
@@ -58,6 +60,7 @@ class PreferencesController extends ChangeNotifier {
   final bool supportsStartup;
   final bool watchFiles;
   final Future<void> Function()? kernelUpdateCheck;
+  final Future<CloudPluginRelease?> Function()? cloudPluginUpdateCheck;
   final Future<void> Function()? keyCacheUpdateDue;
   final StartupRegistration _startup;
   final PreferencesTimerFactory _periodic;
@@ -68,16 +71,20 @@ class PreferencesController extends ChangeNotifier {
   Timer? _refreshTimer;
   Timer? _updateTimer;
   Timer? _kernelUpdateTimer;
+  Timer? _cloudPluginUpdateTimer;
   Timer? _keyCacheTimer;
   Timer? _fileDebounce;
   Future<void>? _refreshWork;
   Future<void>? _keyCacheWork;
   Future<ApplicationRelease?>? _updateWork;
   Future<void>? _kernelUpdateWork;
+  Future<void>? _cloudPluginUpdateWork;
   String? _refreshSignature;
   String? _updateSignature;
   String? _updateRepository;
   String? _kernelUpdateSignature;
+  String? _cloudPluginUpdateSignature;
+  String? _cloudPluginUpdateRepository;
   bool? _keyCacheEnabled;
   String? _watchSignature;
   int _watchGeneration = 0;
@@ -88,6 +95,7 @@ class PreferencesController extends ChangeNotifier {
   bool? startupEnabled;
   bool? offlineEnabled;
   ApplicationRelease? updateRelease;
+  CloudPluginRelease? cloudPluginUpdateRelease;
   Object? updateError;
   DateTime? updateCheckedAt;
   Object? platformError;
@@ -98,6 +106,8 @@ class PreferencesController extends ChangeNotifier {
   bool get autoUpdateCheck => settings.get<bool>('autoCheckUpdates', true);
   bool get autoKernelUpdateCheck =>
       settings.get<bool>('autoCheckKernelUpdate', true);
+  bool get autoCloudPluginUpdateCheck =>
+      settings.get<bool>('autoCheckCloudPluginUpdate', true);
   bool get autoKeyCacheUpdate =>
       settings.get<bool>('autoUpdateKeyCache', false);
   int get refreshSeconds => settings.get<int>('libraryRefreshSeconds', 30);
@@ -105,6 +115,12 @@ class PreferencesController extends ChangeNotifier {
       settings.get<int>('appUpdateIntervalSeconds', 86400);
   int get kernelUpdateIntervalSeconds =>
       settings.get<int>('kernelUpdateIntervalSeconds', 86400);
+  int get cloudPluginUpdateIntervalSeconds =>
+      settings.get<int>('cloudPluginUpdateIntervalSeconds', 86400);
+  String get _cloudPluginRepository => settings.get<String>(
+    'cloudPluginRepository',
+    cloudPluginDefaultRepository,
+  );
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -131,6 +147,9 @@ class PreferencesController extends ChangeNotifier {
   Future<void> setAutoKernelUpdateCheck(bool enabled) =>
       settings.set('autoCheckKernelUpdate', enabled);
 
+  Future<void> setAutoCloudPluginUpdateCheck(bool enabled) =>
+      settings.set('autoCheckCloudPluginUpdate', enabled);
+
   Future<void> setAppUpdateIntervalSeconds(int seconds) {
     if (seconds < 3600 || seconds > 30 * 86400) {
       throw ArgumentError.value(seconds, 'seconds', 'Use 1 hour to 30 days');
@@ -143,6 +162,13 @@ class PreferencesController extends ChangeNotifier {
       throw ArgumentError.value(seconds, 'seconds', 'Use 1 hour to 30 days');
     }
     return settings.set('kernelUpdateIntervalSeconds', seconds);
+  }
+
+  Future<void> setCloudPluginUpdateIntervalSeconds(int seconds) {
+    if (seconds < 3600 || seconds > 30 * 86400) {
+      throw ArgumentError.value(seconds, 'seconds', 'Use 1 hour to 30 days');
+    }
+    return settings.set('cloudPluginUpdateIntervalSeconds', seconds);
   }
 
   Future<void> setAutoKeyCacheUpdate(bool enabled) =>
@@ -201,6 +227,30 @@ class PreferencesController extends ChangeNotifier {
         _launch(_checkKernelUpdateIfDue);
         _kernelUpdateTimer = _periodic(interval, (_) {
           _launch(_checkKernelUpdateIfDue);
+        });
+      }
+    }
+    final cloudRepository = _cloudPluginRepository;
+    final cloudRepositoryChanged =
+        _cloudPluginUpdateRepository != null &&
+        _cloudPluginUpdateRepository != cloudRepository;
+    _cloudPluginUpdateRepository = cloudRepository;
+    final cloudPluginUpdate =
+        '$autoCloudPluginUpdateCheck:$cloudPluginUpdateIntervalSeconds:$cloudRepository';
+    if (_cloudPluginUpdateSignature != cloudPluginUpdate) {
+      _cloudPluginUpdateSignature = cloudPluginUpdate;
+      _cloudPluginUpdateTimer?.cancel();
+      _cloudPluginUpdateTimer = null;
+      if (!autoCloudPluginUpdateCheck || cloudRepositoryChanged) {
+        cloudPluginUpdateRelease = null;
+      }
+      if (autoCloudPluginUpdateCheck && cloudPluginUpdateCheck != null) {
+        final interval = Duration(seconds: cloudPluginUpdateIntervalSeconds);
+        _launch(
+          () => _checkCloudPluginUpdateIfDue(force: cloudRepositoryChanged),
+        );
+        _cloudPluginUpdateTimer = _periodic(interval, (_) {
+          _launch(_checkCloudPluginUpdateIfDue);
         });
       }
     }
@@ -392,6 +442,48 @@ class PreferencesController extends ChangeNotifier {
     }
   }
 
+  Future<void> _checkCloudPluginUpdateIfDue({bool force = false}) {
+    if (_stopping ||
+        !autoCloudPluginUpdateCheck ||
+        cloudPluginUpdateCheck == null ||
+        (!force &&
+            !_checkDue(
+              'cloudPluginUpdateLastCheckAt',
+              Duration(seconds: cloudPluginUpdateIntervalSeconds),
+            ))) {
+      return Future.value();
+    }
+    final repository = _cloudPluginRepository;
+    return _cloudPluginUpdateWork ??= _runCloudPluginUpdateCheck(repository)
+        .whenComplete(() {
+          _cloudPluginUpdateWork = null;
+          if (!_stopping &&
+              autoCloudPluginUpdateCheck &&
+              _cloudPluginRepository != repository) {
+            _launch(() => _checkCloudPluginUpdateIfDue(force: true));
+          }
+        });
+  }
+
+  Future<void> _runCloudPluginUpdateCheck(String repository) async {
+    try {
+      final release = await cloudPluginUpdateCheck!();
+      if (!_stopping &&
+          autoCloudPluginUpdateCheck &&
+          _cloudPluginRepository == repository) {
+        cloudPluginUpdateRelease = release;
+        _emit();
+      }
+    } finally {
+      if (_cloudPluginRepository == repository) {
+        await settings.set(
+          'cloudPluginUpdateLastCheckAt',
+          DateTime.now().toUtc().toIso8601String(),
+        );
+      }
+    }
+  }
+
   Future<ApplicationRelease?> _checkUpdates(String repository) async {
     final service = _updateFactory(repository);
     try {
@@ -526,6 +618,7 @@ class PreferencesController extends ChangeNotifier {
     _refreshTimer?.cancel();
     _updateTimer?.cancel();
     _kernelUpdateTimer?.cancel();
+    _cloudPluginUpdateTimer?.cancel();
     _keyCacheTimer?.cancel();
     _fileDebounce?.cancel();
     _watchGeneration++;
@@ -548,6 +641,11 @@ class PreferencesController extends ChangeNotifier {
       await _kernelUpdateWork;
     } catch (_) {
       /* Kernel service retains the update state and error. */
+    }
+    try {
+      await _cloudPluginUpdateWork;
+    } catch (_) {
+      /* Background state and task retain errors. */
     }
     try {
       await _refreshWork;

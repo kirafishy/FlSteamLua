@@ -55,7 +55,7 @@ void main() {
   });
 
   test(
-    'pin updates remove duplicates, unpin keeps records and backup',
+    'pin updates remove duplicates and unpin keeps records without history backups',
     () async {
       final lua = File(p.join(temp.path, '50.lua'));
       await lua.writeAsString(
@@ -72,7 +72,7 @@ void main() {
       expect(pinned, contains('-- keep me'));
       await service.unpinManifests(game);
       expect(await lua.readAsString(), contains('--setManifestid(71,'));
-      expect(await paths.directory('backups/lua').list().length, 2);
+      expect(await paths.directory('backups/lua').exists(), isFalse);
     },
   );
 

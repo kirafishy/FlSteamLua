@@ -66,6 +66,21 @@ the FlSteamLua maintained fork.
 
 ## Native and protocol references
 
+Steam compatibility generation adapts the PE indexes, string anchors and
+call-relation rules in [steam-monitor](https://github.com/huanyuejue/steam-monitor/tree/286a417a223574899bdc43d609e6d78521528d4d),
+specifically `tools/resolve_patterns.py`, `tools/resolve_ipc.py` and the PE reader
+in `tools/migrate_patterns.py`. The Dart implementation runs in an isolate and
+requires no Python installation. It generates signatures from the current DLL
+after resolving each target, rather than scanning signatures from a past build.
+
+Two adaptations differ from that pinned generator: `DepotLicenseGate` uses the
+unique entry-byte rule documented in its `docs/pipeline.md`, with a `.pdata`
+entry check, rather than the Capstone-based call-graph rule. IPC locates the
+same RTTI/vtable slots, then reads the two verified four-byte append constants
+from each wrapper instead of using the upstream stable/beta constant tables.
+Unsupported or ambiguous code is rejected. Existing `FindOrCreateKey` and
+`ReadAsBinary` consumer names share their corresponding `KeyValues_` results.
+
 - SteamAchievementManager supplies the native achievement interface reference;
   its zlib text is preserved separately.
 - SteamKit2 supplies protocol references under LGPL 2.1. The retained license

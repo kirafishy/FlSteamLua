@@ -154,6 +154,12 @@ void main() {
       overwrite: true,
     );
     expect(result.backups.keys, containsAll([oldLua.path, oldManifest.path]));
+    final recoverable = await library.fileRecovery.backups(appId: 440);
+    expect(
+      recoverable.map((entry) => entry.targetPath),
+      containsAll([oldLua.path, oldManifest.path]),
+    );
+    expect(recoverable.every((entry) => entry.digest != null), isTrue);
     expect(await File(result.backups[oldLua.path]!).readAsString(), 'old Lua');
     expect(
       await File(result.backups[oldManifest.path]!).readAsString(),

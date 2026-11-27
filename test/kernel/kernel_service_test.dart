@@ -1168,6 +1168,71 @@ void main() {
   });
 
   test(
+    'Gitee update selects a newer release ahead of a cached official package',
+    () async {
+      final oldZip = await File(
+        await zip('cached-release.zip', {'OpenSteamTool.dll': 'old core'}),
+      ).readAsBytes();
+      await File(p.join(steam.path, 'OpenSteamTool.dll')).writeAsBytes([
+        255,
+        255,
+        255,
+        255,
+        0,
+        0,
+        0,
+        0,
+        ...ascii.encode('1.5.5.5'),
+        0,
+      ]);
+      var tags = ['v1.5.5.5'];
+      service.dispose();
+      service = KernelService(
+        paths: paths,
+        settings: settings,
+        isSteamRunning: () async => false,
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('.zip')) {
+            return http.Response.bytes(oldZip, 200);
+          }
+          expect(request.url.path, '/LoyDgIk/OpenSteamTool/releases');
+          return http.Response(
+            '''
+<div class="releases-layout">
+${tags.map((tag) => '''
+  <div class="release-tag-item" data-tag="$tag">
+    <textarea>Announcement for $tag</textarea>
+    <div class="releases-download-list"><div class="item">
+      <a href="/LoyDgIk/OpenSteamTool/releases/download/$tag/OpenSteamTool-Release.zip">OpenSteamTool-Release.zip</a>
+    </div></div>
+  </div>''').join()}
+</div>''',
+            200,
+            headers: {'content-type': 'text/html; charset=utf-8'},
+          );
+        }),
+      );
+      final old = (await service.refresh()).single;
+      final cached = await service.download(old);
+      expect(cached.importedAt, isNotNull);
+      tags = ['v1.5.5.6', 'v1.5.5.5'];
+
+      final update = await service.checkForUpdate();
+      expect(update!.localVersion, '1.5.5.5');
+      expect(update.package.version, 'v1.5.5.6');
+      expect(update.package.releaseNotes, 'Announcement for v1.5.5.6');
+      expect(update.hasUpdate, isTrue);
+      expect(service.packages.first.version, 'v1.5.5.6');
+      expect(service.isCached(service.packages.last), isTrue);
+      expect(await File(cached.zipPath!).readAsBytes(), oldZip);
+
+      // All four components are numeric; an out-of-order feed must not win.
+      tags = ['v1.5.5.6', 'v1.5.5.10', 'v1.5.5.5'];
+      expect((await service.checkForUpdate())!.package.version, 'v1.5.5.10');
+    },
+  );
+
+  test(
     'release network failure leaves cached packages and explicit warning',
     () async {
       final local = await importFull('local.zip', 'one');

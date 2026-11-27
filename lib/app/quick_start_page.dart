@@ -20,6 +20,7 @@ import '../features/network/network_settings_page.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
+import 'app_window_header.dart';
 import 'library_page.dart' show importLibraryFiles;
 import 'settings_page.dart' show SteamFilesPage;
 import 'theme_settings_page.dart';
@@ -35,7 +36,7 @@ class QuickStartWindow extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     body: Column(
       children: [
-        const ui.WindowHeader(),
+        AppWindowHeader(services: services),
         Expanded(
           child: Navigator(
             onGenerateRoute: (_) => MaterialPageRoute<void>(

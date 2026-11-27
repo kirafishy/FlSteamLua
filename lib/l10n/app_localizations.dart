@@ -98,6 +98,90 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @captionStatusChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking components'**
+  String get captionStatusChecking;
+
+  /// No description provided for @captionStatusReadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Component check failed'**
+  String get captionStatusReadFailed;
+
+  /// No description provided for @captionKernelDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Core: {status}'**
+  String captionKernelDetails(String status);
+
+  /// No description provided for @captionCloudDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud-save plugin: {status}'**
+  String captionCloudDetails(String status);
+
+  /// No description provided for @v38Configuration.
+  ///
+  /// In en, this message translates to:
+  /// **'V38 configuration'**
+  String get v38Configuration;
+
+  /// No description provided for @v38ConfigurationFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration file'**
+  String get v38ConfigurationFile;
+
+  /// No description provided for @v38UseCurrentAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Write current Steam account'**
+  String get v38UseCurrentAccount;
+
+  /// No description provided for @v38WriteAccountOnInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Write current Steam user information'**
+  String get v38WriteAccountOnInstall;
+
+  /// No description provided for @v38AccountWriteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Writes the nickname to account_name and SteamID64 to account_steamid in configs.user.ini.'**
+  String get v38AccountWriteHint;
+
+  /// No description provided for @v38AccountWritten.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Steam user information written'**
+  String get v38AccountWritten;
+
+  /// No description provided for @v38ConfigurationSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'V38 configuration saved'**
+  String get v38ConfigurationSaved;
+
+  /// No description provided for @v38NoConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'No V38 configuration files found'**
+  String get v38NoConfiguration;
+
+  /// No description provided for @v38NoConfigurationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This installation does not include configs.user.ini or configs.app.ini.'**
+  String get v38NoConfigurationHint;
+
+  /// No description provided for @v38NoUserConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'This installation plan has no writable configs.user.ini.'**
+  String get v38NoUserConfiguration;
+
   /// No description provided for @cloudCleanupScanHint.
   ///
   /// In en, this message translates to:
@@ -1891,7 +1975,7 @@ abstract class AppLocalizations {
   /// No description provided for @chooseSeparateStorageFolder.
   ///
   /// In en, this message translates to:
-  /// **'Choose a folder that is not inside the current storage folder.'**
+  /// **'Choose a folder that does not overlap any storage location.'**
   String get chooseSeparateStorageFolder;
 
   /// No description provided for @chooseEmptyStorageFolder.
@@ -2405,12 +2489,6 @@ abstract class AppLocalizations {
   /// **'Loaded by OpenSteamTool inside Steam to redirect cloud saves for added games.'**
   String get cloudRedirectPluginDescription;
 
-  /// No description provided for @kernelIntegration.
-  ///
-  /// In en, this message translates to:
-  /// **'Kernel integration'**
-  String get kernelIntegration;
-
   /// No description provided for @openSteamtoolCore.
   ///
   /// In en, this message translates to:
@@ -2541,7 +2619,7 @@ abstract class AppLocalizations {
   /// No description provided for @fetchSteamSignatures.
   ///
   /// In en, this message translates to:
-  /// **'Fetch Steam signatures'**
+  /// **'Download compatibility data'**
   String get fetchSteamSignatures;
 
   /// No description provided for @uninstall.
@@ -2639,6 +2717,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Switch and recovery backups'**
   String get switchAndRecoveryBackups;
+
+  /// No description provided for @kernelOperationBackups.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel operation backups'**
+  String get kernelOperationBackups;
+
+  /// No description provided for @operationBackupRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore operation backups'**
+  String get operationBackupRecovery;
+
+  /// No description provided for @recoverLuaAndImports.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua edits and imported files'**
+  String get recoverLuaAndImports;
+
+  /// No description provided for @recoverKernelCleanupAndMigration.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel cleanup and installation migration'**
+  String get recoverKernelCleanupAndMigration;
+
+  /// No description provided for @recoverCloudPluginAndMigration.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud plugin and save migration'**
+  String get recoverCloudPluginAndMigration;
+
+  /// No description provided for @kernelBackupRetention.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup retention'**
+  String get kernelBackupRetention;
+
+  /// No description provided for @kernelBackupKeepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the latest {count} backups'**
+  String kernelBackupKeepCount(int count);
+
+  /// No description provided for @kernelBackupRetentionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Old backups are removed after a successful kernel operation. Backups from failed or interrupted operations are kept separately until you delete them.'**
+  String get kernelBackupRetentionDescription;
+
+  /// No description provided for @kernelBackupRetentionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Retention saved. Excess backups will be removed after the next successful kernel operation.'**
+  String get kernelBackupRetentionSaved;
+
+  /// No description provided for @kernelBackupPrune.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove excess backups'**
+  String get kernelBackupPrune;
+
+  /// No description provided for @kernelBackupPruneConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the latest {count} ordinary backups and delete older ones? Protected backups will be kept.'**
+  String kernelBackupPruneConfirmation(int count);
+
+  /// No description provided for @kernelBackupPruned.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} excess backups.'**
+  String kernelBackupPruned(int count);
+
+  /// No description provided for @kernelBackupDeleteConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this backup permanently? It will no longer be available for recovery.'**
+  String get kernelBackupDeleteConfirmation;
+
+  /// No description provided for @kernelBackupProtected.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected recovery backup'**
+  String get kernelBackupProtected;
+
+  /// No description provided for @kernelBackupCleanupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The kernel operation completed, but old backups could not be cleaned up: {error}'**
+  String kernelBackupCleanupFailed(String error);
 
   /// No description provided for @aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling.
   ///
@@ -4522,6 +4690,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Kernel update interval'**
   String get kernelUpdateCheckInterval;
+
+  /// No description provided for @checkForCloudPluginUpdatesAutomatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for cloud save plugin updates automatically'**
+  String get checkForCloudPluginUpdatesAutomatically;
+
+  /// No description provided for @cloudPluginUpdateCheckInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud save plugin update interval'**
+  String get cloudPluginUpdateCheckInterval;
+
+  /// No description provided for @checkCloudPluginUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Check cloud save plugin updates'**
+  String get checkCloudPluginUpdate;
+
+  /// No description provided for @cloudPluginUpdateNotification.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud save plugin {version} is available'**
+  String cloudPluginUpdateNotification(String version);
 
   /// No description provided for @everyHour.
   ///
@@ -6493,6 +6685,30 @@ abstract class AppLocalizations {
   /// **'Download update'**
   String get downloadUpdate;
 
+  /// No description provided for @updateLatestInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest version installed'**
+  String get updateLatestInstalled;
+
+  /// No description provided for @updateReinstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and reinstall'**
+  String get updateReinstall;
+
+  /// No description provided for @updateLatestVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest version: {version}'**
+  String updateLatestVersion(String version);
+
+  /// No description provided for @updateCurrentVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed version: {version}'**
+  String updateCurrentVersion(String version);
+
   /// No description provided for @downloadApplicationUpdate.
   ///
   /// In en, this message translates to:
@@ -7946,8 +8162,32 @@ abstract class AppLocalizations {
   /// No description provided for @steamClientDataChannel.
   ///
   /// In en, this message translates to:
-  /// **'Steam client data channel'**
+  /// **'Steam compatibility'**
   String get steamClientDataChannel;
+
+  /// No description provided for @steamCompatibilityDataSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Data source'**
+  String get steamCompatibilityDataSource;
+
+  /// No description provided for @steamCompatibilityActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Compatibility data'**
+  String get steamCompatibilityActions;
+
+  /// No description provided for @steamCompatibilityDetectVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect Steam version'**
+  String get steamCompatibilityDetectVersion;
+
+  /// No description provided for @steamCompatibilityDownloadDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Download configuration for the current Steam version from the saved data source.'**
+  String get steamCompatibilityDownloadDescription;
 
   /// No description provided for @channelRepository.
   ///
@@ -7994,25 +8234,25 @@ abstract class AppLocalizations {
   /// No description provided for @localTemporaryBuild.
   ///
   /// In en, this message translates to:
-  /// **'Local emergency build'**
+  /// **'Generate compatibility data locally'**
   String get localTemporaryBuild;
 
   /// No description provided for @localTemporaryBuildDescription.
   ///
   /// In en, this message translates to:
-  /// **'Scan the current Steam files using bundled signatures and write temporary metadata only when matches are complete. Unknown builds may not be supported.'**
+  /// **'When online data is unavailable, scan local Steam files to generate compatibility configuration. Unknown versions may not match completely.'**
   String get localTemporaryBuildDescription;
 
   /// No description provided for @localBuildTitle.
   ///
   /// In en, this message translates to:
-  /// **'Local emergency build'**
+  /// **'Generate compatibility data locally'**
   String get localBuildTitle;
 
   /// No description provided for @localBuildIdleDescription.
   ///
   /// In en, this message translates to:
-  /// **'Read the installed Steam DLLs and generate temporary signature files for this exact Steam build.'**
+  /// **'Read local Steam files and generate compatibility data for the current version.'**
   String get localBuildIdleDescription;
 
   /// No description provided for @localBuildSteamDlls.
@@ -8092,13 +8332,13 @@ abstract class AppLocalizations {
   /// No description provided for @localBuildStart.
   ///
   /// In en, this message translates to:
-  /// **'Start build'**
+  /// **'Start generating'**
   String get localBuildStart;
 
   /// No description provided for @localBuildRestart.
   ///
   /// In en, this message translates to:
-  /// **'Build again'**
+  /// **'Generate again'**
   String get localBuildRestart;
 
   /// No description provided for @localBuildLog.
@@ -8302,7 +8542,7 @@ abstract class AppLocalizations {
   /// No description provided for @kernelTomlPreviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Fetch Steam signatures'**
+  /// **'Download compatibility data'**
   String get kernelTomlPreviewTitle;
 
   /// No description provided for @kernelBuildId.
@@ -8326,25 +8566,25 @@ abstract class AppLocalizations {
   /// No description provided for @kernelTomlFiles.
   ///
   /// In en, this message translates to:
-  /// **'Signatures to fetch'**
+  /// **'Compatibility files to download'**
   String get kernelTomlFiles;
 
   /// No description provided for @kernelStartFetch.
   ///
   /// In en, this message translates to:
-  /// **'Start fetching'**
+  /// **'Start download'**
   String get kernelStartFetch;
 
   /// No description provided for @kernelTomlResults.
   ///
   /// In en, this message translates to:
-  /// **'Signature results'**
+  /// **'Compatibility download results'**
   String get kernelTomlResults;
 
   /// No description provided for @kernelTomlReady.
   ///
   /// In en, this message translates to:
-  /// **'Fetched'**
+  /// **'Downloaded'**
   String get kernelTomlReady;
 
   /// No description provided for @kernelTomlNoUpstream.
@@ -9328,7 +9568,7 @@ abstract class AppLocalizations {
   /// No description provided for @kernelChannelDescription.
   ///
   /// In en, this message translates to:
-  /// **'Saving updates both the core automatic source and manual downloads. Existing cached files remain in use; new build fingerprints use this source on the next Steam startup.'**
+  /// **'After saving, both automatic core retrieval and manual downloads use this data source. Existing cached files remain in use.'**
   String get kernelChannelDescription;
 
   /// No description provided for @onlineFixRealAppIdDescription.
@@ -10158,12 +10398,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pending Steam restart'**
   String get cloudPendingRestart;
-
-  /// No description provided for @cloudCoreReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Core files ready'**
-  String get cloudCoreReady;
 
   /// No description provided for @cloudCoreMissing.
   ///
@@ -11920,6 +12154,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'File tokens'**
   String get cloudFileTokens;
+
+  /// No description provided for @cloudRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud and plugin recovery'**
+  String get cloudRecoveryTitle;
+
+  /// No description provided for @cloudMigrationBackups.
+  ///
+  /// In en, this message translates to:
+  /// **'Migration replacement backups'**
+  String get cloudMigrationBackups;
+
+  /// No description provided for @cloudPluginBackups.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin recovery backups'**
+  String get cloudPluginBackups;
+
+  /// No description provided for @cloudRecoveryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recovery backups'**
+  String get cloudRecoveryEmpty;
+
+  /// No description provided for @cloudRecoveryRemoveFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore absence (delete the current file)'**
+  String get cloudRecoveryRemoveFile;
+
+  /// No description provided for @cloudMigrationRecoveryScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore only the listed files to the recorded storage target. Other migrated files are kept. Current contents are backed up first so this recovery can be undone from this list.'**
+  String get cloudMigrationRecoveryScope;
+
+  /// No description provided for @cloudPluginRecoveryScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the plugin file, its installation record and enabled state. Current storage selection and credentials are preserved. The current plugin state is backed up first.'**
+  String get cloudPluginRecoveryScope;
+
+  /// No description provided for @cloudRecoveryLegacyPlugin.
+  ///
+  /// In en, this message translates to:
+  /// **'This older DLL backup has no recorded installation path or version. Restore it to the current plugin path below? The installation record will be cleared and the plugin kept disabled until you review and enable it.'**
+  String get cloudRecoveryLegacyPlugin;
+
+  /// No description provided for @kernelRecoveryHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel data recovery'**
+  String get kernelRecoveryHistory;
+
+  /// No description provided for @kernelRecoveryResidual.
+  ///
+  /// In en, this message translates to:
+  /// **'Residual cleanup backup'**
+  String get kernelRecoveryResidual;
+
+  /// No description provided for @kernelRecoveryInstallation.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation target backup'**
+  String get kernelRecoveryInstallation;
+
+  /// No description provided for @kernelRecoveryBeforeRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before recovery'**
+  String get kernelRecoveryBeforeRestore;
+
+  /// No description provided for @kernelRecoveryRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore kernel data'**
+  String get kernelRecoveryRestore;
+
+  /// No description provided for @kernelRecoveryChooseTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Select recovery target'**
+  String get kernelRecoveryChooseTarget;
+
+  /// No description provided for @kernelRecoveryOldBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'This older backup does not record its original directory. Select the target and review the affected files.'**
+  String get kernelRecoveryOldBackup;
+
+  /// No description provided for @kernelRecoveryConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery replaces the files or directories listed below and saves their current contents first. Steam must be stopped. Installation backups restore only the listed data without changing the installation mode.'**
+  String get kernelRecoveryConfirmation;
+
+  /// No description provided for @kernelRecoveryAffectedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Paths to restore or replace'**
+  String get kernelRecoveryAffectedFiles;
+
+  /// No description provided for @kernelRecoveryInvalidBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup contents or paths are invalid and cannot be restored.'**
+  String get kernelRecoveryInvalidBackup;
+
+  /// No description provided for @kernelRecoveryTargetMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup target does not match the configured Steam or kernel directory. Check the installation directory first.'**
+  String get kernelRecoveryTargetMismatch;
+
+  /// No description provided for @kernelRecoveryTargetChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup or target files changed after the preview. Preview the recovery again.'**
+  String get kernelRecoveryTargetChanged;
+
+  /// No description provided for @kernelRecoveryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup contains no files to restore.'**
+  String get kernelRecoveryEmpty;
+
+  /// No description provided for @fileRecoveryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua and imported-file backups'**
+  String get fileRecoveryTitle;
+
+  /// No description provided for @fileRecoveryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No content backups'**
+  String get fileRecoveryEmpty;
+
+  /// No description provided for @fileRecoveryChooseTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose recovery destination'**
+  String get fileRecoveryChooseTarget;
+
+  /// No description provided for @fileRecoveryMissingTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the original destination before restoring'**
+  String get fileRecoveryMissingTarget;
+
+  /// No description provided for @fileRecoverySource.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup file'**
+  String get fileRecoverySource;
+
+  /// No description provided for @fileRecoveryTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery destination'**
+  String get fileRecoveryTarget;
+
+  /// No description provided for @fileRecoveryRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore file backup'**
+  String get fileRecoveryRestore;
+
+  /// No description provided for @fileRecoveryRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'File restored and library refreshed.'**
+  String get fileRecoveryRestored;
+
+  /// No description provided for @fileRecoveryRestoreConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this file to the destination below? The current file will be backed up before replacement. Steam must be closed.'**
+  String get fileRecoveryRestoreConfirmation;
+
+  /// No description provided for @fileRecoveryLuaEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Before editing Lua'**
+  String get fileRecoveryLuaEdit;
+
+  /// No description provided for @fileRecoveryContentImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Before importing content'**
+  String get fileRecoveryContentImport;
+
+  /// No description provided for @fileRecoveryBeforeRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Before recovery'**
+  String get fileRecoveryBeforeRestore;
+
+  /// No description provided for @fileRecoveryLuaTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Before changing Lua content'**
+  String get fileRecoveryLuaTools;
+
+  /// No description provided for @fileRecoveryDlcAnalysis.
+  ///
+  /// In en, this message translates to:
+  /// **'Before adding DLC'**
+  String get fileRecoveryDlcAnalysis;
+
+  /// No description provided for @fileRecoveryLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination not recorded'**
+  String get fileRecoveryLegacy;
 }
 
 class _AppLocalizationsDelegate

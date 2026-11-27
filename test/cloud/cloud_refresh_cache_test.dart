@@ -110,6 +110,61 @@ void main() {
     expect(remote.requests, ['', '123', '', '123']);
   });
 
+  for (final browseOtherStorage in [false, true]) {
+    test(
+      'single-game refresh preserves other cache games while browsing ${browseOtherStorage ? 'another' : 'active'} storage',
+      () async {
+        final cacheRoot = p.join(
+          settings.steamPath,
+          'cloud_redirect',
+          'storage',
+          '123',
+        );
+        for (final appId in [440, 730]) {
+          final file = File(p.join(cacheRoot, '$appId', 'slot'));
+          await file.parent.create(recursive: true);
+          await file.writeAsString('save');
+        }
+        if (browseOtherStorage) {
+          final other = await service.saveStorage(
+            name: 'Other',
+            kind: 's3',
+            values: {...configuration, 'bucket': 'other'},
+          );
+          await service.browseStorage(other.id);
+          expect(service.browsingStorageId, isNot(service.activeStorageId));
+        } else {
+          await service.refresh();
+        }
+        expect(
+          service.saves.where(
+            (save) => save.location == CloudSaveLocation.cache,
+          ),
+          hasLength(2),
+        );
+
+        final removed = Directory(p.join(cacheRoot, '440'));
+        await removed.delete(recursive: true);
+        await service.refresh(appId: 440);
+        final requests = remote.requests.length;
+        await service.refreshIfNeeded();
+
+        expect(remote.requests, hasLength(requests));
+        final cache = service.saves
+            .where((save) => save.location == CloudSaveLocation.cache)
+            .toList();
+        expect(cache.map((save) => save.appId), [730]);
+        expect(cache.single.storageId, service.activeStorageId);
+        expect(
+          service.saves
+              .where((save) => save.isRemote)
+              .map((save) => save.appId),
+          unorderedEquals([440, 730]),
+        );
+      },
+    );
+  }
+
   test('concurrent refreshes share one pending inventory request', () async {
     remote.gate = Completer<void>();
     final first = service.refreshIfNeeded();

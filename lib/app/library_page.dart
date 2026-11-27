@@ -677,7 +677,11 @@ class _LibraryPageState extends State<LibraryPage> {
     } else if (action == 'edit') {
       await Navigator.of(context).push(
         ui.buildAppPageRoute(
-          builder: (_) => LuaEditorPage(library: _library, game: game),
+          builder: (_) => LuaEditorPage(
+            library: _library,
+            game: game,
+            tasks: widget.services.tasks,
+          ),
         ),
       );
       if (mounted) await _library.scan();

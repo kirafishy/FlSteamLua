@@ -27,6 +27,7 @@ import '../../platform/windows/dedicated_steam_launcher.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../kernel/kernel_models.dart';
 import 'kv1.dart';
+import 'file_recovery.dart';
 import 'lua_directories.dart';
 import 'process_observer.dart';
 import 'steam_update_config.dart';
@@ -99,6 +100,7 @@ class LibraryService extends ChangeNotifier {
            DedicatedSteamLauncher(executable: Platform.resolvedExecutable);
 
   final AppPaths paths;
+  late final FileRecoveryStore fileRecovery = FileRecoveryStore(paths: paths);
   final SettingsStore settings;
   final LibraryProcessRunner _run;
   final LibraryProcessStarter _startSteamProcess;
@@ -250,8 +252,7 @@ class LibraryService extends ChangeNotifier {
     );
   }
 
-  static Future<bool> _openUri(Uri uri) =>
-      uri.scheme == 'file'
+  static Future<bool> _openUri(Uri uri) => uri.scheme == 'file'
       ? openFolder(uri.toFilePath(windows: Platform.isWindows))
       : launchUrl(uri, mode: LaunchMode.externalApplication);
 
@@ -542,7 +543,7 @@ class LibraryService extends ChangeNotifier {
 
   Future<void> saveLua(int appId, String content) async {
     final file = _luaFile(appId);
-    await _backup(file);
+    await fileRecovery.capture(file, operation: 'luaEdit', appId: appId);
     await _atomicWrite(file, utf8.encode(content));
     await scan();
   }
@@ -603,18 +604,12 @@ class LibraryService extends ChangeNotifier {
     final source = game.luaPath;
     if (source == null) throw StateError('No Lua file for App ${game.appId}');
     if (game.luaEnabled == enabled) return;
-    final root = _luaDirectories(
-      await _requireSteam(),
-    ).loadOrder.firstWhere((root) => p.isWithin(root, source));
-    final relative = p.split(p.relative(source, from: root));
-    if (enabled) {
-      relative.removeAt(
-        relative.indexWhere((part) => part.toLowerCase() == 'disable'),
-      );
-    } else {
-      relative.insert(0, 'Disable');
-    }
-    final target = p.join(root, p.joinAll(relative));
+    // Scanned files are directly under their root or its Disable directory.
+    final parent = p.dirname(source);
+    final root = game.luaEnabled ? parent : p.dirname(parent);
+    final target = enabled
+        ? p.join(root, p.basename(source))
+        : p.join(root, 'Disable', p.basename(source));
     if (await File(target).exists()) {
       throw FileSystemException(
         'Destination already contains a Lua file',
@@ -894,7 +889,7 @@ class LibraryService extends ChangeNotifier {
         skipped.add(target.path);
         return;
       }
-      await _backup(target);
+      await fileRecovery.capture(target, operation: 'contentImport');
     }
     await _rejectLinkedParents(targetRoot, target.path);
     final bytes = await read();
@@ -1068,7 +1063,6 @@ class LibraryService extends ChangeNotifier {
     final updated = SteamUpdateConfig.rewrite(source, value);
     final wasReadOnly = exists && await _isFileReadOnly(file);
     try {
-      if (exists) await _backup(file);
       if (exists || updated.trim().isNotEmpty) {
         if (exists) await _setFileReadOnly(file, false);
         await _atomicWrite(file, utf8.encode(updated));
@@ -1150,7 +1144,6 @@ class LibraryService extends ChangeNotifier {
         if (steam != null) {
           steam['AlwaysShowUserChooser'] = '1';
           steam['RememberPassword'] = '0';
-          await _backup(config);
           await _atomicWrite(config, utf8.encode(Kv1.stringify(parsed)));
         }
       } on FormatException {
@@ -1166,7 +1159,6 @@ class LibraryService extends ChangeNotifier {
         value['AutoLogin'] = '0';
         value['MostRecent'] = '0';
       }
-      await _backup(usersFile);
       await _atomicWrite(usersFile, utf8.encode(Kv1.stringify(parsed)));
     }
     final steamKey = Registry.openPath(
@@ -1283,7 +1275,6 @@ class LibraryService extends ChangeNotifier {
           value['MostRecent'] = selected ? '1' : '0';
           value['AutoLogin'] = selected ? '1' : '0';
         }
-        await _backup(loginFile);
         await _atomicWrite(loginFile, utf8.encode(Kv1.stringify(parsed)));
       }
     }
@@ -1315,7 +1306,6 @@ class LibraryService extends ChangeNotifier {
     if (recent == null) throw StateError('No recently signed-in Steam account');
     recent['WantsOfflineMode'] = offline ? '1' : '0';
     recent['SkipOfflineModeWarning'] = offline ? '1' : '0';
-    await _backup(file);
     await _atomicWrite(file, utf8.encode(Kv1.stringify(parsed)));
     await settings.set('offlineMode', offline);
   }
@@ -1336,6 +1326,29 @@ class LibraryService extends ChangeNotifier {
   Future<({String steam, String lua})> contentDirectories() async {
     final steam = await _requireSteam();
     return (steam: steam, lua: _luaDirectories(steam).read().first);
+  }
+
+  Future<List<String>> fileRecoveryRoots(String fileName) async {
+    final steam = await _requireSteam();
+    return switch (p.extension(fileName).toLowerCase()) {
+      '.lua' => _luaDirectories(steam).loadOrder,
+      '.manifest' => [p.join(steam, 'depotcache')],
+      '.bin' => [p.join(steam, 'appcache', 'stats')],
+      _ => throw const FormatException('Unsupported recovery file'),
+    };
+  }
+
+  Future<void> restoreContentBackup(
+    FileRecoveryPreview preview, {
+    TaskContext? context,
+  }) async {
+    if (await isSteamRunning()) throw const SteamRunningException();
+    await fileRecovery.restore(
+      preview,
+      allowedRoots: await fileRecoveryRoots(preview.backup.fileName),
+      context: context,
+    );
+    await scan();
   }
 
   GameEntry _game(int appId) => _games.firstWhere(
@@ -1369,21 +1382,6 @@ class LibraryService extends ChangeNotifier {
       onError: (Object error, StackTrace stack) {},
     );
     return write;
-  }
-
-  Future<void> _backup(File file) async {
-    if (!await file.exists()) return;
-    final backup = File(
-      paths.file(
-        p.join(
-          'backups',
-          'library',
-          '${DateTime.now().microsecondsSinceEpoch}-${p.basename(file.path)}',
-        ),
-      ),
-    );
-    await backup.parent.create(recursive: true);
-    await file.copy(backup.path);
   }
 
   static Future<void> _atomicWrite(File file, List<int> bytes) async {

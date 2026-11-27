@@ -6,6 +6,8 @@ import 'package:fl_steam_lua/app/dashboard_page.dart';
 import 'package:fl_steam_lua/app/library_page.dart';
 import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/release_repository.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
@@ -176,7 +178,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('available updates open their side sheet directly', (
+  testWidgets('update notification opens the sheet without a new sidebar item', (
     tester,
   ) async {
     services.preferences.updateRelease = ApplicationRelease(
@@ -197,13 +199,9 @@ void main() {
     );
     services.preferences.notifyListeners();
     await mount(tester);
-    await tapSidebar(tester, '可用更新');
-    await tester.pumpAndSettle();
-    final menu = tester.widget<CommonPopupMenu>(find.byType(CommonPopupMenu));
-    final updateItem = menu.items.firstWhere(
-      (item) => item.label == 'FlSteamLua v0.1.13 可更新',
-    );
-    updateItem.onPressed!();
+    expect(find.byTooltip('可用更新'), findsNothing);
+    expect(find.text('FlSteamLua v0.1.13 可更新'), findsOneWidget);
+    await tester.tap(find.text('应用更新'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ReleaseSheet), findsOneWidget);
@@ -212,6 +210,54 @@ void main() {
       find.byKey(const ValueKey('download-update-sheet')),
     );
     expect(download.selected, isTrue);
+    expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(services.tasks.tasks, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cloud update notification opens the shared download sheet', (
+    tester,
+  ) async {
+    await mount(tester);
+    final repository = ReleaseRepository.parse(cloudPluginCommunityRepository);
+    services.preferences.cloudPluginUpdateRelease = CloudPluginRelease(
+      repository: repository,
+      tag: 'v2.6.11',
+      dllUrl: repository.webUrl.resolve(
+        'releases/download/v2.6.11/cloud_redirect.dll',
+      ),
+      checksumUrl: repository.webUrl.resolve(
+        'releases/download/v2.6.11/cloud_redirect.dll.sha256',
+      ),
+      notes: 'Cloud plugin release notes',
+    );
+    services.preferences.notifyListeners();
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('云存档插件 v2.6.11 可更新'), findsOneWidget);
+    expect(find.byTooltip('可用更新'), findsNothing);
+    final notificationAction = find.widgetWithText(
+      TextButton,
+      'CloudRedirect 云存档插件',
+    );
+    expect(notificationAction, findsOneWidget);
+    await tester.tap(notificationAction);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+    expect(find.text('Cloud plugin release notes'), findsOneWidget);
+    final download = tester.widget<SideSheetHeaderButton>(
+      find.byKey(const ValueKey('download-update-sheet')),
+    );
+    expect(download.onPressed, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+    await tester.pumpAndSettle();
+    expect(services.tasks.tasks, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('task entry opens the shared side sheet framework', (

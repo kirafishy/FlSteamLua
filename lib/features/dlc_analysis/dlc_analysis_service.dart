@@ -13,6 +13,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../key_cache/key_cache_service.dart';
+import '../library/file_recovery.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 
 enum DlcDepotKind { unknown, noDepot, singleDepot, multiDepot, inMainDepot }
@@ -330,11 +331,16 @@ class DlcAnalysisService {
         '${additions.map((item) => item.line).join(newline)}$newline';
     final backupRoot = paths.directory('backups/lua');
     await backupRoot.create(recursive: true);
-    await file.copy(
-      p.join(
-        backupRoot.path,
-        '${p.basename(path)}.${DateTime.now().microsecondsSinceEpoch}.bak',
-      ),
+    final backupPath = p.join(
+      backupRoot.path,
+      '${p.basename(path)}.${DateTime.now().microsecondsSinceEpoch}.bak',
+    );
+    await file.copy(backupPath);
+    await FileRecoveryStore(paths: paths).register(
+      backupPath: backupPath,
+      targetPath: path,
+      operation: 'dlcAnalysis',
+      appId: result.appId,
     );
     final temporary = File('$path.flsteamlua-dlc.tmp');
     try {

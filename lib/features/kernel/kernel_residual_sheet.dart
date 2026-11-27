@@ -7,6 +7,7 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
+import 'kernel_recovery_sheet.dart';
 
 Future<bool?> showKernelResidualSheet({
   required BuildContext context,
@@ -229,6 +230,23 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
     return ui.SideSheetScaffold(
       title: context.l10n.kernelScanTitle,
       actions: [
+        ui.SideSheetHeaderButton(
+          key: const ValueKey('kernel-residual-recovery'),
+          tooltip: context.l10n.kernelRecoveryHistory,
+          icon: const ui.GlyphIcon(ui.AppGlyphs.clock),
+          onPressed: _cleaning
+              ? null
+              : () async {
+                  await showKernelRecoverySheet(
+                    context: context,
+                    service: widget.service,
+                    tasks: widget.tasks,
+                    steamProcess: widget.steamProcess,
+                    kind: KernelRecoveryKind.residual,
+                  );
+                  if (mounted) await _scan();
+                },
+        ),
         IconButton(
           tooltip: context.l10n.kernelResidualRescan,
           onPressed: _scanning || _cleaning ? null : _scan,

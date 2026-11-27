@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 
+import '../../../core/task_center.dart';
+import 'cloud_http_requests.dart';
 import 'remote_store.dart';
 import 'windows_webdav_transport.dart';
 
@@ -86,10 +88,13 @@ class WebDavRemoteStore implements RemoteStore {
     this.client,
     this.config, {
     WindowsWebDavSender? windowsSender,
+    CloudHttpRequests? requests,
+    this.context,
   }) : endpoint = validateRemoteEndpoint(
          config.url,
          allowInsecureHttp: config.allowInsecureHttp,
        ),
+       _requests = requests ?? CloudHttpRequests(),
        _windowsSender = windowsSender ?? sendWindowsWebDavRequest {
     if (![
       'basic',
@@ -129,6 +134,8 @@ class WebDavRemoteStore implements RemoteStore {
     }
   }
   final http.Client client;
+  final CloudHttpRequests _requests;
+  final TaskContext? context;
   final WebDavConfig config;
   final Uri endpoint;
   final WindowsWebDavSender _windowsSender;
@@ -243,8 +250,13 @@ class WebDavRemoteStore implements RemoteStore {
           ),
         );
       }
-      return http.Response.fromStream(await client.send(request)).timeout(
-        Duration(seconds: config.timeoutSec > 0 ? config.timeoutSec : 30),
+      return _requests.send(
+        client,
+        request,
+        timeout: Duration(
+          seconds: config.timeoutSec > 0 ? config.timeoutSec : 30,
+        ),
+        context: context,
       );
     }
 

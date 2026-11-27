@@ -12,6 +12,7 @@ import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../library/kv1.dart';
+import 'v38_config.dart';
 
 const managedPatchManifestFileName = '.flsteamlua-patches.json';
 
@@ -111,6 +112,38 @@ class PatchInstallPlan {
   final _Installation _installation;
   final Map<String, Uint8List> _payload, _originals;
   final String? _archivePath, _archiveDigest;
+
+  bool get canWriteV38Identity {
+    final users = _payload.keys.where(isV38UserConfigurationPath).toList();
+    return kind == 'v38' &&
+        users.isNotEmpty &&
+        users.every(
+          (path) =>
+              _operation.next.owner(path)?.id == _installation.id &&
+              (!isNoOp ||
+                  _operation.before[path]?.digest ==
+                      _installation.deployed[path]?.digest) &&
+              !preview.preservedFiles.any((file) => _identity(file) == path),
+        );
+  }
+}
+
+class V38Configuration {
+  V38Configuration._(
+    this.target,
+    this.installationId,
+    Map<String, String> files,
+    this._manifest,
+    this._manifestDigest,
+    this._before,
+  ) : files = Map.unmodifiable(files);
+
+  final PatchTarget target;
+  final String installationId;
+  final Map<String, String> files;
+  final _Manifest _manifest;
+  final String? _manifestDigest;
+  final Map<String, _FileState> _before;
 }
 
 class PatchUninstallPlan {
@@ -510,13 +543,62 @@ class PatchingService {
   Future<PatchInstallResult> executeInstall(
     PatchInstallPlan plan, {
     TaskContext? context,
+    V38SteamIdentity? v38Identity,
   }) => _coordinate(plan.target, () async {
     await _checkPlan(plan.target, plan._operation);
     if (plan._archivePath != null &&
         await _digest(File(plan._archivePath)) != plan._archiveDigest) {
       throw const PatchPlanChangedException();
     }
-    if (plan.isNoOp) {
+    var operation = plan._operation;
+    var installation = plan._installation;
+    var payload = plan._payload;
+    var isNoOp = plan.isNoOp;
+    if (v38Identity != null) {
+      if (!plan.canWriteV38Identity) {
+        throw StateError('This patch has no writable V38 user configuration');
+      }
+      operation = _Operation(operation.next.copy(), operation.manifestDigest)
+        ..before.addAll(plan._operation.before)
+        ..writes.addAll(plan._operation.writes)
+        ..deletes.addAll(plan._operation.deletes)
+        ..sources.addAll(plan._operation.sources)
+        ..preserved.addAll(plan._operation.preserved);
+      payload = Map.of(payload);
+      final deployed = Map.of(installation.deployed);
+      final snapshotId = _newId();
+      for (final entry in payload.entries.toList()) {
+        if (!isV38UserConfigurationPath(entry.key)) continue;
+        final content = Uint8List.fromList(
+          utf8.encode(writeV38Identity(_decodeV38(entry.value), v38Identity)),
+        );
+        final file = deployed[entry.key]!;
+        final digest = _hash(content);
+        if (digest == file.digest) continue;
+        isNoOp = false;
+        payload[entry.key] = content;
+        deployed[entry.key] = _Deployed(
+          file.path,
+          digest,
+          p.join(
+            'deployments',
+            snapshotId,
+            '${_hash(utf8.encode(entry.key))}.bin',
+          ),
+        );
+        if (operation.before[entry.key]!.digest != digest) {
+          operation.writes[file.path] = content;
+        } else {
+          operation.writes.remove(file.path);
+        }
+      }
+      installation = installation.withDeployed(deployed);
+      operation.next.installations[operation.next.installations.indexWhere(
+            (item) => item.id == installation.id,
+          )] =
+          installation;
+    }
+    if (isNoOp) {
       return PatchInstallResult(
         installation: plan._installation.toPublic(),
         backedUpFiles: 0,
@@ -526,23 +608,23 @@ class PatchingService {
     }
     final pending = await _commit(
       plan.target,
-      plan._operation,
+      operation,
       context: context,
       persist: () async {
         for (final e in plan._originals.entries) {
           await _writeBackup(plan.target.directory, e.key, e.value);
         }
-        for (final e in plan._installation.deployed.entries) {
+        for (final e in installation.deployed.entries) {
           await _writeBackup(
             plan.target.directory,
             e.value.snapshot,
-            plan._payload[e.key]!,
+            payload[e.key]!,
           );
         }
       },
     );
     return PatchInstallResult(
-      installation: plan._installation.toPublic(),
+      installation: installation.toPublic(),
       backedUpFiles: plan._originals.length,
       addedFiles: plan.preview.addedFiles.length,
       preservedFiles: plan.preview.preservedFiles.length,
@@ -686,6 +768,102 @@ class PatchingService {
         e.toPublic(),
     ]..sort((a, b) => b.installedAt.compareTo(a.installedAt));
   }
+
+  Future<V38Configuration> loadV38Configuration(
+    PatchTarget target,
+    String installationId,
+  ) async {
+    await _validateTarget(target);
+    await _requireRecovered(target.directory);
+    final snapshot = await _readManifestSnapshot(
+      target.directory,
+      appId: target.appId,
+    );
+    final manifest = snapshot.$1;
+    final installation = manifest?.installations
+        .where((item) => item.id == installationId && item.kind == 'v38')
+        .firstOrNull;
+    if (manifest == null || installation == null) {
+      throw StateError('The V38 patch is no longer installed');
+    }
+    if (installation.gameVersion != target.gameVersion) {
+      throw const PatchVersionChangedException();
+    }
+    final files = <String, String>{};
+    final before = <String, _FileState>{};
+    for (final entry in installation.deployed.entries) {
+      if (!isV38ConfigurationPath(entry.value.path)) continue;
+      if (manifest.owner(entry.key)?.id != installationId) {
+        throw StateError('Another patch currently owns this configuration');
+      }
+      final state = await _fileState(target.directory, entry.value.path);
+      if (state.digest == null) {
+        throw FileSystemException('Patch configuration is missing', state.path);
+      }
+      final bytes = await _readVerifiedBytes(
+        File(p.join(target.directory, state.path)),
+        state.digest!,
+        _PatchReadFailure.planChanged,
+      );
+      files[state.path] = _decodeV38(bytes);
+      before[entry.key] = state;
+    }
+    return V38Configuration._(
+      target,
+      installationId,
+      files,
+      manifest,
+      snapshot.$2,
+      before,
+    );
+  }
+
+  /// Returns whether transaction cleanup needs recovery before another write.
+  Future<bool> saveV38Configuration(
+    V38Configuration snapshot,
+    Map<String, String> files, {
+    TaskContext? context,
+  }) => _coordinate(snapshot.target, () async {
+    final next = snapshot._manifest.copy();
+    final operation = _Operation(next, snapshot._manifestDigest)
+      ..before.addAll(snapshot._before);
+    final index = next.installations.indexWhere(
+      (item) => item.id == snapshot.installationId,
+    );
+    final installation = next.installations[index];
+    final deployed = Map.of(installation.deployed);
+    final backups = <String, Uint8List>{};
+    final snapshotId = _newId();
+    for (final entry in files.entries) {
+      if (!snapshot.files.containsKey(entry.key)) {
+        throw const FormatException('Configuration file is not in this patch');
+      }
+      if (snapshot.files[entry.key] == entry.value) continue;
+      final identity = _identity(entry.key);
+      final bytes = Uint8List.fromList(utf8.encode(entry.value));
+      final backup = p.join(
+        'deployments',
+        snapshotId,
+        '${_hash(utf8.encode(identity))}.bin',
+      );
+      deployed[identity] = _Deployed(entry.key, _hash(bytes), backup);
+      backups[backup] = bytes;
+      operation.writes[entry.key] = bytes;
+    }
+    await _checkPlan(snapshot.target, operation);
+    if (operation.writes.isEmpty) return false;
+    next.installations[index] = installation.withDeployed(deployed);
+    return _commit(
+      snapshot.target,
+      operation,
+      context: context,
+      persist: () async {
+        for (final entry in backups.entries) {
+          await _writeBackup(snapshot.target.directory, entry.key, entry.value);
+        }
+      },
+    );
+  });
 
   // Recovery is explicit and takes the same directory ownership as mutations.
   Future<void> recover(PatchTarget target) => _coordinate(target, () async {
@@ -1067,6 +1245,15 @@ class PatchingService {
 }
 
 String _identity(String path) => p.normalize(path).toLowerCase();
+String _decodeV38(List<int> bytes) {
+  final bom =
+      bytes.length >= 3 &&
+      bytes[0] == 0xef &&
+      bytes[1] == 0xbb &&
+      bytes[2] == 0xbf;
+  return '${bom ? '\uFEFF' : ''}${utf8.decode(bytes)}';
+}
+
 String _hash(List<int> bytes) => sha256.convert(bytes).toString();
 const _patchBackgroundWorkThreshold = 4 * 1024 * 1024;
 
@@ -1198,6 +1385,19 @@ class _Installation {
   final DateTime installedAt;
   final Map<String, _Deployed> deployed;
   final String? buildId, label, archiveRoot;
+  _Installation withDeployed(Map<String, _Deployed> files) => _Installation(
+    id: id,
+    downloadId: downloadId,
+    archivePath: archivePath,
+    archiveSha256: archiveSha256,
+    kind: kind,
+    gameVersion: gameVersion,
+    installedAt: installedAt,
+    deployed: files,
+    buildId: buildId,
+    label: label,
+    archiveRoot: archiveRoot,
+  );
   ManagedPatchInstallation toPublic() => ManagedPatchInstallation(
     id: id,
     downloadId: downloadId,
@@ -1528,9 +1728,12 @@ Map<String, Uint8List> _decodeArchive(
   if (lower.endsWith('.zip')) {
     archive = ZipDecoder().decodeBytes(bytes, verify: true, password: password);
   } else if (lower.endsWith('.tar.gz') || lower.endsWith('.tgz')) {
-    archive = TarDecoder().decodeBytes(GZipDecoder().decodeBytes(bytes));
+    archive = TarDecoder().decodeBytes(
+      GZipDecoder().decodeBytes(bytes, verify: true),
+      verify: true,
+    );
   } else if (lower.endsWith('.tar')) {
-    archive = TarDecoder().decodeBytes(bytes);
+    archive = TarDecoder().decodeBytes(bytes, verify: true);
   } else {
     throw const FormatException(
       'Supported patch archives: zip, 7z, tar, tar.gz',

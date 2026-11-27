@@ -70,7 +70,7 @@ void main() {
       0xbf,
       ...utf8.encode(source.replaceFirst('"SPACEWAR"', '"none"')),
     ]);
-    expect(await File('${config.path}.bak').readAsBytes(), original);
+    expect(await File('${config.path}.bak').exists(), isFalse);
     expect(await settings.read(steam.path), isFalse);
   });
 
@@ -135,13 +135,14 @@ void main() {
   });
 
   test(
-    'backup contains the immediately previous successful configuration',
+    'presence edits preserve old backups without creating new history',
     () async {
       await config.writeAsString('[presence]\ndisplay="spacewar"\n');
+      final existing = File('${config.path}.bak');
+      await existing.writeAsString('existing user backup');
       await settings.write(steam.path, false);
-      final previous = await config.readAsBytes();
       await settings.write(steam.path, true);
-      expect(await File('${config.path}.bak').readAsBytes(), previous);
+      expect(await existing.readAsString(), 'existing user backup');
       expect(await settings.read(steam.path), isTrue);
     },
   );
@@ -176,23 +177,19 @@ void main() {
     expect(await File('${config.path}.bak').exists(), isFalse);
   });
 
-  test(
-    'backup failure preserves configuration and removes temporary file',
-    () async {
-      const source = '[presence]\ndisplay = "spacewar"\n';
-      await config.writeAsString(source);
-      await Directory('${config.path}.bak').create();
-      await expectLater(
-        settings.write(steam.path, false),
-        throwsA(isA<FileSystemException>()),
-      );
-      expect(await config.readAsString(), source);
-      expect(
-        (await steam.list().toList()).whereType<File>().map(
-          (file) => file.path,
-        ),
-        [config.path],
-      );
-    },
-  );
+  test('an old backup path does not block atomic presence edits', () async {
+    const source = '[presence]\ndisplay = "spacewar"\n';
+    await config.writeAsString(source);
+    await Directory('${config.path}.bak').create();
+    await settings.write(steam.path, false);
+    expect(
+      await config.readAsString(),
+      source.replaceFirst('spacewar', 'none'),
+    );
+    expect(await Directory('${config.path}.bak').exists(), isTrue);
+    expect(
+      (await steam.list().toList()).whereType<File>().map((file) => file.path),
+      [config.path],
+    );
+  });
 }

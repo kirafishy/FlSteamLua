@@ -257,8 +257,8 @@ class _GoldbergPageState extends State<GoldbergPage> {
               context,
               plan,
               gameName: widget.game.name,
-            ) !=
-            true ||
+            ) ==
+            null ||
         !mounted) {
       return;
     }

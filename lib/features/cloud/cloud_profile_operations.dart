@@ -169,6 +169,7 @@ extension CloudProfileOperations on CloudService {
     Map<String, dynamic> values, {
     Future<void> Function(Map<String, dynamic>)? persist,
     TaskContext? context,
+    CloudHttpRequests? requests,
   }) async {
     if (_remoteOverride != null && kind != 'folder') return _remoteOverride;
     if (usesNativeProvider(kind)) {
@@ -209,6 +210,7 @@ extension CloudProfileOperations on CloudService {
             ),
       );
     }
+    final httpRequests = requests ?? _httpRequests;
     Future<String> token() => oauth.tokenFor(
       kind,
       values,
@@ -216,24 +218,59 @@ extension CloudProfileOperations on CloudService {
           (next) async {
             values.addAll(next);
           },
+      context: context,
+      requests: httpRequests,
     );
     return switch (kind) {
       'folder' => FolderRemoteStore(values['folder'] as String),
-      'webdav' => WebDavRemoteStore(client, WebDavConfig.fromJson(values)),
-      's3' => S3RemoteStore(client, S3Config.fromJson(values)),
-      'r2' => S3RemoteStore(client, S3Config.fromJson(_r2Config(values))),
-      'gdrive' => GoogleDriveRemoteStore(client, token),
-      'onedrive' => OneDriveRemoteStore(client, token),
+      'webdav' => WebDavRemoteStore(
+        client,
+        WebDavConfig.fromJson(values),
+        requests: httpRequests,
+        context: context,
+      ),
+      's3' => S3RemoteStore(
+        client,
+        S3Config.fromJson(values),
+        requests: httpRequests,
+        context: context,
+      ),
+      'r2' => S3RemoteStore(
+        client,
+        S3Config.fromJson(_r2Config(values)),
+        requests: httpRequests,
+        context: context,
+      ),
+      'gdrive' => GoogleDriveRemoteStore(
+        client,
+        token,
+        requests: httpRequests,
+        context: context,
+      ),
+      'onedrive' => OneDriveRemoteStore(
+        client,
+        token,
+        requests: httpRequests,
+        context: context,
+      ),
       _ => throw StateError(_l10n.cloudUnknownStorage),
     };
   }
 
-  Future<RemoteStore> remoteFor(String id, {TaskContext? context}) async {
+  Future<RemoteStore> remoteFor(String id, {TaskContext? context}) =>
+      _remoteFor(id, context: context);
+
+  Future<RemoteStore> _remoteFor(
+    String id, {
+    TaskContext? context,
+    CloudHttpRequests? requests,
+  }) async {
     final profile = storage(id);
     return _storeFor(
       profile.provider,
       await storageValues(id),
       context: context,
+      requests: requests,
       persist: (values) async {
         final cfg = await _readConfig();
         final token = _nativeCurrent(id)
@@ -498,17 +535,9 @@ extension CloudProfileOperations on CloudService {
     }
     final profile = storage(id);
     final values = validateStorage(profile.provider, await storageValues(id));
-    final before = File(
-      paths.file(
-        'backups/cloud-config/${DateTime.now().microsecondsSinceEpoch}.json',
-      ),
-    );
-    await atomicWrite(
-      before,
-      await _configFile.exists()
-          ? await _configFile.readAsBytes()
-          : utf8.encode('{}'),
-    );
+    final before = await _configFile.exists()
+        ? await _configFile.readAsBytes()
+        : null;
     final config = await _readConfig();
     final tokenPath = !hasProviderCredentials(profile.provider)
         ? ''
@@ -537,7 +566,7 @@ extension CloudProfileOperations on CloudService {
       if (_browsingStorageId == 'current') _browsingStorageId = null;
       await refreshStatus();
     } catch (_) {
-      await atomicWrite(_configFile, await before.readAsBytes());
+      await _restorePluginFile(_configFile, before);
       await refreshStatus();
       rethrow;
     }

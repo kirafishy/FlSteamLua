@@ -28,6 +28,8 @@ import 'local_toml_builder.dart';
 
 export 'kernel_models.dart';
 
+part 'kernel_recovery.dart';
+
 typedef KernelFileWriter = Future<void> Function(File file, List<int> bytes);
 
 typedef ManifestCodeSourceProvider = List<ContentSourceDefinition> Function();
@@ -262,6 +264,35 @@ class KernelService extends ChangeNotifier {
   List<KernelPackage> get packages => List.unmodifiable(_packages);
   List<String> get warnings => List.unmodifiable(_warnings);
   List<KernelBackup> get backups => List.unmodifiable(_backups);
+  int get backupRetentionCount {
+    final value = settings.get<int>('kernelBackupRetentionCount', 10);
+    return value >= 1 && value <= 100 ? value : 10;
+  }
+
+  Future<void> setBackupRetentionCount(int value) async {
+    if (value < 1 || value > 100) {
+      throw RangeError.range(value, 1, 100, 'backupRetentionCount');
+    }
+    await settings.set('kernelBackupRetentionCount', value);
+    notifyListeners();
+  }
+
+  Future<int> pruneBackups() => _exclusive(() async {
+    try {
+      return await _pruneBackups();
+    } finally {
+      notifyListeners();
+    }
+  });
+
+  Future<void> deleteBackup(String id) => _exclusive(() async {
+    _backups = await _readBackups();
+    final backup = _backups.where((backup) => backup.id == id).firstOrNull;
+    if (backup == null) throw ArgumentError.value(id, 'id', 'Unknown backup');
+    await _deleteBackupDirectory(backup);
+    _backups.remove(backup);
+    notifyListeners();
+  });
   KernelInstallation get installed => _installed;
   KernelUpdateInfo? get updateInfo => _updateInfo;
   String? get activePackageId => _activePackageId;
@@ -324,6 +355,8 @@ class KernelService extends ChangeNotifier {
   String get repositoryRoot => paths.file('kernel-packages');
   String get _packagesDir => p.join(repositoryRoot, 'packages');
   String get _backupDir => p.join(repositoryRoot, 'backup');
+  String get backupDirectory => _backupDir;
+  void _notifyRecoveryChanged() => notifyListeners();
   File get _stateFile => File(p.join(repositoryRoot, 'state.json'));
   bool isCached(KernelPackage package) =>
       File(_zipPath(package.id)).existsSync();
@@ -623,6 +656,12 @@ class KernelService extends ChangeNotifier {
       'targetRoot': targetRoot,
       'items': conflicts,
     });
+    await _writeRecoveryManifest(
+      root,
+      targetRoot,
+      KernelRecoveryKind.installation,
+      await _recoveryItems(root, conflicts),
+    );
     return root;
   }
 
@@ -724,6 +763,11 @@ class KernelService extends ChangeNotifier {
     return KernelConfig.updateText(updated, 'diversion', {
       'enabled': targetMode == KernelInstallMode.dedicatedDirectory,
     });
+  }
+
+  Future<void> refreshInstallation() async {
+    await _detectInstalled();
+    notifyListeners();
   }
 
   Future<void> loadLocal() async {
@@ -1172,7 +1216,7 @@ class KernelService extends ChangeNotifier {
         await _syncInstallationModeFlag();
         await _writeState(package.id);
         await _detectInstalled();
-        _backups = await _readBackups();
+        await _completeBackup(backup);
         notifyListeners();
         return KernelSwitchResult(
           success: true,
@@ -1237,7 +1281,7 @@ class KernelService extends ChangeNotifier {
         context?.checkCancelled();
         await _applyBackup(install, backup);
         await _detectInstalled();
-        _backups = await _readBackups();
+        await _completeBackup(current);
         notifyListeners();
         return KernelSwitchResult(
           success: true,
@@ -1276,7 +1320,7 @@ class KernelService extends ChangeNotifier {
       rethrow;
     }
     await _detectInstalled();
-    _backups = await _readBackups();
+    await _completeBackup(backup);
     notifyListeners();
     return backup.id;
   });
@@ -1338,7 +1382,7 @@ class KernelService extends ChangeNotifier {
       rethrow;
     }
     await _detectInstalled();
-    _backups = await _readBackups();
+    await _completeBackup(backup);
     notifyListeners();
     return changed;
   });
@@ -1364,7 +1408,7 @@ class KernelService extends ChangeNotifier {
           rethrow;
         }
         await _detectInstalled();
-        _backups = await _readBackups();
+        await _completeBackup(backup);
         notifyListeners();
       });
 
@@ -1708,6 +1752,7 @@ class KernelService extends ChangeNotifier {
     await Directory(plan.backupRoot).create(recursive: true);
     final errors = <String>[];
     final removedIds = <String>{};
+    final recoveryItems = <Map<String, dynamic>>[];
     var deleted = 0;
     for (final item in plan.items) {
       context?.checkCancelled();
@@ -1749,6 +1794,17 @@ class KernelService extends ChangeNotifier {
               item.fullPath,
             );
           }
+          final saved = await _recoveryItem(
+            plan.backupRoot,
+            p.relative(item.fullPath, from: root),
+          );
+          recoveryItems.add({...saved, 'removed': false});
+          await _writeRecoveryManifest(
+            plan.backupRoot,
+            root,
+            KernelRecoveryKind.residual,
+            recoveryItems,
+          );
           context?.report('Removing ${item.displayName}');
           await Directory(item.fullPath).delete(recursive: true);
         } else {
@@ -1769,9 +1825,27 @@ class KernelService extends ChangeNotifier {
               item.fullPath,
             );
           }
+          final saved = await _recoveryItem(
+            plan.backupRoot,
+            p.relative(item.fullPath, from: root),
+          );
+          recoveryItems.add({...saved, 'removed': false});
+          await _writeRecoveryManifest(
+            plan.backupRoot,
+            root,
+            KernelRecoveryKind.residual,
+            recoveryItems,
+          );
           context?.report('Removing ${item.displayName}');
           await source.delete();
         }
+        recoveryItems.last['removed'] = true;
+        await _writeRecoveryManifest(
+          plan.backupRoot,
+          root,
+          KernelRecoveryKind.residual,
+          recoveryItems,
+        );
         deleted++;
         removedIds.add(item.itemId);
       } on TaskCancelled {
@@ -2553,30 +2627,98 @@ class KernelService extends ChangeNotifier {
       await file.copy(target.path);
     }
     final now = DateTime.now();
-    await _atomicJson(File(p.join(directory.path, 'snapshot.json')), {
-      'id': id,
-      'createdAt': now.toIso8601String(),
-      'reason': reason,
-      'files': files,
-      'activeId': _activePackageId,
-    });
-    return KernelBackup(
+    final backup = KernelBackup(
       id: id,
       createdAt: now,
       reason: reason,
       files: files,
       activePackageId: _activePackageId,
+      protectedFromCleanup: true,
     );
+    await _writeBackupManifest(backup, protectedFromCleanup: true);
+    return backup;
+  }
+
+  Future<void> _writeBackupManifest(
+    KernelBackup backup, {
+    required bool protectedFromCleanup,
+  }) => _atomicJson(File(p.join(_backupDir, backup.id, 'snapshot.json')), {
+    'id': backup.id,
+    'createdAt': backup.createdAt.toIso8601String(),
+    'reason': backup.reason,
+    'files': backup.files,
+    'activeId': backup.activePackageId,
+    'protectedFromCleanup': protectedFromCleanup,
+  });
+
+  Future<void> _completeBackup(KernelBackup backup) async {
+    // Retention is housekeeping after a committed operation. Its failure must
+    // never roll an installed/restored kernel back to the previous version.
+    try {
+      await _writeBackupManifest(backup, protectedFromCleanup: false);
+      await _pruneBackups(keepId: backup.id);
+    } catch (error) {
+      _warnings.add(
+        localizationsFor(settings.language).kernelBackupCleanupFailed('$error'),
+      );
+    }
+  }
+
+  Future<int> _pruneBackups({String? keepId}) async {
+    _backups = await _readBackups();
+    final candidates = _backups
+        .where((backup) => !backup.protectedFromCleanup)
+        .toList();
+    final keep = <String>{?keepId};
+    for (final backup in candidates) {
+      if (keep.length >= backupRetentionCount) break;
+      keep.add(backup.id);
+    }
+    var removed = 0;
+    for (final backup in candidates) {
+      if (keep.contains(backup.id)) continue;
+      await _deleteBackupDirectory(backup);
+      _backups.remove(backup);
+      removed++;
+    }
+    return removed;
+  }
+
+  Future<void> _deleteBackupDirectory(KernelBackup backup) async {
+    final directory = Directory(p.join(_backupDir, backup.id));
+    final root = await Directory(_backupDir).resolveSymbolicLinks();
+    final target = await directory.resolveSymbolicLinks();
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+            FileSystemEntityType.directory ||
+        !p.equals(p.dirname(target), root)) {
+      throw FileSystemException(
+        'Backup is outside the backup directory',
+        target,
+      );
+    }
+    // Directory.delete removes links inside the snapshot without following them.
+    await directory.delete(recursive: true);
   }
 
   Future<List<KernelBackup>> _readBackups() async {
     final result = <KernelBackup>[];
-    if (!await Directory(_backupDir).exists()) return result;
+    final rootType = await FileSystemEntity.type(
+      _backupDir,
+      followLinks: false,
+    );
+    if (rootType == FileSystemEntityType.notFound) return result;
+    if (rootType != FileSystemEntityType.directory) {
+      throw FileSystemException(
+        'Backup directory is not a regular directory',
+        _backupDir,
+      );
+    }
     await for (final entry in Directory(_backupDir).list(followLinks: false)) {
       if (entry is! Directory) continue;
       final file = File(p.join(entry.path, 'snapshot.json'));
       if (!await file.exists()) continue;
       try {
+        await _assertRegularFile(file);
         final json =
             jsonDecode(await file.readAsString()) as Map<String, dynamic>;
         final id = json['id'] as String;
@@ -2592,6 +2734,8 @@ class KernelService extends ChangeNotifier {
             reason: json['reason'] as String,
             files: files,
             activePackageId: json['activeId'] as String?,
+            protectedFromCleanup:
+                json['protectedFromCleanup'] as bool? ?? false,
           ),
         );
       } catch (error) {
@@ -2745,6 +2889,14 @@ class KernelService extends ChangeNotifier {
 
   void _sortPackages() => _packages.sort((a, b) {
     if (a.source != b.source) return a.source == KernelSource.local ? -1 : 1;
+    if (a.source == KernelSource.official) {
+      // Download time says when a package was cached, not which release is newer.
+      final version = _compareVersions(b.version, a.version);
+      if (version != 0) return version;
+      return (b.publishedAt ?? DateTime(1970)).compareTo(
+        a.publishedAt ?? DateTime(1970),
+      );
+    }
     return (b.publishedAt ?? b.importedAt ?? DateTime(1970)).compareTo(
       a.publishedAt ?? a.importedAt ?? DateTime(1970),
     );
@@ -2782,19 +2934,22 @@ class KernelService extends ChangeNotifier {
     }
   }
 
-  bool _isVersionOlder(String local, String remote) {
+  bool _isVersionOlder(String local, String remote) =>
+      _compareVersions(local, remote) < 0;
+
+  static int _compareVersions(String leftVersion, String rightVersion) {
     List<int> parts(String value) => RegExp(
       r'\d+',
     ).allMatches(value).map((match) => int.parse(match.group(0)!)).toList();
-    final current = parts(local.trim().replaceFirst(RegExp('^[vV]'), ''));
-    final next = parts(remote.trim().replaceFirst(RegExp('^[vV]'), ''));
+    final current = parts(leftVersion.trim().replaceFirst(RegExp('^[vV]'), ''));
+    final next = parts(rightVersion.trim().replaceFirst(RegExp('^[vV]'), ''));
     final length = current.length > next.length ? current.length : next.length;
     for (var index = 0; index < length; index++) {
       final left = index < current.length ? current[index] : 0;
       final right = index < next.length ? next[index] : 0;
-      if (right != left) return right > left;
+      if (right != left) return left.compareTo(right);
     }
-    return false;
+    return 0;
   }
 
   Future<T> _exclusive<T>(Future<T> Function() operation) async {

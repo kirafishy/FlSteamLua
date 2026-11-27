@@ -59,6 +59,8 @@ Widget _app(Widget child) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   theme: ui.buildAppTheme(),
+  builder: (_, child) =>
+      ui.StatusManager(topOffset: ui.pageToolbarHeight, child: child!),
   home: child,
 );
 
@@ -70,6 +72,7 @@ void main() {
   final requests = <Uri>[];
   var giteeOffline = false;
   var latestTag = 'v2.6.11';
+  const downloadedDll = [77, 90, 3, 4, 5];
 
   Future<void> create({bool community = false, bool steam760 = false}) async {
     temp = await Directory.systemTemp.createTemp('cloud-plugin-ui-');
@@ -116,6 +119,15 @@ void main() {
         requests.add(request.url);
         if (request.url.host == 'gitee.com' && giteeOffline) {
           return http.Response('offline', 503);
+        }
+        if (request.url.path.endsWith('.sha256')) {
+          return http.Response(
+            '${sha256.convert(downloadedDll)}  cloud_redirect.dll\n',
+            200,
+          );
+        }
+        if (request.url.path.endsWith('.dll')) {
+          return http.Response.bytes(downloadedDll, 200);
         }
         if (request.url.host == 'gitee.com') {
           return http.Response('''
@@ -423,7 +435,9 @@ void main() {
           reason: 'Family settings do not query releases',
         );
         await tester.runAsync(() async {
-          await tester.tap(find.byTooltip('Refresh'));
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-plugin-check-update')),
+          );
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await _flush(tester);
@@ -432,6 +446,7 @@ void main() {
           hasLength(2),
           reason: 'Toolbar refresh explicitly checks releases',
         );
+        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -490,7 +505,7 @@ void main() {
         await _flush(tester);
         expect(
           find.byKey(const ValueKey('cloud-redirect-update')),
-          findsOneWidget,
+          findsNothing,
         );
         await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
         await tester.pumpAndSettle();
@@ -508,7 +523,14 @@ void main() {
           find.byKey(const ValueKey('cloud-redirect-update')),
           findsNothing,
         );
-        expect(find.byType(ui.LogRecordCard), findsOneWidget);
+        expect(find.byType(ui.LogRecordCard), findsNothing);
+        expect(
+          find.text(localizationsFor('en').operationFailedDetails),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(localizationsFor('en').details));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('503'), findsOneWidget);
         expect(requests.where((uri) => uri.host == 'gitee.com'), isNotEmpty);
         expect(requests.where((uri) => uri.path.endsWith('.dll')), isEmpty);
       } finally {
@@ -518,8 +540,305 @@ void main() {
     },
   );
 
+  for (final failure in ['initial load', 'save settings']) {
+    testWidgets(
+      '$failure uses feedback with error details and no inline card',
+      (tester) async {
+        latestTag = 'v2.6.10';
+        giteeOffline = false;
+        await tester.runAsync(create);
+        final config = File(p.join(service.configDirectory, 'config.json'));
+        final texts = localizationsFor('en');
+        try {
+          if (failure == 'initial load') {
+            await tester.runAsync(
+              () => config.writeAsString('{invalid fixture'),
+            );
+          }
+          await tester.runAsync(() async {
+            await tester.pumpWidget(
+              _app(CloudRedirectPluginPage(service: service)),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await _flush(tester);
+          if (failure == 'save settings') {
+            await tester.runAsync(
+              () => config.writeAsString('{invalid fixture'),
+            );
+            final row = find.byKey(const ValueKey('cloud-parental-ignore'));
+            await Scrollable.ensureVisible(tester.element(row), alignment: .5);
+            await tester.pumpAndSettle();
+            await tester.runAsync(() async {
+              await tester.tap(row);
+              await Future<void>.delayed(const Duration(milliseconds: 100));
+            });
+            await _flush(tester);
+          }
+          expect(find.byType(ui.LogRecordCard), findsNothing);
+          expect(find.text(texts.invalidInputHint), findsOneWidget);
+          await tester.tap(find.text(texts.details));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.textContaining('FormatException'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(close);
+        }
+      },
+    );
+  }
+
+  testWidgets('manual release refresh failure uses feedback', (tester) async {
+    latestTag = 'v2.6.10';
+    giteeOffline = false;
+    await tester.runAsync(() => create(community: true));
+    try {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          _app(CloudRedirectPluginPage(service: service)),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await _flush(tester);
+      giteeOffline = true;
+      await tester.runAsync(() async {
+        await tester.tap(
+          find.byKey(const ValueKey('cloud-plugin-check-update')),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await _flush(tester);
+      expect(find.byType(ui.LogRecordCard), findsNothing);
+      expect(
+        find.text(localizationsFor('en').operationFailedDetails),
+        findsOneWidget,
+      );
+      expect(find.text(localizationsFor('en').details), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
+
+  for (final isCurrent in [false, true]) {
+    testWidgets(
+      'manual plugin check opens release sheet and allows download when current=$isCurrent',
+      (tester) async {
+        latestTag = 'v2.6.10';
+        giteeOffline = false;
+        await tester.runAsync(create);
+        late List<int> originalDll, originalMetadata;
+        await tester.runAsync(() async {
+          originalDll = await dll.readAsBytes();
+          originalMetadata = await metadata.readAsBytes();
+        });
+        try {
+          await tester.runAsync(() async {
+            await tester.pumpWidget(
+              _app(CloudRedirectPluginPage(service: service)),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await _flush(tester);
+          expect(requests, hasLength(1));
+          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          expect(
+            find.byKey(const ValueKey('cloud-redirect-update')),
+            findsNothing,
+          );
+
+          // A manual check must refresh the remote release, not reuse page cache.
+          latestTag = isCurrent ? 'v2.6.10' : 'v2.6.11';
+          await tester.runAsync(() async {
+            await tester.tap(
+              find.byKey(const ValueKey('cloud-plugin-check-update')),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await _flush(tester);
+          expect(requests, hasLength(2));
+          final sheet = tester.widget<ui.UpdateReleaseSheet>(
+            find.byType(ui.UpdateReleaseSheet),
+          );
+          expect(sheet.version, latestTag);
+          expect(sheet.currentVersion, 'v2.6.10');
+          expect(sheet.isCurrent, isCurrent);
+          expect(sheet.onDownload, isNotNull);
+          expect(find.byType(ui.CommonDialog), findsNothing);
+          expect(
+            find.byKey(const ValueKey('cloud-redirect-update')),
+            findsNothing,
+          );
+          if (isCurrent) {
+            expect(
+              find.text(localizationsFor('en').updateLatestInstalled),
+              findsOneWidget,
+            );
+          }
+          expect(
+            requests.where(
+              (uri) =>
+                  uri.path.endsWith('.dll') || uri.path.endsWith('.sha256'),
+            ),
+            isEmpty,
+          );
+          await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+          await _flush(tester);
+          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          await tester.runAsync(() async {
+            expect(await dll.readAsBytes(), originalDll);
+            expect(await metadata.readAsBytes(), originalMetadata);
+          });
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(close);
+        }
+      },
+    );
+  }
+
   testWidgets(
-    'same-tag different-source replacement asks confirmation; cancel preserves DLL and provenance',
+    'latest plugin downloads and reinstalls from the toolbar without reopening the release sheet',
+    (tester) async {
+      latestTag = 'v2.6.10';
+      giteeOffline = false;
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final tasks = TaskCenter();
+      await tester.runAsync(create);
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service, tasks: tasks)),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-plugin-check-update')),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(
+          find.text(localizationsFor('en').updateLatestInstalled),
+          findsOneWidget,
+        );
+        expect(requests, hasLength(2));
+
+        await tester.tap(find.byKey(const ValueKey('download-update-sheet')));
+        await _flush(tester);
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(
+          find.byKey(const ValueKey('cloud-confirm-operation')),
+          findsOneWidget,
+        );
+        expect(tasks.tasks, isEmpty);
+        expect(requests, hasLength(2));
+
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-confirm-operation')),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(tasks.tasks, hasLength(1));
+        expect(
+          tasks.tasks.single.title,
+          localizationsFor('en').installOrUpdatePlugin,
+        );
+        expect(tasks.tasks.single.status, TaskStatus.succeeded);
+        expect(
+          requests.where((uri) => uri.path.endsWith('.sha256')),
+          hasLength(1),
+        );
+        expect(
+          requests.where((uri) => uri.path.endsWith('.dll')),
+          hasLength(1),
+        );
+        expect(
+          requests,
+          hasLength(4),
+          reason: 'Installation does not repeat the release check',
+        );
+        await tester.runAsync(() async {
+          expect(await dll.readAsBytes(), downloadedDll);
+          final installed = jsonDecode(await metadata.readAsString()) as Map;
+          expect(installed['tag'], latestTag);
+          expect(installed['sha256'], sha256.convert(downloadedDll).toString());
+          expect(installed['repository'], cloudPluginDefaultRepository);
+        });
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(
+          find.text(localizationsFor('en').cloudConfigurationSavedRestart),
+          findsOneWidget,
+        );
+        expect(service.busy, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tasks.dispose();
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets('invalid repository uses feedback and keeps the form open', (
+    tester,
+  ) async {
+    latestTag = 'v2.6.10';
+    giteeOffline = false;
+    await tester.runAsync(create);
+    try {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          _app(CloudRedirectPluginPage(service: service)),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await _flush(tester);
+      await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('cloud-plugin-repository-input')),
+        'invalid',
+      );
+      await tester.tap(find.text(localizationsFor('en').save));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(
+        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).error,
+        isNull,
+      );
+      final feedback = find
+          .text(localizationsFor('en').cloudPluginRepositoryHint)
+          .evaluate()
+          .where(
+            (element) =>
+                element.findAncestorWidgetOfExactType<ui.FormPage>() == null,
+          );
+      expect(feedback, hasLength(1));
+      expect(service.pluginRepository, cloudPluginDefaultRepository);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
+
+  testWidgets(
+    'same-tag different-source replacement opens release sheet; cancel preserves DLL and provenance',
     (tester) async {
       latestTag = 'v2.6.10';
       giteeOffline = false;
@@ -537,20 +856,31 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await _flush(tester);
-        final update = find.byKey(const ValueKey('cloud-redirect-update'));
-        expect(update, findsOneWidget);
-        await tester.tap(update);
-        await tester.pumpAndSettle();
-        expect(find.byType(ui.CommonDialog), findsOneWidget);
-        expect(find.text('Replace the installed plugin?'), findsOneWidget);
         expect(
-          find.textContaining(cloudPluginCommunityRepository),
-          findsWidgets,
+          find.byKey(const ValueKey('cloud-redirect-update')),
+          findsNothing,
+        );
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-plugin-check-update')),
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await _flush(tester);
+        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+        final sheet = tester.widget<ui.UpdateReleaseSheet>(
+          find.byType(ui.UpdateReleaseSheet),
+        );
+        expect(sheet.isCurrent, isFalse);
+        expect(
+          sheet.releaseUrl.toString(),
+          startsWith(cloudPluginCommunityRepository),
         );
         expect(find.textContaining('v2.6.10'), findsWidgets);
-        await tester.tap(find.text('Cancel'));
+        await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
         await tester.pumpAndSettle();
-        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
         await tester.runAsync(() async {
           expect(await dll.readAsBytes(), originalDll);
           expect(await metadata.readAsBytes(), originalMetadata);

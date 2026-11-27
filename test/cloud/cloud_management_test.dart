@@ -15,8 +15,10 @@ import 'package:path/path.dart' as p;
 class ObjectStore implements RemoteStore {
   final files = <String, List<int>>{};
   final listed = <String>[];
-  bool failList = false;
+  final deleted = <String>[];
+  bool failList = false, denyWrites = false;
   int failWriteAt = -1, writes = 0;
+  int failAfterWriteAt = -1, failDeleteAt = -1, deletes = 0;
   @override
   Future<List<RemoteEntry>> list(String path) async {
     if (failList) throw const RemoteStoreException('offline');
@@ -42,14 +44,21 @@ class ObjectStore implements RemoteStore {
   Future<Uint8List> read(String path) async => Uint8List.fromList(files[path]!);
   @override
   Future<void> write(String path, List<int> bytes) async {
-    if (++writes == failWriteAt) {
+    if (++writes == failWriteAt || denyWrites) {
       throw const RemoteStoreException('write failed');
     }
     files[path] = [...bytes];
+    if (writes == failAfterWriteAt) {
+      throw const RemoteStoreException('write response lost');
+    }
   }
 
   @override
   Future<void> delete(String path) async {
+    if (++deletes == failDeleteAt) {
+      throw const RemoteStoreException('delete failed');
+    }
+    deleted.add(path);
     files.remove(path);
   }
 
@@ -301,6 +310,167 @@ void main() {
       expect(store.files.keys, ['123/440/slot']);
       expect(utf8.decode(store.files['123/440/slot']!), 'old');
       expect((await service.backups()).single.reason, 'beforeUpload');
+    },
+  );
+
+  test('rejected restore leaves all untouched remote saves in place', () async {
+    final store = ObjectStore()..files['123/440/slot'] = utf8.encode('backup');
+    service.dispose();
+    service = create(remote: store);
+    await service.configureProvider('s3', s3('restore'));
+    final backup = await service.backup(440);
+    final current = {
+      '123/440/slot': utf8.encode('current'),
+      '123/440/extra': utf8.encode('keep'),
+    };
+    store.files
+      ..clear()
+      ..addAll(current);
+    store.denyWrites = true;
+
+    await expectLater(
+      service.restore(backup),
+      throwsA(isA<RemoteStoreException>()),
+    );
+
+    expect(store.files, current);
+    expect(store.deleted, isEmpty);
+    expect(store.writes, 1);
+    final before = (await service.backups()).singleWhere(
+      (item) => item.reason == 'beforeRestore',
+    );
+    await service.verifyBackup(before);
+    expect(
+      await File(p.join(before.path, '0', 'slot')).readAsString(),
+      'current',
+    );
+  });
+
+  test(
+    'rejected upload preserves untouched remote saves and its backup',
+    () async {
+      final current = {
+        '123/440/slot': utf8.encode('current'),
+        '123/440/extra': utf8.encode('keep'),
+      };
+      final store = ObjectStore()
+        ..files.addAll(current)
+        ..denyWrites = true;
+      service.dispose();
+      service = create(remote: store);
+      await service.configureProvider('s3', s3('upload'));
+      final source = p.join(temp.path, 'upload');
+      await write(p.join(source, 'slot'), 'replacement');
+
+      await expectLater(
+        service.upload(CloudSave(appId: 440, accountId: '123', path: source)),
+        throwsA(isA<RemoteStoreException>()),
+      );
+
+      expect(store.files, current);
+      expect(store.deleted, isEmpty);
+      expect(store.writes, 1);
+      final before = (await service.backups()).single;
+      expect(before.reason, 'beforeUpload');
+      await service.verifyBackup(before);
+    },
+  );
+
+  test(
+    'partial restore rolls back attempted files after a lost write response',
+    () async {
+      final store = ObjectStore()
+        ..files.addAll({
+          '123/440/a': utf8.encode('backup a'),
+          '123/440/b': utf8.encode('new file'),
+          '123/440/c': utf8.encode('backup c'),
+        });
+      service.dispose();
+      service = create(remote: store);
+      await service.configureProvider('s3', s3('restore'));
+      final backup = await service.backup(440);
+      final current = {
+        '123/440/a': utf8.encode('current a'),
+        '123/440/c': utf8.encode('current c'),
+        '123/440/extra': utf8.encode('keep'),
+      };
+      store.files
+        ..clear()
+        ..addAll(current);
+      store.failAfterWriteAt = 3;
+
+      await expectLater(
+        service.restore(backup),
+        throwsA(isA<RemoteStoreException>()),
+      );
+
+      expect(store.files, current);
+      expect(store.deleted, ['123/440/b']);
+    },
+  );
+
+  test(
+    'partial upload restores replaced files and removes only new files',
+    () async {
+      final current = {
+        '123/440/a': utf8.encode('current a'),
+        '123/440/c': utf8.encode('current c'),
+        '123/440/extra': utf8.encode('keep'),
+      };
+      final store = ObjectStore()
+        ..files.addAll(current)
+        ..failAfterWriteAt = 3;
+      service.dispose();
+      service = create(remote: store);
+      await service.configureProvider('s3', s3('upload'));
+      final source = p.join(temp.path, 'upload');
+      for (final name in ['a', 'b', 'c']) {
+        await write(p.join(source, name), 'replacement $name');
+      }
+
+      await expectLater(
+        service.upload(CloudSave(appId: 440, accountId: '123', path: source)),
+        throwsA(isA<RemoteStoreException>()),
+      );
+
+      expect(store.files, current);
+      expect(store.deleted, ['123/440/b']);
+    },
+  );
+
+  test(
+    'failed removal of restore extras rolls back only changed objects',
+    () async {
+      final store = ObjectStore()
+        ..files['123/440/slot'] = utf8.encode('backup');
+      service.dispose();
+      service = create(remote: store);
+      await service.configureProvider('s3', s3('restore'));
+      final backup = await service.backup(440);
+      final current = {
+        '123/440/slot': utf8.encode('current'),
+        '123/440/extra-a': utf8.encode('extra a'),
+        '123/440/extra-b': utf8.encode('extra b'),
+        '456/440/other': utf8.encode('other account'),
+      };
+      store.files
+        ..clear()
+        ..addAll(current);
+      store.failDeleteAt = 2;
+
+      await expectLater(
+        service.restore(backup),
+        throwsA(isA<RemoteStoreException>()),
+      );
+
+      expect(store.files, current);
+      expect(store.deleted, ['123/440/extra-a']);
+      store.failDeleteAt = -1;
+      await service.restore(backup);
+      expect(store.files, {
+        '123/440/slot': utf8.encode('backup'),
+        '456/440/other': utf8.encode('other account'),
+      });
     },
   );
 

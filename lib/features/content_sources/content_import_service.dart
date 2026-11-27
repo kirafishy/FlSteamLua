@@ -178,6 +178,12 @@ class ContentImportService {
           );
           await backup.parent.create(recursive: true);
           await file.copy(backup.path);
+          await library.fileRecovery.register(
+            backupPath: backup.path,
+            targetPath: file.path,
+            operation: 'contentImport',
+            appId: preview.bundle.appId,
+          );
           backups[file.path] = backup.path;
         }
       }

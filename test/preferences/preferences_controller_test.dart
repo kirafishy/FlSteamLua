@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_release.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/release_repository.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
@@ -64,6 +66,22 @@ String _releaseJson([String version = 'v0.2.0']) => jsonEncode({
   'assets': <Object>[],
 });
 
+CloudPluginRelease _cloudPluginRelease({
+  String repository = cloudPluginDefaultRepository,
+}) {
+  final source = ReleaseRepository.parse(repository);
+  return CloudPluginRelease(
+    repository: source,
+    tag: 'v2.6.11',
+    dllUrl: Uri.parse(
+      '${source.webUrl}/releases/download/v2.6.11/cloud_redirect.dll',
+    ),
+    checksumUrl: Uri.parse(
+      '${source.webUrl}/releases/download/v2.6.11/cloud_redirect.dll.sha256',
+    ),
+  );
+}
+
 void main() {
   late Directory directory;
   late AppPaths paths;
@@ -99,6 +117,7 @@ void main() {
     Future<void> Function()? refresh,
     Future<void> Function()? keyCacheUpdate,
     Future<void> Function()? kernelUpdate,
+    Future<CloudPluginRelease?> Function()? cloudPluginUpdate,
     PreferencesUpdateFactory? updates,
     StartupRegistration? startup,
     bool supportsStartup = false,
@@ -112,6 +131,7 @@ void main() {
       libraryRefresh: refresh ?? () async {},
       keyCacheUpdateDue: keyCacheUpdate,
       kernelUpdateCheck: kernelUpdate,
+      cloudPluginUpdateCheck: cloudPluginUpdate,
       updateFactory: updates,
       startup: startup,
       supportsStartup: supportsStartup,
@@ -250,14 +270,31 @@ void main() {
     final preferences = create();
     expect(preferences.appUpdateIntervalSeconds, 86400);
     expect(preferences.kernelUpdateIntervalSeconds, 86400);
+    expect(preferences.cloudPluginUpdateIntervalSeconds, 86400);
+    expect(preferences.autoCloudPluginUpdateCheck, isTrue);
   });
 
   test('automatic update intervals can be configured independently', () async {
     final preferences = create();
     await preferences.setAppUpdateIntervalSeconds(3600);
     await preferences.setKernelUpdateIntervalSeconds(604800);
+    await preferences.setCloudPluginUpdateIntervalSeconds(43200);
     expect(preferences.appUpdateIntervalSeconds, 3600);
     expect(preferences.kernelUpdateIntervalSeconds, 604800);
+    expect(preferences.cloudPluginUpdateIntervalSeconds, 43200);
+  });
+
+  test('cloud plugin interval rejects values outside the settings range', () {
+    final preferences = create();
+    expect(
+      () => preferences.setCloudPluginUpdateIntervalSeconds(3599),
+      throwsArgumentError,
+    );
+    expect(
+      () => preferences.setCloudPluginUpdateIntervalSeconds(30 * 86400 + 1),
+      throwsArgumentError,
+    );
+    expect(preferences.cloudPluginUpdateIntervalSeconds, 86400);
   });
 
   test(
@@ -335,6 +372,270 @@ void main() {
       expect(checks, 1);
       await preferences.setAutoKernelUpdateCheck(false);
       expect(timer.isActive, isFalse);
+    },
+  );
+
+  test(
+    'cloud plugin checks honor their saved interval and reschedule independently',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      await settings.set('cloudPluginUpdateIntervalSeconds', 21600);
+      await settings.set(
+        'cloudPluginUpdateLastCheckAt',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      var checks = 0;
+      final preferences = create(
+        cloudPluginUpdate: () async {
+          checks++;
+          return null;
+        },
+      );
+      await preferences.initialize();
+      final timer = timers.at(const Duration(hours: 6));
+      timer.fire();
+      await _drain();
+      expect(checks, 0);
+
+      final oldCheck = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(hours: 7))
+          .toIso8601String();
+      await settings.set('cloudPluginUpdateLastCheckAt', oldCheck);
+      final recorded = Completer<void>();
+      void recordChanged() {
+        if (!recorded.isCompleted &&
+            settings.get<String>('cloudPluginUpdateLastCheckAt', '') !=
+                oldCheck) {
+          recorded.complete();
+        }
+      }
+
+      settings.addListener(recordChanged);
+      try {
+        timer.fire();
+        await recorded.future.timeout(const Duration(seconds: 5));
+      } finally {
+        settings.removeListener(recordChanged);
+      }
+      expect(checks, 1);
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      expect(
+        DateTime.tryParse(
+          settings.get<String>('cloudPluginUpdateLastCheckAt', ''),
+        ),
+        isNotNull,
+      );
+      timer.fire();
+      await _drain();
+      expect(checks, 1);
+
+      await preferences.setCloudPluginUpdateIntervalSeconds(43200);
+      expect(timer.isActive, isFalse);
+      final replacement = timers.at(const Duration(hours: 12));
+      expect(preferences.appUpdateIntervalSeconds, 86400);
+      expect(preferences.kernelUpdateIntervalSeconds, 86400);
+      await preferences.setAutoCloudPluginUpdateCheck(false);
+      expect(replacement.isActive, isFalse);
+      replacement.fire();
+      await _drain();
+      expect(checks, 1);
+      expect(settings.get<bool>('autoCheckCloudPluginUpdate', true), isFalse);
+    },
+  );
+
+  test(
+    'cloud plugin checks do not start when disabled, do not overlap and finish before shutdown',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      await settings.set('autoCheckCloudPluginUpdate', false);
+      final pending = Completer<CloudPluginRelease?>();
+      var checks = 0;
+      final preferences = create(
+        cloudPluginUpdate: () {
+          checks++;
+          return pending.future;
+        },
+      );
+      await preferences.initialize();
+      expect(timers.active, isEmpty);
+      expect(checks, 0);
+      await preferences.setAutoCloudPluginUpdateCheck(true);
+      final timer = timers.at(const Duration(days: 1));
+      timer.fire();
+      timer.fire();
+      expect(checks, 1);
+      await preferences.setAutoCloudPluginUpdateCheck(false);
+      expect(timer.isActive, isFalse);
+      var stopped = false;
+      final shutdown = preferences.shutdown().then((_) {
+        stopped = true;
+      });
+      await _drain();
+      expect(stopped, isFalse);
+      expect(timers.active, isEmpty);
+      pending.complete(_cloudPluginRelease());
+      await shutdown;
+      expect(stopped, isTrue);
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      expect(
+        DateTime.tryParse(
+          settings.get<String>('cloudPluginUpdateLastCheckAt', ''),
+        ),
+        isNotNull,
+      );
+      timer.fire();
+      await preferences.setAutoCloudPluginUpdateCheck(true);
+      await _drain();
+      expect(checks, 1);
+      expect(timers.active, isEmpty);
+    },
+  );
+
+  test(
+    'cloud plugin release candidates notify listeners and clear when disabled',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      final release = _cloudPluginRelease();
+      final pending = Completer<CloudPluginRelease?>();
+      final preferences = create(cloudPluginUpdate: () => pending.future);
+      var candidateNotifications = 0;
+      preferences.addListener(() {
+        if (identical(preferences.cloudPluginUpdateRelease, release)) {
+          candidateNotifications++;
+        }
+      });
+      await preferences.initialize();
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      pending.complete(release);
+      await _drain();
+      expect(preferences.cloudPluginUpdateRelease, same(release));
+      expect(candidateNotifications, greaterThan(0));
+      await preferences.setAutoCloudPluginUpdateCheck(false);
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      expect(timers.active, isEmpty);
+    },
+  );
+
+  test(
+    'changing cloud plugin source clears the candidate and bypasses the last check interval',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      final oldRelease = _cloudPluginRelease();
+      final newRelease = _cloudPluginRelease(
+        repository: cloudPluginCommunityRepository,
+      );
+      final pending = Completer<CloudPluginRelease?>();
+      addTearDown(() {
+        if (!pending.isCompleted) pending.complete();
+      });
+      final requested = <String>[];
+      final preferences = create(
+        cloudPluginUpdate: () async {
+          final repository = settings.get<String>(
+            'cloudPluginRepository',
+            cloudPluginDefaultRepository,
+          );
+          requested.add(repository);
+          return repository == cloudPluginDefaultRepository
+              ? oldRelease
+              : await pending.future;
+        },
+      );
+      await preferences.initialize();
+      await _drain();
+      await settings.set(
+        'cloudPluginUpdateLastCheckAt',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      expect(preferences.cloudPluginUpdateRelease, same(oldRelease));
+      await settings.set(
+        'cloudPluginRepository',
+        cloudPluginCommunityRepository,
+      );
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      expect(requested, [
+        cloudPluginDefaultRepository,
+        cloudPluginCommunityRepository,
+      ]);
+      pending.complete(newRelease);
+      await _drain();
+      expect(preferences.cloudPluginUpdateRelease, same(newRelease));
+    },
+  );
+
+  test(
+    'changing cloud plugin source waits for old work and rejects its candidate',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      final oldRelease = _cloudPluginRelease();
+      final newRelease = _cloudPluginRelease(
+        repository: cloudPluginCommunityRepository,
+      );
+      final oldWork = Completer<CloudPluginRelease?>();
+      final newWork = Completer<CloudPluginRelease?>();
+      addTearDown(() {
+        if (!oldWork.isCompleted) oldWork.complete();
+        if (!newWork.isCompleted) newWork.complete();
+      });
+      final requested = <String>[];
+      final preferences = create(
+        cloudPluginUpdate: () {
+          final repository = settings.get<String>(
+            'cloudPluginRepository',
+            cloudPluginDefaultRepository,
+          );
+          requested.add(repository);
+          return repository == cloudPluginDefaultRepository
+              ? oldWork.future
+              : newWork.future;
+        },
+      );
+      var staleCandidatePublished = false;
+      preferences.addListener(() {
+        if (identical(preferences.cloudPluginUpdateRelease, oldRelease)) {
+          staleCandidatePublished = true;
+        }
+      });
+      await preferences.initialize();
+      await settings.set(
+        'cloudPluginUpdateLastCheckAt',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      await settings.set(
+        'cloudPluginRepository',
+        cloudPluginCommunityRepository,
+      );
+      expect(requested, [cloudPluginDefaultRepository]);
+      oldWork.complete(oldRelease);
+      await _drain();
+      expect(preferences.cloudPluginUpdateRelease, isNull);
+      expect(staleCandidatePublished, isFalse);
+      expect(requested, [
+        cloudPluginDefaultRepository,
+        cloudPluginCommunityRepository,
+      ]);
+      newWork.complete(newRelease);
+      await _drain();
+      expect(preferences.cloudPluginUpdateRelease, same(newRelease));
+    },
+  );
+
+  test(
+    'cloud plugin failures retain the error and last attempt time',
+    () async {
+      await settings.set('autoLibraryRefresh', false);
+      final failure = StateError('Plugin release unavailable');
+      final preferences = create(cloudPluginUpdate: () async => throw failure);
+      await preferences.initialize();
+      await preferences.shutdown();
+      expect(preferences.backgroundError, same(failure));
+      expect(
+        DateTime.tryParse(
+          settings.get<String>('cloudPluginUpdateLastCheckAt', ''),
+        ),
+        isNotNull,
+      );
     },
   );
 
@@ -508,7 +809,7 @@ void main() {
   );
 
   test(
-    'offline preference edits only the recent fixture account and backs up VDF',
+    'offline preference edits only the recent fixture account without historical backups',
     () async {
       final steam = await Directory(p.join(directory.path, 'steam')).create();
       await settings.set('steamPath', steam.path);
@@ -546,18 +847,7 @@ void main() {
       expect(recent['WantsOfflineMode'], '1');
       expect(recent['SkipOfflineModeWarning'], '1');
       expect(recent['RememberPassword'], '1');
-      final backups = await paths
-          .directory('backups/library')
-          .list()
-          .where(
-            (entry) =>
-                entry is File &&
-                p.basename(entry.path).endsWith('-loginusers.vdf'),
-          )
-          .cast<File>()
-          .toList();
-      expect(backups, hasLength(1));
-      expect(await backups.single.readAsString(), original);
+      expect(await paths.directory('backups/library').exists(), isFalse);
       await preferences.refreshPlatformState();
       expect(preferences.offlineEnabled, isTrue);
       expect(preferences.platformError, isNull);

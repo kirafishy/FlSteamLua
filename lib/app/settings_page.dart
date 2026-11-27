@@ -865,21 +865,6 @@ class _AboutPageState extends State<AboutPage> {
                     )
                   : const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 18),
             ),
-            if (preferences.updateRelease != null)
-              ui.ListItem<void>(
-                key: const ValueKey('view-available-update'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
-                title: Text(
-                  context.l10n.viewNewVersion(
-                    (preferences.updateRelease!.version).toString(),
-                  ),
-                ),
-                onTap: () => _showRelease(preferences.updateRelease!),
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
             ui.ListItem<void>(
               key: const ValueKey('view-changelog-history'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.clock),
@@ -1019,53 +1004,16 @@ class ReleaseSheet extends StatelessWidget {
   final ApplicationRelease release;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
-    title: 'FlSteamLua ${release.version}',
-    actions: [
-      if (release.windowsAsset != null)
-        ui.SideSheetHeaderButton(
-          key: const ValueKey('download-update-sheet'),
-          tooltip: context.l10n.downloadUpdate,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 20),
-          selected: true,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ui.SideSheetHeaderButton(
-        tooltip: context.l10n.releasePage,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 20),
-        onPressed: () => showAction(context, () async {
-          if (!await launchUrl(
-            release.url,
-            mode: LaunchMode.externalApplication,
-          )) {
-            throw StateError('Cannot open release page');
-          }
-        }),
-      ),
-    ],
-    body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        ui.SideSheetScaffold.headerHeight + 16,
-        24,
-        24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        if (release.publishedAt case final date?)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: ui.MetaChip(
-              label: date.toLocal().toString().split(' ').first,
-            ),
-          ),
-        ui.ReleaseNotes(
-          baseUrl: release.url,
-          data: release.notes.isEmpty
-              ? context.l10n.noReleaseNotesWereProvided
-              : release.notes,
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => ui.UpdateReleaseSheet(
+    title: 'FlSteamLua',
+    version: release.version,
+    currentVersion: appVersion,
+    notes: release.notes,
+    releaseUrl: release.url,
+    publishedAt: release.publishedAt,
+    onDownload: release.windowsAsset == null
+        ? null
+        : () => Navigator.pop(context, true),
   );
 }
 

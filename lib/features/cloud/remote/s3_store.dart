@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
 
+import '../../../core/task_center.dart';
+import 'cloud_http_requests.dart';
 import 'remote_store.dart';
 
 class S3Config {
@@ -49,12 +51,18 @@ class S3Config {
 }
 
 class S3RemoteStore implements RemoteStore {
-  S3RemoteStore(this.client, this.config, {DateTime Function()? clock})
-    : clock = clock ?? DateTime.now,
-      endpoint = validateRemoteEndpoint(
-        config.endpoint,
-        allowInsecureHttp: config.allowInsecureHttp,
-      ) {
+  S3RemoteStore(
+    this.client,
+    this.config, {
+    DateTime Function()? clock,
+    CloudHttpRequests? requests,
+    this.context,
+  }) : clock = clock ?? DateTime.now,
+       _requests = requests ?? CloudHttpRequests(),
+       endpoint = validateRemoteEndpoint(
+         config.endpoint,
+         allowInsecureHttp: config.allowInsecureHttp,
+       ) {
     if (config.bucket.isEmpty ||
         config.bucket.contains('/') ||
         config.accessKeyId.isEmpty ||
@@ -66,6 +74,8 @@ class S3RemoteStore implements RemoteStore {
     }
   }
   final http.Client client;
+  final CloudHttpRequests _requests;
+  final TaskContext? context;
   final S3Config config;
   final DateTime Function() clock;
   final Uri endpoint;
@@ -159,9 +169,12 @@ class S3RemoteStore implements RemoteStore {
     final request = http.Request(method, uri)
       ..headers.addAll(signedHeaders(method, uri, bytes))
       ..bodyBytes = bytes;
-    final response = await http.Response.fromStream(
-      await client.send(request),
-    ).timeout(const Duration(seconds: 45));
+    final response = await _requests.send(
+      client,
+      request,
+      timeout: const Duration(seconds: 45),
+      context: context,
+    );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw RemoteStoreException(
         'S3 request failed',

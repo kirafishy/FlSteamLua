@@ -43,7 +43,6 @@ class FriendPresenceSettings {
     );
     try {
       await temporary.writeAsBytes(output, flush: true);
-      if (existed) await file.copy('${file.path}.bak');
       await temporary.rename(file.path);
     } finally {
       if (await temporary.exists()) await temporary.delete();

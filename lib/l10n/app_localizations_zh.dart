@@ -9,6 +9,54 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get captionStatusChecking => '正在检查组件';
+
+  @override
+  String get captionStatusReadFailed => '组件状态读取失败';
+
+  @override
+  String captionKernelDetails(String status) {
+    return '内核：$status';
+  }
+
+  @override
+  String captionCloudDetails(String status) {
+    return '云存档插件：$status';
+  }
+
+  @override
+  String get v38Configuration => 'V38 补丁配置';
+
+  @override
+  String get v38ConfigurationFile => '配置文件';
+
+  @override
+  String get v38UseCurrentAccount => '一键写入当前 Steam 账号';
+
+  @override
+  String get v38WriteAccountOnInstall => '写入当前 Steam 用户信息';
+
+  @override
+  String get v38AccountWriteHint =>
+      '将昵称写入 configs.user.ini 的 account_name，将 SteamID64 写入 account_steamid。';
+
+  @override
+  String get v38AccountWritten => '已写入当前 Steam 用户信息';
+
+  @override
+  String get v38ConfigurationSaved => 'V38 补丁配置已保存';
+
+  @override
+  String get v38NoConfiguration => '未找到 V38 配置文件';
+
+  @override
+  String get v38NoConfigurationHint =>
+      '此安装项不包含 configs.user.ini 或 configs.app.ini。';
+
+  @override
+  String get v38NoUserConfiguration => '此安装计划没有可写入的 configs.user.ini。';
+
+  @override
   String get cloudCleanupScanHint =>
       '扫描 Lua 游戏中由 AppID 760 共享云存档传播的污染文件。查看可疑项后再清理，操作会保留已校验备份供恢复。';
 
@@ -972,7 +1020,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storageChangeBlockedByTasks => '请等待正在运行的任务结束后再更改存储目录。';
 
   @override
-  String get chooseSeparateStorageFolder => '请选择不与当前存储目录互相包含的文件夹。';
+  String get chooseSeparateStorageFolder => '请选择不与任何存储目录重叠的文件夹。';
 
   @override
   String get chooseEmptyStorageFolder => '请选择空的目标文件夹。';
@@ -1260,9 +1308,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '由 OpenSteamTool 在 Steam 进程内加载，为入库游戏重定向云存档。';
 
   @override
-  String get kernelIntegration => '内核集成';
-
-  @override
   String get openSteamtoolCore => 'OpenSteamTool 内核';
 
   @override
@@ -1332,7 +1377,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '将只保留所选入口处于激活状态。请先退出 Steam。';
 
   @override
-  String get fetchSteamSignatures => '获取 Steam 签名';
+  String get fetchSteamSignatures => '下载适配数据';
 
   @override
   String get uninstall => '卸载';
@@ -1384,6 +1429,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get switchAndRecoveryBackups => '切换与恢复备份';
+
+  @override
+  String get kernelOperationBackups => '内核操作备份';
+
+  @override
+  String get operationBackupRecovery => '操作备份恢复';
+
+  @override
+  String get recoverLuaAndImports => 'Lua 编辑与导入文件';
+
+  @override
+  String get recoverKernelCleanupAndMigration => '内核清理与安装目录迁移';
+
+  @override
+  String get recoverCloudPluginAndMigration => '云插件与存档迁移';
+
+  @override
+  String get kernelBackupRetention => '备份保留数量';
+
+  @override
+  String kernelBackupKeepCount(int count) {
+    return '保留最近 $count 份';
+  }
+
+  @override
+  String get kernelBackupRetentionDescription =>
+      '操作成功后清理超额备份。失败或中断操作的备份额外保留，需手动删除。';
+
+  @override
+  String get kernelBackupRetentionSaved => '保留数量已保存，下次内核操作成功后清理超额备份。';
+
+  @override
+  String get kernelBackupPrune => '清理超额备份';
+
+  @override
+  String kernelBackupPruneConfirmation(int count) {
+    return '保留最近 $count 份普通备份，并删除更早的备份？受保护的恢复备份会继续保留。';
+  }
+
+  @override
+  String kernelBackupPruned(int count) {
+    return '已清理 $count 份超额备份。';
+  }
+
+  @override
+  String get kernelBackupDeleteConfirmation => '永久删除这份备份？删除后将无法使用它恢复。';
+
+  @override
+  String get kernelBackupProtected => '受保护的恢复备份';
+
+  @override
+  String kernelBackupCleanupFailed(String error) {
+    return '内核操作已完成，但旧备份清理失败：$error';
+  }
 
   @override
   String get aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling =>
@@ -2442,6 +2541,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kernelUpdateCheckInterval => '内核更新检测间隔';
 
   @override
+  String get checkForCloudPluginUpdatesAutomatically => '自动检查云存档插件更新';
+
+  @override
+  String get cloudPluginUpdateCheckInterval => '云存档插件更新检测间隔';
+
+  @override
+  String get checkCloudPluginUpdate => '检查云存档插件更新';
+
+  @override
+  String cloudPluginUpdateNotification(String version) {
+    return '云存档插件 $version 可更新';
+  }
+
+  @override
   String get everyHour => '每小时';
 
   @override
@@ -3474,6 +3587,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadUpdate => '下载更新';
 
   @override
+  String get updateLatestInstalled => '已安装最新版';
+
+  @override
+  String get updateReinstall => '下载并重新安装';
+
+  @override
+  String updateLatestVersion(String version) {
+    return '最新版本：$version';
+  }
+
+  @override
+  String updateCurrentVersion(String version) {
+    return '已安装版本：$version';
+  }
+
+  @override
   String get downloadApplicationUpdate => '下载应用更新';
 
   @override
@@ -4246,7 +4375,20 @@ class AppLocalizationsZh extends AppLocalizations {
       '地址须含 gid 或 manifestId 占位符，可使用 appId、depotId。需保持本应用运行；失败时核心可尝试内置源。';
 
   @override
-  String get steamClientDataChannel => 'Steam 客户端版本数据渠道';
+  String get steamClientDataChannel => 'Steam 版本适配';
+
+  @override
+  String get steamCompatibilityDataSource => '数据来源';
+
+  @override
+  String get steamCompatibilityActions => '适配数据';
+
+  @override
+  String get steamCompatibilityDetectVersion => '识别 Steam 版本';
+
+  @override
+  String get steamCompatibilityDownloadDescription =>
+      '从已保存的数据来源下载适配当前 Steam 版本的配置。';
 
   @override
   String get channelRepository => '数据仓库';
@@ -4270,18 +4412,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customRepository => '自定义仓库';
 
   @override
-  String get localTemporaryBuild => '本地临时构建';
+  String get localTemporaryBuild => '本地生成适配数据';
 
   @override
   String get localTemporaryBuildDescription =>
-      '使用内置特征扫描当前 Steam 文件，匹配完整时生成临时配置。无法保证适配未知的新版本。';
+      '在线数据不可用时，可扫描本机 Steam 文件尝试生成适配配置；未知版本可能无法完整匹配。';
 
   @override
-  String get localBuildTitle => '本地临时构建';
+  String get localBuildTitle => '本地生成适配数据';
 
   @override
-  String get localBuildIdleDescription =>
-      '读取本机 Steam DLL，为当前 Steam 版本生成临时签名文件。';
+  String get localBuildIdleDescription => '读取本机 Steam 文件，为当前版本生成适配数据。';
 
   @override
   String get localBuildSteamDlls => 'Steam DLL';
@@ -4345,10 +4486,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get localBuildStart => '开始构建';
+  String get localBuildStart => '开始生成';
 
   @override
-  String get localBuildRestart => '重新构建';
+  String get localBuildRestart => '重新生成';
 
   @override
   String get localBuildLog => '构建日志';
@@ -4458,7 +4599,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get kernelTomlPreviewTitle => '获取 Steam 签名';
+  String get kernelTomlPreviewTitle => '下载适配数据';
 
   @override
   String get kernelBuildId => '构建 ID';
@@ -4470,22 +4611,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kernelUiSha => 'steamui SHA256';
 
   @override
-  String get kernelTomlFiles => '将获取以下签名';
+  String get kernelTomlFiles => '将下载以下适配文件';
 
   @override
-  String get kernelStartFetch => '开始获取';
+  String get kernelStartFetch => '开始下载';
 
   @override
-  String get kernelTomlResults => '签名获取结果';
+  String get kernelTomlResults => '适配数据下载结果';
 
   @override
-  String get kernelTomlReady => '已获取';
+  String get kernelTomlReady => '已下载';
 
   @override
   String get kernelTomlNoUpstream => '上游暂无';
 
   @override
-  String get kernelTomlFailed => '获取失败';
+  String get kernelTomlFailed => '下载失败';
 
   @override
   String get kernelNoUpdate => '没有可用更新';
@@ -5001,8 +5142,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '清单请求码配置已保存。重启 Steam 应用脚本切换；自定义与本地代理模式需保持本应用运行。';
 
   @override
-  String get kernelChannelDescription =>
-      '保存同时更新核心自动获取渠道与手动下载来源。已有缓存继续使用，新版本指纹在下次 Steam 启动时使用该渠道。';
+  String get kernelChannelDescription => '保存后，内核自动获取和手动下载将使用此数据来源。已有缓存继续使用。';
 
   @override
   String get onlineFixRealAppIdDescription =>
@@ -5448,9 +5588,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudPendingRestart => '待 Steam 重启';
-
-  @override
-  String get cloudCoreReady => '核心文件就绪';
 
   @override
   String get cloudCoreMissing => '核心或加载入口未就绪';
@@ -6413,4 +6550,118 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudFileTokens => '文件 Token';
+
+  @override
+  String get cloudRecoveryTitle => '云存档与插件恢复';
+
+  @override
+  String get cloudMigrationBackups => '迁移覆盖备份';
+
+  @override
+  String get cloudPluginBackups => '插件恢复备份';
+
+  @override
+  String get cloudRecoveryEmpty => '暂无恢复备份';
+
+  @override
+  String get cloudRecoveryRemoveFile => '恢复为不存在（删除当前文件）';
+
+  @override
+  String get cloudMigrationRecoveryScope =>
+      '仅恢复下列文件到备份记录的存储目标，不删除其他迁移文件。当前内容会先备份，可从此列表撤销恢复。';
+
+  @override
+  String get cloudPluginRecoveryScope =>
+      '恢复插件文件、对应安装记录及启用状态。当前存储方案和凭据保持不变；恢复前会保存当前插件状态。';
+
+  @override
+  String get cloudRecoveryLegacyPlugin =>
+      '这份旧 DLL 备份没有原始安装路径和版本记录。确认将它恢复到下方当前插件路径？恢复后将清除旧安装记录并保持插件禁用，请检查后再启用。';
+
+  @override
+  String get kernelRecoveryHistory => '内核数据恢复';
+
+  @override
+  String get kernelRecoveryResidual => '残留清理备份';
+
+  @override
+  String get kernelRecoveryInstallation => '安装目录覆盖备份';
+
+  @override
+  String get kernelRecoveryBeforeRestore => '恢复前备份';
+
+  @override
+  String get kernelRecoveryRestore => '恢复内核数据';
+
+  @override
+  String get kernelRecoveryChooseTarget => '选择恢复目标';
+
+  @override
+  String get kernelRecoveryOldBackup => '这份旧备份没有记录原目录。请明确选择目标，再核对恢复文件。';
+
+  @override
+  String get kernelRecoveryConfirmation =>
+      '恢复将替换以下文件或目录，先保存当前内容以便撤销。Steam 必须退出。安装目录备份只恢复所列数据，不切换安装方式。';
+
+  @override
+  String get kernelRecoveryAffectedFiles => '将恢复或替换的路径';
+
+  @override
+  String get kernelRecoveryInvalidBackup => '备份内容或路径无效，无法恢复。';
+
+  @override
+  String get kernelRecoveryTargetMismatch =>
+      '备份目标与当前 Steam 或内核安装目录不匹配，请先确认安装目录。';
+
+  @override
+  String get kernelRecoveryTargetChanged => '备份或目标文件在预览后发生变化，请重新预览。';
+
+  @override
+  String get kernelRecoveryEmpty => '这份备份没有可恢复的文件。';
+
+  @override
+  String get fileRecoveryTitle => 'Lua 与导入文件备份';
+
+  @override
+  String get fileRecoveryEmpty => '暂无内容备份';
+
+  @override
+  String get fileRecoveryChooseTarget => '选择恢复位置';
+
+  @override
+  String get fileRecoveryMissingTarget => '恢复前请明确选择原文件位置';
+
+  @override
+  String get fileRecoverySource => '备份文件';
+
+  @override
+  String get fileRecoveryTarget => '恢复位置';
+
+  @override
+  String get fileRecoveryRestore => '恢复文件备份';
+
+  @override
+  String get fileRecoveryRestored => '文件已恢复，游戏库已刷新。';
+
+  @override
+  String get fileRecoveryRestoreConfirmation =>
+      '将备份恢复到下方位置？覆盖前会备份当前文件，操作时需关闭 Steam。';
+
+  @override
+  String get fileRecoveryLuaEdit => '编辑 Lua 前';
+
+  @override
+  String get fileRecoveryContentImport => '导入内容前';
+
+  @override
+  String get fileRecoveryBeforeRestore => '恢复前';
+
+  @override
+  String get fileRecoveryLuaTools => '修改 Lua 内容前';
+
+  @override
+  String get fileRecoveryDlcAnalysis => '添加 DLC 前';
+
+  @override
+  String get fileRecoveryLegacy => '未记录原始位置';
 }

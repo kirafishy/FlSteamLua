@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/task_center.dart';
 import 'cloud_credentials.dart';
+import 'remote/cloud_http_requests.dart';
 
 /// One authorization lifetime, including browser, callback and account lookup.
 class CloudAuthorizationCancellation {
@@ -62,12 +63,15 @@ class CloudOAuth {
     required this.credentials,
     required this.openBrowser,
     DateTime Function()? clock,
-  }) : clock = clock ?? DateTime.now;
+    CloudHttpRequests? requests,
+  }) : clock = clock ?? DateTime.now,
+       _requests = requests ?? CloudHttpRequests();
 
   final http.Client client;
   final CloudCredentialStore credentials;
   final Future<bool> Function(Uri) openBrowser;
   final DateTime Function() clock;
+  final CloudHttpRequests _requests;
   bool _authorizing = false;
 
   static const googleClientId =
@@ -229,8 +233,11 @@ class CloudOAuth {
   Future<String> tokenFor(
     String provider,
     Map<String, dynamic> value,
-    Future<void> Function(Map<String, dynamic>) persist,
-  ) async {
+    Future<void> Function(Map<String, dynamic>) persist, {
+    TaskContext? context,
+    CloudHttpRequests? requests,
+  }) async {
+    context?.checkCancelled();
     final expiry = (value['expires_at'] as num?)?.toInt() ?? 0;
     final token = value['access_token'] as String? ?? '';
     if (token.isNotEmpty &&
@@ -241,10 +248,12 @@ class CloudOAuth {
     if (refresh.isEmpty) {
       throw StateError('Cloud login has expired; connect again');
     }
-    final tokens = await _tokenRequest(_config(provider), {
-      'grant_type': 'refresh_token',
-      'refresh_token': refresh,
-    });
+    final tokens = await _tokenRequest(
+      _config(provider),
+      {'grant_type': 'refresh_token', 'refresh_token': refresh},
+      context: context,
+      requests: requests,
+    );
     tokens['refresh_token'] ??= refresh;
     value.addAll(tokens);
     await persist(value);
@@ -255,6 +264,8 @@ class CloudOAuth {
     _OAuthConfig config,
     Map<String, String> fields, {
     CloudAuthorizationCancellation? cancellation,
+    TaskContext? context,
+    CloudHttpRequests? requests,
   }) async {
     final request =
         http.AbortableRequest(
@@ -268,10 +279,12 @@ class CloudOAuth {
             'client_secret': config.clientSecret,
             if (config.provider == 'onedrive') 'scope': config.scope,
           };
-    final pending = client
-        .send(request)
-        .then(http.Response.fromStream)
-        .timeout(const Duration(seconds: 30));
+    final pending = (requests ?? _requests).send(
+      client,
+      request,
+      timeout: const Duration(seconds: 30),
+      context: context,
+    );
     final response = await (cancellation?.wait(pending) ?? pending);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException(

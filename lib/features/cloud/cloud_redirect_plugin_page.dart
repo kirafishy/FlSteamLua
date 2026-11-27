@@ -13,6 +13,41 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import 'cloud_workflows.dart';
 import 'cloud_service.dart';
+import 'cloud_recovery_sheet.dart';
+
+Future<bool?> showCloudPluginUpdateSheet(
+  BuildContext context, {
+  required CloudPluginRelease release,
+  required CloudPluginStatus status,
+  required CloudPluginInstallation? installation,
+}) {
+  final currentVersion = status.installed
+      ? status.managedVersion ?? status.version
+      : null;
+  String normalizeVersion(String value) =>
+      value.trim().replaceFirst(RegExp('^[vV]'), '');
+  final isCurrent =
+      currentVersion != null &&
+      normalizeVersion(currentVersion) == normalizeVersion(release.tag) &&
+      (installation == null ||
+          installation.repository == release.repository.value);
+  return ui.showModalSideSheet<bool>(
+    context: context,
+    builder: (context) => ui.UpdateReleaseSheet(
+      title: context.l10n.cloudRedirectPlugin,
+      version: release.tag,
+      currentVersion: status.installed
+          ? currentVersion ?? context.l10n.unknownVersion
+          : null,
+      notes: release.notes,
+      releaseUrl: release.pageUrl,
+      publishedAt: release.publishedAt,
+      isCurrent: isCurrent,
+      downloadLabel: isCurrent ? context.l10n.updateReinstall : null,
+      onDownload: () => Navigator.pop(context, true),
+    ),
+  );
+}
 
 class CloudRedirectPluginPage extends StatefulWidget {
   const CloudRedirectPluginPage({
@@ -33,12 +68,10 @@ class CloudRedirectPluginPage extends StatefulWidget {
 
 class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   CloudPluginStatus? _status;
-  CloudPluginRelease? _release;
   CloudPluginInstallation? _installation;
   CloudPluginSettings? _settings;
   String? _latestVersion;
   bool _busy = false;
-  String? _error;
 
   @override
   void initState() {
@@ -48,10 +81,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     });
   }
 
-  Future<void> _load({
-    bool checkRelease = true,
-    bool forceRelease = false,
-  }) async {
+  Future<void> _load({bool checkRelease = true}) async {
     try {
       await widget.service.refresh(includeRemote: false);
       final status = await widget.service.inspectPlugin();
@@ -64,28 +94,24 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
           _settings = settings;
         });
       }
-      if (checkRelease) unawaited(_loadLatestVersion(force: forceRelease));
+      if (checkRelease) unawaited(_loadLatestVersion());
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) ui.showAppError(context, error);
     }
   }
 
-  Future<void> _loadLatestVersion({bool force = false}) async {
+  Future<void> _loadLatestVersion() async {
     final repository = widget.service.pluginRepository;
     try {
-      final release = await (force
-          ? widget.service.refreshPluginRelease()
-          : widget.service.cachedPluginRelease());
+      final release = await widget.service.cachedPluginRelease();
       if (mounted && widget.service.pluginRepository == repository) {
         setState(() {
-          _release = release;
           _latestVersion = release.tag;
         });
       }
     } catch (_) {
       if (mounted && widget.service.pluginRepository == repository) {
         setState(() {
-          _release = null;
           _latestVersion = null;
         });
       }
@@ -102,15 +128,12 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     if (selected == null || !mounted) return;
     setState(() {
       _busy = true;
-      _error = null;
-      _release = null;
       _latestVersion = null;
     });
     try {
       final release = await widget.service.setPluginRepository(selected);
       if (mounted) {
         setState(() {
-          _release = release;
           _latestVersion = release.tag;
         });
       }
@@ -118,10 +141,9 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _release = null;
           _latestVersion = null;
-          _error = ui.appErrorText(context, error);
         });
+        ui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -136,10 +158,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     String? explanation,
     bool backup = false,
   }) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     try {
       if (requiresStoppedSteam &&
           !await confirmCloudOperation(
@@ -170,40 +189,51 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     } on TaskCancelled {
       if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      if (mounted) ui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _installOrUpdate() async {
-    CloudPluginRelease? release = _release;
+    setState(() => _busy = true);
+    late CloudPluginRelease release;
+    late CloudPluginStatus status;
+    CloudPluginInstallation? installation;
     try {
-      release ??= await widget.service.refreshPluginRelease();
+      release = await widget.service.refreshPluginRelease();
+      await widget.service.settings.set(
+        'cloudPluginUpdateLastCheckAt',
+        DateTime.now().toUtc().toIso8601String(),
+      );
+      status = await widget.service.inspectPlugin();
+      installation = await widget.service.installedPluginMetadata();
+      if (mounted) {
+        setState(() {
+          _latestVersion = release.tag;
+          _status = status;
+          _installation = installation;
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted) ui.showAppError(context, error);
       return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
-    final replacing = _status?.installed == true;
-    if (replacing &&
-        await ui.AppDialogs.confirm(
-              context,
-              title: context.l10n.cloudPluginReplace,
-              message:
-                  '${context.l10n.cloudPluginSource}: ${release.repository.value}\n'
-                  '${context.l10n.versionLabel}: ${release.tag}',
-              confirmText: context.l10n.continueLabel,
-            ) !=
-            true) {
-      return;
-    }
-    if (!mounted) return;
+    final download = await showCloudPluginUpdateSheet(
+      context,
+      release: release,
+      status: status,
+      installation: installation,
+    );
+    if (download != true || !mounted) return;
     await _run(
       context.l10n.installOrUpdatePlugin,
       (task) => widget.service.installPlugin(context: task, release: release),
       requiresStoppedSteam: true,
-      backup: replacing,
+      backup: status.installed,
     );
   }
 
@@ -239,10 +269,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   );
 
   Future<void> _resetLocalCache() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _busy = true);
     try {
       final plan = await widget.service.previewLocalCacheReset();
       if (!mounted) return;
@@ -328,9 +355,13 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   Future<void> _openFolder() async {
     final path = _status?.path;
     if (path == null || path.isEmpty) return;
-    final directory = Directory(p.dirname(path));
-    await directory.create(recursive: true);
-    await openFolder(directory.path);
+    try {
+      final directory = Directory(p.dirname(path));
+      await directory.create(recursive: true);
+      await openFolder(directory.path);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
   }
 
   String _size(int bytes) {
@@ -376,18 +407,30 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   Widget build(BuildContext context) {
     final status = _status;
     final settings = _settings;
-    final updateAvailable =
-        status?.installed == true &&
-        _latestVersion != null &&
-        (status?.managedVersion != _latestVersion ||
-            _installation?.repository != widget.service.pluginRepository);
     return ui.CommonScaffold(
       title: context.l10n.cloudRedirectPlugin,
       isLoading: _busy,
       actions: [
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud-plugin-backups'),
+          glyph: ui.AppGlyphs.clock,
+          tooltip: context.l10n.cloudPluginBackups,
+          onPressed: _busy
+              ? null
+              : () async {
+                  await showCloudPluginBackupsSheet(
+                    context,
+                    service: widget.service,
+                    tasks: widget.tasks,
+                    steam: widget.steamProcess,
+                  );
+                  if (mounted) await _load(checkRelease: false);
+                },
+        ),
         IconButton(
-          tooltip: context.l10n.refresh,
-          onPressed: _busy ? null : () => _load(forceRelease: true),
+          key: const ValueKey('cloud-plugin-check-update'),
+          tooltip: context.l10n.checkForUpdates,
+          onPressed: _busy ? null : _installOrUpdate,
           icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
         ),
       ],
@@ -399,16 +442,6 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
           20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ui.LogRecordCard(
-                time: DateTime.now().toLocal().toString().split('.').first,
-                level: context.l10n.failed,
-                message: _error!,
-                tone: ui.RecordTone.error,
-              ),
-            ),
           ui.generateSection(
             title: context.l10n.pluginManagement,
             items: [
@@ -453,37 +486,6 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                     onChanged: _busy || !status.installed ? null : _toggle,
                   ),
                 ),
-              if (updateAvailable)
-                ui.DecorationListItem(
-                  key: const ValueKey('cloud-redirect-update'),
-                  leading: const ui.GlyphIcon(
-                    ui.AppGlyphs.cloudDownload,
-                    size: 20,
-                  ),
-                  title: Text(context.l10n.cloudRedirectUpdateAvailable),
-                  subtitle: Text(
-                    context.l10n.cloudRedirectVersion(_latestVersion!),
-                  ),
-                  onPressed: _busy ? null : _installOrUpdate,
-                  trailing: const ui.GlyphIcon(
-                    ui.AppGlyphs.chevronForward,
-                    size: 18,
-                  ),
-                ),
-            ],
-          ),
-          ui.generateSection(
-            title: context.l10n.kernelIntegration,
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
-                title: Text(context.l10n.openSteamtoolCore),
-                subtitle: Text(
-                  widget.service.status.coreReady
-                      ? context.l10n.cloudCoreReady
-                      : context.l10n.cloudCoreMissing,
-                ),
-              ),
             ],
           ),
           ui.generateSection(
@@ -583,8 +585,14 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 ),
               ),
               ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-install-update'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
                 title: Text(context.l10n.installOrUpdatePlugin),
+                subtitle: Text(
+                  _latestVersion == null
+                      ? context.l10n.checkForUpdates
+                      : context.l10n.cloudRedirectVersion(_latestVersion!),
+                ),
                 onPressed: _busy ? null : _installOrUpdate,
                 trailing: const ui.GlyphIcon(
                   ui.AppGlyphs.chevronForward,
@@ -626,7 +634,6 @@ class _CloudPluginRepositoryForm extends StatefulWidget {
 class _CloudPluginRepositoryFormState
     extends State<_CloudPluginRepositoryForm> {
   late final _controller = TextEditingController(text: widget.initialValue);
-  String? _error;
 
   @override
   void dispose() {
@@ -637,7 +644,7 @@ class _CloudPluginRepositoryFormState
   void _save() {
     final repository = ReleaseRepository.tryParse(_controller.text);
     if (repository == null) {
-      setState(() => _error = context.l10n.cloudPluginRepositoryHint);
+      ui.showAppError(context, context.l10n.cloudPluginRepositoryHint);
       return;
     }
     Navigator.of(context).pop(repository.value);
@@ -649,14 +656,12 @@ class _CloudPluginRepositoryFormState
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
-    setState(() => _error = null);
   }
 
   @override
   Widget build(BuildContext context) => ui.FormPage(
     title: context.l10n.cloudPluginRepository,
     onSave: _save,
-    error: _error,
     children: [
       ui.generateSection(
         footer: context.l10n.cloudPluginRepositoryHint,
@@ -668,7 +673,6 @@ class _CloudPluginRepositoryFormState
               controller: _controller,
               autofocus: true,
               hintText: context.l10n.cloudPluginRepositoryHint,
-              onChanged: (_) => setState(() => _error = null),
             ),
           ),
         ],

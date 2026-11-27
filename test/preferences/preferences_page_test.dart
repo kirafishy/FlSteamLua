@@ -1,4 +1,3 @@
-import 'package:fl_steam_lua/ui/localization.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -9,6 +8,8 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_page.dart';
 import 'package:fl_steam_lua/platform/desktop/startup_registration.dart';
+import 'package:fl_steam_lua/platform/desktop/update_service.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,8 +120,7 @@ void main() {
       find.descendant(of: finder, matching: find.byType(ui.CommonSwitch)),
     );
     await tester.runAsync(() async {
-      toggle.onChanged?.call(value);
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await (toggle.onChanged as dynamic)(value);
     });
     await tester.pump(const Duration(milliseconds: 500));
   }
@@ -140,6 +140,11 @@ void main() {
         find.byKey(const ValueKey('kernel-update-interval')),
         findsOneWidget,
       );
+      await changeSwitch(tester, 'auto-cloud-plugin-update-check', false);
+      expect(
+        find.byKey(const ValueKey('cloud-plugin-update-interval')),
+        findsOneWidget,
+      );
       await changeSwitch(tester, 'auto-key-cache-update', true);
       await changeSwitch(tester, 'startup-switch', true);
       final loaded = SettingsStore(paths);
@@ -147,6 +152,7 @@ void main() {
       expect(loaded.get<bool>('autoLibraryRefresh', true), isFalse);
       expect(loaded.get<bool>('autoCheckUpdates', true), isFalse);
       expect(loaded.get<bool>('autoCheckKernelUpdate', true), isFalse);
+      expect(loaded.get<bool>('autoCheckCloudPluginUpdate', true), isFalse);
       expect(loaded.get<bool>('autoUpdateKeyCache', false), isTrue);
       loaded.dispose();
       expect(controller.startupEnabled, isTrue);
@@ -167,6 +173,22 @@ void main() {
     await render(tester, const Size(600, 700));
     expect(find.text('Background and startup'), findsOneWidget);
     expect(find.text('Refresh the library automatically'), findsOneWidget);
+    await reveal(
+      tester,
+      find.byKey(const ValueKey('auto-cloud-plugin-update-check')),
+    );
+    expect(
+      find.text(localizationsFor('en').checkForCloudPluginUpdatesAutomatically),
+      findsOneWidget,
+    );
+    await reveal(
+      tester,
+      find.byKey(const ValueKey('cloud-plugin-update-interval')),
+    );
+    expect(
+      find.text(localizationsFor('en').cloudPluginUpdateCheckInterval),
+      findsOneWidget,
+    );
     await reveal(tester, find.byKey(const ValueKey('auto-key-cache-update')));
     expect(find.text('Update key subscriptions automatically'), findsOneWidget);
     expect(find.byKey(const ValueKey('steam-offline-switch')), findsNothing);
@@ -177,11 +199,97 @@ void main() {
   });
 
   testWidgets(
+    'cloud plugin interval persists independently and is disabled when checks are off',
+    (tester) async {
+      await render(tester, const Size(1000, 1000));
+      final interval = find.byKey(
+        const ValueKey('cloud-plugin-update-interval'),
+      );
+      await reveal(tester, interval);
+      await tester.tap(interval);
+      await tester.pumpAndSettle();
+      final menuFinder = find.byType(ui.CommonPopupMenu);
+      final menu = tester.widget<ui.CommonPopupMenu>(menuFinder);
+      final choice = menu.items.singleWhere(
+        (item) => item.label == localizationsFor('zh').everyHours('6'),
+      );
+      Navigator.of(tester.element(menuFinder)).pop();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        final saved = Completer<void>();
+        void onSaved() => saved.complete();
+        settings.addListener(onSaved);
+        try {
+          choice.onPressed!();
+          await saved.future.timeout(const Duration(seconds: 10));
+        } finally {
+          settings.removeListener(onSaved);
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(controller.cloudPluginUpdateIntervalSeconds, 21600);
+      expect(controller.appUpdateIntervalSeconds, 86400);
+      expect(controller.kernelUpdateIntervalSeconds, 86400);
+
+      await changeSwitch(tester, 'auto-cloud-plugin-update-check', false);
+      await reveal(tester, interval);
+      final row = find.descendant(
+        of: interval,
+        matching: find.byType(ui.DecorationListItem),
+      );
+      expect(tester.widget<ui.DecorationListItem>(row).onPressed, isNull);
+      await tester.tap(interval);
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+
+      final loaded = SettingsStore(paths);
+      await tester.runAsync(loaded.load);
+      expect(loaded.get<bool>('autoCheckCloudPluginUpdate', true), isFalse);
+      expect(loaded.get<int>('cloudPluginUpdateIntervalSeconds', 0), 21600);
+      expect(loaded.get<int>('appUpdateIntervalSeconds', 86400), 86400);
+      expect(loaded.get<int>('kernelUpdateIntervalSeconds', 86400), 86400);
+      loaded.dispose();
+
+      await changeSwitch(tester, 'auto-cloud-plugin-update-check', true);
+      expect(controller.cloudPluginUpdateIntervalSeconds, 21600);
+      await reveal(tester, interval);
+      expect(tester.widget<ui.DecorationListItem>(row).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('available app updates do not add an automatic-task row', (
+    tester,
+  ) async {
+    controller.updateRelease = ApplicationRelease(
+      version: 'v99.0.0',
+      url: Uri.parse('https://example.invalid/releases/v99.0.0'),
+      notes: 'Fixture release',
+      assets: const [],
+    );
+    await render(tester, const Size(1100, 1000));
+    final lastRow = find.byKey(const ValueKey('auto-key-cache-update'));
+    await reveal(tester, lastRow);
+    expect(
+      find.text(localizationsFor('zh').newVersion('v99.0.0')),
+      findsNothing,
+    );
+    expect(
+      ui.ItemPositionProvider.of(tester.element(lastRow))?.position,
+      ui.ItemPosition.end,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
     'background update errors do not extend the automatic-task row group',
     (tester) async {
       controller.updateError = const HttpException('Update unavailable');
       await render(tester, const Size(1100, 1000));
       final lastRow = find.byKey(const ValueKey('auto-key-cache-update'));
+      await reveal(tester, lastRow);
       expect(
         ui.ItemPositionProvider.of(tester.element(lastRow))?.position,
         ui.ItemPosition.end,

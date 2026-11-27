@@ -20,6 +20,7 @@ import '../../platform/windows/dpapi.dart';
 import '../../ui/localization.dart';
 import '../library/process_observer.dart';
 import 'remote/folder_store.dart';
+import 'remote/cloud_http_requests.dart';
 import 'remote/native_provider_store.dart';
 import 'cloud_native_sync.dart';
 import 'cloud_worker.dart';
@@ -35,6 +36,7 @@ export 'cloud_models.dart';
 part 'cloud_profile_operations.dart';
 part 'cloud_backup_operations.dart';
 part 'cloud_plugin_updates.dart';
+part 'cloud_plugin_recovery.dart';
 part 'cloud_steam760.dart';
 part 'cloud_settings.dart';
 part 'cloud_cache_reset.dart';
@@ -55,6 +57,7 @@ class CloudService extends ChangeNotifier {
     Future<List<RunningProcess>> Function()? processReader,
     String Function()? kernelRoot,
   }) : client = client ?? http.Client(),
+       _ownsClient = client == null,
        configDirectory =
            configDirectory ??
            p.join(
@@ -79,6 +82,7 @@ class CloudService extends ChangeNotifier {
     );
     oauth = CloudOAuth(
       client: this.client,
+      requests: _httpRequests,
       credentials: credentials,
       openBrowser:
           openBrowser ??
@@ -89,6 +93,10 @@ class CloudService extends ChangeNotifier {
   final AppPaths paths;
   final SettingsStore settings;
   final http.Client client;
+  final bool _ownsClient;
+  final CloudHttpRequests _httpRequests = CloudHttpRequests();
+  // Foreground shutdown must still let interrupted writes restore their backup.
+  final CloudHttpRequests _rollbackHttpRequests = CloudHttpRequests();
   late final DownloadManager _downloads = DownloadManager(client);
   final String configDirectory;
   final RemoteStore? _remoteOverride;
@@ -400,6 +408,11 @@ class CloudService extends ChangeNotifier {
       final cacheRoot = _kernelRoot().isEmpty
           ? null
           : p.join(_kernelRoot(), 'cloud_redirect', 'storage');
+      final includeCache =
+          cacheRoot != null &&
+          (folderRoot == null ||
+              storageId != cacheStorageId ||
+              !p.equals(cacheRoot, folderRoot));
       final local = await Isolate.run(
         () => [
           if (folderRoot != null)
@@ -409,10 +422,7 @@ class CloudService extends ChangeNotifier {
               appId: appId,
               storageId: storageId,
             ),
-          if (cacheRoot != null &&
-              (folderRoot == null ||
-                  storageId != cacheStorageId ||
-                  !p.equals(cacheRoot, folderRoot)))
+          if (includeCache)
             ..._scanLocalSaves(
               cacheRoot,
               CloudSaveLocation.cache,
@@ -424,13 +434,15 @@ class CloudService extends ChangeNotifier {
       if (generation != _refreshGeneration) return;
       final keep = _saves
           .where(
-            (v) =>
-                v.storageId == storageId &&
-                (selected.provider != 'folder' || !v.isRemote) &&
-                (v.isRemote ||
-                    appId != null &&
-                        v.appId != appId &&
-                        v.location != CloudSaveLocation.cache),
+            (v) => v.location == CloudSaveLocation.cache
+                ? includeCache &&
+                      v.storageId == cacheStorageId &&
+                      appId != null &&
+                      v.appId != appId &&
+                      p.equals(p.dirname(p.dirname(v.path)), cacheRoot)
+                : v.storageId == storageId &&
+                      (selected.provider != 'folder' || !v.isRemote) &&
+                      (v.isRemote || appId != null && v.appId != appId),
           )
           .toList();
       _saves = [...keep, ...local];
@@ -760,20 +772,19 @@ class CloudService extends ChangeNotifier {
   Future<void> removePlugin({TaskContext? context}) async {
     final plugin = await inspectPlugin();
     if (!plugin.installed) return;
-    await _setKernelEnabled(false);
     final file = File(plugin.path);
-    if (await file.exists()) {
-      final backup = File(
-        paths.file(
-          'backups/cloud-dll/${DateTime.now().microsecondsSinceEpoch}.dll',
-        ),
-      );
-      await backup.parent.create(recursive: true);
-      await file.copy(backup.path);
+    await _savePluginRecovery(file, reason: 'remove');
+    final original = await _pluginRecoveryRollbackFiles(file);
+    try {
+      await _setKernelEnabled(false);
       context?.checkCancelled();
       await file.delete();
+      await _restorePluginFile(File(paths.file(_pluginMetadataFile)), null);
+      await _refreshAfterMutation();
+    } catch (_) {
+      await _rollbackPluginRecovery(original);
+      rethrow;
     }
-    await _refreshAfterMutation();
   }
 
   Map<String, dynamic> _r2Config(Map<String, dynamic> value) => {
@@ -1141,7 +1152,7 @@ class CloudService extends ChangeNotifier {
         }
       }
     } catch (_) {
-      await _applyBackup(manifest, backup, null);
+      await _applyBackup(manifest, backup, null, rollback: backup);
       rethrow;
     }
     await _refreshAfterMutation();
@@ -1285,7 +1296,7 @@ class CloudService extends ChangeNotifier {
   }) async {
     final staged = <(Directory, Directory, Directory?)>[];
     final promoted = <(Directory, Directory?)>[];
-    final remoteTargets = <String>[];
+    final remoteChanges = <String>{};
     try {
       for (final raw in value['targets'] as List) {
         final target = raw as Map;
@@ -1314,8 +1325,6 @@ class CloudService extends ChangeNotifier {
                 )
               : null;
           staged.add((stage, destination, previous));
-        } else {
-          remoteTargets.add('$account/${backup.appId}');
         }
         for (final rawFile in target['files'] as List) {
           context?.checkCancelled();
@@ -1334,10 +1343,12 @@ class CloudService extends ChangeNotifier {
               bytes,
             );
           } else {
+            final path = '$account/${backup.appId}/$relative';
+            remoteChanges.add(path);
             await (await remoteFor(
               backup.target!.storageId,
               context: context,
-            )).write('$account/${backup.appId}/$relative', bytes);
+            )).write(path, bytes);
           }
         }
         if (stage == null) {
@@ -1354,7 +1365,10 @@ class CloudService extends ChangeNotifier {
             '$account/${backup.appId}',
             context,
           )) {
-            if (!expected.contains(extra.path)) await remote.delete(extra.path);
+            if (!expected.contains(extra.path)) {
+              remoteChanges.add(extra.path);
+              await remote.delete(extra.path);
+            }
           }
         }
       }
@@ -1374,21 +1388,8 @@ class CloudService extends ChangeNotifier {
         await destination.delete(recursive: true);
         if (previous != null) await previous.rename(destination.path);
       }
-      if (remoteTargets.isNotEmpty) {
-        final remote = await remoteFor(backup.target!.storageId);
-        for (final target in remoteTargets) {
-          await _deleteRemoteTree(remote, target, null);
-        }
-        if (rollback != null) {
-          final data = await _backupDocument(rollback);
-          final remoteData = {
-            ...data,
-            'targets': (data['targets'] as List)
-                .where((v) => v['kind'] == 'remote')
-                .toList(),
-          };
-          await _applyBackup(remoteData, rollback, null);
-        }
+      if (remoteChanges.isNotEmpty) {
+        await _rollbackRemoteChanges(backup.target!, rollback, remoteChanges);
       }
       rethrow;
     } finally {
@@ -1401,6 +1402,63 @@ class CloudService extends ChangeNotifier {
         await previous.delete(recursive: true);
       }
     }
+  }
+
+  Future<void> _rollbackRemoteChanges(
+    CloudTarget target,
+    CloudBackup? before,
+    Set<String> changed,
+  ) async {
+    if (changed.isEmpty) return;
+    final originals = <String, File>{};
+    if (before != null) {
+      final data = await _backupDocument(before);
+      for (final location in data['targets'] as List) {
+        if (location['kind'] != 'remote') continue;
+        for (final file in location['files'] as List) {
+          originals['${location['account_id']}/${before.appId}/${file['path']}'] =
+              File(
+                p.join(
+                  before.path,
+                  '${location['index']}',
+                  p.fromUri(Uri(path: file['path'] as String)),
+                ),
+              );
+        }
+      }
+    }
+    final remote = await _remoteFor(
+      target.storageId,
+      requests: _rollbackHttpRequests,
+    );
+    final existing = <String>{};
+    for (final root
+        in changed.map((path) => path.split('/').take(2).join('/')).toSet()) {
+      existing.addAll(
+        (await _remoteFiles(remote, root, null)).map((file) => file.path),
+      );
+    }
+    (Object, StackTrace)? failure;
+    // Failed requests can have reached the server. Compare only attempted
+    // objects with the snapshot, leaving untouched saves in place.
+    for (final path in changed.toList().reversed) {
+      try {
+        final original = originals[path];
+        if (original == null) {
+          if (existing.contains(path)) await remote.delete(path);
+        } else {
+          final bytes = await original.readAsBytes();
+          if (existing.contains(path) &&
+              listEquals(await remote.read(path), bytes)) {
+            continue;
+          }
+          await remote.write(path, bytes);
+        }
+      } catch (error, stack) {
+        failure ??= (error, stack);
+      }
+    }
+    if (failure != null) Error.throwWithStackTrace(failure.$1, failure.$2);
   }
 
   Future<void> download(
@@ -1488,19 +1546,20 @@ class CloudService extends ChangeNotifier {
       context,
     );
     final remote = await remoteFor(target.storageId, context: context);
+    final changed = <String>{};
     try {
       for (final file in await _localFiles(save.path)) {
         context?.checkCancelled();
         final relative = p
             .relative(file.path, from: save.path)
             .replaceAll('\\', '/');
-        await remote.write('$path/$relative', await file.readAsBytes());
+        final bytes = await file.readAsBytes();
+        final destination = '$path/$relative';
+        changed.add(destination);
+        await remote.write(destination, bytes);
       }
     } catch (_) {
-      await _deleteRemoteTree(remote, path, null);
-      if (before != null) {
-        await _applyBackup(await _backupDocument(before), before, null);
-      }
+      await _rollbackRemoteChanges(target, before, changed);
       rethrow;
     }
     await _refreshAfterMutation();
@@ -1547,6 +1606,7 @@ class CloudService extends ChangeNotifier {
   Future<void> shutdown() async {
     if (_cloudClosed) return;
     _cloudClosed = true;
+    _httpRequests.close();
     ++_capabilityGeneration;
     _probeDebounce?.cancel();
     await _pluginWatcher?.cancel();
@@ -1556,6 +1616,8 @@ class CloudService extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(shutdown());
+    _rollbackHttpRequests.close();
+    if (_ownsClient) client.close();
     super.dispose();
   }
 }

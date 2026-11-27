@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
@@ -9,6 +11,7 @@ import 'package:fl_steam_lua/features/patching/game_patch_source.dart';
 import 'package:fl_steam_lua/features/patching/patch_library.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
+import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
 import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
@@ -16,6 +19,7 @@ import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 class _Catalog extends GamePatchSourceService {
   _Catalog(AppPaths paths) : super(paths: paths);
@@ -200,9 +204,7 @@ void main() {
     final currentDepots = await tester.runAsync(() => tools.depots(game));
     expect(currentDepots, isNotNull);
     expect(
-      currentDepots!
-          .singleWhere((depot) => depot.id == 456)
-          .manifestId,
+      currentDepots!.singleWhere((depot) => depot.id == 456).manifestId,
       '123',
     );
     await tester.pumpWidget(app(page: downloadPage(game: game)));
@@ -320,6 +322,91 @@ void main() {
       find.textContaining('Invalid patch download inventory'),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manager opens configuration only for an installed V38 patch', (
+    tester,
+  ) async {
+    view(tester);
+    late GameEntry game;
+    late ManagedPatchInstallation v38;
+    late ManagedPatchInstallation other;
+    await tester.runAsync(() async {
+      final libraryRoot = Directory(p.join(directory.path, 'steam-library'));
+      final gameDirectory = await Directory(
+        p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+      ).create(recursive: true);
+      await File(
+        p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+      ).writeAsString(
+        '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+      );
+      game = GameEntry(
+        appId: 123,
+        name: 'Game A',
+        installPath: gameDirectory.path,
+        libraryPath: libraryRoot.path,
+      );
+      final target = await patching.resolveTarget(game);
+      final plan = await patching.prepareFiles(
+        target,
+        {
+          p.join('steam_settings', 'configs.user.ini'): Uint8List.fromList(
+            utf8.encode('[user::general]\naccount_name=Fixture\n'),
+          ),
+          p.join('steam_settings', 'configs.app.ini'): Uint8List.fromList(
+            utf8.encode('[app::dlcs]\nunlock_all=0\n'),
+          ),
+        },
+        downloadId: 'fixture-v38',
+        kind: 'v38',
+        label: 'Fixture V38 installation',
+      );
+      v38 = (await patching.executeInstall(plan)).installation;
+      other = (await patching.executeInstall(
+        await patching.prepareFiles(
+          target,
+          {
+            'other-patch.bin': Uint8List.fromList([1, 2, 3]),
+          },
+          downloadId: 'fixture-fix',
+          kind: 'fix',
+          label: 'Fixture online installation',
+        ),
+      )).installation;
+      await tester.pumpWidget(app(page: managerPage(game: game)));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture V38 installation'), findsOneWidget);
+    expect(find.text('Fixture online installation'), findsOneWidget);
+    final configure = find.byKey(ValueKey('v38-configure-${v38.id}'));
+    expect(configure, findsOneWidget);
+    expect(find.byKey(ValueKey('v38-configure-${other.id}')), findsNothing);
+    expect(tester.widget<ui.TonalButton>(configure).onPressed, isNotNull);
+    await tester.ensureVisible(configure);
+    await tester.runAsync(() async {
+      await tester.tap(configure);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await drain(
+      tester,
+      ready: () => find.byType(V38ConfigSheet).evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byKey(const ValueKey('v38-file')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('v38-use-current-account')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('v38-save')), findsOneWidget);
+    final loaded = tester.widget<V38ConfigSheet>(find.byType(V38ConfigSheet));
+    expect(loaded.configuration.installationId, v38.id);
+    expect(loaded.configuration.files, hasLength(2));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

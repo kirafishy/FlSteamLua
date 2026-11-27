@@ -2,15 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/game_entry.dart';
+import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
 import 'library_service.dart';
+import 'file_recovery_sheet.dart';
 import '../../ui/localization.dart';
 
 class LuaEditorPage extends StatefulWidget {
-  const LuaEditorPage({super.key, required this.library, required this.game});
+  const LuaEditorPage({
+    super.key,
+    required this.library,
+    required this.game,
+    this.tasks,
+  });
 
   final LibraryService library;
   final GameEntry game;
+  final TaskCenter? tasks;
 
   @override
   State<LuaEditorPage> createState() => _LuaEditorPageState();
@@ -77,6 +85,26 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _backups() async {
+    if (_dirty) {
+      final discard = await ui.AppDialogs.confirm(
+        context,
+        title: context.l10n.discardUnsavedChanges,
+        message: context.l10n.theseChangesHaveNotBeenSavedToTheLuaFile,
+        confirmText: context.l10n.discard,
+        destructive: true,
+      );
+      if (discard != true || !mounted) return;
+    }
+    final restored = await showFileRecoverySheet(
+      context: context,
+      library: widget.library,
+      tasks: widget.tasks,
+      appId: widget.game.appId,
+    );
+    if (restored && mounted) await _load();
   }
 
   Future<void> _close() async {
@@ -167,6 +195,12 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
             '${context.l10n.editLua} · ${widget.game.name}${_dirty ? ' *' : ''}',
         backAction: _close,
         actions: [
+          ui.DashboardIconButton(
+            key: const ValueKey('lua-editor-backups'),
+            glyph: ui.AppGlyphs.undo,
+            tooltip: context.l10n.fileRecoveryTitle,
+            onPressed: _loading || _saving ? null : _backups,
+          ),
           ui.CommonPopupBox(
             key: const ValueKey('lua-editor-tools'),
             targetBuilder: (open) => IconButton(

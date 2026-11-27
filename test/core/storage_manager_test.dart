@@ -68,4 +68,46 @@ void main() {
       await root.delete(recursive: true);
     }
   });
+
+  for (final sourceExists in [true, false]) {
+    test(
+      'an ${sourceExists ? 'empty' : 'absent'} source cannot adopt user documents as storage',
+      () async {
+        final root = await Directory.systemTemp.createTemp(
+          'flsteamlua-storage-target-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final source = Directory(p.join(root.path, 'cache'));
+        if (sourceExists) await source.create();
+        final document = File(p.join(root.path, 'documents', 'report.txt'));
+        await document.parent.create();
+        await document.writeAsString('user data');
+
+        await expectLater(
+          moveStorageDirectory(source.path, document.parent.path),
+          throwsStateError,
+        );
+
+        expect(await document.readAsString(), 'user data');
+        expect(await source.exists(), sourceExists);
+      },
+    );
+  }
+
+  test('an empty cache can move to an empty destination', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'flsteamlua-empty-storage-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final source = await Directory(p.join(root.path, 'cache')).create();
+    final destination = await Directory(
+      p.join(root.path, 'new-cache'),
+    ).create();
+
+    await moveStorageDirectory(source.path, destination.path);
+
+    expect(await source.exists(), isFalse);
+    expect(await destination.exists(), isTrue);
+    expect(await destination.list().isEmpty, isTrue);
+  });
 }

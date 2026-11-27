@@ -9,6 +9,55 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get captionStatusChecking => 'Checking components';
+
+  @override
+  String get captionStatusReadFailed => 'Component check failed';
+
+  @override
+  String captionKernelDetails(String status) {
+    return 'Core: $status';
+  }
+
+  @override
+  String captionCloudDetails(String status) {
+    return 'Cloud-save plugin: $status';
+  }
+
+  @override
+  String get v38Configuration => 'V38 configuration';
+
+  @override
+  String get v38ConfigurationFile => 'Configuration file';
+
+  @override
+  String get v38UseCurrentAccount => 'Write current Steam account';
+
+  @override
+  String get v38WriteAccountOnInstall => 'Write current Steam user information';
+
+  @override
+  String get v38AccountWriteHint =>
+      'Writes the nickname to account_name and SteamID64 to account_steamid in configs.user.ini.';
+
+  @override
+  String get v38AccountWritten => 'Current Steam user information written';
+
+  @override
+  String get v38ConfigurationSaved => 'V38 configuration saved';
+
+  @override
+  String get v38NoConfiguration => 'No V38 configuration files found';
+
+  @override
+  String get v38NoConfigurationHint =>
+      'This installation does not include configs.user.ini or configs.app.ini.';
+
+  @override
+  String get v38NoUserConfiguration =>
+      'This installation plan has no writable configs.user.ini.';
+
+  @override
   String get cloudCleanupScanHint =>
       'Scan Lua games for files spread from the shared AppID 760 cloud. Review suspect files before cleaning; a verified backup is kept for restoration.';
 
@@ -999,7 +1048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chooseSeparateStorageFolder =>
-      'Choose a folder that is not inside the current storage folder.';
+      'Choose a folder that does not overlap any storage location.';
 
   @override
   String get chooseEmptyStorageFolder => 'Choose an empty destination folder.';
@@ -1291,9 +1340,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Loaded by OpenSteamTool inside Steam to redirect cloud saves for added games.';
 
   @override
-  String get kernelIntegration => 'Kernel integration';
-
-  @override
   String get openSteamtoolCore => 'OpenSteamTool core';
 
   @override
@@ -1364,7 +1410,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only the selected entry will remain active. Close Steam first.';
 
   @override
-  String get fetchSteamSignatures => 'Fetch Steam signatures';
+  String get fetchSteamSignatures => 'Download compatibility data';
 
   @override
   String get uninstall => 'Uninstall';
@@ -1416,6 +1462,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get switchAndRecoveryBackups => 'Switch and recovery backups';
+
+  @override
+  String get kernelOperationBackups => 'Kernel operation backups';
+
+  @override
+  String get operationBackupRecovery => 'Restore operation backups';
+
+  @override
+  String get recoverLuaAndImports => 'Lua edits and imported files';
+
+  @override
+  String get recoverKernelCleanupAndMigration =>
+      'Kernel cleanup and installation migration';
+
+  @override
+  String get recoverCloudPluginAndMigration =>
+      'Cloud plugin and save migration';
+
+  @override
+  String get kernelBackupRetention => 'Backup retention';
+
+  @override
+  String kernelBackupKeepCount(int count) {
+    return 'Keep the latest $count backups';
+  }
+
+  @override
+  String get kernelBackupRetentionDescription =>
+      'Old backups are removed after a successful kernel operation. Backups from failed or interrupted operations are kept separately until you delete them.';
+
+  @override
+  String get kernelBackupRetentionSaved =>
+      'Retention saved. Excess backups will be removed after the next successful kernel operation.';
+
+  @override
+  String get kernelBackupPrune => 'Remove excess backups';
+
+  @override
+  String kernelBackupPruneConfirmation(int count) {
+    return 'Keep the latest $count ordinary backups and delete older ones? Protected backups will be kept.';
+  }
+
+  @override
+  String kernelBackupPruned(int count) {
+    return 'Removed $count excess backups.';
+  }
+
+  @override
+  String get kernelBackupDeleteConfirmation =>
+      'Delete this backup permanently? It will no longer be available for recovery.';
+
+  @override
+  String get kernelBackupProtected => 'Protected recovery backup';
+
+  @override
+  String kernelBackupCleanupFailed(String error) {
+    return 'The kernel operation completed, but old backups could not be cleaned up: $error';
+  }
 
   @override
   String get aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling =>
@@ -2518,6 +2622,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kernelUpdateCheckInterval => 'Kernel update interval';
 
   @override
+  String get checkForCloudPluginUpdatesAutomatically =>
+      'Check for cloud save plugin updates automatically';
+
+  @override
+  String get cloudPluginUpdateCheckInterval =>
+      'Cloud save plugin update interval';
+
+  @override
+  String get checkCloudPluginUpdate => 'Check cloud save plugin updates';
+
+  @override
+  String cloudPluginUpdateNotification(String version) {
+    return 'Cloud save plugin $version is available';
+  }
+
+  @override
   String get everyHour => 'Every hour';
 
   @override
@@ -3582,6 +3702,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadUpdate => 'Download update';
 
   @override
+  String get updateLatestInstalled => 'Latest version installed';
+
+  @override
+  String get updateReinstall => 'Download and reinstall';
+
+  @override
+  String updateLatestVersion(String version) {
+    return 'Latest version: $version';
+  }
+
+  @override
+  String updateCurrentVersion(String version) {
+    return 'Installed version: $version';
+  }
+
+  @override
   String get downloadApplicationUpdate => 'Download application update';
 
   @override
@@ -4367,7 +4503,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'Include a gid or manifestId placeholder; appId and depotId are optional. Keep this app running; the core can fall back to a built-in source.';
 
   @override
-  String get steamClientDataChannel => 'Steam client data channel';
+  String get steamClientDataChannel => 'Steam compatibility';
+
+  @override
+  String get steamCompatibilityDataSource => 'Data source';
+
+  @override
+  String get steamCompatibilityActions => 'Compatibility data';
+
+  @override
+  String get steamCompatibilityDetectVersion => 'Detect Steam version';
+
+  @override
+  String get steamCompatibilityDownloadDescription =>
+      'Download configuration for the current Steam version from the saved data source.';
 
   @override
   String get channelRepository => 'Data repository';
@@ -4392,18 +4541,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customRepository => 'Custom repository';
 
   @override
-  String get localTemporaryBuild => 'Local emergency build';
+  String get localTemporaryBuild => 'Generate compatibility data locally';
 
   @override
   String get localTemporaryBuildDescription =>
-      'Scan the current Steam files using bundled signatures and write temporary metadata only when matches are complete. Unknown builds may not be supported.';
+      'When online data is unavailable, scan local Steam files to generate compatibility configuration. Unknown versions may not match completely.';
 
   @override
-  String get localBuildTitle => 'Local emergency build';
+  String get localBuildTitle => 'Generate compatibility data locally';
 
   @override
   String get localBuildIdleDescription =>
-      'Read the installed Steam DLLs and generate temporary signature files for this exact Steam build.';
+      'Read local Steam files and generate compatibility data for the current version.';
 
   @override
   String get localBuildSteamDlls => 'Steam DLLs';
@@ -4467,10 +4616,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get localBuildStart => 'Start build';
+  String get localBuildStart => 'Start generating';
 
   @override
-  String get localBuildRestart => 'Build again';
+  String get localBuildRestart => 'Generate again';
 
   @override
   String get localBuildLog => 'Build log';
@@ -4588,7 +4737,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get kernelTomlPreviewTitle => 'Fetch Steam signatures';
+  String get kernelTomlPreviewTitle => 'Download compatibility data';
 
   @override
   String get kernelBuildId => 'Build ID';
@@ -4600,16 +4749,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kernelUiSha => 'steamui SHA256';
 
   @override
-  String get kernelTomlFiles => 'Signatures to fetch';
+  String get kernelTomlFiles => 'Compatibility files to download';
 
   @override
-  String get kernelStartFetch => 'Start fetching';
+  String get kernelStartFetch => 'Start download';
 
   @override
-  String get kernelTomlResults => 'Signature results';
+  String get kernelTomlResults => 'Compatibility download results';
 
   @override
-  String get kernelTomlReady => 'Fetched';
+  String get kernelTomlReady => 'Downloaded';
 
   @override
   String get kernelTomlNoUpstream => 'Not published upstream';
@@ -5155,7 +5304,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get kernelChannelDescription =>
-      'Saving updates both the core automatic source and manual downloads. Existing cached files remain in use; new build fingerprints use this source on the next Steam startup.';
+      'After saving, both automatic core retrieval and manual downloads use this data source. Existing cached files remain in use.';
 
   @override
   String get onlineFixRealAppIdDescription =>
@@ -5650,9 +5799,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudPendingRestart => 'Pending Steam restart';
-
-  @override
-  String get cloudCoreReady => 'Core files ready';
 
   @override
   String get cloudCoreMissing => 'Core or loader not ready';
@@ -6666,4 +6812,123 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudFileTokens => 'File tokens';
+
+  @override
+  String get cloudRecoveryTitle => 'Cloud and plugin recovery';
+
+  @override
+  String get cloudMigrationBackups => 'Migration replacement backups';
+
+  @override
+  String get cloudPluginBackups => 'Plugin recovery backups';
+
+  @override
+  String get cloudRecoveryEmpty => 'No recovery backups';
+
+  @override
+  String get cloudRecoveryRemoveFile =>
+      'Restore absence (delete the current file)';
+
+  @override
+  String get cloudMigrationRecoveryScope =>
+      'Restore only the listed files to the recorded storage target. Other migrated files are kept. Current contents are backed up first so this recovery can be undone from this list.';
+
+  @override
+  String get cloudPluginRecoveryScope =>
+      'Restore the plugin file, its installation record and enabled state. Current storage selection and credentials are preserved. The current plugin state is backed up first.';
+
+  @override
+  String get cloudRecoveryLegacyPlugin =>
+      'This older DLL backup has no recorded installation path or version. Restore it to the current plugin path below? The installation record will be cleared and the plugin kept disabled until you review and enable it.';
+
+  @override
+  String get kernelRecoveryHistory => 'Kernel data recovery';
+
+  @override
+  String get kernelRecoveryResidual => 'Residual cleanup backup';
+
+  @override
+  String get kernelRecoveryInstallation => 'Installation target backup';
+
+  @override
+  String get kernelRecoveryBeforeRestore => 'Before recovery';
+
+  @override
+  String get kernelRecoveryRestore => 'Restore kernel data';
+
+  @override
+  String get kernelRecoveryChooseTarget => 'Select recovery target';
+
+  @override
+  String get kernelRecoveryOldBackup =>
+      'This older backup does not record its original directory. Select the target and review the affected files.';
+
+  @override
+  String get kernelRecoveryConfirmation =>
+      'Recovery replaces the files or directories listed below and saves their current contents first. Steam must be stopped. Installation backups restore only the listed data without changing the installation mode.';
+
+  @override
+  String get kernelRecoveryAffectedFiles => 'Paths to restore or replace';
+
+  @override
+  String get kernelRecoveryInvalidBackup =>
+      'The backup contents or paths are invalid and cannot be restored.';
+
+  @override
+  String get kernelRecoveryTargetMismatch =>
+      'The backup target does not match the configured Steam or kernel directory. Check the installation directory first.';
+
+  @override
+  String get kernelRecoveryTargetChanged =>
+      'The backup or target files changed after the preview. Preview the recovery again.';
+
+  @override
+  String get kernelRecoveryEmpty => 'This backup contains no files to restore.';
+
+  @override
+  String get fileRecoveryTitle => 'Lua and imported-file backups';
+
+  @override
+  String get fileRecoveryEmpty => 'No content backups';
+
+  @override
+  String get fileRecoveryChooseTarget => 'Choose recovery destination';
+
+  @override
+  String get fileRecoveryMissingTarget =>
+      'Choose the original destination before restoring';
+
+  @override
+  String get fileRecoverySource => 'Backup file';
+
+  @override
+  String get fileRecoveryTarget => 'Recovery destination';
+
+  @override
+  String get fileRecoveryRestore => 'Restore file backup';
+
+  @override
+  String get fileRecoveryRestored => 'File restored and library refreshed.';
+
+  @override
+  String get fileRecoveryRestoreConfirmation =>
+      'Restore this file to the destination below? The current file will be backed up before replacement. Steam must be closed.';
+
+  @override
+  String get fileRecoveryLuaEdit => 'Before editing Lua';
+
+  @override
+  String get fileRecoveryContentImport => 'Before importing content';
+
+  @override
+  String get fileRecoveryBeforeRestore => 'Before recovery';
+
+  @override
+  String get fileRecoveryLuaTools => 'Before changing Lua content';
+
+  @override
+  String get fileRecoveryDlcAnalysis => 'Before adding DLC';
+
+  @override
+  String get fileRecoveryLegacy => 'Destination not recorded';
 }

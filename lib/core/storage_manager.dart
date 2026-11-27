@@ -50,15 +50,10 @@ Future<void> moveStorageDirectory(
     throw ArgumentError('Storage folders cannot contain one another');
   }
   await destination.create(recursive: true);
-  if (!await source.exists()) return;
-
-  final destinationEntries = await destination
-      .list(followLinks: false)
-      .toList();
-  final sourceEntries = await source.list(followLinks: false).toList();
-  if (destinationEntries.isNotEmpty && sourceEntries.isNotEmpty) {
+  if (!await destination.list(followLinks: false).isEmpty) {
     throw StateError('Destination storage folder must be empty');
   }
+  if (!await source.exists()) return;
 
   var processed = 0;
   await for (final entity in source.list(recursive: true, followLinks: false)) {

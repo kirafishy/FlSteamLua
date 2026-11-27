@@ -10,6 +10,9 @@ import '../core/game_entry.dart';
 import '../core/task_center.dart';
 import '../features/achievements/achievements_page.dart';
 import '../features/cloud/cloud_page.dart';
+import '../features/cloud/cloud_redirect_plugin_page.dart';
+import '../features/cloud/cloud_service.dart';
+import '../features/cloud/cloud_workflows.dart';
 import '../features/dlc_analysis/dlc_analysis_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/lan_transfer/lan_transfer_models.dart';
@@ -32,6 +35,7 @@ import '../features/content_sources/content_sources_page.dart';
 import '../platform/desktop/update_service.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
+import 'app_window_header.dart';
 import 'dashboard_page.dart';
 import 'game_detail_page.dart';
 import 'library_page.dart';
@@ -157,6 +161,15 @@ class _AppShellState extends State<AppShell> {
         context.l10n.kernel,
       );
     }
+    final cloudRelease = services.preferences.cloudPluginUpdateRelease;
+    if (cloudRelease != null) {
+      _notifyUpdateOnce(
+        'cloud:${cloudRelease.id}',
+        context.l10n.cloudPluginUpdateNotification(cloudRelease.tag),
+        () => unawaited(_showCloudPluginUpdate(cloudRelease)),
+        context.l10n.cloudRedirectPlugin,
+      );
+    }
   }
 
   void _notifyUpdateOnce(
@@ -178,6 +191,7 @@ class _AppShellState extends State<AppShell> {
         ),
       );
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _openIncomingLanTransfer(LanTransferOffer offer) async {
@@ -329,11 +343,7 @@ class _AppShellState extends State<AppShell> {
     final info = services.kernel.updateInfo;
     if (info?.hasUpdate != true || !mounted) return;
     final package = info!.package;
-    if (!await showKernelSwitchConfirmation(
-          context,
-          package,
-          context.l10n.installOrUpdateKernel,
-        ) ||
+    if (await showKernelUpdateSheet(context, info) != true ||
         !mounted ||
         !await confirmAndStopSteam(context, services.library.processActions) ||
         !mounted) {
@@ -361,6 +371,40 @@ class _AppShellState extends State<AppShell> {
       if (mounted) ui.showAppError(context, error);
     }
   }
+
+  Future<void> _showCloudPluginUpdate(CloudPluginRelease release) =>
+      showAction(context, () async {
+        final status = await services.cloud.inspectPlugin();
+        final installation = await services.cloud.installedPluginMetadata();
+        if (!mounted) return;
+        final download = await showCloudPluginUpdateSheet(
+          context,
+          release: release,
+          status: status,
+          installation: installation,
+        );
+        if (download != true || !mounted) return;
+        if (!await confirmCloudOperation(
+              context,
+              title: context.l10n.installOrUpdatePlugin,
+              details: [(context.l10n.path, status.path)],
+              steam: services.library.processActions,
+              stopSteam: true,
+              backup: status.installed,
+            ) ||
+            !mounted) {
+          return;
+        }
+        await runCloudOperation(
+          context,
+          services.cloud,
+          title: context.l10n.installOrUpdatePlugin,
+          tasks: services.tasks,
+          action: (task) =>
+              services.cloud.installPlugin(context: task, release: release),
+          success: context.l10n.cloudConfigurationSavedRestart,
+        );
+      });
 
   Future<void> _steamFiles() => _push(SteamFilesPage(services: services));
 
@@ -488,6 +532,10 @@ class _AppShellState extends State<AppShell> {
           game: game,
           games: services.library.games,
           onVerifyFiles: _openFileVerification,
+          currentAccountReader: () async =>
+              (await services.library.listAccounts())
+                  .where((account) => account.mostRecent)
+                  .firstOrNull,
         ),
       ),
       onOpenGoldberg: _openGoldberg,
@@ -711,44 +759,6 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  Widget _updateFooter(double progress) => ListenableBuilder(
-    listenable: Listenable.merge([services.preferences, services.kernel]),
-    builder: (context, _) {
-      final release = services.preferences.updateRelease;
-      final kernel = services.kernel.updateInfo;
-      final hasKernelUpdate = kernel?.hasUpdate == true;
-      if (release == null && !hasKernelUpdate) return const SizedBox.shrink();
-      return ui.CommonPopupBox(
-        popupBuilder: (_) => ui.CommonPopupMenu(
-          items: [
-            if (release != null)
-              ui.CommonPopupMenuItem(
-                label: context.l10n.applicationUpdateAvailable(release.version),
-                glyph: ui.AppGlyphs.cloudDownload,
-                onPressed: () => unawaited(_showApplicationUpdate(release)),
-              ),
-            if (hasKernelUpdate)
-              ui.CommonPopupMenuItem(
-                label: context.l10n.kernelUpdateNotification(
-                  kernel!.package.version,
-                ),
-                glyph: ui.AppGlyphs.memory,
-                onPressed: () => unawaited(_showKernelUpdate()),
-              ),
-          ],
-        ),
-        targetBuilder: (open) => ui.SidebarFooterButton(
-          icon: Badge(
-            child: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 20),
-          ),
-          label: context.l10n.availableUpdates,
-          progress: progress,
-          onTap: open,
-        ),
-      );
-    },
-  );
-
   Widget Function(double) _accountFooterBuilder() {
     final current = services.library.accounts
         .where((account) => account.mostRecent)
@@ -869,7 +879,7 @@ class _AppShellState extends State<AppShell> {
           child: Scaffold(
             body: Column(
               children: [
-                const ui.WindowHeader(),
+                AppWindowHeader(services: services),
                 Expanded(
                   child: Stack(
                     children: [
@@ -979,7 +989,6 @@ class _AppShellState extends State<AppShell> {
         onTap: _openTools,
       ),
       _taskFooter(progress),
-      _updateFooter(progress),
       _FooterButton(
         icon: Icons.settings_outlined,
         glyph: ui.AppGlyphs.settings,

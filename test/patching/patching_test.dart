@@ -344,6 +344,85 @@ void main() {
     },
   );
 
+  List<int> tarFixture() => TarEncoder().encode(
+    Archive()
+      ..addFile(ArchiveFile.string('first.dll', 'first'))
+      ..addFile(ArchiveFile.string('second.dll', 'second')),
+  );
+
+  test('TAR and TGZ patch archives retain every file', () async {
+    final tar = tarFixture();
+    for (final extension in ['tar', 'tar.gz', 'tgz']) {
+      final file = File(p.join(temporary.path, 'complete.$extension'));
+      await file.writeAsBytes(
+        extension == 'tar' ? tar : GZipEncoder().encode(tar),
+      );
+      final files = await readArchiveFiles(file.path);
+      expect(files.keys, unorderedEquals(['first.dll', 'second.dll']));
+      expect(utf8.decode(files['first.dll']!), 'first');
+      expect(utf8.decode(files['second.dll']!), 'second');
+    }
+  });
+
+  test(
+    'TAR and TGZ reject truncation and corrupt headers before installation',
+    () async {
+      final complete = tarFixture();
+      final corruptHeader = List<int>.of(complete)..[1024] ^= 1;
+      final original = File(p.join(game.path, 'first.dll'));
+      await original.writeAsString('original');
+      for (final damaged in [complete.sublist(0, 1538), corruptHeader]) {
+        for (final extension in ['tar', 'tar.gz', 'tgz']) {
+          final file = File(p.join(temporary.path, 'damaged.$extension'));
+          await file.writeAsBytes(
+            extension == 'tar' ? damaged : GZipEncoder().encode(damaged),
+          );
+          await expectLater(
+            readArchiveFiles(file.path),
+            throwsA(isA<FormatException>()),
+          );
+          await expectLater(
+            patching
+                .prepareArchive(
+                  PatchTarget(
+                    appId: 123,
+                    directory: game.path,
+                    gameVersion: '100',
+                  ),
+                  file.path,
+                  downloadId: 'damaged-tar',
+                  archiveSha256: sha256
+                      .convert(await file.readAsBytes())
+                      .toString(),
+                  kind: 'test',
+                )
+                .then(patching.executeInstall),
+            throwsA(isA<FormatException>()),
+          );
+          expect(await original.readAsString(), 'original');
+          expect(await File(p.join(game.path, 'second.dll')).exists(), isFalse);
+          expect(await patching.installedPatches(game.path), isEmpty);
+        }
+      }
+    },
+  );
+
+  test('TGZ rejects a corrupt or truncated gzip trailer', () async {
+    final complete = GZipEncoder().encode(tarFixture());
+    final corruptChecksum = List<int>.of(complete)..[complete.length - 8] ^= 1;
+    for (final damaged in [
+      corruptChecksum,
+      complete.sublist(0, complete.length - 4),
+    ]) {
+      final file = File(p.join(temporary.path, 'damaged.tgz'));
+      await file.writeAsBytes(damaged);
+      await expectLater(
+        readArchiveFiles(file.path),
+        throwsA(isA<FormatException>()),
+      );
+    }
+  });
+
   test(
     'large patch archive preparation keeps the UI event loop responsive',
     () async {

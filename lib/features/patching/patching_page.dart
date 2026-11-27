@@ -12,6 +12,7 @@ import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/game_picker_sheet.dart';
+import '../library/library_service.dart' show SteamLocalAccount;
 import '../tools/online/online_pages.dart';
 import '../tools/online/online_services.dart';
 import '../tools/tools_service.dart';
@@ -20,6 +21,8 @@ import 'patch_download_store.dart';
 import 'patch_library.dart';
 import 'patch_operation_sheet.dart';
 import 'patching_service.dart';
+import 'v38_config.dart';
+import 'v38_config_sheet.dart';
 
 part 'game_patch_download_page.dart';
 
@@ -37,6 +40,7 @@ class PatchManagerPage extends StatelessWidget {
     this.game,
     this.games = const [],
     required this.onVerifyFiles,
+    this.currentAccountReader,
   });
 
   final AppPaths paths;
@@ -48,6 +52,7 @@ class PatchManagerPage extends StatelessWidget {
   final GameEntry? game;
   final List<GameEntry> games;
   final ValueChanged<GameEntry> onVerifyFiles;
+  final Future<SteamLocalAccount?> Function()? currentAccountReader;
 
   @override
   Widget build(BuildContext context) => _PatchPage(
@@ -59,6 +64,7 @@ class PatchManagerPage extends StatelessWidget {
     games: games,
     manager: true,
     onVerifyFiles: onVerifyFiles,
+    currentAccountReader: currentAccountReader,
   );
 }
 
@@ -72,6 +78,7 @@ class _PatchPage extends StatefulWidget {
     required this.games,
     required this.manager,
     this.onVerifyFiles,
+    this.currentAccountReader,
   });
 
   final TaskCenter tasks;
@@ -82,6 +89,7 @@ class _PatchPage extends StatefulWidget {
   final List<GameEntry> games;
   final bool manager;
   final ValueChanged<GameEntry>? onVerifyFiles;
+  final Future<SteamLocalAccount?> Function()? currentAccountReader;
 
   @override
   State<_PatchPage> createState() => _PatchPageState();
@@ -520,6 +528,7 @@ class _PatchPageState extends State<_PatchPage> {
     if (options == null || !mounted) return;
     setState(() => _busy = true);
     PatchInstallPlan plan;
+    SteamLocalAccount? account;
     try {
       plan = await widget.patching!.prepareArchive(
         target,
@@ -532,6 +541,9 @@ class _PatchPageState extends State<_PatchPage> {
         archiveRoot: options.root.isEmpty ? null : options.root,
         label: record.name,
       );
+      if (plan.canWriteV38Identity) {
+        account = await widget.currentAccountReader?.call();
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -554,10 +566,20 @@ class _PatchPageState extends State<_PatchPage> {
       context,
       plan,
       gameName: game.name,
+      steamIdentity: account == null
+          ? null
+          : V38SteamIdentity(
+              name: account.personaName,
+              steamId: account.steamId,
+            ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed == null || !mounted) return;
     await _run(context.l10n.installPatch, (task) async {
-      final result = await widget.patching!.executeInstall(plan, context: task);
+      final result = await widget.patching!.executeInstall(
+        plan,
+        context: task,
+        v38Identity: confirmed.v38Identity,
+      );
       if (result.cleanupPending) {
         _recovered.remove(target.directory);
       }
@@ -576,6 +598,35 @@ class _PatchPageState extends State<_PatchPage> {
         ui.showAppSuccess(context, context.l10n.patchInstallComplete);
       }
     }, appId: target.appId);
+  }
+
+  Future<void> _configureV38(ManagedPatchInstallation installation) async {
+    final target = _target!;
+    final patching = widget.patching!;
+    setState(() => _busy = true);
+    try {
+      final configuration = await patching.loadV38Configuration(
+        target,
+        installation.id,
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await ui.showModalSideSheet<bool>(
+        context: context,
+        builder: (_) => V38ConfigSheet(
+          patching: patching,
+          configuration: configuration,
+          currentAccountReader: widget.currentAccountReader,
+        ),
+      );
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _refresh(loadCatalog: false);
+      }
+    }
   }
 
   Future<void> _uninstall(ManagedPatchInstallation installation) async {
@@ -1012,28 +1063,49 @@ class _PatchPageState extends State<_PatchPage> {
     );
   }
 
-  Widget _installationRow(
-    ManagedPatchInstallation installation,
-  ) => ui.DecorationListItem(
-    leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
-    title: Text(_installationLabel(installation)),
-    subtitle: Text(
-      [
-        context.l10n.gameBuildVersion(installation.gameVersion),
-        context.l10n.patchFileCount('${installation.files.length}'),
-        if (_target != null && installation.gameVersion != _target!.gameVersion)
-          context.l10n.gameVersionMismatchShort,
-      ].join(' · '),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    ),
-    trailing: ui.TonalButton(
-      size: ui.TonalButtonSize.compact,
-      glyph: ui.AppGlyphs.undo,
-      label: context.l10n.uninstall,
-      onPressed: _busy || !_canOperate ? null : () => _uninstall(installation),
-    ),
-  );
+  Widget _installationRow(ManagedPatchInstallation installation) =>
+      ui.DecorationListItem(
+        leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
+        title: Text(_installationLabel(installation)),
+        subtitle: Text(
+          [
+            context.l10n.gameBuildVersion(installation.gameVersion),
+            context.l10n.patchFileCount('${installation.files.length}'),
+            if (_target != null &&
+                installation.gameVersion != _target!.gameVersion)
+              context.l10n.gameVersionMismatchShort,
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (installation.kind == 'v38')
+              ui.TonalButton(
+                key: ValueKey('v38-configure-${installation.id}'),
+                size: ui.TonalButtonSize.compact,
+                glyph: ui.AppGlyphs.sliders,
+                label: context.l10n.configure,
+                onPressed:
+                    _busy ||
+                        !_canOperate ||
+                        installation.gameVersion != _target!.gameVersion
+                    ? null
+                    : () => _configureV38(installation),
+              ),
+            ui.TonalButton(
+              size: ui.TonalButtonSize.compact,
+              glyph: ui.AppGlyphs.undo,
+              label: context.l10n.uninstall,
+              onPressed: _busy || !_canOperate
+                  ? null
+                  : () => _uninstall(installation),
+            ),
+          ],
+        ),
+      );
 
   String _installationLabel(ManagedPatchInstallation item) {
     final kind = GamePatchKind.values

@@ -125,6 +125,44 @@ void main() {
     },
   );
 
+  for (final useCoreDefault in [false, true]) {
+    test(
+      '${useCoreDefault ? 'core default' : 'custom child'} Lua stays discoverable through disable and enable with an ancestor root',
+      () async {
+        final parent = useCoreDefault
+            ? p.dirname(directories.coreDefault)
+            : p.join(root.path, 'scripts');
+        final child = useCoreDefault
+            ? directories.coreDefault
+            : p.join(parent, 'games');
+        await directories.save([parent, if (!useCoreDefault) child]);
+        final enabled = File(p.join(child, '42.lua'));
+        await enabled.parent.create(recursive: true);
+        await enabled.writeAsString('addappid(42)');
+        final disabled = File(p.join(child, 'Disable', '42.lua'));
+        await library.scan();
+        expect(library.games.single.luaPath, enabled.path);
+
+        for (var cycle = 0; cycle < 2; cycle++) {
+          await library.toggleLua(42, false);
+
+          expect(library.games.single.appId, 42);
+          expect(library.games.single.luaPath, disabled.path);
+          expect(library.games.single.luaEnabled, isFalse);
+          expect(await enabled.exists(), isFalse);
+          expect(await disabled.readAsString(), 'addappid(42)');
+
+          await library.toggleLua(42, true);
+
+          expect(library.games.single.luaPath, enabled.path);
+          expect(library.games.single.luaEnabled, isTrue);
+          expect(await enabled.readAsString(), 'addappid(42)');
+          expect(await disabled.exists(), isFalse);
+        }
+      },
+    );
+  }
+
   test(
     'invalid TOML is not overwritten by directory or manifest edits',
     () async {

@@ -10,6 +10,8 @@ import 'cloud_models.dart';
 import 'cloud_remote_data.dart';
 import 'remote/remote_store.dart';
 
+part 'cloud_migration_recovery.dart';
+
 class CloudMigrationFile {
   const CloudMigrationFile({
     required this.path,
@@ -232,6 +234,7 @@ class CloudMigration {
             jsonEncode({
               'version': 1,
               'operation': 'migration-conflicts',
+              'createdAt': DateTime.now().toUtc().toIso8601String(),
               'target': plan.destination.toJson(),
               'files': records,
             }),

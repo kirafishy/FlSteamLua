@@ -266,12 +266,14 @@ class KernelBackup {
     required this.reason,
     required this.files,
     this.activePackageId,
+    this.protectedFromCleanup = false,
   });
   final String id;
   final DateTime createdAt;
   final String reason;
   final List<String> files;
   final String? activePackageId;
+  final bool protectedFromCleanup;
 }
 
 class ForeignKernelFile {

@@ -47,7 +47,7 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
               ),
               children: [
                 ui.generateSection(
-                  title: context.l10n.fetchSteamSignatures,
+                  title: context.l10n.steamVersionCurrent,
                   items: [
                     ui.FormRow(
                       title: context.l10n.kernelBuildId,
@@ -99,6 +99,7 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
                   child: Text(context.l10n.cancel),
                 ),
                 TextButton(
+                  key: const ValueKey('steam-compatibility-confirm-download'),
                   onPressed: () => Navigator.of(context).pop(true),
                   child: Text(context.l10n.kernelStartFetch),
                 ),

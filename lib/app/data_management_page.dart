@@ -12,7 +12,10 @@ import '../ui/context.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
+import 'backup_recovery_sheet.dart';
 import 'widgets.dart';
+
+const _storageCategories = [...appStorageDirectories, 'kernel-backups'];
 
 class DataManagementPage extends StatefulWidget {
   const DataManagementPage({super.key, required this.services});
@@ -42,9 +45,9 @@ class _DataManagementPageState extends State<DataManagementPage> {
     if (mounted) setState(() => _loading = true);
     try {
       final usage = await Future.wait([
-        for (final name in appStorageDirectories)
+        for (final name in _storageCategories)
           measureStorageDirectory(
-            paths.storageLocation(name),
+            _storageLocation(name),
           ).then((value) => MapEntry(name, value)),
       ]);
       ({int bytes, int files})? lanCache;
@@ -74,15 +77,15 @@ class _DataManagementPageState extends State<DataManagementPage> {
       _usage.values.fold(0, (sum, value) => sum + value.files);
 
   List<String> get _categories {
-    final values = [...appStorageDirectories];
+    final values = [..._storageCategories];
     if (_usage.isEmpty) return values;
     values.sort((a, b) {
       final bySize = (_usage[b]?.bytes ?? 0).compareTo(_usage[a]?.bytes ?? 0);
       return bySize != 0
           ? bySize
-          : appStorageDirectories
+          : _storageCategories
                 .indexOf(a)
-                .compareTo(appStorageDirectories.indexOf(b));
+                .compareTo(_storageCategories.indexOf(b));
     });
     return values;
   }
@@ -90,7 +93,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
   Color _categoryColor(BuildContext context, String name) {
     final base = switch (name) {
       'cache' => const Color(0xff4c8df6),
-      'backups' => const Color(0xfff2a03f),
+      'backups' || 'kernel-backups' => const Color(0xfff2a03f),
       'downloads' => const Color(0xff41ba6d),
       'logs' => const Color(0xff45b7d2),
       _ => const Color(0xff8b98a5),
@@ -107,15 +110,20 @@ class _DataManagementPageState extends State<DataManagementPage> {
   String _label(BuildContext context, String name) => switch (name) {
     'cache' => context.l10n.appCache,
     'backups' => context.l10n.backups,
+    'kernel-backups' => context.l10n.kernelOperationBackups,
     'downloads' => context.l10n.downloads,
     'logs' => context.l10n.logs,
     _ => context.l10n.appData,
   };
 
-  bool _editable(String name) => name != 'data';
+  String _storageLocation(String name) => name == 'kernel-backups'
+      ? paths.file(p.join('kernel-packages', 'backup'))
+      : paths.storageLocation(name);
+
+  bool _editable(String name) => name != 'data' && name != 'kernel-backups';
 
   Future<void> _openFolder(String name) async {
-    final directory = Directory(paths.storageLocation(name));
+    final directory = Directory(_storageLocation(name));
     await directory.create(recursive: true);
     if (!await openFolder(directory.path)) {
       throw StateError('Could not open folder');
@@ -156,15 +164,17 @@ class _DataManagementPageState extends State<DataManagementPage> {
     final localeText = context.l10n;
     final label = _label(context, name);
     if (p.equals(source, target)) return;
-    if (p.isWithin(source, target) || p.isWithin(target, source)) {
+    if (_storageCategories.any((category) {
+      final location = _storageLocation(category);
+      return p.equals(location, target) ||
+          p.isWithin(location, target) ||
+          p.isWithin(target, location);
+    })) {
       ui.showAppError(context, context.l10n.chooseSeparateStorageFolder);
       return;
     }
-    final sourceDirectory = Directory(source);
     final targetDirectory = Directory(target);
-    if (await sourceDirectory.exists() &&
-        await targetDirectory.exists() &&
-        !await sourceDirectory.list().isEmpty &&
+    if (await targetDirectory.exists() &&
         !await targetDirectory.list().isEmpty) {
       if (!mounted) return;
       ui.showAppError(context, context.l10n.chooseEmptyStorageFolder);
@@ -242,6 +252,17 @@ class _DataManagementPageState extends State<DataManagementPage> {
     title: context.l10n.dataManagement,
     isLoading: _loading,
     actions: [
+      ui.DashboardIconButton(
+        key: const ValueKey('operation-backup-recovery'),
+        glyph: ui.AppGlyphs.undo,
+        tooltip: context.l10n.operationBackupRecovery,
+        onPressed: _busy != null
+            ? null
+            : () async {
+                await showBackupRecoverySheet(context, services);
+                if (mounted) await _refresh();
+              },
+      ),
       ui.DashboardIconButton(
         glyph: ui.AppGlyphs.refresh,
         tooltip: context.l10n.refresh,
@@ -388,7 +409,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
 
   Widget _storageRow(BuildContext context, String name) {
     final usage = _usage[name];
-    final path = paths.storageLocation(name);
+    final path = _storageLocation(name);
     final editable = _editable(name);
     return ui.DecorationListItem(
       key: ValueKey('storage-location-$name'),

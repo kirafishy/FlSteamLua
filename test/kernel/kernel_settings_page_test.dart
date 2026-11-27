@@ -17,6 +17,57 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
+class _KernelUpdateFixture extends KernelService {
+  _KernelUpdateFixture({
+    required super.paths,
+    required super.settings,
+    required this.installedVersion,
+  });
+
+  String installedVersion;
+  int checks = 0;
+  int installs = 0;
+  static const latest = KernelPackage(
+    id: 'latest-fixture',
+    version: 'v1.5.5.6',
+    displayName: 'v1.5.5.6',
+    source: KernelSource.official,
+    releaseNotes: 'Latest kernel announcement',
+  );
+
+  @override
+  KernelInstallation get installed => KernelInstallation(
+    installed: true,
+    enabled: true,
+    entryState: InjectionEntryState.dwmapi,
+    version: installedVersion,
+  );
+
+  @override
+  Future<void> loadLocal() async {}
+
+  @override
+  Future<KernelUpdateInfo?> checkForUpdate({TaskContext? context}) async {
+    checks++;
+    return KernelUpdateInfo(
+      localVersion: installedVersion,
+      package: latest,
+      hasUpdate: installedVersion != '1.5.5.6',
+    );
+  }
+
+  @override
+  Future<KernelSwitchResult> switchTo(
+    KernelPackage package, {
+    TaskContext? context,
+  }) async {
+    installs++;
+    installedVersion = '1.5.5.6';
+    notifyListeners();
+    return const KernelSwitchResult(success: true, message: 'Installed');
+  }
+}
+
 void main() {
   late Directory temp;
   late Directory steam;
@@ -47,6 +98,82 @@ void main() {
     tasks.dispose();
     await temp.delete(recursive: true);
   });
+
+  for (final isCurrent in [false, true]) {
+    testWidgets(
+      isCurrent
+          ? 'latest kernel check opens update sheet and permits reinstall without reopening'
+          : 'kernel update check opens latest release sheet and cancellation does not install',
+      (tester) async {
+        service.dispose();
+        final fixture = _KernelUpdateFixture(
+          paths: AppPaths(p.join(temp.path, 'app')),
+          settings: settings,
+          installedVersion: isCurrent ? '1.5.5.6' : '1.5.5.5',
+        );
+        service = fixture;
+        await tester.binding.setSurfaceSize(const Size(1100, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            theme: ui.buildAppTheme(),
+            home: KernelSettingsPage(
+              service: service,
+              tasks: tasks,
+              settings: settings,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final texts = lookupAppLocalizations(const Locale('en'));
+        final check = isCurrent
+            ? find.text(texts.installOrUpdateKernel)
+            : find.byTooltip(texts.refreshKernelReleases);
+        await tester.ensureVisible(check);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(check);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(find.text('Latest kernel announcement'), findsOneWidget);
+        final sheet = tester.widget<ui.UpdateReleaseSheet>(
+          find.byType(ui.UpdateReleaseSheet),
+        );
+        expect(sheet.version, 'v1.5.5.6');
+        expect(sheet.currentVersion, isCurrent ? '1.5.5.6' : '1.5.5.5');
+        expect(sheet.onDownload, isNotNull);
+        expect(sheet.isCurrent, isCurrent);
+        expect(
+          find.text(texts.updateLatestInstalled),
+          isCurrent ? findsOneWidget : findsNothing,
+        );
+        expect(fixture.installs, 0);
+        if (isCurrent) {
+          await tester.runAsync(() async {
+            await tester.tap(find.byTooltip(texts.updateReinstall));
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await tester.pumpAndSettle();
+          expect(fixture.installs, 1);
+          expect(fixture.checks, 1);
+          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        } else {
+          await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+          await tester.pumpAndSettle();
+          expect(fixture.installs, 0);
+          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 
   testWidgets(
     'checking updates preserves scrolled row geometry while showing progress',
@@ -311,11 +438,13 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         theme: ui.buildAppTheme(),
-        home: KernelTomlChannelPage(service: service),
+        home: KernelTomlChannelPage(service: service, tasks: tasks),
       ),
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('steam-compatibility-source')));
+    await tester.pumpAndSettle();
     final repository = find.text('huanyuejue/steam-monitor · Default');
     expect(repository, findsOneWidget);
     await tester.tap(repository);
@@ -325,11 +454,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ui.FormRowTextField), findsNWidgets(2));
 
-    await tester.tap(find.text('Local emergency build'));
+    final texts = lookupAppLocalizations(const Locale('en'));
+    await tester.tap(find.text(texts.cancel));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('steam-compatibility-local-build')),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
-    expect(find.text('Local emergency build'), findsWidgets);
+    expect(find.text(texts.localBuildTitle), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -14,6 +14,7 @@ import '../../ui/ui.dart' as ui;
 import '../library/game_card.dart';
 import '../library/library_service.dart';
 import 'cloud_migration.dart';
+import 'cloud_recovery_sheet.dart';
 import 'cloud_remote_data.dart';
 import 'cloud_service.dart';
 import 'cloud_storage_page.dart';
@@ -729,6 +730,19 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: _busy,
       actions: [
+        ui.DashboardIconButton(
+          key: const ValueKey('cloud-migration-backups'),
+          glyph: ui.AppGlyphs.clock,
+          tooltip: context.l10n.cloudMigrationBackups,
+          onPressed: _busy
+              ? null
+              : () => showCloudMigrationBackupsSheet(
+                  context,
+                  service: service,
+                  tasks: widget.tasks,
+                  steam: widget.steam,
+                ),
+        ),
         if (choosing) ...[
           ui.DashboardIconButton(
             key: const ValueKey('cloud-migration-select-all'),

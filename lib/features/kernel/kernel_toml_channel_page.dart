@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../core/steam_process_actions.dart';
+import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
 import 'kernel_toml_build_sheet.dart';
+import 'kernel_toml_sheet.dart';
 
 const _customRepository = '__custom__';
 
@@ -13,10 +16,12 @@ class KernelTomlChannelPage extends StatefulWidget {
   const KernelTomlChannelPage({
     super.key,
     required this.service,
+    required this.tasks,
     this.steamProcess,
   });
 
   final KernelService service;
+  final TaskCenter tasks;
   final SteamProcessActions? steamProcess;
 
   @override
@@ -24,6 +29,157 @@ class KernelTomlChannelPage extends StatefulWidget {
 }
 
 class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
+  bool _busy = false;
+
+  Future<void> _editSource() async {
+    final saved = await ui.showFormSheet<bool>(
+      context: context,
+      builder: (_) => _KernelTomlSourceForm(service: widget.service),
+    );
+    if (saved == true && mounted) {
+      setState(() {});
+      ui.showAppSuccess(context, context.l10n.operationCompleted);
+    }
+  }
+
+  Future<void> _download() async {
+    final texts = context.l10n;
+    setState(() => _busy = true);
+    try {
+      final info = await widget.tasks.run(
+        texts.steamCompatibilityDetectVersion,
+        (_) => widget.service.detectSteamDllInfo(),
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (info == null) {
+        ui.showAppError(context, texts.selectYourSteamFolderInSettingsFirst);
+        return;
+      }
+      final confirmed = await showKernelTomlPreviewSheet(
+        context: context,
+        info: info,
+      );
+      if (confirmed != true || !mounted) return;
+      final steam = widget.steamProcess;
+      if (steam != null && !await confirmAndStopSteam(context, steam)) return;
+      if (!mounted) return;
+      Future<List<TomlFetchResult>> fetch() async {
+        setState(() => _busy = true);
+        try {
+          return await widget.tasks.run(
+            texts.fetchSteamSignatures,
+            (task) => widget.service.fetchTomlFiles(context: task, info: info),
+          );
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+      }
+
+      List<TomlFetchResult> results;
+      try {
+        results = await fetch();
+      } on SteamRunningException {
+        if (steam == null || !mounted) rethrow;
+        if (!await confirmAndStopSteam(context, steam)) return;
+        if (!mounted) return;
+        results = await fetch();
+      }
+      if (!mounted) return;
+      if (results.every((result) => result.success)) {
+        ui.showAppSuccess(context, texts.operationCompleted);
+      }
+      await showKernelTomlResultSheet(context: context, results: results);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openLocalBuild() => showLocalTomlBuildSheet(
+    context: context,
+    service: widget.service,
+    steamProcess: widget.steamProcess,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final source = widget.service.tomlChannelSettings;
+    final sourceLayout = source.mode == KernelTomlChannelMode.directory
+        ? source.channel
+        : context.l10n.channelFormatBranch;
+    return ui.CommonScaffold(
+      title: context.l10n.steamClientDataChannel,
+      isLoading: _busy,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          ui.pageContentTopInset,
+          16,
+          20 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          ui.generateSection(
+            items: [
+              ui.DecorationListItem(
+                key: const ValueKey('steam-compatibility-source'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+                title: Text(context.l10n.steamCompatibilityDataSource),
+                subtitle: Text('${source.repository} · $sourceLayout'),
+                onPressed: _busy ? null : _editSource,
+                trailing: const ui.GlyphIcon(
+                  ui.AppGlyphs.chevronForward,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          ui.generateSection(
+            title: context.l10n.steamCompatibilityActions,
+            items: [
+              ui.DecorationListItem(
+                key: const ValueKey('steam-compatibility-download'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                title: Text(context.l10n.fetchSteamSignatures),
+                subtitle: Text(
+                  context.l10n.steamCompatibilityDownloadDescription,
+                ),
+                onPressed: _busy ? null : _download,
+                trailing: const ui.GlyphIcon(
+                  ui.AppGlyphs.chevronForward,
+                  size: 18,
+                ),
+              ),
+              ui.DecorationListItem(
+                key: const ValueKey('steam-compatibility-local-build'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
+                title: Text(context.l10n.localTemporaryBuild),
+                subtitle: Text(context.l10n.localTemporaryBuildDescription),
+                onPressed: _busy ? null : _openLocalBuild,
+                trailing: const ui.GlyphIcon(
+                  ui.AppGlyphs.chevronForward,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KernelTomlSourceForm extends StatefulWidget {
+  const _KernelTomlSourceForm({required this.service});
+
+  final KernelService service;
+
+  @override
+  State<_KernelTomlSourceForm> createState() => _KernelTomlSourceFormState();
+}
+
+class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
   final _repository = TextEditingController();
   final _channel = TextEditingController();
   late String _repositoryChoice;
@@ -69,7 +225,7 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
         ),
       );
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.operationCompleted);
+        Navigator.of(context).pop(true);
       }
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
@@ -77,12 +233,6 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
       if (mounted) setState(() => _saving = false);
     }
   }
-
-  Future<void> _openLocalBuild() => showLocalTomlBuildSheet(
-    context: context,
-    service: widget.service,
-    steamProcess: widget.steamProcess,
-  );
 
   void _selectRepository(String? value) {
     if (value == null) return;
@@ -100,107 +250,85 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
   @override
   Widget build(BuildContext context) {
     final custom = _repositoryChoice == _customRepository;
-    return ui.CommonScaffold(
-      title: context.l10n.steamClientDataChannel,
-      isLoading: _saving,
-      actions: [
-        IconButton(
-          tooltip: context.l10n.save,
-          onPressed: _saving ? null : _save,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+    return ui.FormPage(
+      key: const ValueKey('steam-compatibility-source-form'),
+      title: context.l10n.steamCompatibilityDataSource,
+      saving: _saving,
+      onSave: _save,
+      children: [
+        ui.generateSection(
+          items: [
+            ui.FormRowSelect<String>(
+              key: const ValueKey('steam-compatibility-repository'),
+              title: context.l10n.channelRepository,
+              value: _repositoryChoice,
+              options: [
+                for (final repository in kernelTomlChannelRepositories)
+                  (
+                    repository,
+                    repository == kernelDefaultTomlRepository
+                        ? '$repository · ${context.l10n.defaultRepository}'
+                        : repository,
+                  ),
+                (_customRepository, context.l10n.customRepository),
+              ],
+              onChanged: _saving ? (_) {} : _selectRepository,
+            ),
+            AnimatedSize(
+              duration: context.motionDuration(
+                const Duration(milliseconds: 220),
+              ),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: custom
+                  ? ui.FadeBox(
+                      child: ui.FormRow(
+                        title: context.l10n.channelRepository,
+                        trailing: ui.FormRowTextField(
+                          key: const ValueKey(
+                            'steam-compatibility-custom-repository',
+                          ),
+                          controller: _repository,
+                          keyboardType: TextInputType.url,
+                          hintText: context.l10n.kernelRepositoryHint,
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            if (_mode == KernelTomlChannelMode.directory)
+              ui.FormRow(
+                title: context.l10n.channelName,
+                trailing: ui.FormRowTextField(
+                  key: const ValueKey('steam-compatibility-branch'),
+                  controller: _channel,
+                  hintText: 'main',
+                ),
+              ),
+            ui.FormRowSelect<KernelTomlChannelMode>(
+              key: const ValueKey('steam-compatibility-format'),
+              title: context.l10n.channelFormat,
+              value: _mode,
+              options: [
+                (
+                  KernelTomlChannelMode.branch,
+                  context.l10n.channelFormatBranch,
+                ),
+                (
+                  KernelTomlChannelMode.directory,
+                  context.l10n.channelFormatDirectory,
+                ),
+              ],
+              onChanged: _saving
+                  ? (_) {}
+                  : (value) {
+                      if (value != null) setState(() => _mode = value);
+                    },
+            ),
+          ],
+          footer: context.l10n.kernelChannelDescription,
         ),
       ],
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          20 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          ui.generateSection(
-            title: context.l10n.steamClientDataChannel,
-            items: [
-              ui.FormRowSelect<String>(
-                title: context.l10n.channelRepository,
-                value: _repositoryChoice,
-                options: [
-                  for (final repository in kernelTomlChannelRepositories)
-                    (
-                      repository,
-                      repository == kernelDefaultTomlRepository
-                          ? '$repository · ${context.l10n.defaultRepository}'
-                          : repository,
-                    ),
-                  (_customRepository, context.l10n.customRepository),
-                ],
-                onChanged: _saving ? (_) {} : _selectRepository,
-              ),
-              AnimatedSize(
-                duration: context.motionDuration(
-                  const Duration(milliseconds: 220),
-                ),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: custom
-                    ? ui.FadeBox(
-                        child: ui.FormRow(
-                          title: context.l10n.channelRepository,
-                          trailing: ui.FormRowTextField(
-                            controller: _repository,
-                            keyboardType: TextInputType.url,
-                            hintText: context.l10n.kernelRepositoryHint,
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              if (_mode == KernelTomlChannelMode.directory)
-                ui.FormRow(
-                  title: context.l10n.channelName,
-                  trailing: ui.FormRowTextField(
-                    controller: _channel,
-                    hintText: 'main',
-                  ),
-                ),
-              ui.FormRowSelect<KernelTomlChannelMode>(
-                title: context.l10n.channelFormat,
-                value: _mode,
-                options: [
-                  (
-                    KernelTomlChannelMode.branch,
-                    context.l10n.channelFormatBranch,
-                  ),
-                  (
-                    KernelTomlChannelMode.directory,
-                    context.l10n.channelFormatDirectory,
-                  ),
-                ],
-                onChanged: _saving
-                    ? (_) {}
-                    : (value) {
-                        if (value != null) setState(() => _mode = value);
-                      },
-              ),
-            ],
-            footer: context.l10n.kernelChannelDescription,
-          ),
-          ui.generateSection(
-            items: [
-              ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
-                title: Text(context.l10n.localTemporaryBuild),
-                subtitle: Text(context.l10n.localTemporaryBuildDescription),
-                onPressed: _saving ? null : _openLocalBuild,
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

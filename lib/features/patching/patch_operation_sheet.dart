@@ -3,22 +3,65 @@ import 'package:flutter/material.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import 'patching_service.dart';
+import 'v38_config.dart';
 
-Future<bool?> showPatchInstallSheet(
+class PatchInstallConfirmation {
+  const PatchInstallConfirmation({this.v38Identity});
+  final V38SteamIdentity? v38Identity;
+}
+
+Future<PatchInstallConfirmation?> showPatchInstallSheet(
   BuildContext context,
   PatchInstallPlan plan, {
   String? title,
   String? gameName,
-}) => ui.showModalSideSheet<bool>(
+  V38SteamIdentity? steamIdentity,
+}) => ui.showModalSideSheet<PatchInstallConfirmation>(
   context: context,
-  builder: (context) {
+  builder: (_) => _PatchInstallSheet(
+    plan: plan,
+    title: title,
+    gameName: gameName,
+    steamIdentity: steamIdentity,
+  ),
+);
+
+class _PatchInstallSheet extends StatefulWidget {
+  const _PatchInstallSheet({
+    required this.plan,
+    this.title,
+    this.gameName,
+    this.steamIdentity,
+  });
+  final PatchInstallPlan plan;
+  final String? title, gameName;
+  final V38SteamIdentity? steamIdentity;
+
+  @override
+  State<_PatchInstallSheet> createState() => _PatchInstallSheetState();
+}
+
+class _PatchInstallSheetState extends State<_PatchInstallSheet> {
+  bool _writeAccount = false;
+
+  @override
+  Widget build(BuildContext context) {
     final texts = context.l10n;
+    final plan = widget.plan;
+    final identity = widget.steamIdentity;
+    final canWriteAccount = identity != null && plan.canWriteV38Identity;
     return ui.SideSheetScaffold(
-      title: title ?? texts.installPatch,
+      title: widget.title ?? texts.installPatch,
       actions: [
         ui.SideSheetHeaderButton(
+          key: const ValueKey('confirm-patch-install'),
           tooltip: texts.install,
-          onPressed: () => Navigator.pop(context, true),
+          onPressed: () => Navigator.pop(
+            context,
+            PatchInstallConfirmation(
+              v38Identity: _writeAccount ? identity : null,
+            ),
+          ),
           icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
         ),
       ],
@@ -30,7 +73,34 @@ Future<bool?> showPatchInstallSheet(
           24,
         ),
         children: [
-          _targetSection(target: plan.target, gameName: gameName),
+          if (plan.kind == 'v38')
+            ui.generateSection(
+              items: [
+                ui.DecorationListItem(
+                  title: Text(texts.v38WriteAccountOnInstall),
+                  subtitle: Text(
+                    !plan.canWriteV38Identity
+                        ? texts.v38NoUserConfiguration
+                        : identity == null
+                        ? texts
+                              .noRecentSteamAccountWasReadSignInToSteamThenRefreshTheState
+                        : '${identity.name} · ${identity.steamId}',
+                  ),
+                  onPressed: canWriteAccount
+                      ? () => setState(() => _writeAccount = !_writeAccount)
+                      : null,
+                  trailing: ui.CommonCheckBox(
+                    key: const ValueKey('patch-write-steam-account'),
+                    value: _writeAccount,
+                    onChanged: canWriteAccount
+                        ? (value) => setState(() => _writeAccount = value!)
+                        : null,
+                  ),
+                ),
+              ],
+              footer: texts.v38AccountWriteHint,
+            ),
+          _targetSection(target: plan.target, gameName: widget.gameName),
           ui.generateSection(
             title: texts.patchPackage,
             items: [
@@ -130,8 +200,8 @@ Future<bool?> showPatchInstallSheet(
         ],
       ),
     );
-  },
-);
+  }
+}
 
 Future<bool?> showPatchUninstallSheet(
   BuildContext context,

@@ -107,6 +107,19 @@ void main() {
   File getConfig() => File(p.join(service.configDirectory, 'config.json'));
 
   test(
+    'reinstalling identical plugin bytes does not create redundant history',
+    () async {
+      await service.installPlugin();
+      await service.installPlugin();
+      expect(
+        await Directory(paths.file('backups/cloud-dll')).exists(),
+        isFalse,
+      );
+      expect((await service.installedPluginMetadata())!.tag, tag);
+    },
+  );
+
+  test(
     'automatic release checks reuse the session result and manual checks refresh',
     () async {
       final first = await service.cachedPluginRelease();

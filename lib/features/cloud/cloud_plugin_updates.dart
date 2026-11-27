@@ -310,15 +310,9 @@ extension CloudPluginUpdates on CloudService {
     final previousConfig = await _configFile.exists()
         ? await _configFile.readAsBytes()
         : null;
-    if (previousDll != null) {
-      await atomicWrite(
-        File(
-          paths.file(
-            'backups/cloud-dll/${DateTime.now().microsecondsSinceEpoch}.dll',
-          ),
-        ),
-        previousDll,
-      );
+    if (previousDll != null &&
+        sha256.convert(previousDll).toString() != expected) {
+      await _savePluginRecovery(target, reason: 'replace');
     }
     var dllChanged = false;
     var configChanged = false;

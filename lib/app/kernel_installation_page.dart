@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../features/kernel/kernel_models.dart';
+import '../features/kernel/kernel_recovery_sheet.dart';
+import '../features/kernel/kernel_service.dart';
 import '../features/steam/steam_close_action.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
@@ -90,6 +91,25 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
       return ui.CommonScaffold(
         title: context.l10n.installationMode,
         isLoading: _busy,
+        actions: [
+          ui.DashboardIconButton(
+            key: const ValueKey('kernel-installation-recovery'),
+            tooltip: context.l10n.kernelRecoveryHistory,
+            glyph: ui.AppGlyphs.clock,
+            onPressed: _busy
+                ? null
+                : () async {
+                    await showKernelRecoverySheet(
+                      context: context,
+                      service: services.kernel,
+                      tasks: services.tasks,
+                      steamProcess: services.library.processActions,
+                      kind: KernelRecoveryKind.installation,
+                    );
+                    if (mounted) setState(() {});
+                  },
+          ),
+        ],
         body: ListView(
           padding: EdgeInsets.fromLTRB(
             16,

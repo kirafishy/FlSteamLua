@@ -228,7 +228,29 @@ before downloading key files. The built-in SteamToolbox source supplies an
 editable script for its changing addresses; URL parsing lives in that script,
 not in Dart. Existing persisted SteamToolbox profiles are upgraded in place.
 
+The desktop caption retains FlClash's drag region and window controls.
+`WindowHeader.leading` hosts two shared glyphs for the kernel and cloud plugin;
+the application adapter reads local status asynchronously and listens for service
+changes. Each glyph independently uses red for missing, yellow for disabled or
+unavailable, and green for enabled. Details appear only in separate tooltips.
+
+## Steam compatibility
+
+Steam compatibility management uses one grouped-row entry and page through
+`CommonScaffold`, `generateSection` and `DecorationListItem`. Data-source editing
+uses the existing `showFormSheet` / `FormPage` / `FormRow` composition from the
+FlClash profile-edit pattern. Download previews, results and local generation
+retain the shared side-sheet framework; source editing commits only on Save.
+
 ## Game patches and Goldberg
+
+V38 installation configuration uses `SideSheetScaffold`, `SideSheetHeaderButton`,
+`FormRowSelect`, and `FormRowTextField`. The patch-specific adapter discovers
+`configs.user.ini` and `configs.app.ini` from the installed file inventory and
+groups their existing INI fields. Its header can write the current Steam account,
+while installation confirmation uses `CommonCheckBox` to opt into the same action.
+These operations use the managed patch transaction and snapshots; FlClash does
+not provide a V38 file model or patch transaction adapter.
 
 `GamePatchesPage` combines acquisition and local management in one resource
 browser. It follows FlClash `views/resources.dart` and
@@ -259,6 +281,11 @@ source and integration choices; it is not a claim of rendered visual parity or
 real-game acceptance.
 
 ## Cloud storage and maintenance
+
+CloudRedirect plugin failures and repository validation use the shared
+`showAppError` / `StatusManager` feedback queue, adapted from FlClash
+`manager/status_manager.dart`. Error details open through `AppDialogs`; the
+plugin page and its repository form do not retain inline error banners.
 
 Cloud save, 760, local cleanup and migration pages compose the existing
 FlClash `views/resources.dart` and `views/profiles/profiles.dart` resource-browser
@@ -315,3 +342,25 @@ selection-count title, select-all/clear actions and a separate themed check in
 provide progress and actions. The exact file/overwrite preview uses
 `SideSheetScaffold`. These are business adapters over existing components;
 the page has no settings-form rows or multi-tool mode menu.
+
+Application, kernel, and cloud-plugin updates share `UpdateReleaseSheet`, a
+business adapter over `SideSheetScaffold`, `SideSheetHeaderButton`,
+`CommonScrollBar`, `MetaChip`/`TonalChip`, and `ReleaseNotes`. The adapter adds
+installed/latest version information and a download action to the existing
+release-note presentation; FlClash has no model for these three install targets.
+Callers own version checks and installation tasks, including reinstalling a
+current kernel or plugin, without copying the shared side-sheet presentation.
+
+Kernel backup management keeps `SideSheetScaffold` and uses its shared header
+buttons with `CommonPopupBox` for retention choices. `AnimatedEntries` owns the
+grouped rows and removal transitions, `MetaChip` marks protected recovery
+snapshots, and `AppDialogs` confirms pruning or deletion. Retention and recovery
+rules stay in `KernelService`.
+
+Operation recovery uses the same grouped tool rows and side-sheet framework.
+The data-management toolbar opens a grouped recovery index; domain histories
+compose `SideSheetScaffold`, `DecorationListItem`, `CommonScrollBar`, and
+`NullStatus`. File recovery and kernel recovery show explicit destinations and
+affected paths before the shared confirmation flow. Cloud recovery reuses
+`confirmCloudOperation` and the existing task/mutation runner. These adapters
+add filesystem and remote-storage recovery rules without a separate visual layer.

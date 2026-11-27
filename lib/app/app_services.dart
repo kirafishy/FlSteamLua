@@ -27,6 +27,7 @@ import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
 import '../features/tools/tools_page.dart';
+import '../platform/desktop/update_service.dart';
 import '../platform/windows/dedicated_steam_launcher.dart';
 import '../platform/windows/dedicated_steam_shortcut.dart';
 import 'trainer_lifecycle.dart';
@@ -148,6 +149,27 @@ class AppServices extends ChangeNotifier {
         await tasks.run(
           localizationsFor(settings.language).checkKernelUpdate,
           (task) => kernel.checkForUpdate(context: task),
+        );
+      },
+      cloudPluginUpdateCheck: () async {
+        final installed = await cloud.inspectPlugin();
+        if (!installed.installed) return null;
+        return tasks.run(
+          localizationsFor(settings.language).checkCloudPluginUpdate,
+          (task) async {
+            final release = await cloud.refreshPluginRelease(context: task);
+            final installation = await cloud.installedPluginMetadata();
+            final currentVersion =
+                installed.managedVersion ?? installed.version;
+            final sourceChanged =
+                installation != null &&
+                installation.repository != release.repository.value;
+            return currentVersion == null ||
+                    sourceChanged ||
+                    compareVersions(release.tag, currentVersion) > 0
+                ? release
+                : null;
+          },
         );
       },
     );

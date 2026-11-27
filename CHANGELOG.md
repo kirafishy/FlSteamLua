@@ -3,6 +3,58 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.16] - 2026-11-27
+
+### 中文
+
+#### 新增
+
+- 数据管理新增“操作备份恢复”入口，补齐 Lua 编辑、DLC 修改、导入覆盖、内核残留清理、安装目录覆盖、云存档迁移及云插件的恢复途径；相关页面也可直接查看备份。恢复前展示目标和影响范围，覆盖前保留当前内容，写入失败时回滚。
+- 内核操作备份默认保留最近 10 份，可调整数量、查看占用空间、手动清理或删除。失败及中断操作的恢复快照单独保护，避免被自动清理。
+- 顶栏分别显示内核和云存档插件状态：缺失为红色，禁用或异常为黄色，正常为绿色；悬浮查看详情并进入对应管理页。
+- 已安装的 V38 补丁增加配置侧栏，支持编辑常用配置及一键写入当前 Steam 账号名称和 SteamID；安装确认中也可选择写入账号信息。
+- 云存档插件加入自动检查更新任务，可独立设置检查间隔。
+
+#### 改进
+
+- 应用、内核和云插件统一使用更新侧栏，下载操作放在标题栏。应用已是最新版时仅提示；内核和插件仍展示发行说明及“已安装最新版”，并允许重装。
+- Steam 版本适配统一管理数据来源、在线下载和本地生成；本地生成直接分析当前 Steam DLL，无需额外 Python 环境。
+- 普通设置、Steam 更新开关、账号和离线状态、好友状态、版本锁定及云存储配置不再持续生成低价值备份；已有备份保留。相同云插件 DLL 重装不再重复备份。
+- 数据管理单独统计内核操作备份，清理缓存时保留备份数据。
+
+#### 修复
+
+- 修复云端上传和恢复失败时回滚范围过大，以及关闭应用时请求取消妨碍回滚的问题；保留未受本次操作影响的文件。
+- 修复云存档单游戏刷新丢失其他游戏缓存条目，以及浏览存储与活动缓存归属混淆的问题。
+- 修复自定义 Lua 父子目录中启用、禁用后无法返回原目录的问题。
+- 缓存目录迁移拒绝非空目标及互相包含的目录，避免覆盖已有数据。
+- 补丁安装前校验 TAR/TGZ 归档及 gzip 完整性，拒绝截断或损坏的文件。
+
+### English
+
+#### Added
+
+- Added an operation-backup recovery entry to Data Management and direct history actions on related pages. Recovery covers Lua edits, DLC changes, import overwrites, kernel cleanup, installation-directory overwrites, cloud-save migration and cloud plugins, with destination previews, pre-restore backups and rollback after write failures.
+- Kernel operations now retain the latest 10 backups by default, with configurable retention, storage usage and manual cleanup or deletion. Recovery snapshots from failed or interrupted operations are protected from automatic cleanup.
+- Added separate title-bar status icons for the kernel and cloud-save plugin: red for missing, yellow for disabled or abnormal, and green for healthy. Hover for details or open the corresponding management page.
+- Installed V38 patches now have a configuration side sheet with current Steam account name and SteamID import. Installation confirmation also offers account-information writing.
+- Added automatic cloud-plugin update checks with an independent interval.
+
+#### Improved
+
+- Application, kernel and cloud-plugin updates share a release side sheet with a header download action. An up-to-date application shows a notification; current kernels and plugins still show release details and allow reinstallation.
+- Steam compatibility management combines source settings, online downloads and local generation. Local generation analyzes the current Steam DLLs without a separate Python installation.
+- Routine settings, Steam update controls, account and offline state, friend presence, version pins and cloud-storage configuration no longer produce low-value historical backups. Existing backups remain available on disk, and reinstalling identical cloud-plugin DLL bytes avoids duplicate backups.
+- Data Management reports kernel backup usage separately and preserves these backups during cache cleanup.
+
+#### Fixed
+
+- Fixed overly broad rollback after failed cloud uploads or restores, and request cancellation interfering with rollback during application shutdown. Unaffected files remain intact.
+- Fixed per-game cloud refresh dropping other games' cached entries and confusing the browsed storage with the active cache owner.
+- Fixed Lua enable/disable operations losing the original directory when custom Lua roots overlap.
+- Cache migration now rejects nonempty destinations and overlapping directories to protect existing data.
+- Patch installation verifies TAR/TGZ archive and gzip integrity and rejects truncated or corrupt files.
+
 ## [0.1.15] - 2026-11-27
 
 ### 中文

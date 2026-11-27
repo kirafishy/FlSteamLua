@@ -4,14 +4,23 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../../core/task_center.dart';
+import 'cloud_http_requests.dart';
 import 'remote_store.dart';
 
 typedef AccessTokenProvider = Future<String> Function();
 
 abstract class _OAuthStore implements RemoteStore {
-  _OAuthStore(this.client, this.accessToken);
+  _OAuthStore(
+    this.client,
+    this.accessToken, {
+    CloudHttpRequests? requests,
+    this.context,
+  }) : _requests = requests ?? CloudHttpRequests();
   final http.Client client;
   final AccessTokenProvider accessToken;
+  final CloudHttpRequests _requests;
+  final TaskContext? context;
 
   Future<http.Response> request(
     String method,
@@ -20,15 +29,19 @@ abstract class _OAuthStore implements RemoteStore {
     Map<String, String> headers = const {},
     bool authenticated = true,
   }) async {
+    context?.checkCancelled();
     final request = http.Request(method, uri)
       ..headers.addAll({
         if (authenticated) 'Authorization': 'Bearer ${await accessToken()}',
         ...headers,
       })
       ..bodyBytes = bytes;
-    return http.Response.fromStream(
-      await client.send(request),
-    ).timeout(const Duration(seconds: 60));
+    return _requests.send(
+      client,
+      request,
+      timeout: const Duration(seconds: 60),
+      context: context,
+    );
   }
 
   void check(http.Response response, String provider) {
@@ -51,7 +64,12 @@ abstract class _OAuthStore implements RemoteStore {
 }
 
 class GoogleDriveRemoteStore extends _OAuthStore {
-  GoogleDriveRemoteStore(super.client, super.accessToken);
+  GoogleDriveRemoteStore(
+    super.client,
+    super.accessToken, {
+    super.requests,
+    super.context,
+  });
   static const _folderMime = 'application/vnd.google-apps.folder';
   final Map<String, String> _folderIds = {};
 
@@ -259,7 +277,12 @@ class GoogleDriveRemoteStore extends _OAuthStore {
 }
 
 class OneDriveRemoteStore extends _OAuthStore {
-  OneDriveRemoteStore(super.client, super.accessToken);
+  OneDriveRemoteStore(
+    super.client,
+    super.accessToken, {
+    super.requests,
+    super.context,
+  });
   Uri _api(String suffix) =>
       Uri.parse('https://graph.microsoft.com/v1.0$suffix');
   String _path(String path) =>

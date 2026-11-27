@@ -13,6 +13,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../library/kv1.dart';
+import '../library/file_recovery.dart';
 import '../network/network_preferences.dart';
 import 'lua_vdf_converter.dart';
 
@@ -115,7 +116,7 @@ class ToolsService {
     for (final entry in remaining.entries) {
       output.add('setManifestid(${entry.key},"${entry.value}",0)');
     }
-    await _backupAndWrite(file, '${output.join('\n')}\n');
+    await _writeLua(file, '${output.join('\n')}\n');
   }
 
   Future<void> unpinManifests(GameEntry game) async {
@@ -125,7 +126,7 @@ class ToolsService {
       final match = _pin.firstMatch(line);
       return match != null && match[1] == null ? '--${line.trimLeft()}' : line;
     });
-    await _backupAndWrite(file, '${lines.join('\n')}\n');
+    await _writeLua(file, '${lines.join('\n')}\n');
   }
 
   Future<Map<int, String>> installedManifests(GameEntry game) async {
@@ -428,15 +429,28 @@ class ToolsService {
   Future<void> _backupAndWrite(File file, String text) async {
     final directory = paths.directory('backups/lua');
     await directory.create(recursive: true);
-    await file.copy(
-      p.join(
-        directory.path,
-        '${p.basename(file.path)}.${DateTime.now().microsecondsSinceEpoch}.bak',
-      ),
+    final backupPath = p.join(
+      directory.path,
+      '${p.basename(file.path)}.${DateTime.now().microsecondsSinceEpoch}.bak',
     );
+    await file.copy(backupPath);
+    await FileRecoveryStore(paths: paths).register(
+      backupPath: backupPath,
+      targetPath: file.path,
+      operation: 'luaTools',
+      appId: int.tryParse(p.basenameWithoutExtension(file.path)),
+    );
+    await _writeLua(file, text);
+  }
+
+  Future<void> _writeLua(File file, String text) async {
     final temp = File('${file.path}.flsteamlua.tmp');
-    await temp.writeAsString(text, flush: true);
-    await temp.rename(file.path);
+    try {
+      await temp.writeAsString(text, flush: true);
+      await temp.rename(file.path);
+    } finally {
+      if (await temp.exists()) await temp.delete();
+    }
   }
 
   void dispose() {

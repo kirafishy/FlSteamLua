@@ -9,6 +9,7 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/file_recovery_sheet.dart';
 import 'content_import_service.dart';
 import 'content_resolver.dart';
 import 'content_source_registry.dart';
@@ -346,6 +347,23 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
           (preview == null || !preview.hasConflicts || _overwrite);
       return ui.FormPage(
         title: context.l10n.contentImport,
+        actions: [
+          ui.FormPageAction(
+            glyph: ui.AppGlyphs.undo,
+            tooltip: context.l10n.fileRecoveryTitle,
+            onPressed: _busy
+                ? null
+                : () async {
+                    final restored = await showFileRecoverySheet(
+                      context: context,
+                      library: widget.importer.library,
+                      tasks: widget.tasks,
+                      appId: widget.appId,
+                    );
+                    if (restored && mounted) setState(() => _preview = null);
+                  },
+          ),
+        ],
         onSave: preview == null ? _prepare : _commit,
         saveLabel: preview == null
             ? context.l10n.previewContent
@@ -715,6 +733,30 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
         (!_previews.any((preview) => preview.hasConflicts) || _overwrite);
     return ui.FormPage(
       title: context.l10n.importLocalContent,
+      actions: [
+        ui.FormPageAction(
+          glyph: ui.AppGlyphs.undo,
+          tooltip: context.l10n.fileRecoveryTitle,
+          onPressed: _busy
+              ? null
+              : () async {
+                  final restored = await showFileRecoverySheet(
+                    context: context,
+                    library: widget.importer.library,
+                    tasks: widget.tasks,
+                  );
+                  if (restored && mounted) {
+                    setState(() {
+                      _busy = true;
+                      _previews.clear();
+                      _results.clear();
+                      _failures.clear();
+                    });
+                    await _prepare();
+                  }
+                },
+        ),
+      ],
       onSave: _commit,
       saveLabel: context.l10n.importContent,
       saving: _busy,

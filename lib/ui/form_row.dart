@@ -331,11 +331,13 @@ class FormRowSelect<T> extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 4,
               children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: PopupValueText(
-                    current ?? '',
-                    alignment: AlignmentDirectional.centerEnd,
+                Flexible(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: PopupValueText(
+                      current ?? '',
+                      alignment: AlignmentDirectional.centerEnd,
+                    ),
                   ),
                 ),
                 const GlyphIcon(AppGlyphs.picker),

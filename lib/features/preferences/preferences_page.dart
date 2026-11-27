@@ -131,6 +131,27 @@ class _PreferencesPageState extends State<PreferencesPage> {
                 ),
               ),
               ui.ListItem.toggle(
+                key: const ValueKey('auto-cloud-plugin-update-check'),
+                title: Text(
+                  context.l10n.checkForCloudPluginUpdatesAutomatically,
+                ),
+                value: controller.autoCloudPluginUpdateCheck,
+                onChanged: _saving
+                    ? null
+                    : (value) => _save(
+                        () => controller.setAutoCloudPluginUpdateCheck(value),
+                      ),
+              ),
+              _updateIntervalRow(
+                key: const ValueKey('cloud-plugin-update-interval'),
+                title: context.l10n.cloudPluginUpdateCheckInterval,
+                enabled: !_saving && controller.autoCloudPluginUpdateCheck,
+                value: controller.cloudPluginUpdateIntervalSeconds,
+                onChanged: (seconds) => _save(
+                  () => controller.setCloudPluginUpdateIntervalSeconds(seconds),
+                ),
+              ),
+              ui.ListItem.toggle(
                 key: const ValueKey('auto-key-cache-update'),
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
                 value: controller.autoKeyCacheUpdate,
@@ -139,15 +160,6 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) =>
                           _save(() => controller.setAutoKeyCacheUpdate(value)),
               ),
-              if (controller.updateRelease != null)
-                ui.ListItem<void>(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
-                  title: Text(
-                    context.l10n.newVersion(
-                      (controller.updateRelease!.version).toString(),
-                    ),
-                  ),
-                ),
             ],
           ),
           if (controller.updateError != null)
