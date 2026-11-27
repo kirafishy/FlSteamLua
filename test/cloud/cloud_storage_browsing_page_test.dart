@@ -120,6 +120,21 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('cloud-save-remote')), findsOneWidget);
         expect(find.byKey(const ValueKey('cloud-save-cache')), findsNothing);
+        final repositoryMenu = tester
+            .widget<ui.ContextMenuRegion>(
+              find.byKey(const ValueKey('cloud-save-remote')),
+            )
+            .menuItems!;
+        expect(
+          repositoryMenu
+              .singleWhere((item) => item.label == 'Export repository copy')
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          repositoryMenu.map((item) => item.label),
+          isNot(contains('Export')),
+        );
         Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('cloud-maintenance')));
@@ -144,18 +159,21 @@ void main() {
         final cache = find.byKey(const ValueKey('cloud-save-cache'));
         expect(cache, findsOneWidget);
         expect(find.byKey(const ValueKey('cloud-save-remote')), findsNothing);
-        final labels = tester
-            .widget<ui.ContextMenuRegion>(cache)
-            .menuItems!
-            .map((item) => item.label);
+        final cacheMenu = tester.widget<ui.ContextMenuRegion>(cache).menuItems!;
+        final labels = cacheMenu.map((item) => item.label);
         expect(
           labels,
           containsAll([
             'Open folder',
             'Back up selected save location',
-            'Export repository copy',
+            'Export',
             'Preview deletion',
           ]),
+        );
+        expect(labels, isNot(contains('Export repository copy')));
+        expect(
+          cacheMenu.singleWhere((item) => item.label == 'Export').onPressed,
+          isNotNull,
         );
         expect(service.browsingStorageId, inactiveId);
         expect(service.activeStorageId, 'current');

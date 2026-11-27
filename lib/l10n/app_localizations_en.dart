@@ -5848,14 +5848,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudRemoteOnly => 'Remote only';
 
   @override
-  String get cloudChangedFiles => 'Different content or metadata';
+  String get cloudChangedFiles => 'Different content';
 
   @override
-  String get cloudManifestEqual => 'Repository manifests match';
+  String get cloudManifestEqual => 'File contents match';
 
   @override
   String get cloudCompareHint =>
-      'Compares file manifests; timestamps do not establish sync completion.';
+      'Compares file contents and sizes, ignoring modification time differences.';
 
   @override
   String get cloudExportRepository => 'Export repository copy';
@@ -6988,4 +6988,86 @@ class AppLocalizationsEn extends AppLocalizations {
   String luaValidationFailed(String gameName) {
     return 'Lua saved for $gameName, but the Steam verification request failed. Retry with Verify game files in its context menu.';
   }
+
+  @override
+  String get patchExecutableFiles => 'Executable files';
+
+  @override
+  String get patchExecutableSelectionHint =>
+      'Select an EXE to use the patch version; clear it to keep the current file.';
+
+  @override
+  String patchExecutableSizes(String currentSize, String patchSize) {
+    return 'Current: $currentSize · Patch: $patchSize';
+  }
+
+  @override
+  String get patchExecutableMissing => 'No local file';
+
+  @override
+  String get patchExecutablePreserved => 'Keep current file';
+
+  @override
+  String get patchExecutableDeploy => 'Use patch file';
+
+  @override
+  String get patchExecutableSkipped => 'Skip this file';
+
+  @override
+  String get patchOtherFilesSummary => 'Other files';
+
+  @override
+  String get patchManageFiles => 'Manage files';
+
+  @override
+  String get patchRepairInstall => 'Repair installation';
+
+  @override
+  String patchInstallSummary(String written, String preserved) {
+    return 'Wrote $written files; kept $preserved files.';
+  }
+
+  @override
+  String get patchFileStatePatched => 'Matches patch';
+
+  @override
+  String get patchFileStateOriginal => 'Matches pre-install file';
+
+  @override
+  String get patchFileStateModified => 'Modified externally';
+
+  @override
+  String get patchFileStateMissing => 'Missing file';
+
+  @override
+  String get patchFileStatePreserved => 'Kept by your choice';
+
+  @override
+  String get patchFileStateOverridden => 'Managed by another patch';
+
+  @override
+  String get patchRestoreFile => 'Restore pre-install state';
+
+  @override
+  String get patchReapplyFile => 'Reapply patch file';
+
+  @override
+  String patchRestoreFileConfirmation(String path) {
+    return 'Restore the pre-install contents of “$path”. A patch-added file will be removed; an underlying patch will be restored if present. Reinstallation will keep this choice.';
+  }
+
+  @override
+  String patchReapplyFileConfirmation(String path) {
+    return 'Replace the current contents of “$path” with the saved patch file and stop keeping this file unchanged.';
+  }
+
+  @override
+  String get patchFileChanged =>
+      'The file and installation record were updated.';
+
+  @override
+  String get patchNoManagedFiles => 'No managed files';
+
+  @override
+  String get patchFilesInspectFailed => 'Could not inspect patch files';
 }

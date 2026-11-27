@@ -87,13 +87,22 @@ void main() {
     () async {
       await service.refreshIfNeeded();
       final checkedAt = service.checkedAt;
-      expect(remote.requests, ['', '123']);
+      expect(remote.requests, ['', '123', '123/440', '123/730']);
       await service.refreshIfNeeded();
       await service.refreshIfNeeded(appId: 440);
-      expect(remote.requests, ['', '123']);
+      expect(remote.requests, ['', '123', '123/440', '123/730']);
       expect(service.checkedAt, checkedAt);
       await service.refresh();
-      expect(remote.requests, ['', '123', '', '123']);
+      expect(remote.requests, [
+        '',
+        '123',
+        '123/440',
+        '123/730',
+        '',
+        '123',
+        '123/440',
+        '123/730',
+      ]);
     },
   );
 
@@ -101,13 +110,21 @@ void main() {
     await service.refreshIfNeeded(appId: 440);
     expect(service.saves.single.appId, 440);
     await service.refreshIfNeeded(appId: 440);
-    expect(remote.requests, ['', '123']);
+    expect(remote.requests, ['', '123', '123/440']);
     await service.refreshIfNeeded();
     expect(
       service.saves.map((save) => save.appId),
       unorderedEquals([440, 730]),
     );
-    expect(remote.requests, ['', '123', '', '123']);
+    expect(remote.requests, [
+      '',
+      '123',
+      '123/440',
+      '',
+      '123',
+      '123/440',
+      '123/730',
+    ]);
   });
 
   for (final browseOtherStorage in [false, true]) {
@@ -175,7 +192,7 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 50));
     remote.gate!.complete();
     await Future.wait([first, second]);
-    expect(remote.requests, ['', '123']);
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
   });
 
   test('failed listing is not retried on passive entry', () async {
@@ -190,7 +207,7 @@ void main() {
     remote.fail = false;
     await service.refresh();
     expect(service.lastError, isNull);
-    expect(remote.requests, ['', '', '123']);
+    expect(remote.requests, ['', '', '123', '123/440', '123/730']);
   });
 
   test(
@@ -205,7 +222,7 @@ void main() {
       remote.gate!.complete();
       await cancelled;
       await service.refreshIfNeeded();
-      expect(remote.requests, ['', '', '123']);
+      expect(remote.requests, ['', '', '123', '123/440', '123/730']);
     },
   );
 
@@ -216,7 +233,16 @@ void main() {
       'bucket': 'other',
     });
     await service.refreshIfNeeded();
-    expect(remote.requests, ['', '123', '', '123']);
+    expect(remote.requests, [
+      '',
+      '123',
+      '123/440',
+      '123/730',
+      '',
+      '123',
+      '123/440',
+      '123/730',
+    ]);
   });
 
   test(
@@ -237,13 +263,22 @@ void main() {
         'expires_at': 200,
       });
       await service.refreshIfNeeded();
-      expect(remote.requests, ['', '123']);
+      expect(remote.requests, ['', '123', '123/440', '123/730']);
       await service.credentials.write('gdrive', {
         'access_token': 'different-account',
         'remote_account_id': 'account-b',
       });
       await service.refreshIfNeeded();
-      expect(remote.requests, ['', '123', '', '123']);
+      expect(remote.requests, [
+        '',
+        '123',
+        '123/440',
+        '123/730',
+        '',
+        '123',
+        '123/440',
+        '123/730',
+      ]);
     },
   );
 
@@ -253,7 +288,16 @@ void main() {
       await service.refreshIfNeeded();
       await settings.set('steamPath', p.join(temp.path, 'Another Steam'));
       await service.refreshIfNeeded();
-      expect(remote.requests, ['', '123', '', '123']);
+      expect(remote.requests, [
+        '',
+        '123',
+        '123/440',
+        '123/730',
+        '',
+        '123',
+        '123/440',
+        '123/730',
+      ]);
     },
   );
 
@@ -268,9 +312,27 @@ void main() {
         await service.refresh();
       });
       await first;
-      expect(remote.requests, ['', '123', '', '123']);
+      expect(remote.requests, [
+        '',
+        '123',
+        '123/440',
+        '123/730',
+        '',
+        '123',
+        '123/440',
+        '123/730',
+      ]);
       await service.refreshIfNeeded();
-      expect(remote.requests, ['', '123', '', '123']);
+      expect(remote.requests, [
+        '',
+        '123',
+        '123/440',
+        '123/730',
+        '',
+        '123',
+        '123/440',
+        '123/730',
+      ]);
     },
   );
 }

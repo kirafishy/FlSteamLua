@@ -15,6 +15,7 @@ import 'emulator_service.dart';
 import 'goldberg_config.dart';
 import 'patching_service.dart';
 import 'patch_operation_sheet.dart';
+import 'patch_files_sheet.dart';
 
 class GoldbergPage extends StatefulWidget {
   const GoldbergPage({
@@ -253,29 +254,71 @@ class _GoldbergPageState extends State<GoldbergPage> {
   }
 
   Future<void> _installPlan(PatchInstallPlan plan) async {
-    if (await showPatchInstallSheet(
-              context,
-              plan,
-              gameName: widget.game.name,
-            ) ==
-            null ||
-        !mounted) {
-      return;
-    }
+    final confirmed = await showPatchInstallSheet(
+      context,
+      plan,
+      gameName: widget.game.name,
+      onSelectExecutables: (preserved) =>
+          _patching.selectExecutables(plan, preserved),
+    );
+    if (confirmed == null || !mounted) return;
     await _run(context.l10n.installPatch, (task) async {
-      final result = await _patching.executeInstall(plan, context: task);
+      final completedPlan = confirmed.plan ?? plan;
+      final result = await _patching.executeInstall(
+        completedPlan,
+        context: task,
+      );
       if (!mounted) return;
-      if (result.preservedFiles > 0) {
-        ui.showAppFeedback(
-          context,
-          context.l10n.patchRestoreIncomplete,
-          level: ui.MessageLevel.warning,
-        );
-      } else {
-        ui.showAppSuccess(context, context.l10n.patchInstallComplete);
-      }
+      ui.showAppSuccess(
+        context,
+        result.isNoOp
+            ? context.l10n.patchAlreadyInstalled
+            : context.l10n.patchInstallSummary(
+                '${result.writtenFiles}',
+                '${result.preservedFiles}',
+              ),
+      );
     });
   }
+
+  Future<void> _manageFiles(ManagedPatchInstallation installation) async {
+    setState(() => _busy = true);
+    try {
+      final target = await _patching.resolveTarget(widget.game);
+      if (!mounted) return;
+      await showPatchFilesSheet(
+        context,
+        service: _patching,
+        tasks: widget.tasks,
+        target: target,
+        installation: installation,
+      );
+      await _load();
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _installationActions(ManagedPatchInstallation installation) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 8,
+    children: [
+      ui.TonalButton(
+        key: ValueKey('patch-manage-files-${installation.id}'),
+        size: ui.TonalButtonSize.compact,
+        glyph: ui.AppGlyphs.resources,
+        label: context.l10n.patchManageFiles,
+        onPressed: _busy ? null : () => _manageFiles(installation),
+      ),
+      ui.TonalButton(
+        size: ui.TonalButtonSize.compact,
+        label: context.l10n.uninstall,
+        onPressed: _busy ? null : () => _removeInstallation(installation),
+      ),
+    ],
+  );
 
   Future<void> _removeInstallation(
     ManagedPatchInstallation installation,
@@ -779,13 +822,11 @@ class _GoldbergPageState extends State<GoldbergPage> {
                   title: Text(
                     texts.goldbergDeployedVersion(installation.label ?? ''),
                   ),
-                  subtitle: Text(installation.files.join('\n')),
-                  trailing: ui.TonalButton(
-                    label: texts.uninstall,
-                    onPressed: _busy
-                        ? null
-                        : () => _removeInstallation(installation),
+                  subtitle: Text(
+                    texts.patchFileCount('${installation.files.length}'),
                   ),
+                  onPressed: _busy ? null : () => _manageFiles(installation),
+                  trailing: _installationActions(installation),
                 ),
             ],
             footer: texts.goldbergDescription,
@@ -818,9 +859,8 @@ class _GoldbergPageState extends State<GoldbergPage> {
                         ? ''
                         : p.dirname(installation.files.first),
                   ),
-                  onPressed: _busy
-                      ? null
-                      : () => _removeInstallation(installation),
+                  onPressed: _busy ? null : () => _manageFiles(installation),
+                  trailing: _installationActions(installation),
                 ),
             ],
           ),

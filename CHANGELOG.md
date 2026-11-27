@@ -3,6 +3,40 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.18] - 2026-11-28
+
+### 中文
+
+#### 新增
+
+- 补丁安装确认支持逐个选择 EXE 是否覆盖，显示当前文件与补丁文件大小；其他文件按操作汇总数量，避免大补丁包铺满确认页。同一补丁包重装时记住保留选择。
+- 已安装补丁新增“管理文件”侧栏，支持搜索、检查实际文件状态、单文件恢复安装前状态和重新应用补丁文件。操作前确认具体文件，完成后同步更新安装记录。
+- 已安装的本地补丁包可以直接“修复安装”，无需先卸载。
+
+#### 修复与改进
+
+- 同包重装会检查磁盘实际文件，修复被 Steam 验证恢复的文件和缺失文件；保留用户选择与未知外部修改，继续保留已编辑的 V38 配置。安装结果显示实际写入及保留数量。
+- 单文件恢复复用已有备份和部署快照，支持补丁叠加时恢复下层文件；文件管理侧栏补齐信息卡片与文件列表间距。
+- 内核默认仓库改为 `huanyuejue/OpenSteamTool`。原 Gitee 仓库保留为可选来源，已保存的仓库设置保持原选择。
+- 云存档比较直接读取本地缓存文件并按内容摘要和大小比较，排除同步元数据，避免仅时间不同导致误报差异。
+- 云存档时间优先使用存档内容或仓库清单记录的时间，避免使用容器目录、同步标记及元数据对象更新时间；刷新详情时同步更新缓存存档时间。
+
+### English
+
+#### Added
+
+- Patch installation previews now offer per-EXE replacement choices and show current and package file sizes. Other files are summarized by operation, and preservation choices are remembered for the same package.
+- Installed patches now have a searchable file-management side sheet with actual file-state checks, per-file restoration and patch reapplication. Confirmed changes update the installation record together with the files.
+- Installed local packages can be repaired directly without uninstalling first.
+
+#### Fixed and improved
+
+- Reinstalling the same package checks the actual files and repairs missing files or files restored by Steam verification. User preservation choices, unknown external edits and managed V38 configuration edits are retained. Results report actual write and preservation counts.
+- Per-file restoration reuses original backups and deployed snapshots, supports underlying patch layers, and keeps restoration records consistent. Added spacing between the file-management information card and file list.
+- Changed the default kernel repository to `huanyuejue/OpenSteamTool`. The Gitee source remains available as a shortcut, and saved repository choices are retained.
+- Cloud-save comparison reads local cache files and compares content hashes and sizes while excluding synchronization metadata, preventing timestamp-only differences from being reported as content changes.
+- Cloud-save dates now use save-content or repository-manifest timestamps instead of container-directory, synchronization-marker or metadata-object modification times. Loading file details also updates the local cache save timestamp.
+
 ## [0.1.17] - 2026-11-27
 
 ### 中文

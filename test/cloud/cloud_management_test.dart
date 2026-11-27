@@ -241,14 +241,14 @@ void main() {
   );
 
   test(
-    'listing is shallow; status reads and failed refresh preserve last remote results',
+    'listing reads metadata without blobs; failed refresh preserves last remote results',
     () async {
       final store = ObjectStore()..files['123/440/blobs/slot/hash'] = [1, 2, 3];
       service.dispose();
       service = create(remote: store);
       await service.configureProvider('s3', s3('a'));
       await service.refresh(appId: 440);
-      expect(store.listed, ['', '123']);
+      expect(store.listed, ['', '123', '123/440']);
       expect(service.saves.single.detailsLoaded, isFalse);
       final row = service.saves.single;
       await service.inspectSave(row);

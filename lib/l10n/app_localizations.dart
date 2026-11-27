@@ -10492,19 +10492,19 @@ abstract class AppLocalizations {
   /// No description provided for @cloudChangedFiles.
   ///
   /// In en, this message translates to:
-  /// **'Different content or metadata'**
+  /// **'Different content'**
   String get cloudChangedFiles;
 
   /// No description provided for @cloudManifestEqual.
   ///
   /// In en, this message translates to:
-  /// **'Repository manifests match'**
+  /// **'File contents match'**
   String get cloudManifestEqual;
 
   /// No description provided for @cloudCompareHint.
   ///
   /// In en, this message translates to:
-  /// **'Compares file manifests; timestamps do not establish sync completion.'**
+  /// **'Compares file contents and sizes, ignoring modification time differences.'**
   String get cloudCompareHint;
 
   /// No description provided for @cloudExportRepository.
@@ -12448,6 +12448,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Lua saved for {gameName}, but the Steam verification request failed. Retry with Verify game files in its context menu.'**
   String luaValidationFailed(String gameName);
+
+  /// No description provided for @patchExecutableFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Executable files'**
+  String get patchExecutableFiles;
+
+  /// No description provided for @patchExecutableSelectionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an EXE to use the patch version; clear it to keep the current file.'**
+  String get patchExecutableSelectionHint;
+
+  /// No description provided for @patchExecutableSizes.
+  ///
+  /// In en, this message translates to:
+  /// **'Current: {currentSize} · Patch: {patchSize}'**
+  String patchExecutableSizes(String currentSize, String patchSize);
+
+  /// No description provided for @patchExecutableMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No local file'**
+  String get patchExecutableMissing;
+
+  /// No description provided for @patchExecutablePreserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep current file'**
+  String get patchExecutablePreserved;
+
+  /// No description provided for @patchExecutableDeploy.
+  ///
+  /// In en, this message translates to:
+  /// **'Use patch file'**
+  String get patchExecutableDeploy;
+
+  /// No description provided for @patchExecutableSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this file'**
+  String get patchExecutableSkipped;
+
+  /// No description provided for @patchOtherFilesSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Other files'**
+  String get patchOtherFilesSummary;
+
+  /// No description provided for @patchManageFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage files'**
+  String get patchManageFiles;
+
+  /// No description provided for @patchRepairInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair installation'**
+  String get patchRepairInstall;
+
+  /// No description provided for @patchInstallSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrote {written} files; kept {preserved} files.'**
+  String patchInstallSummary(String written, String preserved);
+
+  /// No description provided for @patchFileStatePatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches patch'**
+  String get patchFileStatePatched;
+
+  /// No description provided for @patchFileStateOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Matches pre-install file'**
+  String get patchFileStateOriginal;
+
+  /// No description provided for @patchFileStateModified.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified externally'**
+  String get patchFileStateModified;
+
+  /// No description provided for @patchFileStateMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing file'**
+  String get patchFileStateMissing;
+
+  /// No description provided for @patchFileStatePreserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept by your choice'**
+  String get patchFileStatePreserved;
+
+  /// No description provided for @patchFileStateOverridden.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed by another patch'**
+  String get patchFileStateOverridden;
+
+  /// No description provided for @patchRestoreFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore pre-install state'**
+  String get patchRestoreFile;
+
+  /// No description provided for @patchReapplyFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Reapply patch file'**
+  String get patchReapplyFile;
+
+  /// No description provided for @patchRestoreFileConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore the pre-install contents of “{path}”. A patch-added file will be removed; an underlying patch will be restored if present. Reinstallation will keep this choice.'**
+  String patchRestoreFileConfirmation(String path);
+
+  /// No description provided for @patchReapplyFileConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the current contents of “{path}” with the saved patch file and stop keeping this file unchanged.'**
+  String patchReapplyFileConfirmation(String path);
+
+  /// No description provided for @patchFileChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The file and installation record were updated.'**
+  String get patchFileChanged;
+
+  /// No description provided for @patchNoManagedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No managed files'**
+  String get patchNoManagedFiles;
+
+  /// No description provided for @patchFilesInspectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not inspect patch files'**
+  String get patchFilesInspectFailed;
 }
 
 class _AppLocalizationsDelegate

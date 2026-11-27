@@ -87,6 +87,67 @@ class ManagedPatchInstallation {
   final List<String> files;
 }
 
+class PatchExecutableFile {
+  const PatchExecutableFile({
+    required this.path,
+    required this.currentSize,
+    required this.patchSize,
+    required this.preserved,
+  });
+  final String path;
+  final int? currentSize;
+  final int patchSize;
+  final bool preserved;
+}
+
+enum PatchManagedFileState {
+  patched,
+  original,
+  modified,
+  missing,
+  preserved,
+  overridden,
+}
+
+enum PatchFileAction { restore, reapply }
+
+class PatchManagedFile {
+  const PatchManagedFile({
+    required this.path,
+    required this.state,
+    required this.canRestore,
+    required this.canReapply,
+  });
+  final String path;
+  final PatchManagedFileState state;
+  final bool canRestore, canReapply;
+}
+
+class PatchFilesSnapshot {
+  PatchFilesSnapshot._(
+    this.target,
+    this.installation,
+    this.files,
+    this._manifest,
+    this._manifestDigest,
+    this._before,
+  );
+  final PatchTarget target;
+  final ManagedPatchInstallation installation;
+  final List<PatchManagedFile> files;
+  final _Manifest _manifest;
+  final String? _manifestDigest;
+  final Map<String, _FileState> _before;
+}
+
+class PatchFileChangePlan {
+  PatchFileChangePlan._(this.target, this.paths, this.action, this._operation);
+  final PatchTarget target;
+  final List<String> paths;
+  final PatchFileAction action;
+  final _Operation _operation;
+}
+
 class PatchInstallPlan {
   PatchInstallPlan._(
     this.target,
@@ -102,6 +163,9 @@ class PatchInstallPlan {
     this._originals,
     this._archivePath,
     this._archiveDigest,
+    this.executableFiles,
+    this._sourceFiles,
+    this._sourceDigests,
   );
   final PatchTarget target;
   final PatchArchivePreview preview;
@@ -112,6 +176,9 @@ class PatchInstallPlan {
   final _Installation _installation;
   final Map<String, Uint8List> _payload, _originals;
   final String? _archivePath, _archiveDigest;
+  final List<PatchExecutableFile> executableFiles;
+  final Map<String, Uint8List> _sourceFiles;
+  final Map<String, String> _sourceDigests;
 
   bool get canWriteV38Identity {
     final users = _payload.keys.where(isV38UserConfigurationPath).toList();
@@ -173,11 +240,12 @@ class PatchInstallResult {
     required this.backedUpFiles,
     required this.addedFiles,
     this.preservedFiles = 0,
+    this.writtenFiles = 0,
     this.isNoOp = false,
     this.cleanupPending = false,
   });
   final ManagedPatchInstallation installation;
-  final int backedUpFiles, addedFiles, preservedFiles;
+  final int backedUpFiles, addedFiles, preservedFiles, writtenFiles;
   final bool isNoOp, cleanupPending;
 }
 
@@ -345,15 +413,56 @@ class PatchingService {
     String? label,
   }) async {
     final normalized = _normalizeFiles(files, copyContent: true);
+    final prepared = await Isolate.run(
+      () => (
+        contentDigest: _filesDigest(normalized),
+        digests: {
+          for (final entry in normalized.entries)
+            _identity(entry.key): _hash(entry.value),
+        },
+      ),
+    );
     return _prepare(
       target,
       normalized,
       downloadId: downloadId,
-      contentDigest: _filesDigest(normalized),
+      contentDigest: prepared.contentDigest,
+      fileDigests: prepared.digests,
       kind: kind,
       buildId: buildId,
       label: label,
     );
+  }
+
+  Future<PatchInstallPlan> selectExecutables(
+    PatchInstallPlan plan,
+    Set<String> preservedExecutables,
+  ) async {
+    await _checkPlan(plan.target, plan._operation);
+    final executables = plan.executableFiles
+        .map((e) => _identity(e.path))
+        .toSet();
+    final selected = preservedExecutables.map(_identity).toSet();
+    if (!executables.containsAll(selected)) {
+      throw const FormatException(
+        'Selection contains a file outside the executable list',
+      );
+    }
+    final selectedPlan = await _prepare(
+      plan.target,
+      plan._sourceFiles,
+      downloadId: plan._installation.downloadId,
+      contentDigest: plan._installation.archiveSha256,
+      fileDigests: plan._sourceDigests,
+      kind: plan.kind,
+      buildId: plan.buildId,
+      label: plan.label,
+      archivePath: plan._archivePath,
+      archiveRoot: plan.archiveRoot,
+      preservedExecutables: selected,
+    );
+    await _checkPlan(plan.target, plan._operation);
+    return selectedPlan;
   }
 
   Future<PatchInstallPlan> _prepare(
@@ -367,6 +476,7 @@ class PatchingService {
     String? label,
     String? archivePath,
     String? archiveRoot,
+    Set<String>? preservedExecutables,
   }) async {
     await _validateTarget(target);
     await _requireRecovered(target.directory);
@@ -379,16 +489,21 @@ class PatchingService {
       throw const PatchVersionChangedException();
     }
     final files = _normalizeFiles(raw, copyContent: fileDigests == null);
+    final digests =
+        fileDigests ??
+        await Isolate.run<Map<String, String>>(
+          () => {
+            for (final entry in files.entries)
+              _identity(entry.key): _hash(entry.value),
+          },
+        );
     final payload = {for (final e in files.entries) _identity(e.key): e.value};
     final snapshot = await _readManifestSnapshot(
       target.directory,
       appId: target.appId,
     );
-    final previous = snapshot.$1;
-    final operation = _Operation(
-      previous?.copy() ?? _Manifest(target.appId),
-      snapshot.$2,
-    );
+    final previous = snapshot.$1 ?? _Manifest(target.appId);
+    final operation = _Operation(previous.copy(), snapshot.$2);
     final manifest = operation.next;
     if (manifest.installations.any(
       (e) => e.gameVersion != target.gameVersion,
@@ -398,18 +513,22 @@ class PatchingService {
     final old = manifest.installations
         .where((e) => e.downloadId == downloadId)
         .firstOrNull;
-    final isNoOp =
+    final samePackage =
         old != null &&
         old.archiveSha256 == contentDigest &&
-        old.archiveRoot == archiveRoot &&
-        _sameFiles(old.deployed, files, fileDigests);
+        old.archiveRoot == archiveRoot;
+    final userPreserved = <String>{if (samePackage) ...old.preserved};
+    if (preservedExecutables != null) {
+      userPreserved.removeWhere(
+        (path) => p.extension(path).toLowerCase() == '.exe',
+      );
+      userPreserved.addAll(preservedExecutables);
+    }
+    userPreserved.retainAll(payload.keys);
     final originals = <String, Uint8List>{};
     final snapshotId = _newId();
     final deployed = <String, _Deployed>{};
-    final added = <String>[],
-        replaced = <String>[],
-        conflicts = <String>[],
-        preserved = <String>[];
+    final conflicts = <String>[];
     final affected = <_Installation>{};
     for (final e in files.entries) {
       final identity = _identity(e.key);
@@ -417,7 +536,6 @@ class PatchingService {
       final display = original?.path ?? e.key;
       final state = await _fileState(target.directory, display);
       operation.before[identity] = state;
-      (state.digest == null ? added : replaced).add(display);
       final owners = manifest.installations.where(
         (item) => item.deployed.containsKey(identity),
       );
@@ -425,22 +543,29 @@ class PatchingService {
         conflicts.add(display);
         affected.addAll(owners);
       }
-      final currentOwner = owners.lastOrNull;
-      if (!isNoOp &&
-          currentOwner != null &&
-          state.digest != currentOwner.deployed[identity]!.digest) {
-        preserved.add(display);
-        continue;
+      final existing = samePackage ? old.deployed[identity] : null;
+      if (existing != null) {
+        deployed[identity] = existing;
+        // Preserve edits made through the managed V38 editor on same-package repair.
+        if (existing.digest != digests[identity]) {
+          payload[identity] = await _readBackup(
+            target.directory,
+            existing.snapshot,
+            existing.digest,
+            operation.sources,
+          );
+        }
+      } else {
+        deployed[identity] = _Deployed(
+          display,
+          digests[identity]!,
+          p.join(
+            'deployments',
+            snapshotId,
+            '${_hash(utf8.encode(identity))}.bin',
+          ),
+        );
       }
-      deployed[identity] = _Deployed(
-        display,
-        fileDigests?[_identity(e.key)] ?? _hash(e.value),
-        p.join(
-          'deployments',
-          snapshotId,
-          '${_hash(utf8.encode(identity))}.bin',
-        ),
-      );
       if (original == null) {
         final backup = state.digest == null
             ? null
@@ -455,70 +580,124 @@ class PatchingService {
           backup,
         );
         if (backup != null) {
-          originals[backup] = await File(
-            p.join(target.directory, display),
-          ).readAsBytes();
+          originals[backup] = await _readVerifiedBytes(
+            File(p.join(target.directory, display)),
+            state.digest!,
+            _PatchReadFailure.planChanged,
+          );
         }
       }
     }
-    final installation = isNoOp
-        ? old
-        : _Installation(
-            id: old?.id ?? _newId(),
-            downloadId: downloadId,
-            archivePath: archivePath ?? '',
-            archiveSha256: contentDigest,
-            kind: kind,
-            gameVersion: target.gameVersion,
-            installedAt: DateTime.now().toUtc(),
-            deployed: deployed,
-            buildId: buildId,
-            label: label,
-            archiveRoot: archiveRoot,
-          );
-    final affectedIds = <String>{...deployed.keys, ...?old?.deployed.keys};
-    for (final identity in affectedIds) {
-      operation.before[identity] ??= await _fileState(
+    final installation = _Installation(
+      id: old?.id ?? _newId(),
+      downloadId: downloadId,
+      archivePath: archivePath ?? '',
+      archiveSha256: contentDigest,
+      kind: kind,
+      gameVersion: target.gameVersion,
+      installedAt: samePackage ? old.installedAt : DateTime.now().toUtc(),
+      deployed: deployed,
+      preserved: userPreserved,
+      buildId: buildId,
+      label: label,
+      archiveRoot: archiveRoot,
+    );
+    if (old == null) {
+      manifest.installations.add(installation);
+    } else {
+      manifest.installations[manifest.installations.indexOf(old)] =
+          installation;
+    }
+    final removed = <String>{...?old?.deployed.keys}..removeAll(deployed.keys);
+    for (final identity in removed) {
+      operation.before[identity] = await _fileState(
         target.directory,
         manifest.originals[identity]!.path,
       );
     }
-    if (!isNoOp) {
-      if (old == null) {
-        manifest.installations.add(installation);
-      } else {
-        manifest.installations[manifest.installations.indexOf(old)] =
-            installation;
+    await _changes(target, previous, operation, removed);
+    final externalPreserved = <String>{};
+    for (final entry in deployed.entries) {
+      final key = entry.key;
+      final display = entry.value.path;
+      if (userPreserved.contains(key)) {
+        operation.preserved.add(display);
+        continue;
       }
-    }
-    await _changes(
-      target,
-      previous ?? _Manifest(target.appId),
-      operation,
-      affectedIds,
-    );
-    for (final entry in installation.deployed.entries) {
-      if (!isNoOp &&
-          manifest.owner(entry.key)?.id == installation.id &&
-          operation.before[entry.key]!.digest != entry.value.digest) {
-        operation.writes[entry.value.path] = payload[entry.key]!;
+      if (manifest.activeOwner(key)?.id != installation.id) continue;
+      final current = operation.before[key]!.digest;
+      if (current == entry.value.digest) continue;
+      final original = manifest.originals[key]!;
+      final oldOwner = previous.activeOwner(key);
+      final known =
+          current == null ||
+          current == original.digest ||
+          current == oldOwner?.deployed[key]?.digest;
+      final explicitlyReapply =
+          preservedExecutables != null &&
+          p.extension(display).toLowerCase() == '.exe' &&
+          !userPreserved.contains(key);
+      if (!known && !explicitlyReapply) {
+        operation.preserved.add(display);
+        externalPreserved.add(key);
+        continue;
       }
+      operation.writes[display] = payload[key]!;
     }
-    preserved.addAll(operation.preserved.where((e) => !preserved.contains(e)));
-    added.removeWhere((path) => !operation.writes.containsKey(path));
-    replaced.removeWhere((path) => !operation.writes.containsKey(path));
+    final executableFiles = <PatchExecutableFile>[];
+    for (final entry in files.entries) {
+      if (p.extension(entry.key).toLowerCase() != '.exe') continue;
+      final key = _identity(entry.key);
+      final state = operation.before[key]!;
+      executableFiles.add(
+        PatchExecutableFile(
+          path: state.path,
+          currentSize: state.digest == null
+              ? null
+              : await File(p.join(target.directory, state.path)).length(),
+          patchSize: payload[key]!.length,
+          preserved:
+              userPreserved.contains(key) || externalPreserved.contains(key),
+        ),
+      );
+    }
+    executableFiles.sort((a, b) => a.path.compareTo(b.path));
+    final isNoOp =
+        samePackage &&
+        operation.writes.isEmpty &&
+        operation.deletes.isEmpty &&
+        externalPreserved.isEmpty &&
+        _sameFiles(old.deployed, payload, {
+          for (final entry in deployed.entries) entry.key: entry.value.digest,
+        }) &&
+        old.preserved.length == userPreserved.length &&
+        old.preserved.containsAll(userPreserved);
     _pruneOriginalRecords(manifest);
     return PatchInstallPlan._(
       target,
       PatchArchivePreview(
-        replacedFiles: List.unmodifiable(replaced..sort()),
-        addedFiles: List.unmodifiable(added..sort()),
+        replacedFiles: List.unmodifiable(
+          operation.writes.keys
+              .where(
+                (path) => operation.before[_identity(path)]!.digest != null,
+              )
+              .toList()
+            ..sort(),
+        ),
+        addedFiles: List.unmodifiable(
+          operation.writes.keys
+              .where(
+                (path) => operation.before[_identity(path)]!.digest == null,
+              )
+              .toList()
+            ..sort(),
+        ),
         conflictFiles: List.unmodifiable(conflicts..sort()),
         totalBytes: files.values.fold(0, (sum, b) => sum + b.length),
         removedFiles: List.unmodifiable(operation.deletes.toList()..sort()),
         restoredFiles: List.unmodifiable(operation.restored),
         reappliedFiles: List.unmodifiable(operation.reapplied),
-        preservedFiles: List.unmodifiable(preserved..sort()),
+        preservedFiles: List.unmodifiable(operation.preserved..sort()),
         affectedInstallations: List.unmodifiable(
           affected.map((e) => e.toPublic()),
         ),
@@ -530,13 +709,13 @@ class PatchingService {
       isNoOp,
       operation,
       installation,
-      {
-        for (final e in files.entries)
-          if (deployed.containsKey(_identity(e.key))) _identity(e.key): e.value,
-      },
+      payload,
       originals,
       archivePath,
       archivePath == null ? null : contentDigest,
+      List.unmodifiable(executableFiles),
+      files,
+      digests,
     );
   }
 
@@ -627,6 +806,7 @@ class PatchingService {
       installation: installation.toPublic(),
       backedUpFiles: plan._originals.length,
       addedFiles: plan.preview.addedFiles.length,
+      writtenFiles: operation.writes.length,
       preservedFiles: plan.preview.preservedFiles.length,
       cleanupPending: pending,
     );
@@ -704,8 +884,8 @@ class PatchingService {
     Set<String> identities,
   ) async {
     for (final identity in identities) {
-      final oldOwner = previous.owner(identity);
-      final newOwner = op.next.owner(identity);
+      final oldOwner = previous.activeOwner(identity);
+      final newOwner = op.next.activeOwner(identity);
       final original =
           op.next.originals[identity] ?? previous.originals[identity]!;
       final display = original.path;
@@ -768,6 +948,163 @@ class PatchingService {
         e.toPublic(),
     ]..sort((a, b) => b.installedAt.compareTo(a.installedAt));
   }
+
+  Future<PatchFilesSnapshot> inspectFiles(
+    PatchTarget target,
+    String installationId,
+  ) async {
+    await _validateTarget(target);
+    await _requireRecovered(target.directory);
+    final saved = await _readManifestSnapshot(
+      target.directory,
+      appId: target.appId,
+    );
+    final manifest = saved.$1;
+    final installation = manifest?.installations
+        .where((e) => e.id == installationId)
+        .firstOrNull;
+    if (manifest == null || installation == null) {
+      throw StateError('Installed patch was not found');
+    }
+    final before = <String, _FileState>{};
+    final files = <PatchManagedFile>[];
+    for (final entry in installation.deployed.entries) {
+      final key = entry.key;
+      final state = await _fileState(target.directory, entry.value.path);
+      before[key] = state;
+      final top = manifest.owner(key)?.id == installationId;
+      final original = manifest.originals[key]!;
+      final preserved = installation.preserved.contains(key);
+      final status = !top
+          ? PatchManagedFileState.overridden
+          : preserved
+          ? PatchManagedFileState.preserved
+          : state.digest == null
+          ? PatchManagedFileState.missing
+          : state.digest == entry.value.digest
+          ? PatchManagedFileState.patched
+          : state.digest == original.digest
+          ? PatchManagedFileState.original
+          : PatchManagedFileState.modified;
+      final lower = _lowerOwner(manifest, installation, key)?.deployed[key];
+      final restoreDigest = lower?.digest ?? original.digest;
+      final versionMatches = installation.gameVersion == target.gameVersion;
+      files.add(
+        PatchManagedFile(
+          path: state.path,
+          state: status,
+          canRestore:
+              top &&
+              versionMatches &&
+              (state.digest != restoreDigest || !preserved),
+          canReapply:
+              top &&
+              versionMatches &&
+              (state.digest != entry.value.digest || preserved),
+        ),
+      );
+    }
+    files.sort((a, b) => a.path.compareTo(b.path));
+    return PatchFilesSnapshot._(
+      target,
+      installation.toPublic(),
+      List.unmodifiable(files),
+      manifest,
+      saved.$2,
+      before,
+    );
+  }
+
+  static _Installation? _lowerOwner(
+    _Manifest manifest,
+    _Installation installation,
+    String key,
+  ) => manifest.installations
+      .takeWhile((e) => e.id != installation.id)
+      .where((e) => e.deployed.containsKey(key) && !e.preserved.contains(key))
+      .lastOrNull;
+
+  Future<PatchFileChangePlan> prepareFileChange(
+    PatchFilesSnapshot snapshot,
+    Set<String> paths,
+    PatchFileAction action,
+  ) async {
+    final selected = paths.map(_identity).toSet();
+    final available = {
+      for (final file in snapshot.files) _identity(file.path): file,
+    };
+    if (selected.isEmpty ||
+        selected.any((key) => !available.containsKey(key))) {
+      throw const FormatException('Select files belonging to this patch');
+    }
+    final next = snapshot._manifest.copy();
+    final operation = _Operation(next, snapshot._manifestDigest)
+      ..before.addAll(snapshot._before);
+    await _checkPlan(snapshot.target, operation);
+    final index = next.installations.indexWhere(
+      (e) => e.id == snapshot.installation.id,
+    );
+    final installation = next.installations[index];
+    if (installation.gameVersion != snapshot.target.gameVersion) {
+      throw const PatchVersionChangedException();
+    }
+    final preserved = Set<String>.of(installation.preserved);
+    for (final key in selected) {
+      final file = available[key]!;
+      if (action == PatchFileAction.restore
+          ? !file.canRestore
+          : !file.canReapply) {
+        throw StateError('The selected file action is unavailable');
+      }
+      final current = operation.before[key]!;
+      if (action == PatchFileAction.reapply) {
+        final deployed = installation.deployed[key]!;
+        final bytes = await _readBackup(
+          snapshot.target.directory,
+          deployed.snapshot,
+          deployed.digest,
+          operation.sources,
+        );
+        if (current.digest != deployed.digest) {
+          operation.writes[file.path] = bytes;
+        }
+        preserved.remove(key);
+      } else {
+        final lower = _lowerOwner(next, installation, key)?.deployed[key];
+        final original = next.originals[key]!;
+        final digest = lower?.digest ?? original.digest;
+        if (digest == null) {
+          if (current.digest != null) operation.deletes.add(file.path);
+        } else {
+          final bytes = await _readBackup(
+            snapshot.target.directory,
+            lower?.snapshot ?? original.backup!,
+            digest,
+            operation.sources,
+          );
+          if (current.digest != digest) operation.writes[file.path] = bytes;
+        }
+        preserved.add(key);
+      }
+    }
+    next.installations[index] = installation.withPreserved(preserved);
+    return PatchFileChangePlan._(
+      snapshot.target,
+      List.unmodifiable(
+        selected.map((key) => available[key]!.path).toList()..sort(),
+      ),
+      action,
+      operation,
+    );
+  }
+
+  Future<bool> executeFileChange(
+    PatchFileChangePlan plan, {
+    TaskContext? context,
+  }) => _coordinate(plan.target, () async {
+    await _checkPlan(plan.target, plan._operation);
+    return _commit(plan.target, plan._operation, context: context);
+  });
 
   Future<V38Configuration> loadV38Configuration(
     PatchTarget target,
@@ -1377,6 +1714,7 @@ class _Installation {
     required this.gameVersion,
     required this.installedAt,
     required this.deployed,
+    this.preserved = const {},
     this.buildId,
     this.label,
     this.archiveRoot,
@@ -1384,6 +1722,7 @@ class _Installation {
   final String id, downloadId, archivePath, archiveSha256, kind, gameVersion;
   final DateTime installedAt;
   final Map<String, _Deployed> deployed;
+  final Set<String> preserved;
   final String? buildId, label, archiveRoot;
   _Installation withDeployed(Map<String, _Deployed> files) => _Installation(
     id: id,
@@ -1394,6 +1733,21 @@ class _Installation {
     gameVersion: gameVersion,
     installedAt: installedAt,
     deployed: files,
+    preserved: preserved,
+    buildId: buildId,
+    label: label,
+    archiveRoot: archiveRoot,
+  );
+  _Installation withPreserved(Set<String> files) => _Installation(
+    id: id,
+    downloadId: downloadId,
+    archivePath: archivePath,
+    archiveSha256: archiveSha256,
+    kind: kind,
+    gameVersion: gameVersion,
+    installedAt: installedAt,
+    deployed: deployed,
+    preserved: Set.unmodifiable(files),
     buildId: buildId,
     label: label,
     archiveRoot: archiveRoot,
@@ -1420,6 +1774,7 @@ class _Installation {
     'gameVersion': gameVersion,
     'installedAt': installedAt.toIso8601String(),
     'deployed': {for (final e in deployed.entries) e.key: e.value.toJson()},
+    'preserved': preserved.toList()..sort(),
     'buildId': buildId,
     'label': label,
     'archiveRoot': archiveRoot,
@@ -1452,6 +1807,19 @@ class _Installation {
       }
       deployed[_identity(file.path)] = file;
     }
+    final rawPreserved = v['preserved'];
+    if (rawPreserved != null &&
+        (rawPreserved is! List ||
+            rawPreserved.any((value) => value is! String))) {
+      throw const FormatException('Invalid preserved file selection');
+    }
+    final preserved = <String>{
+      for (final value in (rawPreserved as List? ?? const []))
+        _identity(validateArchivePath(value as String)),
+    };
+    if (preserved.any((key) => !deployed.containsKey(key))) {
+      throw const FormatException('Preserved file is not in this patch');
+    }
     return _Installation(
       id: v['id'],
       downloadId: v['downloadId'],
@@ -1461,6 +1829,7 @@ class _Installation {
       gameVersion: v['gameVersion'],
       installedAt: DateTime.parse(v['installedAt']),
       deployed: deployed,
+      preserved: preserved,
       buildId: v['buildId'],
       label: v['label'],
       archiveRoot: v['archiveRoot'],
@@ -1482,6 +1851,9 @@ class _Manifest {
   final List<_Installation> installations;
   _Installation? owner(String id) =>
       installations.where((e) => e.deployed.containsKey(id)).lastOrNull;
+  _Installation? activeOwner(String id) => installations
+      .where((e) => e.deployed.containsKey(id) && !e.preserved.contains(id))
+      .lastOrNull;
   _Manifest copy() => _Manifest(
     appId,
     commitId: commitId,

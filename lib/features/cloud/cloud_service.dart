@@ -27,6 +27,7 @@ import 'cloud_worker.dart';
 import 'cloud_credentials.dart';
 import '../kernel/kernel_config.dart';
 import 'cloud_models.dart';
+import 'cloud_remote_data.dart';
 import 'cloud_oauth.dart';
 import 'remote/cloud_remote.dart';
 
@@ -483,7 +484,11 @@ class CloudService extends ChangeNotifier {
                     : CloudSaveFormat.repository,
                 storageId: storageId,
                 detailsLoaded: false,
-                modifiedAt: app.modifiedAt,
+                modifiedAt:
+                    remote is NativeProviderRemoteStore &&
+                        remote.capabilities.layout == 'files'
+                    ? app.modifiedAt
+                    : await _remoteSaveModifiedAt(remote, app.path, context),
                 checkedAt: DateTime.now(),
               ),
             );
@@ -559,6 +564,11 @@ class CloudService extends ChangeNotifier {
             );
       fileDetails[save.id] = files;
       locationErrors.remove(save.id);
+      final fileModifiedAt = _latestModifiedAt(
+        files
+            .where((file) => !_isReservedCloudRedirectPath(file.path))
+            .map((file) => file.modifiedAt),
+      );
       final updated = CloudSave(
         appId: save.appId,
         accountId: save.accountId,
@@ -569,7 +579,11 @@ class CloudService extends ChangeNotifier {
         fileCount: files.length,
         size: files.fold(0, (sum, v) => sum + v.size),
         checkedAt: DateTime.now(),
-        modifiedAt: save.modifiedAt,
+        modifiedAt: save.location == CloudSaveLocation.cache
+            ? fileModifiedAt
+            : save.format == CloudSaveFormat.files
+            ? fileModifiedAt ?? save.modifiedAt
+            : save.modifiedAt,
       );
       _saves = _saves.map((v) => v.id == save.id ? updated : v).toList();
       notifyListeners();
@@ -1769,6 +1783,41 @@ Future<List<RemoteEntry>> _remoteFiles(
   return result;
 }
 
+Future<DateTime?> _remoteSaveModifiedAt(
+  RemoteStore store,
+  String root,
+  TaskContext? context,
+) async {
+  context?.checkCancelled();
+  final metadata = await store.list(root);
+  context?.checkCancelled();
+  for (final name in const [
+    'state.cloudredirect',
+    'manifest.cloudredirect',
+    'manifest.dat',
+  ]) {
+    final entry = metadata
+        .where(
+          (entry) => !entry.isDirectory && p.posix.basename(entry.path) == name,
+        )
+        .firstOrNull;
+    if (entry != null) {
+      return cloudRepositoryModifiedAt(await store.read(entry.path), name);
+    }
+  }
+  return null;
+}
+
+DateTime? _latestModifiedAt(Iterable<DateTime?> timestamps) {
+  DateTime? latest;
+  for (final timestamp in timestamps) {
+    if (timestamp != null && (latest == null || timestamp.isAfter(latest))) {
+      latest = timestamp;
+    }
+  }
+  return latest;
+}
+
 (int, int) _countDirectory(String root) {
   var count = 0, size = 0;
   for (final file in Directory(
@@ -1804,24 +1853,60 @@ List<CloudSave> _scanLocalSaves(
         in account.listSync(followLinks: false).whereType<Directory>()) {
       final id = int.tryParse(p.basename(app.path));
       if (id == null || id <= 0 || appId != null && id != appId) continue;
-      final marker = File(p.join(app.path, 'cn.cloudredirect'));
+      final modifiedAt = _localSaveModifiedAt(app.path, location);
       result.add(
         CloudSave(
           appId: id,
           location: location,
+          format: location == CloudSaveLocation.cache
+              ? CloudSaveFormat.files
+              : CloudSaveFormat.repository,
           accountId: p.basename(account.path),
           path: app.path,
           storageId: storageId,
           detailsLoaded: false,
           checkedAt: DateTime.now(),
-          modifiedAt: marker.existsSync()
-              ? marker.lastModifiedSync()
-              : app.statSync().modified,
+          modifiedAt: modifiedAt,
         ),
       );
     }
   }
   return result;
+}
+
+DateTime? _latestLocalFileModifiedAt(String root) {
+  DateTime? latest;
+  for (final entity in Directory(
+    root,
+  ).listSync(recursive: true, followLinks: false)) {
+    if (entity is! File) continue;
+    final relative = p.relative(entity.path, from: root).replaceAll('\\', '/');
+    if (_isReservedCloudRedirectPath(relative)) continue;
+    final modified = entity.lastModifiedSync();
+    if (latest == null || modified.isAfter(latest)) latest = modified;
+  }
+  return latest;
+}
+
+DateTime? _localSaveModifiedAt(String root, CloudSaveLocation location) {
+  if (location == CloudSaveLocation.cache) {
+    return _latestLocalFileModifiedAt(root);
+  }
+  for (final name in const [
+    'state.cloudredirect',
+    'manifest.cloudredirect',
+    'manifest.dat',
+  ]) {
+    final metadata = File(p.join(root, name));
+    if (metadata.existsSync()) {
+      return cloudRepositoryModifiedAt(metadata.readAsBytesSync(), name);
+    }
+  }
+  if (File(p.join(root, 'cn.cloudredirect')).existsSync() ||
+      File(p.join(root, 'cn.dat')).existsSync()) {
+    return null;
+  }
+  return _latestLocalFileModifiedAt(root);
 }
 
 Future<void> _deleteRemoteTree(

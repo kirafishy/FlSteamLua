@@ -1236,13 +1236,13 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
         items: [
           ui.DecorationListItem(
             leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
-            title: const Text(kernelDefaultRepository),
+            title: const Text(kernelMaintainedRepository),
             subtitle: Text(context.l10n.repositorySelfMaintained),
-            onPressed: () => _fillRepository(kernelDefaultRepository),
+            onPressed: () => _fillRepository(kernelMaintainedRepository),
             trailing: ui.TonalButton(
               size: ui.TonalButtonSize.compact,
               label: context.l10n.fillRepository,
-              onPressed: () => _fillRepository(kernelDefaultRepository),
+              onPressed: () => _fillRepository(kernelMaintainedRepository),
             ),
           ),
           ui.DecorationListItem(

@@ -241,10 +241,28 @@ void main() {
       try {
         await tester.pumpWidget(app(CloudRedirectPluginPage(service: service)));
         await settleIO(tester);
-        expect(
-          find.byKey(const ValueKey('cloud-redirect-update')),
-          findsOneWidget,
+        expect(service.latestPluginRelease?.tag, 'v2.6.10');
+        await tester.tap(
+          find.byKey(const ValueKey('cloud-plugin-check-update')),
         );
+        await settleIO(tester);
+        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+        expect(
+          tester
+              .widget<ui.UpdateReleaseSheet>(find.byType(ui.UpdateReleaseSheet))
+              .version,
+          'v2.6.10',
+        );
+        expect(
+          tester
+              .widget<ui.SideSheetHeaderButton>(
+                find.byKey(const ValueKey('download-update-sheet')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        Navigator.of(tester.element(find.byType(ui.UpdateReleaseSheet))).pop();
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
         await tester.pumpAndSettle();
         await tester.tap(
@@ -258,11 +276,19 @@ void main() {
         await tester.tap(find.text('Save').last);
         await settleIO(tester);
         expect(service.pluginRepository, cloudPluginCommunityRepository);
+        expect(service.latestPluginRelease, isNull);
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('cloud-plugin-check-update')),
+        );
+        await settleIO(tester);
+        expect(service.latestPluginRelease, isNull);
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
         expect(
-          find.byKey(const ValueKey('cloud-redirect-update')),
+          find.byKey(const ValueKey('download-update-sheet')),
           findsNothing,
         );
-        expect(service.latestPluginRelease, isNull);
+        expect(find.textContaining('v2.6.10'), findsNothing);
       } finally {
         await cleanup(tester);
       }

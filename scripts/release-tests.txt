@@ -79,3 +79,14 @@ test/tools/online/online_pages_test.dart
 test/ui/dashboard_icon_button_test.dart
 test/ui/scroll_behavior_test.dart
 test/ui/usability_flows_test.dart
+
+# Regressions affected since v0.1.17.
+test/cloud/cloud_compare_page_test.dart
+test/cloud/cloud_repository_compare_test.dart
+test/cloud/cloud_save_timestamp_test.dart
+test/kernel/kernel_settings_page_test.dart
+test/patching/patch_file_management_test.dart
+test/patching/patch_files_sheet_test.dart
+test/patching/patch_install_selection_test.dart
+test/patching/v38_config_test.dart
+test/patching/v38_config_sheet_test.dart

@@ -5635,13 +5635,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudRemoteOnly => '仅远程';
 
   @override
-  String get cloudChangedFiles => '内容或元数据不同';
+  String get cloudChangedFiles => '内容不同';
 
   @override
-  String get cloudManifestEqual => '仓库清单一致';
+  String get cloudManifestEqual => '文件内容一致';
 
   @override
-  String get cloudCompareHint => '按文件清单比较；不以修改时间推断同步完成。';
+  String get cloudCompareHint => '按文件内容与大小比较，忽略修改时间差异。';
 
   @override
   String get cloudExportRepository => '导出仓库副本';
@@ -6719,4 +6719,84 @@ class AppLocalizationsZh extends AppLocalizations {
   String luaValidationFailed(String gameName) {
     return '$gameName 的 Lua 已写入，但未能请求 Steam 验证。可在游戏右键菜单选择“验证游戏文件”重试。';
   }
+
+  @override
+  String get patchExecutableFiles => '可执行文件';
+
+  @override
+  String get patchExecutableSelectionHint => '勾选使用补丁中的 EXE，取消勾选保留当前文件。';
+
+  @override
+  String patchExecutableSizes(String currentSize, String patchSize) {
+    return '当前：$currentSize · 补丁：$patchSize';
+  }
+
+  @override
+  String get patchExecutableMissing => '无本地文件';
+
+  @override
+  String get patchExecutablePreserved => '保留当前文件';
+
+  @override
+  String get patchExecutableDeploy => '使用补丁文件';
+
+  @override
+  String get patchExecutableSkipped => '不部署该文件';
+
+  @override
+  String get patchOtherFilesSummary => '其他文件';
+
+  @override
+  String get patchManageFiles => '管理文件';
+
+  @override
+  String get patchRepairInstall => '修复安装';
+
+  @override
+  String patchInstallSummary(String written, String preserved) {
+    return '已写入 $written 个文件，保留 $preserved 个文件。';
+  }
+
+  @override
+  String get patchFileStatePatched => '与补丁一致';
+
+  @override
+  String get patchFileStateOriginal => '与安装前一致';
+
+  @override
+  String get patchFileStateModified => '外部修改';
+
+  @override
+  String get patchFileStateMissing => '文件缺失';
+
+  @override
+  String get patchFileStatePreserved => '用户选择保留';
+
+  @override
+  String get patchFileStateOverridden => '由其他补丁接管';
+
+  @override
+  String get patchRestoreFile => '恢复安装前状态';
+
+  @override
+  String get patchReapplyFile => '重新应用补丁文件';
+
+  @override
+  String patchRestoreFileConfirmation(String path) {
+    return '恢复“$path”安装前的内容；补丁新增文件将移除。如有下层补丁，将恢复其内容。后续重装会保留此选择。';
+  }
+
+  @override
+  String patchReapplyFileConfirmation(String path) {
+    return '使用已保存的补丁文件覆盖“$path”当前内容，并取消对此文件的保留。';
+  }
+
+  @override
+  String get patchFileChanged => '文件及安装记录已更新。';
+
+  @override
+  String get patchNoManagedFiles => '没有可管理的文件';
+
+  @override
+  String get patchFilesInspectFailed => '无法检查补丁文件';
 }

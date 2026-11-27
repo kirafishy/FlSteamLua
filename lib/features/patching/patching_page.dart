@@ -19,6 +19,7 @@ import '../tools/tools_service.dart';
 import 'game_patch_source.dart';
 import 'patch_download_store.dart';
 import 'patch_library.dart';
+import 'patch_files_sheet.dart';
 import 'patch_operation_sheet.dart';
 import 'patching_service.dart';
 import 'v38_config.dart';
@@ -485,7 +486,9 @@ class _PatchPageState extends State<_PatchPage> {
     GamePatchDownloadRecord record,
   ) async {
     final password = TextEditingController(text: record.password);
-    final root = TextEditingController();
+    final root = TextEditingController(
+      text: _installedFor(record)?.archiveRoot ?? '',
+    );
     final result = await ui.showFormSheet<({String password, String root})>(
       context: context,
       builder: (context) => ui.FormPage(
@@ -566,6 +569,8 @@ class _PatchPageState extends State<_PatchPage> {
       context,
       plan,
       gameName: game.name,
+      onSelectExecutables: (preserved) =>
+          widget.patching!.selectExecutables(plan, preserved),
       steamIdentity: account == null
           ? null
           : V38SteamIdentity(
@@ -576,7 +581,7 @@ class _PatchPageState extends State<_PatchPage> {
     if (confirmed == null || !mounted) return;
     await _run(context.l10n.installPatch, (task) async {
       final result = await widget.patching!.executeInstall(
-        plan,
+        confirmed.plan ?? plan,
         context: task,
         v38Identity: confirmed.v38Identity,
       );
@@ -584,20 +589,36 @@ class _PatchPageState extends State<_PatchPage> {
         _recovered.remove(target.directory);
       }
       if (!mounted) return;
-      if (result.preservedFiles > 0) {
-        ui.showAppFeedback(
-          context,
-          context.l10n.patchRestoreIncomplete,
-          level: ui.MessageLevel.warning,
-          actionState: ui.MessageActionState(
-            actionText: context.l10n.gameFileVerification,
-            action: () => widget.onVerifyFiles!(game),
-          ),
-        );
-      } else {
-        ui.showAppSuccess(context, context.l10n.patchInstallComplete);
-      }
+      ui.showAppSuccess(
+        context,
+        result.isNoOp
+            ? context.l10n.patchAlreadyInstalled
+            : context.l10n.patchInstallSummary(
+                '${result.writtenFiles}',
+                '${result.preservedFiles}',
+              ),
+      );
     }, appId: target.appId);
+  }
+
+  Future<void> _manageFiles(ManagedPatchInstallation installation) async {
+    final target = _target!;
+    setState(() => _busy = true);
+    try {
+      await showPatchFilesSheet(
+        context,
+        service: widget.patching!,
+        tasks: widget.tasks,
+        target: target,
+        installation: installation,
+      );
+    } finally {
+      if (mounted) {
+        _recovered.remove(target.directory);
+        setState(() => _busy = false);
+        await _refresh(loadCatalog: false);
+      }
+    }
   }
 
   Future<void> _configureV38(ManagedPatchInstallation installation) async {
@@ -1063,49 +1084,59 @@ class _PatchPageState extends State<_PatchPage> {
     );
   }
 
-  Widget _installationRow(ManagedPatchInstallation installation) =>
-      ui.DecorationListItem(
-        leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
-        title: Text(_installationLabel(installation)),
-        subtitle: Text(
-          [
-            context.l10n.gameBuildVersion(installation.gameVersion),
-            context.l10n.patchFileCount('${installation.files.length}'),
-            if (_target != null &&
-                installation.gameVersion != _target!.gameVersion)
-              context.l10n.gameVersionMismatchShort,
-          ].join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+  Widget _installationRow(
+    ManagedPatchInstallation installation,
+  ) => ui.DecorationListItem(
+    leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+    title: Text(_installationLabel(installation)),
+    onPressed: _busy || !_canOperate ? null : () => _manageFiles(installation),
+    subtitle: Text(
+      [
+        context.l10n.gameBuildVersion(installation.gameVersion),
+        context.l10n.patchFileCount('${installation.files.length}'),
+        if (_target != null && installation.gameVersion != _target!.gameVersion)
+          context.l10n.gameVersionMismatchShort,
+      ].join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        ui.TonalButton(
+          key: ValueKey('patch-manage-files-${installation.id}'),
+          size: ui.TonalButtonSize.compact,
+          glyph: ui.AppGlyphs.resources,
+          label: context.l10n.patchManageFiles,
+          onPressed: _busy || !_canOperate
+              ? null
+              : () => _manageFiles(installation),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            if (installation.kind == 'v38')
-              ui.TonalButton(
-                key: ValueKey('v38-configure-${installation.id}'),
-                size: ui.TonalButtonSize.compact,
-                glyph: ui.AppGlyphs.sliders,
-                label: context.l10n.configure,
-                onPressed:
-                    _busy ||
-                        !_canOperate ||
-                        installation.gameVersion != _target!.gameVersion
-                    ? null
-                    : () => _configureV38(installation),
-              ),
-            ui.TonalButton(
-              size: ui.TonalButtonSize.compact,
-              glyph: ui.AppGlyphs.undo,
-              label: context.l10n.uninstall,
-              onPressed: _busy || !_canOperate
-                  ? null
-                  : () => _uninstall(installation),
-            ),
-          ],
+        if (installation.kind == 'v38')
+          ui.TonalButton(
+            key: ValueKey('v38-configure-${installation.id}'),
+            size: ui.TonalButtonSize.compact,
+            glyph: ui.AppGlyphs.sliders,
+            label: context.l10n.configure,
+            onPressed:
+                _busy ||
+                    !_canOperate ||
+                    installation.gameVersion != _target!.gameVersion
+                ? null
+                : () => _configureV38(installation),
+          ),
+        ui.TonalButton(
+          size: ui.TonalButtonSize.compact,
+          glyph: ui.AppGlyphs.undo,
+          label: context.l10n.uninstall,
+          onPressed: _busy || !_canOperate
+              ? null
+              : () => _uninstall(installation),
         ),
-      );
+      ],
+    ),
+  );
 
   String _installationLabel(ManagedPatchInstallation item) {
     final kind = GamePatchKind.values
@@ -1164,7 +1195,7 @@ class _PatchPageState extends State<_PatchPage> {
           if (installed != null) context.l10n.installedPatchState,
           if (!available) context.l10n.patchArchiveUnavailable,
           if (!installable) context.l10n.patchNotDirectlyInstallable,
-          if (installable && installed == null) ?_installBlockReason(record),
+          if (installable) ?_installBlockReason(record),
         ].join(' · '),
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
@@ -1183,12 +1214,13 @@ class _PatchPageState extends State<_PatchPage> {
               onPressed: () => unawaited(_details(record)),
             ),
             ui.CommonPopupMenuItem(
-              label: context.l10n.install,
+              label: installed == null
+                  ? context.l10n.install
+                  : context.l10n.patchRepairInstall,
               onPressed:
                   _busy ||
                       !available ||
                       !installable ||
-                      installed != null ||
                       _installBlockReason(record) != null
                   ? null
                   : () => unawaited(_install(record)),
@@ -1316,15 +1348,15 @@ class _PatchPageState extends State<_PatchPage> {
                 ),
               const SizedBox(height: 12),
               ui.TonalButton(
+                key: ValueKey('patch-install-${record.id}'),
                 glyph: ui.AppGlyphs.importFile,
                 label: _installedFor(record) == null
                     ? context.l10n.install
-                    : context.l10n.installedPatchState,
+                    : context.l10n.patchRepairInstall,
                 onPressed:
                     _busy ||
                         _archiveAvailable[record.id] != true ||
                         !_canInstall(record) ||
-                        _installedFor(record) != null ||
                         _installBlockReason(record) != null
                     ? null
                     : () {

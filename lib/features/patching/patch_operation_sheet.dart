@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
@@ -6,8 +7,9 @@ import 'patching_service.dart';
 import 'v38_config.dart';
 
 class PatchInstallConfirmation {
-  const PatchInstallConfirmation({this.v38Identity});
+  const PatchInstallConfirmation({this.v38Identity, this.plan});
   final V38SteamIdentity? v38Identity;
+  final PatchInstallPlan? plan;
 }
 
 Future<PatchInstallConfirmation?> showPatchInstallSheet(
@@ -16,6 +18,7 @@ Future<PatchInstallConfirmation?> showPatchInstallSheet(
   String? title,
   String? gameName,
   V38SteamIdentity? steamIdentity,
+  Future<PatchInstallPlan> Function(Set<String>)? onSelectExecutables,
 }) => ui.showModalSideSheet<PatchInstallConfirmation>(
   context: context,
   builder: (_) => _PatchInstallSheet(
@@ -23,6 +26,7 @@ Future<PatchInstallConfirmation?> showPatchInstallSheet(
     title: title,
     gameName: gameName,
     steamIdentity: steamIdentity,
+    onSelectExecutables: onSelectExecutables,
   ),
 );
 
@@ -32,37 +36,145 @@ class _PatchInstallSheet extends StatefulWidget {
     this.title,
     this.gameName,
     this.steamIdentity,
+    this.onSelectExecutables,
   });
   final PatchInstallPlan plan;
   final String? title, gameName;
   final V38SteamIdentity? steamIdentity;
+  final Future<PatchInstallPlan> Function(Set<String>)? onSelectExecutables;
 
   @override
   State<_PatchInstallSheet> createState() => _PatchInstallSheetState();
 }
 
 class _PatchInstallSheetState extends State<_PatchInstallSheet> {
+  late PatchInstallPlan _plan = widget.plan;
   bool _writeAccount = false;
+  bool _updating = false;
+
+  Future<void> _selectExecutable(PatchExecutableFile file, bool deploy) async {
+    final select = widget.onSelectExecutables;
+    if (_updating || select == null) return;
+    final preserved = {
+      for (final executable in _plan.executableFiles)
+        if (executable.preserved) executable.path,
+    };
+    if (deploy) {
+      preserved.remove(file.path);
+    } else {
+      preserved.add(file.path);
+    }
+    setState(() => _updating = true);
+    try {
+      final plan = await select(preserved);
+      if (mounted) {
+        setState(() {
+          _plan = plan;
+          if (!plan.canWriteV38Identity) _writeAccount = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
+  Widget _executableRow(PatchExecutableFile file) {
+    final texts = context.l10n;
+    final number = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toString(),
+    );
+    final currentSize = file.currentSize;
+    final status = file.preserved
+        ? currentSize == null
+              ? texts.patchExecutableSkipped
+              : texts.patchExecutablePreserved
+        : texts.patchExecutableDeploy;
+    final selectable = !_updating && widget.onSelectExecutables != null;
+    return ui.DecorationListItem(
+      key: ValueKey('patch-executable-${file.path}'),
+      leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+      title: Text(file.path),
+      subtitle: Text(
+        [
+          texts.patchExecutableSizes(
+            currentSize == null
+                ? texts.patchExecutableMissing
+                : '${number.format(currentSize)} B',
+            '${number.format(file.patchSize)} B',
+          ),
+          status,
+        ].join('\n'),
+      ),
+      onPressed: selectable
+          ? () => _selectExecutable(file, file.preserved)
+          : null,
+      trailing: ui.CommonCheckBox(
+        key: ValueKey('patch-executable-select-${file.path}'),
+        value: !file.preserved,
+        onChanged: selectable
+            ? (value) => _selectExecutable(file, value!)
+            : null,
+      ),
+    );
+  }
+
+  Widget _otherFilesSummary() {
+    final texts = context.l10n;
+    final preview = _plan.preview;
+    final sections = [
+      (texts.patchWillReplaceFiles, preview.replacedFiles, ui.AppGlyphs.swap),
+      (texts.patchWillAddFiles, preview.addedFiles, ui.AppGlyphs.add),
+      (texts.patchWillRestoreFiles, preview.restoredFiles, ui.AppGlyphs.undo),
+      (
+        texts.patchWillReapplyFiles,
+        preview.reappliedFiles,
+        ui.AppGlyphs.layers,
+      ),
+      (texts.patchWillRemoveFiles, preview.removedFiles, ui.AppGlyphs.delete),
+      (texts.patchWillPreserveFiles, preview.preservedFiles, ui.AppGlyphs.info),
+    ];
+    return ui.generateSection(
+      title: texts.patchOtherFilesSummary,
+      items: [
+        for (final (title, paths, glyph) in sections)
+          if (paths.where((path) => !path.toLowerCase().endsWith('.exe')).length
+              case final count when count > 0)
+            ui.DecorationListItem(
+              leading: ui.GlyphIcon(glyph, size: 20),
+              title: Text(title),
+              trailing: Text(texts.patchFileCount('$count')),
+            ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final plan = widget.plan;
+    final plan = _plan;
     final identity = widget.steamIdentity;
-    final canWriteAccount = identity != null && plan.canWriteV38Identity;
+    final canWriteAccount =
+        !_updating && identity != null && plan.canWriteV38Identity;
     return ui.SideSheetScaffold(
       title: widget.title ?? texts.installPatch,
       actions: [
         ui.SideSheetHeaderButton(
           key: const ValueKey('confirm-patch-install'),
           tooltip: texts.install,
-          onPressed: () => Navigator.pop(
-            context,
-            PatchInstallConfirmation(
-              v38Identity: _writeAccount ? identity : null,
-            ),
-          ),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
+          onPressed: _updating
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  PatchInstallConfirmation(
+                    v38Identity: _writeAccount ? identity : null,
+                    plan: plan,
+                  ),
+                ),
+          icon: _updating
+              ? const ui.CommonCircleLoading(size: 22)
+              : const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
         ),
       ],
       body: ListView(
@@ -147,7 +259,13 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
                   ),
               ],
             ),
-          if (plan.preview.conflictFiles.isNotEmpty) ...[
+          if (plan.executableFiles.isNotEmpty)
+            ui.generateSection(
+              title: texts.patchExecutableFiles,
+              items: plan.executableFiles.map(_executableRow),
+              footer: texts.patchExecutableSelectionHint,
+            ),
+          if (plan.preview.conflictFiles.isNotEmpty)
             ui.generateSection(
               title: texts.patchConflictTitle,
               items: [
@@ -161,42 +279,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
                 ),
               ],
             ),
-            _fileSection(
-              title: texts.patchConflictTitle,
-              paths: plan.preview.conflictFiles,
-              glyph: ui.AppGlyphs.warning,
-            ),
-          ],
-          _fileSection(
-            title: texts.patchWillReplaceFiles,
-            paths: plan.preview.replacedFiles,
-            glyph: ui.AppGlyphs.swap,
-          ),
-          _fileSection(
-            title: texts.patchWillAddFiles,
-            paths: plan.preview.addedFiles,
-            glyph: ui.AppGlyphs.add,
-          ),
-          _fileSection(
-            title: texts.patchWillRestoreFiles,
-            paths: plan.preview.restoredFiles,
-            glyph: ui.AppGlyphs.undo,
-          ),
-          _fileSection(
-            title: texts.patchWillReapplyFiles,
-            paths: plan.preview.reappliedFiles,
-            glyph: ui.AppGlyphs.layers,
-          ),
-          _fileSection(
-            title: texts.patchWillRemoveFiles,
-            paths: plan.preview.removedFiles,
-            glyph: ui.AppGlyphs.delete,
-          ),
-          _fileSection(
-            title: texts.patchWillPreserveFiles,
-            paths: plan.preview.preservedFiles,
-            glyph: ui.AppGlyphs.info,
-          ),
+          _otherFilesSummary(),
         ],
       ),
     );

@@ -333,7 +333,24 @@ extension CloudBackupOperations on CloudService {
     ({List<String> localOnly, List<String> remoteOnly, List<String> changed})
   >
   compareRepository(CloudSave local, CloudSave remote) async {
-    Future<Map<String, dynamic>> inventory(CloudSave save) async {
+    Future<Map<String, ({String sha, int size})>> inventory(
+      CloudSave save,
+    ) async {
+      if (!save.isRemote && save.location == CloudSaveLocation.cache) {
+        final result = <String, ({String sha, int size})>{};
+        for (final file in await _localFiles(save.path)) {
+          final name = p
+              .relative(file.path, from: save.path)
+              .replaceAll(r'\', '/');
+          if (_isReservedCloudRedirectPath(name)) continue;
+          result[name] = (
+            sha: (await sha1.bind(file.openRead()).first).toString(),
+            size: await file.length(),
+          );
+        }
+        return result;
+      }
+
       final candidates = save.isRemote
           ? const [
               'state.cloudredirect',
@@ -377,7 +394,7 @@ extension CloudBackupOperations on CloudService {
       if (data is! Map) {
         throw FormatException(_l10n.cloudSyncMetadataMissing);
       }
-      final result = <String, dynamic>{};
+      final result = <String, ({String sha, int size})>{};
       for (final entry in data.entries) {
         final name = entry.key;
         final value = entry.value;
@@ -388,11 +405,10 @@ extension CloudBackupOperations on CloudService {
             value['size'] is! num) {
           throw FormatException(_l10n.cloudSyncMetadataMissing);
         }
-        result[name] = {
-          'sha': (value['sha'] as String).toLowerCase(),
-          'size': (value['size'] as num).toInt(),
-          'ts': (value['ts'] as num?)?.toInt() ?? 0,
-        };
+        result[name] = (
+          sha: (value['sha'] as String).toLowerCase(),
+          size: (value['size'] as num).toInt(),
+        );
       }
       return result;
     }
@@ -404,9 +420,33 @@ extension CloudBackupOperations on CloudService {
       changed: a.keys
           .where(
             (key) =>
-                b.containsKey(key) && !mapEquals(a[key] as Map, b[key] as Map),
+                b.containsKey(key) &&
+                (a[key]!.sha != b[key]!.sha || a[key]!.size != b[key]!.size),
           )
           .toList(),
     );
   }
+}
+
+bool _isReservedCloudRedirectPath(String path) {
+  const metadataFiles = {
+    '.cloudredirect/Playtime.bin',
+    '.cloudredirect/UserGameStats.bin',
+    'Playtime.bin',
+    'UserGameStats.bin',
+    'manifest.cloudredirect',
+    'manifest.dat',
+    'cn.cloudredirect',
+    'cn.dat',
+    'file_tokens.cloudredirect',
+    'file_tokens.dat',
+    'root_token.cloudredirect',
+    'root_token.dat',
+    'deleted.cloudredirect',
+    'deleted.dat',
+  };
+  if (metadataFiles.contains(path)) return true;
+  final segments = path.split('/');
+  return segments.any((segment) => segment == '.cloudredirect') ||
+      segments.last.endsWith('.cloudredirect');
 }

@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/game_patch_source.dart';
 import 'package:fl_steam_lua/features/patching/patch_library.dart';
+import 'package:fl_steam_lua/features/patching/patch_download_store.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
@@ -130,7 +132,8 @@ void main() {
     expect(
       completed(),
       isTrue,
-      reason: 'The page state did not finish loading.',
+      reason:
+          'The page state did not finish loading. ${tasks.tasks.map((task) => '${task.status}: ${task.message}: ${task.error}').join('; ')}',
     );
   }
 
@@ -410,6 +413,136 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'installed archive repair applies the confirmed EXE preservation plan',
+    (tester) async {
+      view(tester);
+      tester.view.physicalSize = const Size(1100, 1400);
+      late GameEntry game;
+      late GamePatchDownloadRecord record;
+      late File executable;
+      late File libraryFile;
+      await tester.runAsync(() async {
+        final libraryRoot = Directory(p.join(directory.path, 'repair-library'));
+        final gameDirectory = await Directory(
+          p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+        ).create(recursive: true);
+        await File(
+          p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+        ).writeAsString(
+          '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+        );
+        executable = File(p.join(gameDirectory.path, 'game.exe'));
+        libraryFile = File(p.join(gameDirectory.path, 'api.dll'));
+        await executable.writeAsBytes([1, 2, 3]);
+        await libraryFile.writeAsBytes([4, 5, 6]);
+        final archive = Archive()
+          ..addFile(ArchiveFile('game.exe', 4, [11, 12, 13, 14]))
+          ..addFile(ArchiveFile('api.dll', 4, [21, 22, 23, 24]));
+        final zip = File(p.join(directory.path, 'repair-fixture.zip'));
+        await zip.writeAsBytes(ZipEncoder().encode(archive));
+        record = await library.importArchive(zip.path, appId: 123);
+        game = GameEntry(
+          appId: 123,
+          name: 'Game A',
+          installPath: gameDirectory.path,
+          libraryPath: libraryRoot.path,
+        );
+        final target = await patching.resolveTarget(game);
+        await patching.executeInstall(
+          await patching.prepareArchive(
+            target,
+            library.archiveFile(record).path,
+            downloadId: record.resourceId,
+            archiveSha256: record.archiveSha256,
+            kind: record.source.name,
+            label: 'Installed fixture',
+          ),
+        );
+        // Simulate Steam verification restoring both original files.
+        await executable.writeAsBytes([1, 2, 3]);
+        await libraryFile.writeAsBytes([4, 5, 6]);
+        await tester.pumpWidget(app(page: managerPage(game: game)));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(record.name));
+      await tester.pumpAndSettle();
+      final repair = find.byKey(ValueKey('patch-install-${record.id}'));
+      expect(repair, findsOneWidget);
+      expect(find.text('Repair installation'), findsOneWidget);
+      await tester.ensureVisible(repair);
+      await tester.runAsync(() async {
+        await tester.tap(repair);
+      });
+      await tester.pumpAndSettle();
+      final options = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      await tester.runAsync(() async {
+        options.onSave();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () => find
+            .byKey(const ValueKey('confirm-patch-install'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+
+      final choice = find.byKey(
+        const ValueKey('patch-executable-select-game.exe'),
+      );
+      expect(choice, findsOneWidget);
+      expect(find.text('api.dll'), findsNothing);
+      await tester.ensureVisible(choice);
+      await tester.runAsync(() async {
+        await tester.tap(choice);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () =>
+            tester.widget<ui.CommonCheckBox>(choice).value == false &&
+            tester.widget<ui.CommonCheckBox>(choice).onChanged != null,
+      );
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('confirm-patch-install')));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () =>
+            tasks.tasks.any((task) => task.status != TaskStatus.running),
+      );
+      expect(
+        tasks.tasks.last.status,
+        TaskStatus.succeeded,
+        reason: '${tasks.tasks.last.error}',
+      );
+      await drain(tester);
+      await tester.pumpAndSettle();
+
+      expect(await tester.runAsync(executable.readAsBytes), [1, 2, 3]);
+      expect(await tester.runAsync(libraryFile.readAsBytes), [21, 22, 23, 24]);
+      final nextPlan = (await tester.runAsync(() async {
+        return patching.prepareArchive(
+          await patching.resolveTarget(game),
+          library.archiveFile(record).path,
+          downloadId: record.resourceId,
+          archiveSha256: record.archiveSha256,
+          kind: record.source.name,
+        );
+      }))!;
+      expect(nextPlan.executableFiles.single.preserved, isTrue);
+      expect(nextPlan.isNoOp, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('manager keeps package management for an uninstalled game', (
     tester,

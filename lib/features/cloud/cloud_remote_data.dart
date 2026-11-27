@@ -11,6 +11,41 @@ import 'remote/remote_store.dart';
 typedef CloudStoreResolver = Future<RemoteStore> Function(String id);
 typedef CloudTargetResolver = Future<CloudTarget> Function(String id);
 
+DateTime? cloudRepositoryModifiedAt(List<int> bytes, String metadataName) {
+  final dynamic document;
+  try {
+    document = jsonDecode(utf8.decode(bytes));
+  } on FormatException {
+    return null;
+  }
+  if (document is! Map) return null;
+  final Object? files = switch (metadataName) {
+    'state.cloudredirect' => document['files'],
+    'manifest.cloudredirect' || 'manifest.dat' => document,
+    _ => null,
+  };
+  if (files is! Map) return null;
+
+  DateTime? latest;
+  for (final value in files.values) {
+    if (value is! Map) continue;
+    final timestamp = value['ts'];
+    if (timestamp is! num ||
+        !timestamp.isFinite ||
+        timestamp <= 0 ||
+        timestamp > 8640000000000 ||
+        timestamp != timestamp.toInt()) {
+      continue;
+    }
+    final modifiedAt = DateTime.fromMillisecondsSinceEpoch(
+      timestamp.toInt() * 1000,
+      isUtc: true,
+    );
+    if (latest == null || modifiedAt.isAfter(latest)) latest = modifiedAt;
+  }
+  return latest;
+}
+
 class CloudRemoteGame {
   const CloudRemoteGame(this.accountId, this.appId);
   final String accountId;

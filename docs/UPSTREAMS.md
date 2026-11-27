@@ -54,15 +54,15 @@ preserve its specific notices before distributing the result.
 
 - `OpenSteam001/OpenSteamTool` is the original official repository. It is no
   longer maintained.
-- `huanyuejue/OpenSteamTool` is an actively maintained community fork, not the
-  official OpenSteamTool repository.
+- `huanyuejue/OpenSteamTool` is a community fork and the client's default kernel
+  release source, not the original official OpenSteamTool repository.
 - [Gitee: LoyDgIk/OpenSteamTool](https://gitee.com/LoyDgIk/OpenSteamTool) is the FlSteamLua maintained kernel fork and the
-  client's default kernel release source. It tracks the maintained community
+  alternative kernel release source. It tracks the maintained community
   fork and carries only project-specific kernel changes.
 
 The client keeps the selected source explicit. Existing settings remain
 unchanged when the default moves; only a new or missing repository setting uses
-the FlSteamLua maintained fork.
+`huanyuejue/OpenSteamTool`.
 
 ## Native and protocol references
 

@@ -81,6 +81,17 @@ a save action; cancelling leaves the page and stored order untouched. The first
 custom path is the default write target; without custom paths, the fixed
 directory is used. Add/remove transitions use the existing `AnimatedEntries`.
 
+## Patch executable selection and file management
+
+Patch installation adapts FlClash `features/form/selection_sheet.dart` and
+`ui/list.dart` through the existing `SideSheetScaffold`, `DecorationListItem`,
+and `CommonCheckBox`. Only executable files are individually selectable in
+the installation preview; other file types use operation-count summaries.
+The installed-file sheet reuses app-bar search, `CommonScrollBar`, lazy list
+rows, `TonalButtonGroup`, and `AppDialogs` for restore/reapply confirmation.
+File states and deployment choices are business data adapters; no new shared
+visual component or independent modal styling was introduced.
+
 ## LAN optional files
 
 The LAN transfer file picker adapts FlClash `features/form/selection_sheet.dart`

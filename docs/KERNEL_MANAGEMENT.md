@@ -4,9 +4,10 @@ FlSteamLua 负责准备内核文件、注入入口和 Steam 侧配置；OpenStea
 
 ## 内核来源
 
-仓库模式默认使用 FlSteamLua 自维护的 [Gitee 仓库](https://gitee.com/LoyDgIk/OpenSteamTool)。仓库设置页也可快捷填入：
+仓库模式默认使用 `huanyuejue/OpenSteamTool`。仓库设置页也可快捷填入：
 
 - `huanyuejue/OpenSteamTool`：持续维护的社区分支。
+- `https://gitee.com/LoyDgIk/OpenSteamTool`：FlSteamLua 自维护分支。
 - `OpenSteam001/OpenSteamTool`：原官方仓库，已停止维护。
 
 用户可以填写完整的 GitHub 或 Gitee 仓库地址；简写 `owner/repository` 表示 GitHub。Gitee 的发行查询、附件下载和自定义 TOML 仓库 raw 请求使用原地址，不经过 GitHub 镜像。

@@ -10,8 +10,9 @@ enum KernelManifestFormat { plain, steamrun, jsonContent }
 
 enum KernelTomlChannelMode { branch, directory }
 
-const kernelDefaultRepository = 'https://gitee.com/LoyDgIk/OpenSteamTool';
+const kernelMaintainedRepository = 'https://gitee.com/LoyDgIk/OpenSteamTool';
 const kernelCommunityRepository = 'huanyuejue/OpenSteamTool';
+const kernelDefaultRepository = kernelCommunityRepository;
 const kernelArchivedOfficialRepository = 'OpenSteam001/OpenSteamTool';
 
 const kernelDefaultTomlRepository = 'huanyuejue/steam-monitor';

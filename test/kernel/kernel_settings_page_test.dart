@@ -393,8 +393,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Repository shortcuts'), findsOneWidget);
-    expect(find.text(kernelDefaultRepository), findsWidgets);
-    expect(find.text(kernelCommunityRepository), findsOneWidget);
+    expect(find.text(kernelMaintainedRepository), findsOneWidget);
+    expect(find.text(kernelCommunityRepository), findsWidgets);
     expect(find.text(kernelArchivedOfficialRepository), findsOneWidget);
     expect(find.text('Actively maintained community fork'), findsOneWidget);
     expect(
@@ -403,15 +403,12 @@ void main() {
     );
     expect(find.text('Fill'), findsNWidgets(3));
 
-    await tester.tap(find.text(kernelCommunityRepository));
+    await tester.tap(find.text(kernelMaintainedRepository));
     await tester.pump();
     final field = tester.widget<ui.FormRowTextField>(
       find.byType(ui.FormRowTextField),
     );
-    expect(
-      field.controller!.text,
-      'https://github.com/$kernelCommunityRepository',
-    );
+    expect(field.controller!.text, kernelMaintainedRepository);
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
@@ -421,9 +418,9 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
-      if (service.repositorySlug == kernelCommunityRepository) break;
+      if (service.repositorySlug == kernelMaintainedRepository) break;
     }
-    expect(service.repositorySlug, kernelCommunityRepository);
+    expect(service.repositorySlug, kernelMaintainedRepository);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -470,6 +467,9 @@ void main() {
   testWidgets('available packages open in a side sheet with release notes', (
     tester,
   ) async {
+    await tester.runAsync(
+      () => settings.set('kernelRepository', kernelMaintainedRepository),
+    );
     service.dispose();
     service = KernelService(
       paths: AppPaths(p.join(temp.path, 'app')),
@@ -478,7 +478,7 @@ void main() {
       client: MockClient((request) async {
         if (request.url.path == '/api/v5/repos/LoyDgIk/OpenSteamTool') {
           return http.Response(
-            '{"full_name":"$kernelDefaultRepository","fork":true,'
+            '{"full_name":"$kernelMaintainedRepository","fork":true,'
             '"parent":{"full_name":"$kernelCommunityRepository"},'
             '"default_branch":"main","archived":false,'
             '"pushed_at":"2026-11-02T00:00:00Z"}',
@@ -490,7 +490,7 @@ void main() {
           '"body":"Important update announcement",'
           '"published_at":"2026-11-01T00:00:00Z","assets":['
           '{"name":"OpenSteamTool-v2.0.0-Release.zip","size":123,'
-          '"browser_download_url":"$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
+          '"browser_download_url":"$kernelMaintainedRepository/releases/download/v2.0.0/OpenSteamTool-v2.0.0-Release.zip"}'
           ']}]',
           200,
         );

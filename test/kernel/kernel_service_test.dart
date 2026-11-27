@@ -178,15 +178,13 @@ void main() {
   );
 
   test(
-    'repository source defaults to the maintained fork and accepts switches',
+    'repository source defaults to huanyuejue and accepts maintained switches',
     () async {
-      expect(service.repositorySlug, kernelDefaultRepository);
+      expect(service.repositorySlug, 'huanyuejue/OpenSteamTool');
 
-      await service.setRepository(
-        'https://github.com/$kernelCommunityRepository',
-      );
+      await service.setRepository(kernelMaintainedRepository);
 
-      expect(service.repositorySlug, kernelCommunityRepository);
+      expect(service.repositorySlug, kernelMaintainedRepository);
     },
   );
 
@@ -691,6 +689,7 @@ void main() {
   );
 
   test('kernel update check exposes the newest repository package', () async {
+    await settings.set('kernelRepository', kernelMaintainedRepository);
     service.dispose();
     service = KernelService(
       paths: paths,
@@ -701,7 +700,7 @@ void main() {
           return http.Response.bytes(
             utf8.encode(
               jsonEncode({
-                'full_name': kernelDefaultRepository,
+                'full_name': kernelMaintainedRepository,
                 'fork': true,
                 'parent': {'full_name': kernelCommunityRepository},
                 'default_branch': 'main',
@@ -725,7 +724,7 @@ void main() {
                   'name': 'OpenSteamTool-Release.zip',
                   'size': 100,
                   'browser_download_url':
-                      '$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                      '$kernelMaintainedRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
                 },
               ],
             },
@@ -745,6 +744,7 @@ void main() {
   test(
     'release refresh selects repository ZIP and retains local cache',
     () async {
+      await settings.set('kernelRepository', kernelMaintainedRepository);
       final local = await importFull('local.zip', 'one');
       service.dispose();
       service = KernelService(
@@ -756,7 +756,7 @@ void main() {
           if (request.url.path == '/api/v5/repos/LoyDgIk/OpenSteamTool') {
             return http.Response(
               jsonEncode({
-                'full_name': kernelDefaultRepository,
+                'full_name': kernelMaintainedRepository,
                 'fork': true,
                 'parent': {'full_name': kernelCommunityRepository},
                 'default_branch': 'main',
@@ -777,7 +777,7 @@ void main() {
                     'name': 'OpenSteamTool-Release.zip',
                     'size': 123,
                     'browser_download_url':
-                        '$kernelDefaultRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
+                        '$kernelMaintainedRepository/releases/download/v2.0.0/OpenSteamTool-Release.zip',
                   },
                 ],
               },
@@ -816,6 +816,7 @@ void main() {
   });
 
   test('same version on Gitee and GitHub uses separate kernel caches', () async {
+    await settings.set('kernelRepository', kernelMaintainedRepository);
     final giteeZip = await File(
       await zip('gitee.zip', {'OpenSteamTool.dll': 'gitee'}),
     ).readAsBytes();
@@ -831,7 +832,7 @@ void main() {
       client: MockClient((request) async {
         final gitee = request.url.host == 'gitee.com';
         final root = gitee
-            ? kernelDefaultRepository
+            ? kernelMaintainedRepository
             : 'https://github.com/$kernelCommunityRepository';
         if (request.url.path.contains('/releases/download/')) {
           downloads.add(request.url.host);
@@ -878,7 +879,7 @@ void main() {
     expect(downloads, ['gitee.com', 'github.com']);
     expect(await File(first.zipPath!).readAsBytes(), giteeZip);
     expect(await File(second.zipPath!).readAsBytes(), githubZip);
-    await service.setRepository(kernelDefaultRepository);
+    await service.setRepository(kernelMaintainedRepository);
     expect(service.isCached((await service.refresh()).single), isTrue);
   });
 
@@ -1117,6 +1118,7 @@ void main() {
   );
 
   test('Gitee release page avoids the rate-limited API', () async {
+    await settings.set('kernelRepository', kernelMaintainedRepository);
     service.dispose();
     final requested = <Uri>[];
     service = KernelService(
@@ -1170,6 +1172,7 @@ void main() {
   test(
     'Gitee update selects a newer release ahead of a cached official package',
     () async {
+      await settings.set('kernelRepository', kernelMaintainedRepository);
       final oldZip = await File(
         await zip('cached-release.zip', {'OpenSteamTool.dll': 'old core'}),
       ).readAsBytes();
