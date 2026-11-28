@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,6 +12,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../network/network_preferences.dart';
 import '../content_sources/content_models.dart';
+import '../content_sources/content_source_authorization.dart';
 import 'encrypted_secret_store.dart';
 import 'manifest_http_host.dart';
 import 'manifest_models.dart';
@@ -18,6 +20,8 @@ import 'manifest_script_parser.dart';
 import 'manifest_script_runner.dart';
 
 export 'manifest_models.dart';
+
+part 'manifest_source_authorization.dart';
 
 class ManifestSourceService extends ChangeNotifier {
   ManifestSourceService({
@@ -46,13 +50,22 @@ class ManifestSourceService extends ChangeNotifier {
   final Future<String> Function(String) _loadAsset;
   final Map<String, ManifestSourceDefinition> _sources = {};
   final Map<String, ManifestSourceConfig> _configs = {};
+  final Map<String, Map<String, dynamic>> _sessions = {};
+  final Map<String, int> _sessionRevisions = {};
+  final Map<String, _ScriptSourceAuthorization> _authorizations = {};
   List<ManifestSourceDefinition> get sources =>
       List.unmodifiable(_sources.values);
   Directory get scriptDirectory => paths.directory('data/manifest-scripts');
 
   Future<void> initialize() async {
     final definitions = <String, ManifestSourceDefinition>{};
-    for (final name in ['luatools', 'ryuu', 'hubcap', 'manifesthub2']) {
+    for (final name in [
+      'luatools',
+      'ryuu',
+      'hubcap',
+      'manifesthub2',
+      'keysteam',
+    ]) {
       final script = await _loadAsset('assets/manifest_sources/$name.js');
       final definition = ManifestScriptParser.parse(script, builtIn: true);
       definitions[definition.id] = definition;
@@ -120,8 +133,40 @@ class ManifestSourceService extends ChangeNotifier {
     _configs
       ..clear()
       ..addAll(configs);
+    for (final id in _authorizations.keys.toList()) {
+      if (!definitions.containsKey(id) ||
+          !_supportsAuthorization(definitions[id]!)) {
+        _authorizations.remove(id)!.dispose();
+        _sessions.remove(id);
+      }
+    }
+    for (final source in definitions.values.where(_supportsAuthorization)) {
+      final raw = await _secrets.read('${source.id}.authorization');
+      if (raw != null) {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) {
+          throw const FormatException('Invalid content source authorization');
+        }
+        _sessions[source.id] = decoded;
+      } else {
+        _sessions.remove(source.id);
+      }
+      await _authorizations
+          .putIfAbsent(
+            source.id,
+            () => _ScriptSourceAuthorization(this, source.id),
+          )
+          .refresh();
+    }
     notifyListeners();
   }
+
+  bool _supportsAuthorization(ManifestSourceDefinition source) =>
+      RegExp(r'\bfunction\s+authorization\s*\(').hasMatch(source.script) &&
+      RegExp(r'\bfunction\s+authorize\s*\(').hasMatch(source.script);
+
+  ContentSourceAuthorization? authorizationFor(String sourceId) =>
+      _authorizations[sourceId];
 
   ManifestSourceConfig configFor(String sourceId) =>
       _configs[sourceId] ?? const ManifestSourceConfig();
@@ -482,6 +527,8 @@ class ManifestSourceService extends ChangeNotifier {
     )) {
       await _secrets.delete('$sourceId.${parameter.key}');
     }
+    await _saveSession(sourceId, null);
+    _authorizations.remove(sourceId)?.dispose();
     _sources.remove(sourceId);
     _configs.remove(sourceId);
     await _save();
@@ -572,21 +619,112 @@ class ManifestSourceService extends ChangeNotifier {
     Map<String, Object?> params,
     Map<String, String> values,
     List<String> logs,
-    TaskContext? task,
-  ) {
+    TaskContext? task, {
+    Map<String, Object?> input = const {},
+  }) async {
     final host = ManifestHttpHost(_client);
-    return _runner.invoke(
-      script: source.script,
-      function: function,
-      params: params,
-      task: task,
-      request: (request) => host.request(request, task: task),
-      log: (message) {
-        final safe = _redact(message, values, source);
-        logs.add(safe);
-        task?.report(safe);
-      },
-    );
+    final session = _sessions[source.id] ?? const <String, dynamic>{};
+    final revision = _sessionRevisions[source.id] ?? 0;
+    Object? output;
+    try {
+      output = await _runner.invoke(
+        script: source.script,
+        function: function,
+        params: params,
+        environment: {
+          'session': session,
+          'input': input,
+          'locale': settings?.language ?? 'en',
+          'now': DateTime.now().millisecondsSinceEpoch,
+        },
+        task: task,
+        request: (request) => host.request(request, task: task),
+        log: (message) {
+          final safe = _redactSession(
+            _redact(message, values, source),
+            session,
+          );
+          logs.add(safe);
+          task?.report(safe);
+        },
+      );
+    } on TaskCancelled {
+      rethrow;
+    } catch (error) {
+      throw ManifestSourceException(
+        error is ManifestSourceException ? error.kind : 'script_error',
+        _redactSession(_redact('$error', values, source), session),
+        statusCode: error is ManifestSourceException ? error.statusCode : null,
+      );
+    }
+    if ((_sessionRevisions[source.id] ?? 0) != revision) {
+      throw const TaskCancelled();
+    }
+    if (output is Map && output.containsKey('session')) {
+      final next = output['session'];
+      if (next != null && next is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Invalid content source authorization state',
+        );
+      }
+      if (jsonEncode(next).length > 64 * 1024) {
+        throw const FormatException(
+          'Content source authorization state is too large',
+        );
+      }
+      await _saveSession(source.id, next as Map<String, dynamic>?);
+      if (_sessionRevisions[source.id] != revision + 1) {
+        throw const TaskCancelled();
+      }
+      output = Map<String, dynamic>.from(output)..remove('session');
+      for (final key in ['error', 'message']) {
+        if (output[key] is String) {
+          output[key] = _redactSession(output[key] as String, next);
+        }
+      }
+      if (function != 'authorization' && function != 'authorize') {
+        await _authorizations[source.id]?.refresh();
+      }
+    }
+    if (output is Map) {
+      output = Map<String, dynamic>.from(output);
+      for (final key in ['error', 'message']) {
+        if (output[key] is String) {
+          output[key] = _redactSession(output[key] as String, session);
+        }
+      }
+    }
+    return output;
+  }
+
+  Future<void> _saveSession(String id, Map<String, dynamic>? value) async {
+    final revision = (_sessionRevisions[id] ?? 0) + 1;
+    _sessionRevisions[id] = revision;
+    if (value == null) {
+      _sessions.remove(id);
+      await _secrets.delete('$id.authorization');
+    } else {
+      await _secrets.write('$id.authorization', jsonEncode(value));
+      if (_sessionRevisions[id] == revision) _sessions[id] = value;
+    }
+  }
+
+  String _redactSession(String message, Object? value) {
+    if (value is String && value.length >= 6) {
+      return message
+          .replaceAll(value, '[redacted]')
+          .replaceAll(Uri.encodeComponent(value), '[redacted]');
+    }
+    if (value is Map) {
+      for (final entry in value.values) {
+        message = _redactSession(message, entry);
+      }
+    } else if (value is List) {
+      for (final entry in value) {
+        message = _redactSession(message, entry);
+      }
+    }
+    return message;
   }
 
   Map<String, Object?> _parameters(
@@ -648,6 +786,9 @@ class ManifestSourceService extends ChangeNotifier {
 
   @override
   void dispose() {
+    for (final authorization in _authorizations.values) {
+      authorization.dispose();
+    }
     if (_ownsClient) _client.close();
     super.dispose();
   }

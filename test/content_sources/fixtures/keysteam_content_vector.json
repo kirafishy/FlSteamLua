@@ -1,0 +1,7 @@
+{
+  "producer": "Node crypto / OpenSSL chacha20-poly1305 and HMAC-SHA256",
+  "downloadUrl": "https://downloads.example.test/lua/release%20one/993090.zip?signature=fixture",
+  "binding": "release%20one/993090.zip",
+  "plaintextBase64": "UEsDBBQAAAAIAAAAIVzONS61OQAAAD4AAAAKAAAAOTkzMDkwLmx1YUtMSUksKMhM0bC0NDawNNDkKk4t8U3My0xLLS6BiRrqKBkbmxoYGBkZGVuYW5iZmhmamSnpABUDAFBLAQIUABQAAAAIAAAAIVzONS61OQAAAD4AAAAKAAAAAAAAAAAAAACAAQAAAAA5OTMwOTAubHVhUEsFBgAAAAABAAEAOAAAAGEAAAAAAA==",
+  "envelopeBase64": "S1NMNQMAAQIDBAUGBwgJCgucsX4F2k4G067d6GEL90VcTi93UR/fxmUauSgIryCPA2mBk+1Ebm+ufzvb9uZ9FjO1g5QirjMl0rtkdMK9Sjf2Owhd9cmohFQAQFiZTUiHujlMzP3todthL3cYoxgTLJWtOEO/6Q9++zqCejGX77olim3bgmou9mUyObjoEe8pJ0NR2T91yOihyc6ZSeHoCYbNlxj0mM0EX1MzUOQMsNibHSvwIpSe4r2+H61EHHXBORDVQcoa7jZmfOxJCFTufQ=="
+}

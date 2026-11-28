@@ -19,6 +19,9 @@ import 'online/online_services.dart';
 import 'steam_extraction_pages.dart';
 import 'tool_pages.dart';
 import 'tools_service.dart';
+import 'shortcut_icon_service.dart';
+import 'shortcut_icon_page.dart';
+import 'custom_status_sheet.dart';
 import '../library/library_service.dart';
 import '../steam_versions/steam_version_service.dart';
 import '../steam_versions/steam_versions_page.dart';
@@ -30,10 +33,17 @@ class ToolsController {
     required TaskCenter tasks,
     required KernelService kernel,
     required LibraryService library,
+    SteamProtocolService? steam,
   }) : service = ToolsService(paths: appPaths, settings: settings),
        _manifestClient = NetworkHttpClient(settings: settings),
        trainers = TrainerService(paths: appPaths, settings: settings),
        onlineFix = OnlineFixService(paths: appPaths) {
+    iconRepair = steam == null
+        ? null
+        : ShortcutIconService(
+            settings: settings,
+            appInfoReader: (appId) => steam.getAppInfo(appId),
+          );
     versions = SteamVersionService(
       paths: appPaths,
       settings: settings,
@@ -52,6 +62,7 @@ class ToolsController {
   }
 
   final ToolsService service;
+  late final ShortcutIconService? iconRepair;
   late final SteamVersionService versions;
   final NetworkHttpClient _manifestClient;
   late final ManifestCdnDownloader downloader;
@@ -67,6 +78,7 @@ class ToolsController {
   }
 
   void dispose() {
+    iconRepair?.dispose();
     versions.dispose();
     monitor.dispose();
     downloader.dispose();
@@ -247,6 +259,17 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
       ],
       _ToolGroup.game => [
+        if (widget.steam case final steam?)
+          _ToolEntry(
+            glyph: ui.AppGlyphs.status,
+            title: context.l10n.customStatusTitle,
+            subtitle: context.l10n.customStatusDescription,
+            onPressed: () => showCustomStatusSheet(
+              context,
+              service: steam,
+              settings: widget.settings,
+            ),
+          ),
         if (widget.steam != null) ...[
           _ToolEntry(
             glyph: ui.AppGlyphs.export,
@@ -308,12 +331,13 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
             ),
           ),
-        if (widget.onOpenPatches != null) _ToolEntry(
-          glyph: ui.AppGlyphs.puzzle,
-          title: context.l10n.gamePatches,
-          subtitle: context.l10n.downloadedPatchesDescription,
-          onPressed: () => widget.onOpenPatches!(game),
-        ),
+        if (widget.onOpenPatches != null)
+          _ToolEntry(
+            glyph: ui.AppGlyphs.puzzle,
+            title: context.l10n.gamePatches,
+            subtitle: context.l10n.downloadedPatchesDescription,
+            onPressed: () => widget.onOpenPatches!(game),
+          ),
         _ToolEntry(
           glyph: ui.AppGlyphs.sliders,
           title: context.l10n.trainers,
@@ -338,6 +362,14 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
       ],
       _ToolGroup.maintenance => [
+        if (_controller.iconRepair case final icons?)
+          _ToolEntry(
+            glyph: ui.AppGlyphs.photos,
+            title: context.l10n.shortcutIconTitle,
+            subtitle: context.l10n.shortcutIconDescription,
+            onPressed: () =>
+                _push(ShortcutIconPage(service: icons, tasks: widget.tasks)),
+          ),
         _ToolEntry(
           glyph: ui.AppGlyphs.layers,
           title: context.l10n.steamVersionTitle,

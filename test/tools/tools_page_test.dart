@@ -8,6 +8,9 @@ import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/tools/steam_extraction_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
+import 'package:fl_steam_lua/features/tools/shortcut_icon_page.dart';
+import 'package:fl_steam_lua/features/tools/custom_status_sheet.dart';
+import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_versions_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
@@ -24,6 +27,7 @@ void main() {
     final achievements = AchievementService();
     late ToolsController controller;
     late LibraryService library;
+    late SteamProtocolService steam;
     await tester.runAsync(() async {
       directory = await Directory.systemTemp.createTemp('flsteam-tools-ui-');
       paths = AppPaths(p.join(directory.path, 'app'));
@@ -31,12 +35,14 @@ void main() {
       settings = SettingsStore(paths);
       await settings.set('language', 'en');
       library = LibraryService(paths: paths, settings: settings);
+      steam = SteamProtocolService(paths: paths, settings: settings);
       controller = ToolsController(
         library: library,
         appPaths: paths,
         settings: settings,
         tasks: tasks,
         kernel: KernelService(paths: paths, settings: settings),
+        steam: steam,
       );
     });
     tester.view.physicalSize = const Size(1100, 850);
@@ -57,6 +63,7 @@ void main() {
             tasks: tasks,
             controller: controller,
             achievements: achievements,
+            steam: steam,
           ),
         ),
       );
@@ -64,6 +71,20 @@ void main() {
       expect(find.text('Authorization'), findsOneWidget);
       expect(find.text('Denuvo authorization'), findsOneWidget);
       expect(find.text('Denuvo ticket extraction'), findsOneWidget);
+      await tester.ensureVisible(find.text('Custom status'));
+      await tester.tap(find.text('Custom status'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CustomStatusSheet), findsOneWidget);
+      expect(steam.isLoggedOn, isFalse);
+      expect(steam.customStatus, isNull);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Repair blank icons'));
+      await tester.tap(find.text('Repair blank icons'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShortcutIconPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(ShortcutIconPage))).pop();
+      await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Denuvo authorization'));
       await tester.tap(find.text('Denuvo authorization'));
@@ -107,6 +128,7 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+      steam.dispose();
       library.dispose();
       achievements.dispose();
       tasks.dispose();

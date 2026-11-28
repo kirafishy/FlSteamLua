@@ -52,6 +52,23 @@ void main() {
     expect(schema.stats(20), isEmpty);
   });
 
+  test('achievement icons use the current Steam community asset path', () {
+    for (final hash in [
+      '39c78c85e61b55c71b5dcd518f9ff06e5515b823.jpg',
+      '5dc835890932dffdd1a852bc0a5dff0c94749120.jpg',
+    ]) {
+      expect(
+        BinaryStatsSchema.iconUrl(4348910, hash),
+        'https://shared.fastly.steamstatic.com/community_assets/images/apps/4348910/$hash',
+      );
+    }
+    const provided =
+        'https://shared.akamai.steamstatic.com/community_assets/images/apps/4348910/icon.jpg';
+    expect(BinaryStatsSchema.iconUrl(4348910, provided), provided);
+    expect(BinaryStatsSchema.iconUrl(4348910, ''), isNull);
+    expect(BinaryStatsSchema.iconUrl(4348910, null), isNull);
+  });
+
   test('rejects truncated and unknown binary schema types', () {
     expect(
       () => BinaryStatsSchema.decode(Uint8List.fromList([0, 97, 0, 1, 98])),

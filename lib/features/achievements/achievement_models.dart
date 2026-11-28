@@ -1,9 +1,12 @@
+enum AchievementEditMode { offline, online }
+
 class Achievement {
   const Achievement({
     required this.id,
     required this.name,
     this.description = '',
     required this.achieved,
+    this.stateKnown = true,
     this.hidden = false,
     this.permission = 0,
     this.unlockedAt,
@@ -15,6 +18,7 @@ class Achievement {
   final String name;
   final String description;
   final bool achieved;
+  final bool stateKnown;
   final bool hidden;
   final int permission;
   final DateTime? unlockedAt;
@@ -26,6 +30,7 @@ class Achievement {
     name: json['name'] as String? ?? json['id'] as String,
     description: json['description'] as String? ?? '',
     achieved: json['achieved'] as bool,
+    stateKnown: json['stateKnown'] as bool? ?? true,
     hidden: json['hidden'] as bool? ?? false,
     permission: json['permission'] as int? ?? 0,
     unlockedAt: json['unlockTime'] is int && json['unlockTime'] > 0
@@ -43,6 +48,7 @@ class Achievement {
     'name': name,
     'description': description,
     'achieved': achieved,
+    'stateKnown': stateKnown,
     'hidden': hidden,
     'permission': permission,
     'unlockTime': unlockedAt == null
@@ -61,6 +67,7 @@ class GameStat {
     required this.name,
     required this.type,
     required this.value,
+    this.valueKnown = true,
     this.permission = 0,
     this.minimum,
     this.maximum,
@@ -69,6 +76,7 @@ class GameStat {
   final String name;
   final StatType type;
   final num value;
+  final bool valueKnown;
   final int permission;
   final num? minimum;
   final num? maximum;
@@ -78,6 +86,7 @@ class GameStat {
     name: json['name'] as String? ?? json['id'] as String,
     type: json['type'] == 'integer' ? StatType.integer : StatType.floating,
     value: json['value'] as num,
+    valueKnown: json['valueKnown'] as bool? ?? true,
     permission: json['permission'] as int? ?? 0,
     minimum: json['minimum'] as num?,
     maximum: json['maximum'] as num?,
@@ -88,6 +97,7 @@ class GameStat {
     'name': name,
     'type': type.name,
     'value': value,
+    'valueKnown': valueKnown,
     'permission': permission,
     'minimum': minimum,
     'maximum': maximum,

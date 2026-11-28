@@ -30,8 +30,10 @@ class _Runner implements ManifestScriptRunner {
     required Map<String, Object?> params,
     required ManifestRequestHandler request,
     required void Function(String) log,
+    Map<String, Object?> environment = const {},
     TaskContext? task,
   }) async {
+    if (function == 'authorization') return {'authorized': false};
     this.params = params;
     return output;
   }

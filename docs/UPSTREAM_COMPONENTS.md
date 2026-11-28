@@ -375,3 +375,27 @@ compose `SideSheetScaffold`, `DecorationListItem`, `CommonScrollBar`, and
 affected paths before the shared confirmation flow. Cloud recovery reuses
 `confirmCloudOperation` and the existing task/mutation runner. These adapters
 add filesystem and remote-storage recovery rules without a separate visual layer.
+
+Achievement editing keeps `CommonScaffold` title menus for online/offline modes,
+`DashboardIconButton` account selection, grouped `DecorationListItem` rows and
+`FormPage`/`FormRow` time editing. `AchievementIcon` connects visible rows to the
+existing `CoverCache` and `AppImage`; it does not preload the achievement catalogue.
+The desktop Steam indicator shares the caption's existing status-button layout.
+`SteamLogo` renders the supplied single-path SVG through `GlyphPath`, since the
+upstream glyph set does not contain this exact Steam artwork.
+
+Shortcut icon repair and custom Steam status extend the existing `ToolsView`
+grouped-row pattern. The icon scanner uses `CommonScaffold` toolbar actions,
+`NullStatusSwitcher`, `DecorationListItem` and shared selection controls; repair
+work runs through `TaskCenter`. Custom status uses `showFormSheet`, `FormPage`
+and inline `FormRow` fields. Connection, broadcasting and draft persistence are
+separate user actions; closing the form leaves an active status running until
+it is stopped or the application exits.
+
+Content-source authorization composes `showFormSheet`, `FormPage`, `FormRow`,
+`DecorationListItem`, `NullStatus` and shared feedback. Source scripts supply
+verification links and messages through one authorization interface. The QR
+view comes from FlClash `lib/ui/qr_code.dart` at
+`7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`, with the constructor adapted to
+QR 3.x for the app's Dart SDK. The adapter is needed because FlClash has no
+content-source authorization protocol.

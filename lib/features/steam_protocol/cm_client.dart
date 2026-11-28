@@ -44,6 +44,8 @@ class SteamCmClient {
   BigInt steamId = BigInt.zero;
   int sessionId = 0;
   bool isLoggedOn = false;
+  bool isPlayingBlocked = false;
+  int playingAppId = 0;
   void Function()? onStateChanged;
   int _sequence = 0;
   final Map<BigInt, _PendingRequest> _requests = {};
@@ -142,7 +144,14 @@ class SteamCmClient {
           onStateChanged?.call();
         } else if (packet.messageType == 757) {
           isLoggedOn = false;
+          isPlayingBlocked = false;
+          playingAppId = 0;
           _heartbeat?.cancel();
+          onStateChanged?.call();
+        } else if (packet.messageType == 9600) {
+          final body = ProtoReader(packet.body);
+          isPlayingBlocked = body.intValue(2) != 0;
+          playingAppId = body.intValue(3);
           onStateChanged?.call();
         }
         final job = packet.header.bigInt(11);
@@ -166,6 +175,8 @@ class SteamCmClient {
 
   void _disconnect(Object error) {
     isLoggedOn = false;
+    isPlayingBlocked = false;
+    playingAppId = 0;
     _heartbeat?.cancel();
     final socket = _socket;
     _socket = null;

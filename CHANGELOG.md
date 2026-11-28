@@ -3,6 +3,44 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.19] - 2026-11-28
+
+### 中文
+
+#### 新增
+
+- 成就管理支持离线与在线双模式。离线模式可选择本地账号，修改成就状态、统计值与解锁时间；在线模式保留 Steam 接口编辑和保存后读取确认。
+- 顶栏新增 Steam 图标，绿色表示正在运行，红色表示未运行；点击可启动或重启 Steam。
+- 工具页新增“空白图标修复”，扫描 Steam 快捷方式、勾选补齐缺失或无效图标，并支持单独刷新 Windows 图标缓存。
+- 工具页新增“自定义状态”，支持非 Steam 游戏文本和指定游戏 AppID，提供草稿、连接账号、开始、更新和停止操作。关闭面板后保持状态，退出应用时停止。
+- 内置 KeySteam JavaScript 内容源，支持扫码获取验证码、按来源保存授权状态及下载 Lua；内容源配置使用统一授权表单显示二维码、授权有效期和退出授权操作。
+
+#### 修复与改进
+
+- 修复部分游戏成就图片地址；图片按可见行加载并复用现有缓存。
+- 离线成就保留未修改的文件内容，区分未知状态与未解锁状态；已有成就缺少时间时不自动填充，并在保存前检测外部文件变化。
+- 将 Steam 根目录的 `wsock32.dll` 纳入 KeySteamTool / MoeGhost 高风险残留扫描及内核安装冲突清理。普通与专用目录安装均保留恢复途径，安装失败时恢复原文件。
+- 自定义状态遇其他游戏会话占用时撤回本连接的状态，不强制结束其他会话；断线后不自动重新广播。
+- 云存档恢复在 Windows 短暂占用目录时进行有限重试；持续占用仍会报错并执行原有回滚。
+
+### English
+
+#### Added
+
+- Achievement management now supports offline and online editing. Offline mode selects a local account and edits achievement states, statistics and unlock times; online mode retains Steam API editing and read-back confirmation.
+- Added a Steam title-bar icon: green while running and red while stopped. Click it to start or restart Steam.
+- Added Repair blank icons to Tools, with Steam shortcut scanning, selected icon repair and a separate Windows icon-cache refresh action.
+- Added Custom status with non-Steam game text or a selected AppID, saved drafts, explicit account connection, start, update and stop actions. Status remains active after the form closes and stops when the application exits.
+- Added a built-in KeySteam JavaScript content source with QR verification, per-source authorization and Lua downloads. The shared authorization form shows the QR code, expiry and sign-out action.
+
+#### Fixed and improved
+
+- Fixed achievement image URLs for affected games. Images load for visible rows through the existing cache.
+- Offline editing preserves untouched file contents, distinguishes unknown from locked states, avoids inventing missing unlock times and detects external file changes before saving.
+- Added Steam-root `wsock32.dll` to KeySteamTool / MoeGhost residual detection and kernel installation conflict cleanup. Both installation modes retain recovery paths and restore original files after a failed installation.
+- Custom status revokes this connection's game list when another session occupies the playing slot, without forcefully ending that session. Disconnected status is not automatically restarted.
+- Cloud-save restoration briefly retries Windows directory-sharing errors while retaining atomic promotion and rollback for persistent failures.
+
 ## [0.1.18] - 2026-11-28
 
 ### 中文

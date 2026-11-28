@@ -148,6 +148,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
     KernelResidualCategory.openSteamTool =>
       context.l10n.kernelResidualOpenSteamTool,
     KernelResidualCategory.steamTools => context.l10n.kernelResidualSteamTools,
+    KernelResidualCategory.keySteam => context.l10n.kernelResidualKeySteam,
     KernelResidualCategory.tbBiao => context.l10n.kernelResidualTbBiao,
     KernelResidualCategory.steamConfig =>
       context.l10n.kernelResidualSteamConfig,
@@ -166,6 +167,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
       switch (category) {
         KernelResidualCategory.openSteamTool => ui.AppGlyphs.wrench,
         KernelResidualCategory.steamTools => ui.AppGlyphs.resources,
+        KernelResidualCategory.keySteam => ui.AppGlyphs.warning,
         KernelResidualCategory.tbBiao => ui.AppGlyphs.warning,
         KernelResidualCategory.steamConfig => ui.AppGlyphs.settings,
       };
@@ -178,6 +180,8 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
       context.l10n.kernelResidualOpenSteamToolDescription,
     KernelResidualCategory.steamTools =>
       context.l10n.kernelResidualSteamToolsDescription,
+    KernelResidualCategory.keySteam =>
+      context.l10n.kernelResidualKeySteamDescription,
     KernelResidualCategory.tbBiao =>
       context.l10n.kernelResidualTbBiaoDescription,
     KernelResidualCategory.steamConfig =>

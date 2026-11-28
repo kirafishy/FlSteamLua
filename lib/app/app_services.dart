@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_paths.dart';
 import '../core/settings_store.dart';
+import '../core/steam_client_status.dart';
 import '../core/task_center.dart';
 import '../features/achievements/achievement_service.dart';
 import '../features/cloud/cloud_service.dart';
@@ -58,6 +59,11 @@ class AppServices extends ChangeNotifier {
         return kernel.installed.installed && kernel.installed.enabled;
       },
     );
+    steamStatus = SteamClientStatus(
+      actions: library.processActions,
+      settings: settings,
+    );
+    achievements = AchievementService(accountReader: library.listAccounts);
     manifests = ManifestSourceService(paths: paths, settings: settings);
     keyCache = KeyCacheService(paths: paths, settings: settings);
     contentSources = ContentSourceRegistry(
@@ -126,6 +132,7 @@ class AppServices extends ChangeNotifier {
     );
     tools = ToolsController(
       library: library,
+      steam: steam,
       appPaths: paths,
       settings: settings,
       tasks: tasks,
@@ -211,7 +218,8 @@ class AppServices extends ChangeNotifier {
   late final DedicatedSteamLauncher dedicatedSteamLauncher;
   late final DedicatedSteamShortcut dedicatedSteamShortcut;
   late final AppHttpOverrides _httpOverrides;
-  final AchievementService achievements = AchievementService();
+  late final AchievementService achievements;
+  late final SteamClientStatus steamStatus;
   bool initialized = false;
   final List<String> startupErrors = [];
 
@@ -281,6 +289,7 @@ class AppServices extends ChangeNotifier {
       startupErrors.add('LAN transfer: $error');
     }
     await library.startProcessMonitoring();
+    steamStatus.start();
     try {
       await preferences.initialize();
     } catch (error) {
@@ -304,6 +313,7 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> shutdown() async {
+    steamStatus.stop();
     tasks.requestCancellation();
     await cloud.shutdown();
     await preferences.shutdown();
@@ -312,11 +322,13 @@ class AppServices extends ChangeNotifier {
     await tools.shutdown();
     await lanTransfer.shutdown();
     await tasks.cancelAndWait();
+    await steam.stopCustomStatus();
     await achievements.close();
   }
 
   @override
   void dispose() {
+    steamStatus.dispose();
     preferences.dispose();
     _trainerLifecycle.detach();
     settings.removeListener(_settingsChanged);

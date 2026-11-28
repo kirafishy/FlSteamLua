@@ -28,6 +28,7 @@ class _DynamicScriptRunner implements ManifestScriptRunner {
     required Map<String, Object?> params,
     required ManifestRequestHandler request,
     required void Function(String) log,
+    Map<String, Object?> environment = const {},
     TaskContext? task,
   }) async {
     executedScript = script;

@@ -205,7 +205,12 @@ extension KernelRecovery on KernelService {
   Future<void> restoreRecovery(
     KernelRecoveryPreview preview, {
     TaskContext? context,
-  }) => _exclusive(() async {
+  }) => _exclusive(() => _restoreRecovery(preview, context: context));
+
+  Future<void> _restoreRecovery(
+    KernelRecoveryPreview preview, {
+    TaskContext? context,
+  }) async {
     await _requireStoppedSteam();
     context?.checkCancelled();
     final fresh = await previewRecovery(
@@ -276,7 +281,7 @@ extension KernelRecovery on KernelService {
     }
     await _detectInstalled();
     _notifyRecoveryChanged();
-  });
+  }
 
   Future<void> _validateRecoverySource(String path) async {
     final roots = [

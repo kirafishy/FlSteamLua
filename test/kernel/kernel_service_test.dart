@@ -261,6 +261,7 @@ void main() {
       ).writeAsString('old core');
       await File(p.join(steam.path, 'hid.dll')).writeAsString('steamtools');
       await File(p.join(steam.path, 'winmm.dll')).writeAsString('tb');
+      await File(p.join(steam.path, 'wsock32.dll')).writeAsString('keysteam');
       await File(
         p.join(steam.path, 'GreenLuma_2025.dll'),
       ).writeAsString('greenluma');
@@ -286,6 +287,7 @@ void main() {
       for (final name in [
         'hid.dll',
         'winmm.dll',
+        'wsock32.dll',
         'GreenLuma_2025.dll',
         p.join('bin', 'version.dll'),
       ]) {
@@ -323,6 +325,10 @@ void main() {
         'steamtools',
       );
       expect(await File(p.join(steam.path, 'winmm.dll')).readAsString(), 'tb');
+      expect(
+        await File(p.join(steam.path, 'wsock32.dll')).readAsString(),
+        'keysteam',
+      );
       expect(
         await File(p.join(steam.path, 'GreenLuma_2025.dll')).readAsString(),
         'greenluma',

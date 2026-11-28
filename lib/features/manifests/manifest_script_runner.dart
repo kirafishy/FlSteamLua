@@ -6,6 +6,7 @@ import 'package:flutter_qjs_next/flutter_qjs.dart';
 
 import '../../core/task_center.dart';
 import 'manifest_models.dart';
+import 'manifest_crypto_host.dart';
 
 typedef ManifestRequestHandler =
     Future<Map<String, Object?>> Function(Map<String, dynamic> request);
@@ -17,6 +18,7 @@ abstract interface class ManifestScriptRunner {
     required Map<String, Object?> params,
     required ManifestRequestHandler request,
     required void Function(String) log,
+    Map<String, Object?> environment = const {},
     TaskContext? task,
   });
 }
@@ -32,6 +34,7 @@ class QuickJsManifestRunner implements ManifestScriptRunner {
     required Map<String, Object?> params,
     required ManifestRequestHandler request,
     required void Function(String) log,
+    Map<String, Object?> environment = const {},
     TaskContext? task,
   }) async {
     final events = ReceivePort();
@@ -42,6 +45,7 @@ class QuickJsManifestRunner implements ManifestScriptRunner {
       'script': script,
       'function': function,
       'params': params,
+      'environment': environment,
     });
     final subscription = events.listen((dynamic event) async {
       if (event is! Map) return;
@@ -111,9 +115,26 @@ Future<void> _runManifestScript(Map<String, Object?> message) async {
     runtime = getJavascriptRuntime(
       timeout: 5000,
       memoryLimit: 256 * 1024 * 1024,
+      webApis: const JsWebApis(
+        modules: {JsWebModule.core, JsWebModule.encoding, JsWebModule.url},
+      ),
     );
     runtime.onMessage('manifestLog', (dynamic args) {
       events.send({'type': 'log', 'message': '$args'});
+    });
+    runtime.onMessage('manifestCrypto', (dynamic args) async {
+      if (cancelled.isCompleted) throw const TaskCancelled();
+      try {
+        if (args is! Map || args['operation'] is! String) {
+          throw const FormatException('Invalid script crypto operation');
+        }
+        return await ManifestCryptoHost().invoke(
+          args['operation'] as String,
+          args['argument'],
+        );
+      } catch (_) {
+        return {'__error': 'Cryptographic operation failed'};
+      }
     });
     runtime.onMessage('manifestHttp', (dynamic args) async {
       if (cancelled.isCompleted) throw const TaskCancelled();
@@ -133,15 +154,34 @@ Future<void> _runManifestScript(Map<String, Object?> message) async {
     final loaded = runtime.evaluate(message['script'] as String);
     if (loaded.isError) throw StateError(loaded.stringResult);
     final function = message['function'] as String;
-    if (!{'test', 'download'}.contains(function)) {
+    if (!{
+      'test',
+      'download',
+      'authorization',
+      'authorize',
+    }.contains(function)) {
       throw ArgumentError('Unknown manifest entry point');
     }
     final parameters = jsonEncode(message['params']);
+    final environment = jsonEncode(message['environment'] ?? const {});
     final pending = await runtime.evaluateAsync('''
       (async () => {
+        const environment = $environment;
         const ctx = {
           params: $parameters,
+          locale: environment.locale || 'en',
+          now: environment.now == null ? Date.now() : environment.now,
+          session: environment.session || {},
+          input: environment.input || {},
           log: (message) => sendMessage('manifestLog', JSON.stringify(String(message))),
+          crypto: Object.fromEntries([
+            'randomHex', 'sha256', 'hmacSha256', 'verifyEd25519',
+            'encryptChaCha20Poly1305', 'decryptChaCha20Poly1305'
+          ].map(operation => [operation, async argument => {
+            const result = await sendMessage('manifestCrypto', JSON.stringify({operation, argument}));
+            if (result && result.__error) throw new Error(result.__error);
+            return result;
+          }])),
           http: {
             get: (url, options = {}) => request('GET', url, options),
             post: (url, options = {}) => request('POST', url, options)

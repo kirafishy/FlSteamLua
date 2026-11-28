@@ -1,6 +1,6 @@
 # Manifest source scripts
 
-Bundled sources are adapted from Fluent-Steam-Lua under its zlib license and use the new asynchronous FlSteamLua host. Previous synchronous scripts are not supported.
+The LuaTools, Ryuu, Hubcap and ManifestHub2 sources are adapted from Fluent-Steam-Lua under its zlib license. Sources use the asynchronous FlSteamLua host; previous synchronous scripts are not supported.
 
 Each script declares an ID, display name and editable parameters in `// @` metadata. Place additional scripts in `%LOCALAPPDATA%\FlSteamLua\data\manifest-scripts` or import them from the source settings page. IDs must be unique.
 
@@ -39,3 +39,47 @@ async function test(ctx) {
 - Optional `test(ctx)` returns `{ok, message, errorKind?, statusCode?}`. A source without `test` is not reported as connection-tested.
 
 QuickJS runs in a separate Dart isolate with a bounded JS heap and execution limit. Scripts receive no filesystem bridge. Source password fields are stored with current-user Windows DPAPI rather than in the public source settings JSON.
+
+## Source authorization
+
+Sources may implement both `async function authorization(ctx)` and
+`async function authorize(ctx)`. The app then opens its shared authorization
+form when the source is configured. Protocol URLs, verification rules and
+source-specific messages belong to the script.
+
+- `ctx.locale` supplies the app language; `ctx.now` is the invocation's Unix
+  time in milliseconds.
+- `ctx.session` is this source's persisted object, or `{}`. Returning a
+  top-level `session` object replaces it; `session: null` clears it; omitting
+  the field preserves it. The host stores sessions with Windows DPAPI,
+  separately from source settings, and never passes them to other sources.
+- `authorization(ctx)` returns `{authorized, expiresAt?}`. When
+  `ctx.input.refresh` is false it must read local session state without
+  making network requests. This path runs on app initialization.
+- When `ctx.input.refresh` is true, `authorization(ctx)` also returns an HTTPS
+  `link` for the QR code, optional ISO `publishedAt`, and optional localized
+  `description`. Refresh may update the session.
+- `authorize(ctx)` receives `ctx.input.code` and returns
+  `{authorized, expiresAt?, session?}`. `expiresAt` is an ISO date-time string.
+  Use the server's expiry. Errors use `{error, errorKind, statusCode?}` and
+  are shown through the shared feedback system.
+- `download` and `test` receive the same session and may clear it if the
+  server revokes access. Signing out clears this source's session locally.
+- Never log codes, tickets, or secrets. The host additionally redacts known
+  session values from messages and logs.
+
+`ctx.crypto` exposes asynchronous operations, with no source-specific keys:
+
+| Operation | Argument | Result |
+| --- | --- | --- |
+| `randomHex` | Byte count, 1–64 | Lowercase hex |
+| `sha256` | `{data, encoding}` | Lowercase hex |
+| `hmacSha256` | `{keyHex, data, encoding}` | Lowercase hex |
+| `verifyEd25519` | `{publicKeyHex, message, signatureBase64}` | Boolean |
+| `encryptChaCha20Poly1305` | `{keyHex, nonceHex, dataBase64, aadBase64}` | Base64 ciphertext and appended 16-byte tag |
+| `decryptChaCha20Poly1305` | Same fields, with ciphertext and tag in `dataBase64` | Base64 plaintext |
+
+Hash input encoding is `utf8`, `hex`, or `base64`. Ed25519 messages are UTF-8.
+ChaCha20-Poly1305 uses a 32-byte key and a 12-byte nonce. Scripts can use
+`TextEncoder`, `TextDecoder`, `atob`, `btoa`, and `URL`; HTTP remains routed
+through `ctx.http`.

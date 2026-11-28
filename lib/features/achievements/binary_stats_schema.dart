@@ -48,6 +48,12 @@ class BinaryStatsSchema {
     }
     return fallback;
   }
+
+  static String? iconUrl(int appId, dynamic value) {
+    if (value is! String || value.isEmpty) return null;
+    if (value.startsWith('https://')) return value;
+    return 'https://shared.fastly.steamstatic.com/community_assets/images/apps/$appId/$value';
+  }
 }
 
 class _BinaryKvReader {

@@ -90,3 +90,24 @@ test/patching/patch_files_sheet_test.dart
 test/patching/patch_install_selection_test.dart
 test/patching/v38_config_test.dart
 test/patching/v38_config_sheet_test.dart
+
+# Regressions affected since v0.1.18.
+test/achievements/achievement_service_test.dart
+test/achievements/achievement_page_test.dart
+test/achievements/achievement_icon_test.dart
+test/achievements/local_achievement_session_test.dart
+test/achievements/binary_stats_schema_test.dart
+test/core/steam_client_status_test.dart
+test/app/app_window_header_test.dart
+test/kernel/kernel_keysteam_conflict_test.dart
+test/kernel/kernel_recovery_test.dart
+test/tools/shortcut_icon_service_test.dart
+test/tools/shortcut_icon_page_test.dart
+test/tools/custom_status_sheet_test.dart
+test/tools/tools_page_test.dart
+test/steam_protocol/custom_status_test.dart
+test/content_sources/content_source_authorization_form_test.dart
+test/manifests/keysteam_script_test.dart
+test/manifests/manifest_crypto_host_test.dart
+test/manifests/manifest_source_authorization_test.dart
+test/core/directory_rename_test.dart

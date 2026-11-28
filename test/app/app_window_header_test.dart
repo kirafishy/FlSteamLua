@@ -1,7 +1,15 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:fl_steam_lua/app/app_window_header.dart';
+import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/steam_client_status.dart';
+import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/ui/steam_logo.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,6 +65,7 @@ void main() {
     bool cloudReading = false,
     bool kernelReadFailed = false,
     bool cloudReadFailed = false,
+    SteamClientStatus? steamStatus,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -75,6 +84,7 @@ void main() {
                   cloudReading: cloudReading,
                   kernelReadFailed: kernelReadFailed,
                   cloudReadFailed: cloudReadFailed,
+                  steamStatus: steamStatus,
                 ),
               ),
             ],
@@ -211,4 +221,109 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Steam shows the supplied SVG and clicks start or restart once', (
+    tester,
+  ) async {
+    late Directory temporary;
+    late SettingsStore settings;
+    late SteamClientStatus status;
+    var running = false, starts = 0, restarts = 0;
+    Completer<void>? startGate;
+    await tester.runAsync(() async {
+      temporary = await Directory.systemTemp.createTemp('steam-caption-');
+      final paths = AppPaths('${temporary.path}/app');
+      await paths.initialize();
+      settings = SettingsStore(paths);
+      await settings.set('steamPath', temporary.path);
+      await File('${temporary.path}/steam.exe').writeAsBytes([77, 90]);
+      status = SteamClientStatus(
+        settings: settings,
+        actions: SteamProcessActions(
+          isRunning: () async => running,
+          start: () async {
+            starts++;
+            await startGate?.future;
+            running = true;
+          },
+          restart: () async {
+            restarts++;
+            running = true;
+          },
+          stop: () async => fail('Unexpected Steam stop'),
+        ),
+      );
+      await status.refresh();
+    });
+    try {
+      await mount(tester, steamStatus: status);
+      await tester.pumpAndSettle();
+      final steamImage = find.byKey(
+        const ValueKey('caption-steam-status-icon'),
+      );
+      final steamButton = find.byKey(const ValueKey('caption-steam-status'));
+      expect(tester.widget<SteamLogo>(steamImage).color, colors(tester).error);
+      expect(find.byType(SteamLogo), findsOneWidget);
+      expect(
+        find.descendant(of: steamImage, matching: find.byType(CustomPaint)),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<IconButton>(steamButton).tooltip,
+        contains('Click to start'),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ui.WindowHeader),
+          matching: find.byType(Text),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(KernelPluginStatusIndicator),
+          matching: find.byType(ui.GlyphIcon),
+        ),
+        findsNWidgets(2),
+      );
+      startGate = Completer<void>();
+      await tester.tap(steamButton);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(status.busy, isTrue);
+      expect(tester.widget<IconButton>(steamButton).onPressed, isNull);
+      startGate.complete();
+      await tester.runAsync(() async {
+        for (var i = 0; i < 100 && status.busy; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(starts, 1);
+      expect(restarts, 0);
+      expect(
+        tester.widget<SteamLogo>(steamImage).color,
+        colors(tester).success,
+      );
+      expect(
+        tester.widget<IconButton>(steamButton).tooltip,
+        contains('Click to restart'),
+      );
+      await tester.tap(steamButton);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.runAsync(() async {
+        for (var i = 0; i < 100 && status.busy; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(starts, 1);
+      expect(restarts, 1);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      status.dispose();
+      settings.dispose();
+      await tester.runAsync(() => temporary.delete(recursive: true));
+    }
+  });
 }

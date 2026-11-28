@@ -41,6 +41,19 @@ class SteamExtractionResult {
   final List<String> warnings;
 }
 
+class SteamCustomStatus {
+  const SteamCustomStatus({required this.appId, required this.text});
+  final int appId;
+  final String text;
+}
+
+class SteamCustomStatusException implements Exception {
+  const SteamCustomStatusException(this.code);
+  final String code;
+  @override
+  String toString() => 'SteamCustomStatusException($code)';
+}
+
 class SteamProtocolService extends ChangeNotifier {
   SteamProtocolService({
     required this.paths,
@@ -96,9 +109,13 @@ class SteamProtocolService extends ChangeNotifier {
   String? _accountName;
   bool _authenticating = false;
   bool _disposed = false;
+  SteamCustomStatus? _customStatus;
 
   bool get isLoggedOn => _account.isLoggedOn;
   bool get isAuthenticating => _authenticating;
+  SteamCustomStatus? get customStatus => _customStatus;
+  bool get isPlayingBlocked => _account.isPlayingBlocked;
+  int get playingAppId => _account.playingAppId;
   String? get currentAccountName => isLoggedOn ? _accountName : null;
   String? get savedAccountName {
     final name = settings.get<String>('steamAccountName', '');
@@ -109,7 +126,69 @@ class SteamProtocolService extends ChangeNotifier {
       settings.get<String>('steamSession', '').isNotEmpty;
 
   void _changed() {
+    if (!_account.isLoggedOn || _account.isPlayingBlocked) {
+      if (_customStatus != null &&
+          _account.isLoggedOn &&
+          _account.isPlayingBlocked &&
+          _account.isConnected) {
+        // Revoke our requested games list as well as its UI state, so an
+        // occupied playing slot becoming free cannot resume this broadcast.
+        _account.send(5410, ProtoWriter());
+      }
+      _customStatus = null;
+    }
     if (!_disposed) notifyListeners();
+  }
+
+  /// Connects only when explicitly requested by the user. The returned account
+  /// must be shown before [setCustomStatus] broadcasts anything.
+  Future<bool> prepareCustomStatus() async {
+    if (isLoggedOn) return true;
+    if (await restoreLocalSession()) return true;
+    if (!hasSavedSession) return false;
+    await restoreSession();
+    return isLoggedOn;
+  }
+
+  /// Publishes this CM session's games list without taking another session's
+  /// playing slot or changing the user's persona/online state.
+  Future<void> setCustomStatus({
+    required int appId,
+    required String text,
+  }) async {
+    if (!isLoggedOn) {
+      throw const SteamCustomStatusException('notConnected');
+    }
+    if (isPlayingBlocked) {
+      throw const SteamCustomStatusException('playingElsewhere');
+    }
+    if (appId < 0 || appId > 0xffffff) {
+      throw const SteamCustomStatusException('invalidAppId');
+    }
+    final display = text.trim();
+    if (display.isEmpty) {
+      throw const SteamCustomStatusException('emptyText');
+    }
+    // node-steam-user's custom-name GamesPlayed representation. The shortcut
+    // game ID is uint64 and must not pass through a signed Dart int.
+    final gameId = appId == 0
+        ? BigInt.parse('15190414816125648896')
+        : BigInt.from(appId);
+    final game = ProtoWriter()
+      ..fixed64(2, gameId)
+      ..string(7, display);
+    _account.send(5410, ProtoWriter()..message(1, game));
+    _customStatus = SteamCustomStatus(appId: appId, text: display);
+    _changed();
+  }
+
+  Future<void> stopCustomStatus() async {
+    if (_customStatus == null) return;
+    if (_account.isLoggedOn && _account.isConnected) {
+      _account.send(5410, ProtoWriter());
+    }
+    _customStatus = null;
+    _changed();
   }
 
   Future<void> loginWithCredentials(
@@ -124,7 +203,10 @@ class SteamProtocolService extends ChangeNotifier {
     _authenticating = true;
     _changed();
     try {
-      if (_account.isLoggedOn) await _account.close();
+      if (_account.isLoggedOn) {
+        await stopCustomStatus();
+        await _account.close();
+      }
       task?.report('Connecting to Steam');
       final challenge = await _auth.beginCredentials(
         username,
@@ -367,6 +449,7 @@ class SteamProtocolService extends ChangeNotifier {
   }
 
   Future<void> logOff({bool forget = true}) async {
+    await stopCustomStatus();
     await _account.close();
     _accountName = null;
     if (forget) {
@@ -685,6 +768,7 @@ class SteamProtocolService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _customStatus = null;
     unawaited(_account.close());
     unawaited(_anonymous.close());
     if (_ownsHttp) _http.close();

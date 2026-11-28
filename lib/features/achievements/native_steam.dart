@@ -166,8 +166,11 @@ class NativeSteam {
                     unlockTime.value * 1000,
                     isUtc: true,
                   ),
-            iconUrl: _icon(display['icon']),
-            lockedIconUrl: _icon(display['icon_gray']),
+            iconUrl: BinaryStatsSchema.iconUrl(appId, display['icon']),
+            lockedIconUrl: BinaryStatsSchema.iconUrl(
+              appId,
+              display['icon_gray'],
+            ),
           ),
         );
       }
@@ -248,11 +251,6 @@ class NativeSteam {
   }
 
   num? _number(dynamic value) => value is num ? value : num.tryParse('$value');
-  String? _icon(dynamic value) {
-    if (value is! String || value.isEmpty) return null;
-    if (value.startsWith('https://')) return value;
-    return 'https://cdn.fastly.steamstatic.com/steamcommunity/public/images/apps/$appId/$value';
-  }
 
   Future<void> save(
     Map<String, bool> achievements,

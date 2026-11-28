@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/steam_client_status.dart';
 import '../features/cloud/cloud_models.dart';
 import '../features/kernel/kernel_models.dart';
 import '../ui/localization.dart';
+import '../ui/steam_logo.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
 
@@ -92,6 +94,7 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
       cloudReading: _cloudReading,
       kernelReadFailed: _kernelReadFailed,
       cloudReadFailed: _cloudReadFailed,
+      steamStatus: widget.services.steamStatus,
     ),
   );
 }
@@ -105,11 +108,13 @@ class KernelPluginStatusIndicator extends StatelessWidget {
     this.cloudReading = false,
     this.kernelReadFailed = false,
     this.cloudReadFailed = false,
+    this.steamStatus,
   });
 
   final KernelInstallation kernel;
   final CloudStatus cloud;
   final bool kernelReading, cloudReading, kernelReadFailed, cloudReadFailed;
+  final SteamClientStatus? steamStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -189,8 +194,65 @@ class KernelPluginStatusIndicator extends StatelessWidget {
               color: cloudColor,
             ),
           ),
+          if (steamStatus case final status?)
+            SteamClientStatusButton(status: status),
         ],
       ),
     );
   }
+}
+
+class SteamClientStatusButton extends StatelessWidget {
+  const SteamClientStatusButton({super.key, required this.status});
+
+  final SteamClientStatus status;
+
+  Future<void> _activate(BuildContext context) async {
+    try {
+      await status.activate();
+    } catch (error) {
+      if (context.mounted) ui.showAppError(context, error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: status,
+    builder: (context, _) {
+      final texts = context.l10n;
+      final colors = Theme.of(context).colorScheme;
+      final color = status.running == null
+          ? colors.onSurfaceVariant
+          : status.running!
+          ? colors.success
+          : colors.error;
+      final tooltip = [
+        if (status.busy)
+          texts.captionSteamBusy
+        else if (status.error != null)
+          texts.captionSteamStatusFailed
+        else if (status.running == null)
+          texts.captionStatusChecking
+        else if (status.running!)
+          texts.captionSteamRunning
+        else
+          texts.captionSteamStopped,
+      ].join('\n');
+      return SizedBox(
+        width: 26,
+        height: 26,
+        child: IconButton(
+          key: const ValueKey('caption-steam-status'),
+          tooltip: tooltip,
+          padding: const EdgeInsets.all(4),
+          constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+          onPressed: status.busy ? null : () => _activate(context),
+          icon: SteamLogo(
+            key: const ValueKey('caption-steam-status-icon'),
+            color: color,
+          ),
+        ),
+      );
+    },
+  );
 }

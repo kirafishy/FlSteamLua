@@ -53,6 +53,7 @@ export 'palette.dart';
 export 'page_progress.dart';
 export 'page_transition.dart';
 export 'popup.dart';
+export 'qr_code.dart';
 export 'pop_scope.dart';
 export 'record.dart';
 export 'release_notes.dart';

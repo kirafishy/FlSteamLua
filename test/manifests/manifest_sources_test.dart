@@ -47,8 +47,11 @@ class _FixtureRunner implements ManifestScriptRunner {
     required Map<String, Object?> params,
     required ManifestRequestHandler request,
     required void Function(String) log,
+    Map<String, Object?> environment = const {},
     TaskContext? task,
-  }) => action(params, request, log);
+  }) => function == 'authorization'
+      ? Future.value(<String, dynamic>{'authorized': false})
+      : action(params, request, log);
 }
 
 Future<String> _loadScript(String path) => File(path).readAsString();

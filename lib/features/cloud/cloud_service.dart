@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/app_paths.dart';
+import '../../core/directory_rename.dart';
 import '../../core/download_manager.dart';
 import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
@@ -1388,11 +1389,15 @@ class CloudService extends ChangeNotifier {
       }
       for (final (stage, destination, previous) in staged) {
         context?.checkCancelled();
-        if (previous != null) await destination.rename(previous.path);
+        if (previous != null) {
+          await renameDirectoryWithRetry(destination, previous.path);
+        }
         try {
-          await stage.rename(destination.path);
+          await renameDirectoryWithRetry(stage, destination.path);
         } catch (_) {
-          if (previous != null) await previous.rename(destination.path);
+          if (previous != null) {
+            await renameDirectoryWithRetry(previous, destination.path);
+          }
           rethrow;
         }
         promoted.add((destination, previous));
@@ -1400,7 +1405,9 @@ class CloudService extends ChangeNotifier {
     } catch (_) {
       for (final (destination, previous) in promoted.reversed) {
         await destination.delete(recursive: true);
-        if (previous != null) await previous.rename(destination.path);
+        if (previous != null) {
+          await renameDirectoryWithRetry(previous, destination.path);
+        }
       }
       if (remoteChanges.isNotEmpty) {
         await _rollbackRemoteChanges(backup.target!, rollback, remoteChanges);

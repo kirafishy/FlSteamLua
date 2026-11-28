@@ -9,6 +9,224 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get kernelResidualKeySteam => 'KeySteamTool / MoeGhost';
+
+  @override
+  String get kernelResidualKeySteamDescription =>
+      'The wsock32.dll injection entry in the Steam directory (KeySteamTool / MoeGhost) conflicts with this kernel.';
+
+  @override
+  String get shortcutIconRefreshCache => 'Refresh icon cache';
+
+  @override
+  String get shortcutIconCacheRefreshed =>
+      'Windows was asked to refresh its icon cache';
+
+  @override
+  String get shortcutIconInvalidSource => 'Choose an existing local folder.';
+
+  @override
+  String get shortcutIconMetadataMissing =>
+      'Steam did not provide a valid game icon.';
+
+  @override
+  String get shortcutIconChanged => 'The shortcut changed. Scan again.';
+
+  @override
+  String get shortcutIconInvalidSteamPath =>
+      'Set a valid Steam installation directory first.';
+
+  @override
+  String get shortcutIconTitle => 'Repair blank icons';
+
+  @override
+  String get shortcutIconDescription =>
+      'Scan shortcuts and restore missing game icons';
+
+  @override
+  String get shortcutIconChooseFolder => 'Choose scan folder';
+
+  @override
+  String get shortcutIconScan => 'Scan shortcuts';
+
+  @override
+  String get shortcutIconRepair => 'Repair selected icons';
+
+  @override
+  String get shortcutIconInitial => 'Scan a folder for Steam shortcuts';
+
+  @override
+  String get shortcutIconNoIssues => 'No shortcuts need repair';
+
+  @override
+  String get shortcutIconMissing => 'Missing icon';
+
+  @override
+  String get shortcutIconInvalid => 'Invalid icon';
+
+  @override
+  String shortcutIconSummary(String count, String skipped) {
+    return '$count to repair · $skipped skipped';
+  }
+
+  @override
+  String shortcutIconComplete(String count, String failed) {
+    return 'Repaired $count; failed $failed';
+  }
+
+  @override
+  String get shortcutIconRefreshFailed =>
+      'Icons were saved, but the system icon cache could not be refreshed';
+
+  @override
+  String get customStatusTitle => 'Custom status';
+
+  @override
+  String get customStatusDescription =>
+      'Show a custom game status in the Steam friends list';
+
+  @override
+  String get customStatusConnect => 'Connect Steam account';
+
+  @override
+  String get customStatusNonSteam => 'Non-Steam game';
+
+  @override
+  String get customStatusOwnedApp => 'Owned game';
+
+  @override
+  String get customStatusDisplayText => 'Display text';
+
+  @override
+  String get customStatusMode => 'Status type';
+
+  @override
+  String get customStatusStart => 'Start status';
+
+  @override
+  String get customStatusUpdate => 'Update status';
+
+  @override
+  String get customStatusStop => 'Stop status';
+
+  @override
+  String get customStatusActive => 'Active';
+
+  @override
+  String get customStatusInactive => 'Inactive';
+
+  @override
+  String get customStatusConnectFirst => 'Connect an account first';
+
+  @override
+  String get customStatusSaveDraft => 'Save draft';
+
+  @override
+  String get customStatusDraftSaved => 'Draft saved';
+
+  @override
+  String get customStatusStarted => 'Status sent';
+
+  @override
+  String get customStatusStopped => 'Custom status stopped';
+
+  @override
+  String get customStatusHint =>
+      'Status stays active after this panel closes and stops when the app exits. Drafts are not started automatically.';
+
+  @override
+  String get customStatusInvalidApp => 'Enter a valid AppID';
+
+  @override
+  String get customStatusTextRequired => 'Enter display text';
+
+  @override
+  String get customStatusPlayingElsewhere =>
+      'This account is playing in another session. End that game first.';
+
+  @override
+  String get customStatusLoginRequired =>
+      'No usable Steam session was found. Sign in to the Steam client first.';
+
+  @override
+  String get achievementOfflineReadOnly =>
+      'This item cannot be edited offline. Switch to online mode.';
+
+  @override
+  String get captionSteamRunning => 'Steam is running. Click to restart';
+
+  @override
+  String get captionSteamStopped => 'Steam is not running. Click to start';
+
+  @override
+  String get captionSteamBusy => 'Working on Steam…';
+
+  @override
+  String get captionSteamStatusFailed => 'Could not read Steam process status';
+
+  @override
+  String get achievementOfflineMode => 'Offline editing';
+
+  @override
+  String get achievementOnlineMode => 'Online editing';
+
+  @override
+  String get achievementOfflineSaved =>
+      'Local achievement files saved. Steam can read these changes after restarting.';
+
+  @override
+  String get achievementSaveLocal => 'Save locally';
+
+  @override
+  String get achievementOfflineSaveHint =>
+      'Updates the selected account\'s local achievement file, which Steam reads after restarting.';
+
+  @override
+  String get achievementUnknownState => 'State unknown';
+
+  @override
+  String get achievementUnknownValue => 'Value unknown';
+
+  @override
+  String get achievementOfflineLoadHint =>
+      'Select a local Steam account. This game\'s achievement definitions are required; a missing state file is created only when you save.';
+
+  @override
+  String get achievementSwitchDiscardHint =>
+      'Switching games, edit modes or accounts discards unsaved achievement, time and statistic changes.';
+
+  @override
+  String get achievementEditTime => 'Edit unlock time';
+
+  @override
+  String get achievementUnlockTime => 'Unlock time';
+
+  @override
+  String get achievementDate => 'Date';
+
+  @override
+  String get achievementTime => 'Time';
+
+  @override
+  String get achievementTimeFormatHint =>
+      'Enter local time as YYYY-MM-DD and HH:mm:ss.';
+
+  @override
+  String get achievementInvalidTime => 'Enter a valid local date and time.';
+
+  @override
+  String get achievementClearTime => 'Clear time';
+
+  @override
+  String get achievementNoTime => 'Time not recorded';
+
+  @override
+  String get achievementDateFormat => 'YYYY-MM-DD';
+
+  @override
+  String get achievementTimeFormat => 'HH:mm:ss';
+
+  @override
   String get captionStatusChecking => 'Checking components';
 
   @override
@@ -7070,4 +7288,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchFilesInspectFailed => 'Could not inspect patch files';
+
+  @override
+  String get sourceEnterVerificationCode =>
+      'Enter the verification code first.';
+
+  @override
+  String get sourceAuthorizationSucceeded => 'Content source authorized.';
+
+  @override
+  String get sourceRefreshVerification => 'Refresh verification code link';
+
+  @override
+  String get sourceAuthorized => 'Authorized';
+
+  @override
+  String get sourceAuthorizationRequired => 'Authorization required';
+
+  @override
+  String sourceAuthorizationExpiresAt(String time) {
+    return 'Expires at $time';
+  }
+
+  @override
+  String get sourceVerificationHint =>
+      'Scan the code to get a verification code, then enter it below. If it expires, refresh the link and get a new code.';
+
+  @override
+  String get sourceOpenVerification => 'Open verification link';
+
+  @override
+  String get sourceVerificationCode => 'Verification code';
+
+  @override
+  String get sourceVerificationCodeHint => 'Enter or paste the code';
+
+  @override
+  String get sourceVerificationUnavailable =>
+      'Could not load the verification link';
 }

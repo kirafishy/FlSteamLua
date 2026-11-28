@@ -101,6 +101,7 @@ const _tomlTargets = [
   ('ipc', 'steamclient'),
 ];
 const _foreignKernelFiles = {
+  'wsock32.dll': 'KeySteamTool / MoeGhost',
   'hid.dll': 'SteamTools',
   'zlib1.dll': 'SteamTools',
   'user32.dll': 'TB/BIAO',
@@ -1197,7 +1198,26 @@ class KernelService extends ChangeNotifier {
         'Switch to ${package.displayName}',
         includeForeignKernels: installMode == KernelInstallMode.steamDirectory,
       );
+      KernelResidualCleanupPlan? keySteamCleanup;
       try {
+        if (installMode == KernelInstallMode.dedicatedDirectory &&
+            await FileSystemEntity.type(
+                  p.join(steam, 'wsock32.dll'),
+                  followLinks: false,
+                ) ==
+                FileSystemEntityType.file) {
+          final scan = await scanResiduals(context: context);
+          keySteamCleanup = createResidualCleanupPlan(
+            scan.items
+                .where((item) => item.relativePath == 'wsock32.dll')
+                .map((item) => item.id),
+          );
+          final cleanup = await _executeResidualCleanup(
+            keySteamCleanup,
+            context: context,
+          );
+          if (!cleanup.success) throw StateError(cleanup.message);
+        }
         context?.report('Installing ${package.displayName}');
         for (final name in await _existingManaged(install)) {
           context?.checkCancelled();
@@ -1224,13 +1244,39 @@ class KernelService extends ChangeNotifier {
           backupId: backup.id,
         );
       } catch (error) {
-        var restored = false;
+        var restored = true;
         Object? restoreError;
         try {
           await _applyBackup(install, backup);
-          restored = true;
         } catch (error) {
+          restored = false;
           restoreError = error;
+        }
+        if (keySteamCleanup != null &&
+            await FileSystemEntity.type(
+                  p.join(steam, 'wsock32.dll'),
+                  followLinks: false,
+                ) ==
+                FileSystemEntityType.notFound &&
+            await File(
+              p.join(keySteamCleanup.backupRoot, 'recovery.json'),
+            ).exists()) {
+          try {
+            final recovery = (await recoveryBackups())
+                .where(
+                  (item) => p.equals(item.path, keySteamCleanup!.backupRoot),
+                )
+                .firstOrNull;
+            if (recovery == null) {
+              throw StateError(
+                localizationsFor(settings.language).kernelRecoveryInvalidBackup,
+              );
+            }
+            await _restoreRecovery(await previewRecovery(recovery));
+          } catch (error) {
+            restored = false;
+            restoreError = error;
+          }
         }
         await _detectInstalled();
         _backups = await _readBackups();
@@ -1483,6 +1529,13 @@ class KernelService extends ChangeNotifier {
           canClean: false,
         ),
         (
+          name: 'wsock32.dll',
+          category: KernelResidualCategory.keySteam,
+          severity: KernelResidualSeverity.high,
+          description: 'KeySteamTool / MoeGhost',
+          canClean: true,
+        ),
+        (
           name: 'hid.dll',
           category: KernelResidualCategory.steamTools,
           severity: KernelResidualSeverity.high,
@@ -1639,7 +1692,11 @@ class KernelService extends ChangeNotifier {
         p.join(root, file.name),
         category: file.category,
         severity: file.severity,
-        description: file.description,
+        description: file.category == KernelResidualCategory.keySteam
+            ? localizationsFor(
+                settings.language,
+              ).kernelResidualKeySteamDescription
+            : file.description,
         canClean: file.canClean,
         directory: false,
       );
@@ -1736,7 +1793,12 @@ class KernelService extends ChangeNotifier {
   Future<KernelResidualCleanupResult> executeResidualCleanup(
     KernelResidualCleanupPlan plan, {
     TaskContext? context,
-  }) async => _exclusive(() async {
+  }) => _exclusive(() => _executeResidualCleanup(plan, context: context));
+
+  Future<KernelResidualCleanupResult> _executeResidualCleanup(
+    KernelResidualCleanupPlan plan, {
+    TaskContext? context,
+  }) async {
     final steam = await _requireStoppedSteam();
     final root = p.normalize(p.absolute(steam));
     if (plan.isEmpty) {
@@ -1868,7 +1930,7 @@ class KernelService extends ChangeNotifier {
     _lastResidualItems.removeWhere((id, _) => removedIds.contains(id));
     notifyListeners();
     return result;
-  });
+  }
 
   Future<List<TomlFetchResult>> fetchTomlFiles({
     TaskContext? context,

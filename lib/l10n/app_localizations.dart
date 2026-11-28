@@ -98,6 +98,402 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @kernelResidualKeySteam.
+  ///
+  /// In en, this message translates to:
+  /// **'KeySteamTool / MoeGhost'**
+  String get kernelResidualKeySteam;
+
+  /// No description provided for @kernelResidualKeySteamDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The wsock32.dll injection entry in the Steam directory (KeySteamTool / MoeGhost) conflicts with this kernel.'**
+  String get kernelResidualKeySteamDescription;
+
+  /// No description provided for @shortcutIconRefreshCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh icon cache'**
+  String get shortcutIconRefreshCache;
+
+  /// No description provided for @shortcutIconCacheRefreshed.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows was asked to refresh its icon cache'**
+  String get shortcutIconCacheRefreshed;
+
+  /// No description provided for @shortcutIconInvalidSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an existing local folder.'**
+  String get shortcutIconInvalidSource;
+
+  /// No description provided for @shortcutIconMetadataMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam did not provide a valid game icon.'**
+  String get shortcutIconMetadataMissing;
+
+  /// No description provided for @shortcutIconChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The shortcut changed. Scan again.'**
+  String get shortcutIconChanged;
+
+  /// No description provided for @shortcutIconInvalidSteamPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a valid Steam installation directory first.'**
+  String get shortcutIconInvalidSteamPath;
+
+  /// No description provided for @shortcutIconTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair blank icons'**
+  String get shortcutIconTitle;
+
+  /// No description provided for @shortcutIconDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan shortcuts and restore missing game icons'**
+  String get shortcutIconDescription;
+
+  /// No description provided for @shortcutIconChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose scan folder'**
+  String get shortcutIconChooseFolder;
+
+  /// No description provided for @shortcutIconScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan shortcuts'**
+  String get shortcutIconScan;
+
+  /// No description provided for @shortcutIconRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair selected icons'**
+  String get shortcutIconRepair;
+
+  /// No description provided for @shortcutIconInitial.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a folder for Steam shortcuts'**
+  String get shortcutIconInitial;
+
+  /// No description provided for @shortcutIconNoIssues.
+  ///
+  /// In en, this message translates to:
+  /// **'No shortcuts need repair'**
+  String get shortcutIconNoIssues;
+
+  /// No description provided for @shortcutIconMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing icon'**
+  String get shortcutIconMissing;
+
+  /// No description provided for @shortcutIconInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid icon'**
+  String get shortcutIconInvalid;
+
+  /// No description provided for @shortcutIconSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to repair · {skipped} skipped'**
+  String shortcutIconSummary(String count, String skipped);
+
+  /// No description provided for @shortcutIconComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Repaired {count}; failed {failed}'**
+  String shortcutIconComplete(String count, String failed);
+
+  /// No description provided for @shortcutIconRefreshFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Icons were saved, but the system icon cache could not be refreshed'**
+  String get shortcutIconRefreshFailed;
+
+  /// No description provided for @customStatusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom status'**
+  String get customStatusTitle;
+
+  /// No description provided for @customStatusDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Show a custom game status in the Steam friends list'**
+  String get customStatusDescription;
+
+  /// No description provided for @customStatusConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect Steam account'**
+  String get customStatusConnect;
+
+  /// No description provided for @customStatusNonSteam.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-Steam game'**
+  String get customStatusNonSteam;
+
+  /// No description provided for @customStatusOwnedApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Owned game'**
+  String get customStatusOwnedApp;
+
+  /// No description provided for @customStatusDisplayText.
+  ///
+  /// In en, this message translates to:
+  /// **'Display text'**
+  String get customStatusDisplayText;
+
+  /// No description provided for @customStatusMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Status type'**
+  String get customStatusMode;
+
+  /// No description provided for @customStatusStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start status'**
+  String get customStatusStart;
+
+  /// No description provided for @customStatusUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update status'**
+  String get customStatusUpdate;
+
+  /// No description provided for @customStatusStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop status'**
+  String get customStatusStop;
+
+  /// No description provided for @customStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get customStatusActive;
+
+  /// No description provided for @customStatusInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive'**
+  String get customStatusInactive;
+
+  /// No description provided for @customStatusConnectFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an account first'**
+  String get customStatusConnectFirst;
+
+  /// No description provided for @customStatusSaveDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Save draft'**
+  String get customStatusSaveDraft;
+
+  /// No description provided for @customStatusDraftSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft saved'**
+  String get customStatusDraftSaved;
+
+  /// No description provided for @customStatusStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Status sent'**
+  String get customStatusStarted;
+
+  /// No description provided for @customStatusStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom status stopped'**
+  String get customStatusStopped;
+
+  /// No description provided for @customStatusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Status stays active after this panel closes and stops when the app exits. Drafts are not started automatically.'**
+  String get customStatusHint;
+
+  /// No description provided for @customStatusInvalidApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid AppID'**
+  String get customStatusInvalidApp;
+
+  /// No description provided for @customStatusTextRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter display text'**
+  String get customStatusTextRequired;
+
+  /// No description provided for @customStatusPlayingElsewhere.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is playing in another session. End that game first.'**
+  String get customStatusPlayingElsewhere;
+
+  /// No description provided for @customStatusLoginRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'No usable Steam session was found. Sign in to the Steam client first.'**
+  String get customStatusLoginRequired;
+
+  /// No description provided for @achievementOfflineReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This item cannot be edited offline. Switch to online mode.'**
+  String get achievementOfflineReadOnly;
+
+  /// No description provided for @captionSteamRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam is running. Click to restart'**
+  String get captionSteamRunning;
+
+  /// No description provided for @captionSteamStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam is not running. Click to start'**
+  String get captionSteamStopped;
+
+  /// No description provided for @captionSteamBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Working on Steam…'**
+  String get captionSteamBusy;
+
+  /// No description provided for @captionSteamStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read Steam process status'**
+  String get captionSteamStatusFailed;
+
+  /// No description provided for @achievementOfflineMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline editing'**
+  String get achievementOfflineMode;
+
+  /// No description provided for @achievementOnlineMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Online editing'**
+  String get achievementOnlineMode;
+
+  /// No description provided for @achievementOfflineSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Local achievement files saved. Steam can read these changes after restarting.'**
+  String get achievementOfflineSaved;
+
+  /// No description provided for @achievementSaveLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Save locally'**
+  String get achievementSaveLocal;
+
+  /// No description provided for @achievementOfflineSaveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates the selected account\'s local achievement file, which Steam reads after restarting.'**
+  String get achievementOfflineSaveHint;
+
+  /// No description provided for @achievementUnknownState.
+  ///
+  /// In en, this message translates to:
+  /// **'State unknown'**
+  String get achievementUnknownState;
+
+  /// No description provided for @achievementUnknownValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Value unknown'**
+  String get achievementUnknownValue;
+
+  /// No description provided for @achievementOfflineLoadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a local Steam account. This game\'s achievement definitions are required; a missing state file is created only when you save.'**
+  String get achievementOfflineLoadHint;
+
+  /// No description provided for @achievementSwitchDiscardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching games, edit modes or accounts discards unsaved achievement, time and statistic changes.'**
+  String get achievementSwitchDiscardHint;
+
+  /// No description provided for @achievementEditTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit unlock time'**
+  String get achievementEditTime;
+
+  /// No description provided for @achievementUnlockTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock time'**
+  String get achievementUnlockTime;
+
+  /// No description provided for @achievementDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get achievementDate;
+
+  /// No description provided for @achievementTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get achievementTime;
+
+  /// No description provided for @achievementTimeFormatHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter local time as YYYY-MM-DD and HH:mm:ss.'**
+  String get achievementTimeFormatHint;
+
+  /// No description provided for @achievementInvalidTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid local date and time.'**
+  String get achievementInvalidTime;
+
+  /// No description provided for @achievementClearTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear time'**
+  String get achievementClearTime;
+
+  /// No description provided for @achievementNoTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time not recorded'**
+  String get achievementNoTime;
+
+  /// No description provided for @achievementDateFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD'**
+  String get achievementDateFormat;
+
+  /// No description provided for @achievementTimeFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'HH:mm:ss'**
+  String get achievementTimeFormat;
+
   /// No description provided for @captionStatusChecking.
   ///
   /// In en, this message translates to:
@@ -12592,6 +12988,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not inspect patch files'**
   String get patchFilesInspectFailed;
+
+  /// No description provided for @sourceEnterVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the verification code first.'**
+  String get sourceEnterVerificationCode;
+
+  /// No description provided for @sourceAuthorizationSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Content source authorized.'**
+  String get sourceAuthorizationSucceeded;
+
+  /// No description provided for @sourceRefreshVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh verification code link'**
+  String get sourceRefreshVerification;
+
+  /// No description provided for @sourceAuthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorized'**
+  String get sourceAuthorized;
+
+  /// No description provided for @sourceAuthorizationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization required'**
+  String get sourceAuthorizationRequired;
+
+  /// No description provided for @sourceAuthorizationExpiresAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires at {time}'**
+  String sourceAuthorizationExpiresAt(String time);
+
+  /// No description provided for @sourceVerificationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan the code to get a verification code, then enter it below. If it expires, refresh the link and get a new code.'**
+  String get sourceVerificationHint;
+
+  /// No description provided for @sourceOpenVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Open verification link'**
+  String get sourceOpenVerification;
+
+  /// No description provided for @sourceVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get sourceVerificationCode;
+
+  /// No description provided for @sourceVerificationCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter or paste the code'**
+  String get sourceVerificationCodeHint;
+
+  /// No description provided for @sourceVerificationUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the verification link'**
+  String get sourceVerificationUnavailable;
 }
 
 class _AppLocalizationsDelegate

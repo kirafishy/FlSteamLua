@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_models.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/achievements/worker_session.dart';
+import 'package:fl_steam_lua/features/achievements/local_achievement_session.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeWorker implements AchievementWorkerSession {
@@ -145,4 +151,218 @@ void main() {
       expect(service.game, isNull);
     },
   );
+
+  test('online mode rejects manual unlock time changes', () async {
+    await service.load(firstGame, steamPath: 'test');
+    service.setAchievement('first', true);
+    expect(
+      () => service.setAchievementTime('first', DateTime.utc(2025)),
+      throwsStateError,
+    );
+    expect(workers.single.saves, 0);
+  });
+
+  group('offline editing', () {
+    late Directory directory;
+    late File cache;
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('achievement-service-');
+      final stats = await Directory(
+        '${directory.path}/appcache/stats',
+      ).create(recursive: true);
+      await File('${stats.path}/UserGameStatsSchema_10.bin').writeAsBytes([
+        ..._object(
+          '10',
+          _object(
+            'stats',
+            _object('5', [
+              ..._string('type', 'ACHIEVEMENTS'),
+              ..._object(
+                'bits',
+                _object('0', [
+                  ..._string('name', 'first'),
+                  ..._object(
+                    'display',
+                    _object('name', [
+                      ..._string('english', 'First'),
+                      ..._string('schinese', '首个成就'),
+                    ]),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+        8,
+      ]);
+      cache = File('${stats.path}/UserGameStats_42_10.bin');
+      await cache.writeAsBytes(_cacheBytes(mask: 1));
+      service.dispose();
+      service = AchievementService(
+        sessionFactory: (appId, path) async {
+          final worker = FakeWorker(appId);
+          workers.add(worker);
+          return worker;
+        },
+        accountReader: () async => const [
+          SteamLocalAccount(
+            steamId: '76561197960265771',
+            accountName: 'second',
+            personaName: 'Second',
+          ),
+          SteamLocalAccount(
+            steamId: '76561197960265770',
+            accountName: 'first',
+            personaName: 'First',
+            mostRecent: true,
+          ),
+        ],
+      );
+    });
+    tearDown(() async => directory.delete(recursive: true));
+
+    Future<void> load({String? accountId}) => service.load(
+      firstGame,
+      steamPath: directory.path,
+      mode: AchievementEditMode.offline,
+      accountId: accountId,
+      language: 'schinese',
+    );
+
+    test(
+      'switch closes online worker and offline save keeps account and locale',
+      () async {
+        await service.load(firstGame, steamPath: directory.path);
+        await load();
+        expect(workers.single.closed, isTrue);
+        expect(service.accountId, '42');
+        expect(service.data!.achievements.single.name, '首个成就');
+        service.setAchievement('first', false);
+        await service.save();
+        await service.reload();
+        expect(service.mode, AchievementEditMode.offline);
+        expect(service.accountId, '42');
+        expect(service.data!.achievements.single.name, '首个成就');
+        expect(service.data!.achievements.single.achieved, isFalse);
+        expect(workers.single.saves, 0);
+        await service.load(
+          firstGame,
+          steamPath: directory.path,
+          mode: AchievementEditMode.online,
+        );
+        expect(workers, hasLength(2));
+      },
+    );
+
+    test(
+      'time-only changes survive same-state batch actions and save',
+      () async {
+        await load();
+        final time = DateTime.utc(2040, 2, 3, 4, 5, 6);
+        service.setAchievementTime('first', time);
+        service.setAchievement('first', true);
+        expect(service.changeCount, 1);
+        expect(service.pending, isEmpty);
+        expect(service.pendingTimes, {'first': time});
+        await service.save();
+        expect(service.data!.achievements.single.unlockedAt, time);
+        expect(service.hasChanges, isFalse);
+        service.setAchievementTime('first', null);
+        await service.save();
+        expect(service.data!.achievements.single.unlockedAt, isNull);
+        expect(service.data!.achievements.single.achieved, isTrue);
+      },
+    );
+
+    test(
+      'new unlock records a second-precision time and confirms successfully',
+      () async {
+        await cache.writeAsBytes(_cacheBytes(mask: 0));
+        await load();
+        service.setAchievement('first', true);
+        final time = service.pendingTimes['first']!;
+        expect(time.millisecond, 0);
+        expect(service.changeCount, 1);
+        await service.save();
+        expect(service.data!.achievements.single.unlockedAt, time);
+        expect(service.hasChanges, isFalse);
+      },
+    );
+
+    test('unknown explicit lock creates only chosen account on save', () async {
+      final original = await cache.readAsBytes();
+      await load(accountId: '43');
+      final other = File('${cache.parent.path}/UserGameStats_43_10.bin');
+      expect(service.data!.achievements.single.stateKnown, isFalse);
+      expect(await other.exists(), isFalse);
+      service.setAchievement('first', false);
+      expect(service.hasChanges, isTrue);
+      expect(await other.exists(), isFalse);
+      await service.save();
+      expect(service.data!.achievements.single.stateKnown, isTrue);
+      expect(service.data!.achievements.single.achieved, isFalse);
+      expect(await cache.readAsBytes(), original);
+      expect(workers, isEmpty);
+    });
+
+    test(
+      'unknown lock then unlock assigns time and explicit clear is retained',
+      () async {
+        await load(accountId: '43');
+        service.setAchievement('first', false);
+        service.setAchievement('first', true);
+        expect(service.pendingTimes['first'], isNotNull);
+        service.setAchievementTime('first', null);
+        await service.save();
+        expect(service.data!.achievements.single.achieved, isTrue);
+        expect(service.data!.achievements.single.unlockedAt, isNull);
+      },
+    );
+
+    test(
+      'external cache changes reject save and retain the edit draft',
+      () async {
+        await load();
+        service.setAchievement('first', false);
+        final changed = [...await cache.readAsBytes(), 0xaa];
+        await cache.writeAsBytes(changed);
+        await expectLater(
+          service.save(),
+          throwsA(isA<LocalAchievementFilesChanged>()),
+        );
+        expect(service.pending, {'first': false});
+        expect(service.isSaving, isFalse);
+        expect(await cache.readAsBytes(), changed);
+      },
+    );
+  });
 }
+
+List<int> _text(String value) => [...utf8.encode(value), 0];
+List<int> _string(String key, String value) => [
+  1,
+  ..._text(key),
+  ..._text(value),
+];
+List<int> _object(String key, List<int> fields) => [
+  0,
+  ..._text(key),
+  ...fields,
+  8,
+];
+List<int> _integer(String key, int value) => [
+  2,
+  ..._text(key),
+  ...(ByteData(4)..setInt32(0, value, Endian.little)).buffer.asUint8List(),
+];
+List<int> _cacheBytes({required int mask}) => [
+  ..._object('cache', [
+    ..._integer('crc', 0),
+    ..._integer('PendingChanges', 0),
+    ..._object('5', [
+      ..._integer('data', mask),
+      if (mask != 0) ..._object('AchievementTimes', _integer('0', 1700000000)),
+    ]),
+  ]),
+  8,
+];

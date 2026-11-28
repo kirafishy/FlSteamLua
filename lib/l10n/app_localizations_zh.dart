@@ -9,6 +9,210 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get kernelResidualKeySteam => 'KeySteamTool / MoeGhost';
+
+  @override
+  String get kernelResidualKeySteamDescription =>
+      'Steam 目录中的 wsock32.dll 注入入口（KeySteamTool / MoeGhost），会与当前内核冲突。';
+
+  @override
+  String get shortcutIconRefreshCache => '刷新图标缓存';
+
+  @override
+  String get shortcutIconCacheRefreshed => '已请求 Windows 刷新图标缓存';
+
+  @override
+  String get shortcutIconInvalidSource => '请选择存在的本地文件夹。';
+
+  @override
+  String get shortcutIconMetadataMissing => 'Steam 未提供有效的游戏图标。';
+
+  @override
+  String get shortcutIconChanged => '快捷方式已变化，请重新扫描。';
+
+  @override
+  String get shortcutIconInvalidSteamPath => '请先设置有效的 Steam 安装目录。';
+
+  @override
+  String get shortcutIconTitle => '空白图标修复';
+
+  @override
+  String get shortcutIconDescription => '扫描快捷方式并补全缺失的游戏图标';
+
+  @override
+  String get shortcutIconChooseFolder => '选择扫描文件夹';
+
+  @override
+  String get shortcutIconScan => '扫描快捷方式';
+
+  @override
+  String get shortcutIconRepair => '修复所选图标';
+
+  @override
+  String get shortcutIconInitial => '扫描文件夹中的 Steam 快捷方式';
+
+  @override
+  String get shortcutIconNoIssues => '没有需要修复的快捷方式';
+
+  @override
+  String get shortcutIconMissing => '图标缺失';
+
+  @override
+  String get shortcutIconInvalid => '图标无效';
+
+  @override
+  String shortcutIconSummary(String count, String skipped) {
+    return '待修复 $count 项 · 已跳过 $skipped 项';
+  }
+
+  @override
+  String shortcutIconComplete(String count, String failed) {
+    return '已修复 $count 项，失败 $failed 项';
+  }
+
+  @override
+  String get shortcutIconRefreshFailed => '图标已写入，但刷新系统图标缓存失败';
+
+  @override
+  String get customStatusTitle => '自定义状态';
+
+  @override
+  String get customStatusDescription => '在 Steam 好友列表显示自定义游戏状态';
+
+  @override
+  String get customStatusConnect => '连接 Steam 账号';
+
+  @override
+  String get customStatusNonSteam => '非 Steam 游戏';
+
+  @override
+  String get customStatusOwnedApp => '已拥有的游戏';
+
+  @override
+  String get customStatusDisplayText => '显示文本';
+
+  @override
+  String get customStatusMode => '状态类型';
+
+  @override
+  String get customStatusStart => '开始显示';
+
+  @override
+  String get customStatusUpdate => '更新状态';
+
+  @override
+  String get customStatusStop => '停止显示';
+
+  @override
+  String get customStatusActive => '正在显示';
+
+  @override
+  String get customStatusInactive => '未显示';
+
+  @override
+  String get customStatusConnectFirst => '请先连接账号';
+
+  @override
+  String get customStatusSaveDraft => '保存草稿';
+
+  @override
+  String get customStatusDraftSaved => '草稿已保存';
+
+  @override
+  String get customStatusStarted => '状态已发送';
+
+  @override
+  String get customStatusStopped => '已停止显示自定义状态';
+
+  @override
+  String get customStatusHint => '关闭此面板后继续显示，退出软件时停止。草稿不会自动启用。';
+
+  @override
+  String get customStatusInvalidApp => '请输入有效的 AppID';
+
+  @override
+  String get customStatusTextRequired => '请输入显示文本';
+
+  @override
+  String get customStatusPlayingElsewhere => '此账号正在其他会话中运行游戏，请先结束该游戏。';
+
+  @override
+  String get customStatusLoginRequired => '未找到可用的 Steam 登录，请先登录 Steam 客户端。';
+
+  @override
+  String get achievementOfflineReadOnly => '此项不支持离线编辑，请切换在线模式。';
+
+  @override
+  String get captionSteamRunning => 'Steam 正在运行，点击重启';
+
+  @override
+  String get captionSteamStopped => 'Steam 未运行，点击启动';
+
+  @override
+  String get captionSteamBusy => '正在操作 Steam…';
+
+  @override
+  String get captionSteamStatusFailed => '无法读取 Steam 运行状态';
+
+  @override
+  String get achievementOfflineMode => '离线编辑';
+
+  @override
+  String get achievementOnlineMode => '在线编辑';
+
+  @override
+  String get achievementOfflineSaved => '已写入本地成就文件，Steam 重新启动后可读取这些修改。';
+
+  @override
+  String get achievementSaveLocal => '保存到本地';
+
+  @override
+  String get achievementOfflineSaveHint => '将修改所选账号的本地成就文件，Steam 重新启动后读取。';
+
+  @override
+  String get achievementUnknownState => '状态未知';
+
+  @override
+  String get achievementUnknownValue => '数值未知';
+
+  @override
+  String get achievementOfflineLoadHint =>
+      '请选择本地 Steam 账号。需要该游戏的成就定义；缺少状态文件时仅在保存后创建。';
+
+  @override
+  String get achievementSwitchDiscardHint => '切换游戏、编辑模式或账号将丢弃未保存的成就、时间和统计修改。';
+
+  @override
+  String get achievementEditTime => '编辑解锁时间';
+
+  @override
+  String get achievementUnlockTime => '解锁时间';
+
+  @override
+  String get achievementDate => '日期';
+
+  @override
+  String get achievementTime => '时间';
+
+  @override
+  String get achievementTimeFormatHint => '按本地时间填写 YYYY-MM-DD 和 HH:mm:ss。';
+
+  @override
+  String get achievementInvalidTime => '请输入有效的本地日期和时间。';
+
+  @override
+  String get achievementClearTime => '清除时间';
+
+  @override
+  String get achievementNoTime => '未记录时间';
+
+  @override
+  String get achievementDateFormat => 'YYYY-MM-DD';
+
+  @override
+  String get achievementTimeFormat => 'HH:mm:ss';
+
+  @override
   String get captionStatusChecking => '正在检查组件';
 
   @override
@@ -6799,4 +7003,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get patchFilesInspectFailed => '无法检查补丁文件';
+
+  @override
+  String get sourceEnterVerificationCode => '请先输入验证码。';
+
+  @override
+  String get sourceAuthorizationSucceeded => '内容源授权成功。';
+
+  @override
+  String get sourceRefreshVerification => '刷新验证码链接';
+
+  @override
+  String get sourceAuthorized => '已授权';
+
+  @override
+  String get sourceAuthorizationRequired => '需要授权';
+
+  @override
+  String sourceAuthorizationExpiresAt(String time) {
+    return '有效期至 $time';
+  }
+
+  @override
+  String get sourceVerificationHint => '扫码获取验证码后，在下方输入。验证码过期后，请刷新链接并重新获取。';
+
+  @override
+  String get sourceOpenVerification => '打开验证链接';
+
+  @override
+  String get sourceVerificationCode => '验证码';
+
+  @override
+  String get sourceVerificationCodeHint => '输入或粘贴验证码';
+
+  @override
+  String get sourceVerificationUnavailable => '无法加载验证链接';
 }

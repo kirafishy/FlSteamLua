@@ -7,6 +7,7 @@ import '../manifests/manifest_source_service.dart';
 import 'adapters/script_content_source.dart';
 import 'adapters/subscription_content_source.dart';
 import 'content_models.dart';
+import 'content_source_authorization.dart';
 
 export 'content_models.dart';
 
@@ -67,16 +68,18 @@ class ContentSourceRegistry extends ChangeNotifier {
         description: value.description,
         version: value.version,
         builtIn: value.builtIn,
-        enabled: _scriptEnabled(value.id),
-        configurationComplete: value.parameters
-            .where((parameter) => parameter.required && !parameter.isAppId)
-            .every(
-              (parameter) =>
-                  (manifests.configFor(value.id).values[parameter.key] ??
-                          parameter.defaultValue)
-                      .trim()
-                      .isNotEmpty,
-            ),
+        enabled: _sourceEnabled('script:${value.id}'),
+        configurationComplete:
+            (manifests.authorizationFor(value.id)?.authorized ?? true) &&
+            value.parameters
+                .where((parameter) => parameter.required && !parameter.isAppId)
+                .every(
+                  (parameter) =>
+                      (manifests.configFor(value.id).values[parameter.key] ??
+                              parameter.defaultValue)
+                          .trim()
+                          .isNotEmpty,
+                ),
         lastUpdated: _updated['script:${value.id}'],
         lastTestSucceeded:
             _tests['script:${value.id}']?.success ??
@@ -87,10 +90,15 @@ class ContentSourceRegistry extends ChangeNotifier {
       ),
   ];
 
-  bool _scriptEnabled(String id) {
+  bool _sourceEnabled(String id) {
     final disabled = settings.get<List<dynamic>>('disabledContentSources', []);
-    return !disabled.contains('script:$id');
+    return !disabled.contains(id);
   }
+
+  ContentSourceAuthorization? authorizationFor(String id) =>
+      id.startsWith('script:')
+      ? manifests.authorizationFor(_nativeId(id))
+      : null;
 
   ContentSourceDefinition source(String id) => sources.firstWhere(
     (value) => value.id == id,

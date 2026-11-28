@@ -104,7 +104,13 @@ enum KernelInstallMode { steamDirectory, dedicatedDirectory }
 
 enum InjectionEntryState { none, dwmapi, version, bothActive, external }
 
-enum KernelResidualCategory { openSteamTool, steamTools, tbBiao, steamConfig }
+enum KernelResidualCategory {
+  openSteamTool,
+  steamTools,
+  keySteam,
+  tbBiao,
+  steamConfig,
+}
 
 enum KernelResidualSeverity { info, warning, high }
 

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:intl/intl.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../ui/context.dart';
 import '../../ui/ui.dart' as ui;
 import '../network/network_cover_image.dart';
+import '../library/library_service.dart' show SteamLocalAccount;
+import 'achievement_icon.dart';
 import 'achievement_models.dart';
 import 'achievement_service.dart';
 import '../../ui/localization.dart';
@@ -18,6 +22,7 @@ class AchievementsPage extends StatefulWidget {
     required this.settings,
     this.selectedGame,
     this.language = 'zh',
+    this.steamRunningReader,
   });
   final AchievementService service;
   final List<GameEntry> games;
@@ -25,6 +30,7 @@ class AchievementsPage extends StatefulWidget {
   final SettingsStore settings;
   final GameEntry? selectedGame;
   final String language;
+  final Future<bool> Function()? steamRunningReader;
 
   @override
   State<AchievementsPage> createState() => _AchievementsPageState();
@@ -42,11 +48,17 @@ class _AchievementsPageState extends State<AchievementsPage> {
   bool _gameGrid = true;
   bool _editorOpen = false;
   int _segment = 0;
+  late AchievementEditMode _mode = widget.service.mode;
+  String? _accountId;
+  bool _choosingMode = false;
   late final ui.AppBarSearchState _searchState;
 
   @override
   void initState() {
     super.initState();
+    _accountId = widget.service.accountId;
+    _choosingMode =
+        widget.steamRunningReader != null && widget.service.game == null;
     _searchState = ui.AppBarSearchState(
       onSearch: (value) {
         if (!_editorOpen) {
@@ -61,11 +73,35 @@ class _AchievementsPageState extends State<AchievementsPage> {
         setState(() {});
       },
     );
-    if (widget.selectedGame != null) {
-      _editorOpen = true;
+    if (widget.selectedGame != null || widget.steamRunningReader != null) {
+      _editorOpen = widget.selectedGame != null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _load(widget.selectedGame!);
+        if (mounted) _initializeMode();
       });
+    }
+  }
+
+  Future<void> _initializeMode() async {
+    final reader = widget.steamRunningReader;
+    if (reader != null && widget.service.game == null) {
+      setState(() => _choosingMode = true);
+      await _run(() async {
+        final running = await reader();
+        if (mounted) {
+          setState(
+            () => _mode = running
+                ? AchievementEditMode.online
+                : AchievementEditMode.offline,
+          );
+        }
+      });
+      if (!mounted) return;
+      setState(() => _choosingMode = false);
+    }
+    if (widget.selectedGame case final game?) {
+      await _load(game);
+    } else if (mounted) {
+      setState(() => _editorOpen = false);
     }
   }
 
@@ -90,6 +126,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
 
   Future<void> _openGame(GameEntry game) async {
     if (widget.service.game?.appId == game.appId &&
+        widget.service.mode == _mode &&
         widget.service.data != null) {
       setState(() => _editorOpen = true);
       return;
@@ -109,7 +146,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
     }
   }
 
-  Future<void> _load(GameEntry game) async {
+  Future<void> _load(
+    GameEntry game, {
+    AchievementEditMode? mode,
+    String? accountId,
+  }) async {
     final localeText = context.l10n;
     if (widget.service.isLoading || widget.service.isSaving) return;
     if (widget.service.hasChanges) {
@@ -128,15 +169,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
               onPressed: () => Navigator.pop(context, true),
             ),
           ],
-          child: Text(
-            localeText
-                .reloadingOrSwitchingGamesDiscardsUnsavedAchievementAndStatisticChanges,
-          ),
+          child: Text(localeText.achievementSwitchDiscardHint),
         ),
       );
       if (discard != true || !mounted) return;
     }
     setState(() {
+      _mode = mode ?? _mode;
+      _accountId = accountId ?? _accountId;
       _editorOpen = true;
       _filter = 'all';
       _search = '';
@@ -144,14 +184,87 @@ class _AchievementsPageState extends State<AchievementsPage> {
       _achievementSearch.clear();
       _statsSearch.clear();
     });
-    await _run(() => widget.service.load(game, steamPath: widget.steamPath));
+    await _run(
+      () => widget.service.load(
+        game,
+        steamPath: widget.steamPath,
+        mode: _mode,
+        accountId: _accountId,
+        language: widget.language == 'zh' ? 'schinese' : 'english',
+      ),
+    );
+    if (mounted) setState(() => _accountId = widget.service.accountId);
+  }
+
+  String _modeLabel(AchievementEditMode mode) =>
+      mode == AchievementEditMode.offline
+      ? context.l10n.achievementOfflineMode
+      : context.l10n.achievementOnlineMode;
+
+  List<ui.CommonPopupMenuItem> _modeMenu(bool busy) => [
+    for (final mode in AchievementEditMode.values)
+      ui.CommonPopupMenuItem(
+        label: _modeLabel(mode),
+        checked: mode == _mode,
+        onPressed: busy
+            ? null
+            : () {
+                if (mode == _mode) return;
+                final game = widget.service.game ?? widget.selectedGame;
+                if (game != null) {
+                  _load(game, mode: mode);
+                } else {
+                  setState(() => _mode = mode);
+                }
+              },
+      ),
+  ];
+
+  String _idOf(SteamLocalAccount account) =>
+      AchievementService.accountIdOf(account);
+
+  Widget _accountAction(bool busy) {
+    final service = widget.service;
+    final selected = service.accounts
+        .where((item) => _idOf(item) == service.accountId)
+        .firstOrNull;
+    return ui.CommonPopupBox(
+      key: const ValueKey('achievement-account-menu'),
+      targetBuilder: (open) => ui.DashboardIconButton(
+        glyph: ui.AppGlyphs.profiles,
+        tooltip: selected == null
+            ? context.l10n.steamAccount
+            : '${context.l10n.steamAccount} · ${selected.personaName}',
+        onPressed: busy ? null : open,
+      ),
+      popupBuilder: (_) => ui.CommonPopupMenu(
+        items: [
+          if (service.accounts.isEmpty)
+            ui.CommonPopupMenuItem(label: context.l10n.noSteamAccounts),
+          for (final account in service.accounts)
+            ui.CommonPopupMenuItem(
+              label: account.personaName.isEmpty
+                  ? account.accountName
+                  : account.personaName,
+              checked: _idOf(account) == service.accountId,
+              onPressed: () {
+                final game = service.game ?? widget.selectedGame;
+                if (game != null && _idOf(account) != service.accountId) {
+                  _load(game, accountId: _idOf(account));
+                }
+              },
+            ),
+        ],
+      ),
+    );
   }
 
   void _batch(String action) {
     final service = widget.service;
     for (final item in service.data!.achievements) {
       if ((item.permission & 3) != 0) continue;
-      final current = service.pending[item.id] ?? item.achieved;
+      if (action == 'invert' && !service.isAchievementKnown(item)) continue;
+      final current = service.effectiveAchieved(item);
       service.setAchievement(item.id, switch (action) {
         'unlock' => true,
         'lock' => false,
@@ -174,7 +287,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
 
   Widget _gameBrowser(BuildContext context, List<GameEntry> allGames) {
     final service = widget.service;
-    final busy = service.isLoading || service.isSaving;
+    final busy = service.isLoading || service.isSaving || _choosingMode;
     final contentTopPadding = service.hasChanges ? 0.0 : ui.pageContentTopInset;
     final query = _gameSearch.text.trim().toLowerCase();
     final games = allGames.where((game) {
@@ -218,7 +331,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                   context.l10n.continueEditing((service.game!.name).toString()),
                 ),
                 subtitle: Text(
-                  '${service.pending.length + service.pendingStats.length} ${context.l10n.pendingChanges}',
+                  '${service.changeCount} ${context.l10n.pendingChanges}',
                 ),
                 onPressed: busy ? null : () => _openGame(service.game!),
                 trailing: const ui.GlyphIcon(
@@ -315,7 +428,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
   Future<void> _save() async {
     final localeText = context.l10n;
     final service = widget.service;
-    final count = service.pending.length + service.pendingStats.length;
+    final count = service.changeCount;
+    final offline = service.mode == AchievementEditMode.offline;
     final confirmed = await ui.showFlDialog<bool>(
       context: context,
       builder: (context) => ui.CommonDialog(
@@ -326,7 +440,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
             onPressed: () => Navigator.pop(context, false),
           ),
           ui.CommonDialogAction(
-            label: localeText.saveToSteam,
+            label: offline
+                ? localeText.achievementSaveLocal
+                : localeText.saveToSteam,
             onPressed: () => Navigator.pop(context, true),
           ),
         ],
@@ -342,19 +458,30 @@ class _AchievementsPageState extends State<AchievementsPage> {
                   style: ui.AppTextStyle.headline.of(context),
                 ),
                 const SizedBox(height: 16),
+                if (offline) ...[
+                  Text(localeText.achievementOfflineSaveHint),
+                  const SizedBox(height: 12),
+                ],
                 ui.generateGroup([
                   for (final item in service.data!.achievements)
-                    if (service.pending.containsKey(item.id))
+                    if (service.pending.containsKey(item.id) ||
+                        service.pendingTimes.containsKey(item.id))
                       ui.DecorationListItem(
                         leading: ui.GlyphIcon(
-                          service.pending[item.id]!
+                          service.effectiveAchieved(item)
                               ? ui.AppGlyphs.lockOpen
                               : ui.AppGlyphs.lock,
                         ),
                         title: Text(item.name),
-                        subtitle: Text(item.id),
+                        subtitle: Text(
+                          [
+                            item.id,
+                            if (service.pendingTimes.containsKey(item.id))
+                              '${_timeLabel(item.unlockedAt)} → ${_timeLabel(service.effectiveUnlockedAt(item))}',
+                          ].join('\n'),
+                        ),
                         trailing: Text(
-                          service.pending[item.id]!
+                          service.effectiveAchieved(item)
                               ? localeText.unlock
                               : localeText.lock,
                         ),
@@ -366,7 +493,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                         title: Text(stat.name),
                         subtitle: Text(stat.id),
                         trailing: Text(
-                          '${stat.value} → ${service.pendingStats[stat.id]}',
+                          '${stat.valueKnown ? stat.value : localeText.achievementUnknownValue} → ${service.pendingStats[stat.id]}',
                         ),
                       ),
                 ]),
@@ -381,7 +508,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
     if (mounted && saved) {
       ui.showAppSuccess(
         context,
-        localeText.savedAndConfirmedByReadingBackFromSteam,
+        offline
+            ? localeText.achievementOfflineSaved
+            : localeText.savedAndConfirmedByReadingBackFromSteam,
       );
     }
   }
@@ -390,13 +519,123 @@ class _AchievementsPageState extends State<AchievementsPage> {
     final preferred = current ? item.iconUrl : item.lockedIconUrl;
     final alternate = current ? item.lockedIconUrl : item.iconUrl;
     final url = preferred?.isNotEmpty == true ? preferred : alternate;
-    return ui.AppImage(
-      url: url ?? '',
-      width: 48,
-      height: 48,
-      fit: BoxFit.cover,
-      borderRadius: BorderRadius.circular(6),
-      placeholderGlyph: current ? ui.AppGlyphs.star : ui.AppGlyphs.lock,
+    return AchievementIcon(
+      key: ValueKey('achievement-icon-${item.id}'),
+      settings: widget.settings,
+      url: url,
+      achieved: current,
+    );
+  }
+
+  String _timeLabel(DateTime? value) => value == null
+      ? context.l10n.achievementNoTime
+      : DateFormat('yyyy-MM-dd HH:mm:ss').format(value.toLocal());
+
+  Future<void> _editTime(Achievement item) async {
+    final result = await ui.showFormSheet<_AchievementTimeEdit>(
+      context: context,
+      builder: (_) => _AchievementTimeForm(
+        initial: widget.service.effectiveUnlockedAt(item),
+      ),
+    );
+    if (result != null && mounted) {
+      await _run(
+        () async => widget.service.setAchievementTime(item.id, result.value),
+      );
+    }
+  }
+
+  Widget _achievementRow(Achievement item, bool busy) {
+    final service = widget.service;
+    final known = service.isAchievementKnown(item);
+    final current = service.effectiveAchieved(item);
+    final protected = (item.permission & 3) != 0;
+    final staged =
+        service.pending.containsKey(item.id) ||
+        service.pendingTimes.containsKey(item.id);
+    final switchControl = ui.CommonSwitch(
+      value: current,
+      onChanged: busy || protected
+          ? null
+          : (value) => service.setAchievement(item.id, value),
+    );
+    return ui.DecorationListItem(
+      key: ValueKey('achievement-toggle-${item.id}'),
+      leading: _achievementIcon(item, current),
+      isSelected: staged,
+      title: Row(
+        children: [
+          Expanded(child: Text(item.name)),
+          if (staged) ...[
+            const SizedBox(width: 8),
+            ui.TonalChip(
+              label: context.l10n.pending,
+              color: context.colorScheme.tertiaryContainer,
+              foregroundColor: context.colorScheme.onTertiaryContainer,
+            ),
+          ],
+          if (protected)
+            ui.CommonTooltip(
+              message: service.mode == AchievementEditMode.offline
+                  ? context.l10n.achievementOfflineReadOnly
+                  : context.l10n.thisAchievementIsManagedByTheGameServer,
+              child: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 16),
+            ),
+        ],
+      ),
+      subtitle: Text(
+        [
+          item.description,
+          item.id,
+          if (!known) context.l10n.achievementUnknownState,
+          if (item.hidden) context.l10n.hiddenAchievement,
+          if (service.effectiveUnlockedAt(item) case final time?)
+            _timeLabel(time),
+        ].where((text) => text.isNotEmpty).join(' · '),
+      ),
+      onPressed: busy || protected
+          ? null
+          : () => service.setAchievement(item.id, !current),
+      trailing: known && service.mode != AchievementEditMode.offline
+          ? switchControl
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (service.mode == AchievementEditMode.offline)
+                  IconButton(
+                    key: ValueKey('achievement-time-${item.id}'),
+                    tooltip: context.l10n.achievementEditTime,
+                    onPressed: busy || protected || !current
+                        ? null
+                        : () => _editTime(item),
+                    icon: const ui.GlyphIcon(ui.AppGlyphs.clock, size: 18),
+                  ),
+                if (known)
+                  switchControl
+                else
+                  ui.CommonPopupBox(
+                    targetBuilder: (open) => IconButton(
+                      tooltip: context.l10n.achievementUnknownState,
+                      onPressed: busy || protected ? null : open,
+                      icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+                    ),
+                    popupBuilder: (_) => ui.CommonPopupMenu(
+                      items: [
+                        ui.CommonPopupMenuItem(
+                          label: context.l10n.unlock,
+                          onPressed: () =>
+                              service.setAchievement(item.id, true),
+                        ),
+                        ui.CommonPopupMenuItem(
+                          label: context.l10n.lock,
+                          onPressed: () =>
+                              service.setAchievement(item.id, false),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 
@@ -405,7 +644,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
       context: context,
       builder: (context) => _StatEditDialog(
         stat: stat,
-        initialValue: widget.service.pendingStats[stat.id] ?? stat.value,
+        initialValue: widget.service.isStatKnown(stat)
+            ? widget.service.pendingStats[stat.id] ?? stat.value
+            : null,
       ),
     );
     if (value != null) {
@@ -424,7 +665,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
     animation: widget.service,
     builder: (context, _) {
       final service = widget.service;
-      final busy = service.isLoading || service.isSaving;
+      final busy = service.isLoading || service.isSaving || _choosingMode;
       final snapshot = service.data;
       final allGames = <int, GameEntry>{
         for (final game in widget.games) game.appId: game,
@@ -434,7 +675,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
         ..sort((a, b) => a.name.compareTo(b.name));
       if (!_editorOpen) {
         return ui.CommonScaffold(
-          title: context.l10n.achievements,
+          title: '${context.l10n.achievements} · ${_modeLabel(_mode)}',
+          titleMenuItems: _modeMenu(busy),
           searchState: _searchState,
           searchHint: context.l10n.searchGamesOrAppid,
           actions: [
@@ -475,7 +717,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
       final game = service.game ?? widget.selectedGame;
       final unlocked =
           snapshot?.achievements
-              .where((item) => service.pending[item.id] ?? item.achieved)
+              .where(
+                (item) =>
+                    service.isAchievementKnown(item) &&
+                    service.effectiveAchieved(item),
+              )
               .length ??
           0;
       final total = snapshot?.achievements.length ?? 0;
@@ -490,12 +736,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
           <GameStat>[];
       final achievements =
           snapshot?.achievements.where((achievement) {
-            final current =
-                service.pending[achievement.id] ?? achievement.achieved;
-            if (_filter == 'unlocked' && !current) return false;
-            if (_filter == 'locked' && current) return false;
+            final known = service.isAchievementKnown(achievement);
+            final current = service.effectiveAchieved(achievement);
+            if (_filter == 'unlocked' && (!known || !current)) return false;
+            if (_filter == 'locked' && (!known || current)) return false;
+            if (_filter == 'unknown' && known) return false;
             if (_filter == 'pending' &&
-                !service.pending.containsKey(achievement.id)) {
+                !service.pending.containsKey(achievement.id) &&
+                !service.pendingTimes.containsKey(achievement.id)) {
               return false;
             }
             final query = _search.toLowerCase();
@@ -509,7 +757,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
           snapshot != null &&
           snapshot.achievements.any((item) => (item.permission & 3) == 0);
       return ui.CommonScaffold(
-        title: context.l10n.achievements,
+        title: '${context.l10n.achievements} · ${_modeLabel(_mode)}',
+        titleMenuItems: _modeMenu(busy),
         isLoading: busy,
         backAction: service.isSaving
             ? null
@@ -521,6 +770,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
             ? context.l10n.searchAchievements
             : context.l10n.searchStatisticNameOrId,
         actions: [
+          if (_mode == AchievementEditMode.offline) _accountAction(busy),
           if (_segment == 0)
             ui.CommonPopupBox(
               targetBuilder: (open) => ui.DashboardIconButton(
@@ -534,6 +784,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     ('all', context.l10n.all),
                     ('unlocked', context.l10n.unlocked2),
                     ('locked', context.l10n.locked),
+                    ('unknown', context.l10n.achievementUnknownState),
                     ('pending', context.l10n.pending),
                   ])
                     ui.CommonPopupMenuItem(
@@ -656,7 +907,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
               Expanded(
                 child: ui.NullStatus(
                   label: context.l10n.couldNotLoadAchievements,
-                  description: context.l10n.startSteamSignInThenSelectReload,
+                  description: _mode == AchievementEditMode.offline
+                      ? context.l10n.achievementOfflineLoadHint
+                      : context.l10n.startSteamSignInThenSelectReload,
                   illustration: ui.NullStatusIllustration.achievement,
                 ),
               )
@@ -701,6 +954,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                               ui.NullStatusIllustration.search,
                                         )
                                       : ListView.builder(
+                                          scrollCacheExtent:
+                                              const ScrollCacheExtent.pixels(0),
                                           padding: const EdgeInsets.fromLTRB(
                                             16,
                                             _listFadeExtent,
@@ -710,99 +965,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                           itemCount: achievements.length,
                                           itemBuilder: (context, index) {
                                             final item = achievements[index];
-                                            final staged = service.pending
-                                                .containsKey(item.id);
-                                            final current =
-                                                service.pending[item.id] ??
-                                                item.achieved;
-                                            final protected =
-                                                (item.permission & 3) != 0;
                                             return ui.ItemPositionProvider(
                                               position: ui.ItemPosition.get(
                                                 index,
                                                 achievements.length,
                                               ),
-                                              child: ui.DecorationListItem(
-                                                key: ValueKey(
-                                                  'achievement-toggle-${item.id}',
-                                                ),
-                                                leading: _achievementIcon(
-                                                  item,
-                                                  current,
-                                                ),
-                                                isSelected: staged,
-                                                title: Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: Text(item.name),
-                                                    ),
-                                                    if (staged) ...[
-                                                      const SizedBox(width: 8),
-                                                      ui.TonalChip(
-                                                        label: context
-                                                            .l10n
-                                                            .pending,
-                                                        color: context
-                                                            .colorScheme
-                                                            .tertiaryContainer,
-                                                        foregroundColor: context
-                                                            .colorScheme
-                                                            .onTertiaryContainer,
-                                                      ),
-                                                    ],
-                                                    if (protected)
-                                                      ui.CommonTooltip(
-                                                        message: context
-                                                            .l10n
-                                                            .thisAchievementIsManagedByTheGameServer,
-                                                        child:
-                                                            const ui.GlyphIcon(
-                                                              ui
-                                                                  .AppGlyphs
-                                                                  .verified,
-                                                              size: 16,
-                                                            ),
-                                                      ),
-                                                  ],
-                                                ),
-                                                subtitle: Text(
-                                                  [
-                                                        item.description,
-                                                        item.id,
-                                                        if (item.hidden)
-                                                          context
-                                                              .l10n
-                                                              .hiddenAchievement,
-                                                        if (item.unlockedAt !=
-                                                            null)
-                                                          item.unlockedAt!
-                                                              .toLocal()
-                                                              .toString()
-                                                              .split('.')
-                                                              .first,
-                                                      ]
-                                                      .where(
-                                                        (s) => s.isNotEmpty,
-                                                      )
-                                                      .join(' · '),
-                                                ),
-                                                onPressed: busy || protected
-                                                    ? null
-                                                    : () => service
-                                                          .setAchievement(
-                                                            item.id,
-                                                            !current,
-                                                          ),
-                                                trailing: ui.CommonSwitch(
-                                                  value: current,
-                                                  onChanged: busy || protected
-                                                      ? null
-                                                      : (value) => service
-                                                            .setAchievement(
-                                                              item.id,
-                                                              value,
-                                                            ),
-                                                ),
+                                              child: _achievementRow(
+                                                item,
+                                                busy,
                                               ),
                                             );
                                           },
@@ -835,6 +1005,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                           itemCount: stats.length,
                                           itemBuilder: (context, index) {
                                             final stat = stats[index];
+                                            final readOnly =
+                                                service.mode ==
+                                                    AchievementEditMode
+                                                        .offline &&
+                                                (stat.permission & 3) != 0;
                                             final staged = service.pendingStats
                                                 .containsKey(stat.id);
                                             return ui.ItemPositionProvider(
@@ -869,7 +1044,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                                   ],
                                                 ),
                                                 subtitle: Text(stat.id),
-                                                onPressed: busy
+                                                onPressed: busy || readOnly
                                                     ? null
                                                     : () => _editStat(stat),
                                                 trailing: Row(
@@ -877,15 +1052,25 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                                       MainAxisSize.min,
                                                   children: [
                                                     Text(
-                                                      '${service.pendingStats[stat.id] ?? stat.value}',
+                                                      service.isStatKnown(stat)
+                                                          ? '${service.pendingStats[stat.id] ?? stat.value}'
+                                                          : context
+                                                                .l10n
+                                                                .achievementUnknownValue,
                                                     ),
                                                     const SizedBox(width: 8),
                                                     ui.CommonTooltip(
-                                                      message: context
-                                                          .l10n
-                                                          .editStatistic,
-                                                      child: const ui.GlyphIcon(
-                                                        ui.AppGlyphs.edit,
+                                                      message: readOnly
+                                                          ? context
+                                                                .l10n
+                                                                .achievementOfflineReadOnly
+                                                          : context
+                                                                .l10n
+                                                                .editStatistic,
+                                                      child: ui.GlyphIcon(
+                                                        readOnly
+                                                            ? ui.AppGlyphs.lock
+                                                            : ui.AppGlyphs.edit,
                                                         size: 18,
                                                       ),
                                                     ),
@@ -953,11 +1138,110 @@ class _AchievementLoadingSkeleton extends StatelessWidget {
   }
 }
 
+class _AchievementTimeEdit {
+  const _AchievementTimeEdit(this.value);
+  final DateTime? value;
+}
+
+class _AchievementTimeForm extends StatefulWidget {
+  const _AchievementTimeForm({required this.initial});
+  final DateTime? initial;
+
+  @override
+  State<_AchievementTimeForm> createState() => _AchievementTimeFormState();
+}
+
+class _AchievementTimeFormState extends State<_AchievementTimeForm> {
+  late final TextEditingController _date;
+  late final TextEditingController _time;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = (widget.initial ?? DateTime.now()).toLocal();
+    _date = TextEditingController(
+      text: DateFormat('yyyy-MM-dd').format(initial),
+    );
+    _time = TextEditingController(text: DateFormat('HH:mm:ss').format(initial));
+  }
+
+  @override
+  void dispose() {
+    _date.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final date = _date.text.trim();
+    final time = _time.text.trim();
+    DateTime? parsed;
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date) &&
+        RegExp(r'^\d{2}:\d{2}:\d{2}$').hasMatch(time)) {
+      try {
+        parsed = DateFormat('yyyy-MM-dd HH:mm:ss').parseStrict('$date $time');
+      } on FormatException {
+        // The form retains invalid input so it can be corrected in place.
+      }
+    }
+    final seconds = parsed == null
+        ? null
+        : parsed.toUtc().millisecondsSinceEpoch ~/ 1000;
+    if (seconds == null || seconds <= 0 || seconds > 0xffffffff) {
+      setState(() => _error = context.l10n.achievementInvalidTime);
+      return;
+    }
+    Navigator.pop(context, _AchievementTimeEdit(parsed!.toUtc()));
+  }
+
+  @override
+  Widget build(BuildContext context) => ui.FormPage(
+    title: context.l10n.achievementEditTime,
+    saveLabel: context.l10n.stageChange,
+    onSave: _save,
+    error: _error,
+    actions: [
+      ui.FormPageAction(
+        glyph: ui.AppGlyphs.clearField,
+        tooltip: context.l10n.achievementClearTime,
+        onPressed: () =>
+            Navigator.pop(context, const _AchievementTimeEdit(null)),
+      ),
+    ],
+    children: [
+      ui.generateSection(
+        items: [
+          ui.FormRow(
+            title: context.l10n.achievementDate,
+            trailing: ui.FormRowTextField(
+              key: const ValueKey('achievement-time-date'),
+              controller: _date,
+              hintText: context.l10n.achievementDateFormat,
+              autofocus: true,
+            ),
+          ),
+          ui.FormRow(
+            title: context.l10n.achievementTime,
+            trailing: ui.FormRowTextField(
+              key: const ValueKey('achievement-time-clock'),
+              controller: _time,
+              hintText: context.l10n.achievementTimeFormat,
+              onFieldSubmitted: (_) => _save(),
+            ),
+          ),
+        ],
+        footer: context.l10n.achievementTimeFormatHint,
+      ),
+    ],
+  );
+}
+
 class _StatEditDialog extends StatefulWidget {
   const _StatEditDialog({required this.stat, required this.initialValue});
 
   final GameStat stat;
-  final num initialValue;
+  final num? initialValue;
 
   @override
   State<_StatEditDialog> createState() => _StatEditDialogState();
@@ -970,7 +1254,9 @@ class _StatEditDialogState extends State<_StatEditDialog> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: '${widget.initialValue}');
+    _controller = TextEditingController(
+      text: widget.initialValue?.toString() ?? '',
+    );
   }
 
   @override

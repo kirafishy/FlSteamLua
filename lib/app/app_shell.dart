@@ -277,6 +277,7 @@ class _AppShellState extends State<AppShell> {
         target == 3
             ? AchievementsPage(
                 service: services.achievements,
+                steamRunningReader: services.library.isSteamRunning,
                 games: services.library.games,
                 steamPath: services.settings.steamPath,
                 settings: services.settings,
@@ -708,6 +709,7 @@ class _AppShellState extends State<AppShell> {
     ),
     3 => AchievementsPage(
       service: services.achievements,
+      steamRunningReader: services.library.isSteamRunning,
       games: services.library.games,
       steamPath: services.settings.steamPath,
       settings: services.settings,

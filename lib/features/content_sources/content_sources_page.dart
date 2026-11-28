@@ -13,6 +13,7 @@ import '../key_cache/key_cache_service.dart';
 import '../manifests/manifest_source_service.dart';
 import '../manifests/manifest_script_parser.dart';
 import 'content_source_registry.dart';
+import 'content_source_authorization_form.dart';
 import 'script_source_editor_page.dart';
 
 const _dynamicSubscriptionScriptExample = r'''async function download(ctx) {
@@ -83,7 +84,19 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
   }
 
   Future<void> _edit([ContentSourceDefinition? source]) async {
-    if (source == null || source.kind == ContentSourceKind.subscription) {
+    final authorization = source == null
+        ? null
+        : widget.registry.authorizationFor(source.id);
+    if (authorization != null) {
+      await ui.showFormSheet<void>(
+        context: context,
+        builder: (_) => ContentSourceAuthorizationForm(
+          name: source!.name,
+          authorization: authorization,
+        ),
+      );
+    } else if (source == null ||
+        source.kind == ContentSourceKind.subscription) {
       final id = source?.id.substring('subscription:'.length);
       final existing = id == null
           ? null
@@ -259,7 +272,8 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
         onPressed: () => _edit(source),
       ),
     if (source.kind == ContentSourceKind.subscription ||
-        widget.registry.manifests.supportsTest(_scriptId(source)))
+        (source.kind == ContentSourceKind.script &&
+            widget.registry.manifests.supportsTest(_scriptId(source))))
       ui.CommonPopupMenuItem(
         label: source.kind == ContentSourceKind.subscription
             ? context.l10n.testAndUpdateSubscription

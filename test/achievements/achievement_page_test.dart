@@ -10,6 +10,10 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_models.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/achievements/achievements_page.dart';
+import 'package:fl_steam_lua/features/achievements/achievement_icon.dart';
+import 'package:fl_steam_lua/features/achievements/binary_stats_document.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart'
+    show SteamLocalAccount;
 import 'package:fl_steam_lua/features/achievements/worker_session.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/ui/theme.dart';
@@ -117,13 +121,30 @@ void main() {
       'IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAN'
       'SURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
     );
-    for (final game in games) {
-      final digest = sha256.convert(utf8.encode(game.imageUrl)).toString();
+    for (final url in [
+      ...games.map((game) => game.imageUrl),
+      'https://example.invalid/first-unlocked.png',
+      'https://example.invalid/first-locked.png',
+    ]) {
+      final digest = sha256.convert(utf8.encode(url)).toString();
       final file = File(paths.file('cache/covers/network-$digest.img'));
       await file.parent.create(recursive: true);
       await file.writeAsBytes(image, flush: true);
     }
     service = AchievementService(
+      accountReader: () async => const [
+        SteamLocalAccount(
+          steamId: '76561197960265770',
+          accountName: 'fixture42',
+          personaName: 'Local account 42',
+          mostRecent: true,
+        ),
+        SteamLocalAccount(
+          steamId: '76561197960265771',
+          accountName: 'fixture43',
+          personaName: 'Local account 43',
+        ),
+      ],
       sessionFactory: (appId, steamPath) async {
         final worker = _Worker(appId);
         worker.failLoad = failFirstLoad && workers.isEmpty;
@@ -148,6 +169,8 @@ void main() {
     double width = 1100,
     double height = 820,
     bool settle = true,
+    String steamPath = 'C:/FixtureSteam',
+    Future<bool> Function()? steamRunningReader,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -163,10 +186,11 @@ void main() {
           body: AchievementsPage(
             service: service,
             games: games,
-            steamPath: 'C:/FixtureSteam',
+            steamPath: steamPath,
             settings: settings,
             selectedGame: selectedGame,
             language: 'en',
+            steamRunningReader: steamRunningReader,
           ),
         ),
       ),
@@ -179,10 +203,7 @@ void main() {
   }
 
   Finder imageUrl(String url) => find.byWidgetPredicate(
-    (widget) =>
-        widget is Image &&
-        widget.image is NetworkImage &&
-        (widget.image as NetworkImage).url == url,
+    (widget) => widget is AchievementIcon && widget.url == url,
   );
 
   Finder gameCover(String url) => find.byWidgetPredicate(
@@ -428,6 +449,238 @@ void main() {
     expect(find.text('First steps'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  Future<void> offlineFiles({bool withCache = true}) async {
+    List<int> text(String value) => [...utf8.encode(value), 0];
+    List<int> string(String key, String value) => [
+      1,
+      ...text(key),
+      ...text(value),
+    ];
+    List<int> object(String key, List<int> values) => [
+      0,
+      ...text(key),
+      ...values,
+      8,
+    ];
+    final stats = Directory('${temp.path}/appcache/stats');
+    await stats.create(recursive: true);
+    await File('${stats.path}/UserGameStatsSchema_10.bin').writeAsBytes([
+      ...object(
+        '10',
+        object('stats', [
+          ...object('5', [
+            ...string('type', 'ACHIEVEMENTS'),
+            ...object('bits', [
+              ...object('0', [
+                ...string('name', 'first'),
+                ...object(
+                  'display',
+                  string('name', 'First offline achievement'),
+                ),
+              ]),
+              ...object('1', [
+                ...string('name', 'second'),
+                ...object(
+                  'display',
+                  string('name', 'Second offline achievement'),
+                ),
+              ]),
+            ]),
+          ]),
+          ...object('6', [
+            ...string('type', 'INT'),
+            ...string('name', 'score'),
+          ]),
+        ]),
+      ),
+      8,
+    ]);
+    if (withCache) {
+      final document = BinaryStatsDocument(
+        BinaryStatsNode.object('', [
+          BinaryStatsNode.object('cache', [
+            BinaryStatsNode.integer('crc', 0),
+            BinaryStatsNode.integer('PendingChanges', 0),
+            BinaryStatsNode.object('5', [
+              BinaryStatsNode.integer('data', 1),
+              BinaryStatsNode.object('AchievementTimes', [
+                BinaryStatsNode.integer('0', 1700000000),
+              ]),
+            ]),
+          ]),
+        ]),
+      );
+      await File(
+        '${stats.path}/UserGameStats_42_10.bin',
+      ).writeAsBytes(document.encode());
+    }
+  }
+
+  Future<void> waitForLoad(WidgetTester tester) async {
+    for (var i = 0; i < 100 && service.isLoading; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(service.isLoading, isFalse);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> chooseMode(WidgetTester tester, AchievementEditMode mode) async {
+    await tester.tap(find.byKey(const ValueKey('scaffold-title-menu')));
+    await tester.pumpAndSettle();
+    final text = lookupAppLocalizations(const Locale('en'));
+    final menu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    final option = menu.items.singleWhere(
+      (item) =>
+          item.label ==
+          (mode == AchievementEditMode.offline
+              ? text.achievementOfflineMode
+              : text.achievementOnlineMode),
+    );
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      option.onPressed!();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pump(const Duration(milliseconds: 600));
+    await waitForLoad(tester);
+  }
+
+  testWidgets(
+    'offline time-only changes use strict local time and save confirmation',
+    (tester) async {
+      await tester.runAsync(() => offlineFiles());
+      await tester.runAsync(
+        () => mount(
+          tester,
+          selectedGame: games.first,
+          steamPath: temp.path,
+          steamRunningReader: () async => false,
+          settle: false,
+        ),
+      );
+      await waitForLoad(tester);
+      expect(service.mode, AchievementEditMode.offline);
+      expect(service.accountId, '42');
+      expect(workers, isEmpty);
+      expect(
+        find.byKey(const ValueKey('achievement-account-menu')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('achievement-time-first')));
+      await tester.pumpAndSettle();
+      Finder field(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field('achievement-time-date'), '2026-02-30');
+      await tester.enterText(field('achievement-time-clock'), '12:30:00');
+      await tester.tap(find.text('Stage change'));
+      await tester.pumpAndSettle();
+      final texts = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(texts.achievementInvalidTime), findsOneWidget);
+      expect(service.hasChanges, isFalse);
+      await tester.enterText(field('achievement-time-date'), '2200-02-28');
+      await tester.tap(find.text('Stage change'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(find.text(texts.achievementInvalidTime), findsOneWidget);
+      await tester.enterText(field('achievement-time-date'), '2026-02-28');
+      await tester.tap(find.text('Stage change'));
+      await tester.pumpAndSettle();
+      final expected = DateTime(2026, 2, 28, 12, 30).toUtc();
+      expect(service.pendingTimes, {'first': expected});
+      expect(service.pending, isEmpty);
+      expect(service.changeCount, 1);
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('achievement-save')));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text(texts.achievementSaveLocal), findsOneWidget);
+      expect(find.text('Save to Steam'), findsNothing);
+      expect(find.textContaining('2026-02-28 12:30:00'), findsWidgets);
+      await tester.runAsync(() async {
+        await tester.tap(find.text(texts.achievementSaveLocal));
+        for (var i = 0; i < 100 && service.isSaving; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(service.isSaving, isFalse);
+      expect(service.hasChanges, isFalse);
+      expect(service.data!.achievements.first.unlockedAt, expected);
+      expect(workers, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'mode remains switchable after online failure and unknown states are not locked',
+    (tester) async {
+      failFirstLoad = true;
+      await tester.runAsync(() => offlineFiles(withCache: false));
+      await mount(tester, selectedGame: games.first, steamPath: temp.path);
+      expect(service.data, isNull);
+      await chooseMode(tester, AchievementEditMode.offline);
+      await waitForLoad(tester);
+      expect(service.mode, AchievementEditMode.offline);
+      expect(
+        service.data!.achievements.every((item) => !item.stateKnown),
+        isTrue,
+      );
+      expect(find.byType(ui.CommonSwitch), findsNothing);
+      await tester.tap(find.byTooltip('Filter'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Locked'));
+      await tester.pumpAndSettle();
+      expect(find.text('First offline achievement'), findsNothing);
+      expect(find.text('Second offline achievement'), findsNothing);
+      expect(service.hasChanges, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'offline mode and account switches both confirm pending changes',
+    (tester) async {
+      await tester.runAsync(() => offlineFiles());
+      await tester.runAsync(
+        () => mount(
+          tester,
+          selectedGame: games.first,
+          steamPath: temp.path,
+          steamRunningReader: () async => false,
+          settle: false,
+        ),
+      );
+      await waitForLoad(tester);
+      await tester.tap(find.byKey(const ValueKey('achievement-toggle-second')));
+      await tester.pumpAndSettle();
+      await chooseMode(tester, AchievementEditMode.online);
+      expect(find.text('Discard pending changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(service.mode, AchievementEditMode.offline);
+      expect(service.hasChanges, isTrue);
+      await tester.tap(find.byKey(const ValueKey('achievement-account-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Local account 43'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard pending changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(service.accountId, '42');
+      expect(service.hasChanges, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'compact editor keeps bulk tools and save action visible without overflow',
