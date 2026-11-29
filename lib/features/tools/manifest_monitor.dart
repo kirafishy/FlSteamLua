@@ -49,6 +49,8 @@ class ManifestMonitor extends ChangeNotifier {
   final Set<String> _seen = {};
   final List<ManifestRequest> _queue = [];
   Timer? _timer;
+  TaskContext? _activeTask;
+  int _generation = 0;
   String? _path;
   int _offset = 0;
   String _partial = '';
@@ -59,13 +61,19 @@ class ManifestMonitor extends ChangeNotifier {
 
   Future<void> start(String steamPath, {bool fromBeginning = false}) async {
     if (isRunning) return;
+    final generation = ++_generation;
     final file = File(p.join(steamPath, 'logs', 'content_log.txt'));
-    if (!await file.exists()) {
+    final exists = await file.exists();
+    if (generation != _generation) return;
+    if (!exists) {
       throw FileSystemException('Steam content log not found', file.path);
     }
+    final offset = fromBeginning ? 0 : await file.length();
+    if (generation != _generation) return;
     _path = file.path;
-    _offset = fromBeginning ? 0 : await file.length();
+    _offset = offset;
     _seen.clear();
+    _queue.clear();
     _partial = '';
     _log('Monitoring ${file.path}');
     _timer = Timer.periodic(interval, (_) => unawaited(poll()));
@@ -75,27 +83,39 @@ class ManifestMonitor extends ChangeNotifier {
   Future<void> poll() async {
     if (_polling || _path == null || !isRunning) return;
     _polling = true;
+    final generation = _generation;
+    var offset = _offset;
+    var partial = _partial;
     try {
       final file = File(_path!);
       final length = await file.length();
-      if (length < _offset) {
-        _offset = 0;
-        _partial = '';
-        _log('Steam rotated the content log');
+      if (generation != _generation) return;
+      final rotated = length < offset;
+      if (rotated) {
+        offset = 0;
+        partial = '';
       }
-      if (length == _offset) return;
+      if (length == offset) {
+        _offset = offset;
+        _partial = partial;
+        if (rotated) _log('Steam rotated the content log');
+        return;
+      }
       final handle = await file.open();
       Uint8List bytes;
       try {
-        await handle.setPosition(_offset);
-        bytes = await handle.read(length - _offset);
-        _offset += bytes.length;
+        await handle.setPosition(offset);
+        bytes = await handle.read(length - offset);
+        offset += bytes.length;
       } finally {
         await handle.close();
       }
-      final text = _partial + utf8.decode(bytes, allowMalformed: true);
+      if (generation != _generation) return;
+      final text = partial + utf8.decode(bytes, allowMalformed: true);
       final lines = text.split('\n');
+      _offset = offset;
       _partial = lines.removeLast();
+      if (rotated) _log('Steam rotated the content log');
       for (final line in lines) {
         final request = ManifestRequest.parse(line);
         if (request == null) continue;
@@ -109,8 +129,10 @@ class ManifestMonitor extends ChangeNotifier {
       }
       unawaited(_drain());
     } catch (error) {
-      _log(error.toString());
-      stop();
+      if (generation == _generation) {
+        _log(error.toString());
+        stop();
+      }
     } finally {
       _polling = false;
     }
@@ -119,23 +141,35 @@ class ManifestMonitor extends ChangeNotifier {
   Future<void> _drain() async {
     if (_working) return;
     _working = true;
+    final generation = _generation;
     try {
-      while (_queue.isNotEmpty && isRunning) {
+      while (_queue.isNotEmpty && isRunning && generation == _generation) {
         final request = _queue.removeAt(0);
         try {
-          await tasks.run(
-            'Manifest ${request.depotId}',
-            (task) => download(request, task),
-            appId: request.appId,
-          );
-          _log('Saved ${request.depotId}_${request.manifestId}.manifest');
+          await tasks.run('Manifest ${request.depotId}', (task) async {
+            _activeTask = task;
+            if (generation != _generation) tasks.cancel(task.task.id);
+            task.checkCancelled();
+            await download(request, task);
+            task.checkCancelled();
+          }, appId: request.appId);
+          if (generation == _generation) {
+            _log('Saved ${request.depotId}_${request.manifestId}.manifest');
+          }
         } catch (error) {
-          _log('Depot ${request.depotId}: $error');
+          if (generation == _generation) {
+            _log('Depot ${request.depotId}: $error');
+          }
+        } finally {
+          _activeTask = null;
         }
-        if (_queue.isNotEmpty && isRunning) await Future<void>.delayed(pacing);
+        if (_queue.isNotEmpty && isRunning && generation == _generation) {
+          await Future<void>.delayed(pacing);
+        }
       }
     } finally {
       _working = false;
+      if (_queue.isNotEmpty && isRunning) unawaited(_drain());
     }
   }
 
@@ -147,9 +181,11 @@ class ManifestMonitor extends ChangeNotifier {
   }
 
   void stop() {
+    _generation++;
     _timer?.cancel();
     _timer = null;
     _queue.clear();
+    if (_activeTask case final task?) tasks.cancel(task.task.id);
     notifyListeners();
   }
 
@@ -161,9 +197,11 @@ class ManifestMonitor extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _generation++;
     _timer?.cancel();
     _timer = null;
     _queue.clear();
+    if (_activeTask case final task?) tasks.cancel(task.task.id);
     super.dispose();
   }
 }
@@ -226,8 +264,13 @@ class ManifestCdnDownloader {
       ),
     );
     final temporary = File('${output.path}.flsteamlua.tmp');
-    await temporary.writeAsBytes(bytes, flush: true);
-    await temporary.rename(output.path);
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      task.checkCancelled();
+      await temporary.rename(output.path);
+    } finally {
+      if (await temporary.exists()) await temporary.delete();
+    }
     task.reportProgress(output.path, 1);
     task.setOutputPath(output.path);
     return output;

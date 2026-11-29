@@ -10,10 +10,13 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../content_sources/content_models.dart';
+import '../content_sources/content_sources_page.dart';
 import '../library/local_game_picker.dart';
 import '../network/network_cover_image.dart';
 import 'lua_vdf_converter.dart';
 import 'manifest_monitor.dart';
+import 'manifest_monitor_downloads.dart';
 import 'tools_service.dart';
 
 class ToolConverterPage extends StatefulWidget {
@@ -329,10 +332,14 @@ class ManifestMonitorPage extends StatefulWidget {
   const ManifestMonitorPage({
     super.key,
     required this.monitor,
+    required this.downloads,
+    required this.tasks,
     required this.steamPath,
   });
 
   final ManifestMonitor monitor;
+  final ManifestMonitorDownloads downloads;
+  final TaskCenter tasks;
   final String steamPath;
 
   @override
@@ -343,6 +350,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
   final _scrollController = ScrollController();
   late final ui.AppBarSearchState _searchState;
   String _query = '';
+  bool _busy = false;
 
   @override
   void initState() {
@@ -366,6 +374,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
       );
       return;
     }
+    setState(() => _busy = true);
     try {
       if (widget.monitor.isRunning) {
         widget.monitor.stop();
@@ -374,14 +383,106 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
       }
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _selectSource(String? id) async {
+    setState(() => _busy = true);
+    try {
+      await widget.downloads.selectSource(id);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _sourceLabel(ContentSourceDefinition source) =>
+      source.configurationComplete
+      ? source.name
+      : context.l10n.sourceNeedsConfiguration(source.name);
+
+  void _configureSource(ContentSourceDefinition source) =>
+      Navigator.of(context).push(
+        ui.buildAppPageRoute(
+          builder: (_) => ContentSourcesPage(
+            registry: widget.downloads.registry,
+            tasks: widget.tasks,
+            initialSourceId: source.id,
+          ),
+        ),
+      );
+
+  Widget _interfacePicker({
+    required bool compact,
+    required bool running,
+    required ContentSourceDefinition? source,
+  }) {
+    final downloads = widget.downloads;
+    final label = downloads.sourceId == null
+        ? context.l10n.manifestMonitorDefaultInterface
+        : source == null
+        ? context.l10n.manifestMonitorSourceUnavailable
+        : _sourceLabel(source);
+    return ui.CommonPopupBox(
+      targetBuilder: (open) => compact
+          ? ui.DashboardIconButton(
+              key: const ValueKey('manifest-monitor-interface'),
+              glyph: ui.AppGlyphs.chevronDown,
+              tooltip:
+                  '${context.l10n.manifestMonitorDownloadInterface}: $label',
+              onPressed: running || _busy ? null : open,
+            )
+          : Tooltip(
+              message: context.l10n.manifestMonitorDownloadInterface,
+              child: ui.TonalButton(
+                key: const ValueKey('manifest-monitor-interface'),
+                glyph: ui.AppGlyphs.chevronDown,
+                label: label,
+                onPressed: running || _busy ? null : open,
+              ),
+            ),
+      popupBuilder: (_) => ui.CommonPopupMenu(
+        items: [
+          ui.CommonPopupMenuItem(
+            label: context.l10n.manifestMonitorDefaultInterface,
+            checked: downloads.sourceId == null,
+            onPressed: () => _selectSource(null),
+          ),
+          for (final option in downloads.sources)
+            ui.CommonPopupMenuItem(
+              label: _sourceLabel(option),
+              checked: option.id == downloads.sourceId,
+              onPressed: () => _selectSource(option.id),
+            ),
+          if (compact && source != null)
+            ui.CommonPopupMenuItem(
+              label: context.l10n.configureContentSources,
+              glyph: ui.AppGlyphs.settings,
+              section: const ui.CommonPopupMenuSection(),
+              onPressed: () => _configureSource(source),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.monitor,
+    listenable: Listenable.merge([widget.monitor, widget.downloads]),
     builder: (context, _) {
       final running = widget.monitor.isRunning;
+      final downloads = widget.downloads;
+      final source = downloads.selectedSource;
+      final sourceIssue = downloads.sourceId == null
+          ? null
+          : source == null
+          ? context.l10n.manifestMonitorSourceUnavailable
+          : !source.configurationComplete
+          ? context.l10n.sourceNeedsConfiguration(source.name)
+          : null;
       final query = _query.trim().toLowerCase();
       final logs = widget.monitor.logs
           .where((log) => query.isEmpty || log.toLowerCase().contains(query))
@@ -392,10 +493,13 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
         searchHint: context.l10n.search,
         actions: [
           IconButton(
+            key: const ValueKey('manifest-monitor-toggle'),
             tooltip: running
                 ? context.l10n.stopMonitoring
                 : context.l10n.startMonitoring,
-            onPressed: _toggle,
+            onPressed: !_busy && (running || sourceIssue == null)
+                ? _toggle
+                : null,
             icon: ui.GlyphIcon(
               running ? ui.AppGlyphs.block : ui.AppGlyphs.bolt,
               fill: 1,
@@ -411,26 +515,63 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
           ),
           child: Column(
             children: [
-              _StatusCard(
-                glyph: running ? ui.AppGlyphs.sync : ui.AppGlyphs.clock,
-                title: running
-                    ? context.l10n.monitorRunning
-                    : context.l10n.monitorStopped,
-                subtitle: widget.steamPath.isEmpty
-                    ? context.l10n.selectTheSteamFolderFirst
-                    : p.join(widget.steamPath, 'logs', 'content_log.txt'),
-                tone: running
-                    ? context.colorScheme.primary
-                    : context.colorScheme.onSurfaceVariant,
-                trailing: ui.TonalChip(
-                  label: '${widget.monitor.logs.length}',
-                  color: context.colorScheme.primary.opacity15,
-                  foregroundColor: context.colorScheme.primary,
-                ),
+              LayoutBuilder(
+                key: const ValueKey('manifest-monitor-status'),
+                builder: (context, constraints) {
+                  final textScale =
+                      MediaQuery.textScalerOf(context).scale(15) / 15;
+                  final compact = constraints.maxWidth < 720 * textScale;
+                  return _StatusCard(
+                    glyph: running ? ui.AppGlyphs.sync : ui.AppGlyphs.clock,
+                    title: running
+                        ? context.l10n.monitorRunning
+                        : context.l10n.monitorStopped,
+                    subtitle:
+                        sourceIssue ??
+                        (widget.steamPath.isEmpty
+                            ? context.l10n.selectTheSteamFolderFirst
+                            : p.join(
+                                widget.steamPath,
+                                'logs',
+                                'content_log.txt',
+                              )),
+                    tone: running
+                        ? context.colorScheme.primary
+                        : context.colorScheme.onSurfaceVariant,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 8,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * .45,
+                          ),
+                          child: _interfacePicker(
+                            compact: compact,
+                            running: running,
+                            source: source,
+                          ),
+                        ),
+                        if (!compact && source != null)
+                          ui.DashboardIconButton(
+                            key: const ValueKey(
+                              'manifest-monitor-configure-source',
+                            ),
+                            glyph: ui.AppGlyphs.settings,
+                            tooltip: context.l10n.configureContentSources,
+                            onPressed: running || _busy
+                                ? null
+                                : () => _configureSource(source),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 12),
               Expanded(
                 child: ui.CommonCard(
+                  key: const ValueKey('manifest-monitor-activity'),
                   inert: true,
                   padding: EdgeInsets.zero,
                   radius: ui.AppCorner.xl,
@@ -443,13 +584,24 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
                             Expanded(
                               child: Text(
                                 context.l10n.activityLog,
+                                key: const ValueKey(
+                                  'manifest-monitor-activity-title',
+                                ),
                                 style: ui.AppTextStyle.subheadline.of(
                                   context,
                                   emphasized: true,
                                 ),
                               ),
                             ),
+                            ui.TonalChip(
+                              key: const ValueKey('manifest-monitor-count'),
+                              label: '${widget.monitor.logs.length}',
+                              color: context.colorScheme.primary.opacity15,
+                              foregroundColor: context.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 8),
                             IconButton(
+                              key: const ValueKey('manifest-monitor-clear'),
                               tooltip: context.l10n.clear,
                               onPressed: widget.monitor.logs.isEmpty
                                   ? null

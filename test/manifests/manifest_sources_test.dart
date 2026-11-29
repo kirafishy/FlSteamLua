@@ -93,7 +93,14 @@ void main() {
       ).readAsString();
       final definition = ManifestScriptParser.parse(script, builtIn: true);
       expect(definition.id, name);
-      expect(definition.version, '2.0.0');
+      expect(definition.version, name == 'manifesthub2' ? '2.1.0' : '2.0.0');
+      if (name == 'manifesthub2') {
+        expect(definition.parameters.map((parameter) => parameter.key), [
+          'appid',
+        ]);
+        expect(script, contains('async function authorization(ctx)'));
+        expect(script, contains('async function authorize(ctx)'));
+      }
       expect(script, contains('await ctx.http.get('));
       expect(
         script.replaceAll('await ctx.http.get(', ''),

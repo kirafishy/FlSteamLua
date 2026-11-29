@@ -11,6 +11,7 @@ class ScriptContentSourceAdapter {
     int appId, {
     required Set<ContentCapability> requestedCapabilities,
     ({int depotId, String manifestId})? manifestRequest,
+    List<ManifestPin> manifestPins = const [],
     TaskContext? task,
   }) async {
     final result = await service.downloadContent(
@@ -18,6 +19,7 @@ class ScriptContentSourceAdapter {
       appId,
       requestedCapabilities: requestedCapabilities,
       manifestRequest: manifestRequest,
+      manifestPins: manifestPins,
       task: task,
     );
     return ContentSourcePayload(

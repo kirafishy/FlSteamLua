@@ -9,6 +9,7 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
   DateTime? _expiresAt;
   Timer? _expiry;
   bool _disposed = false;
+  Completer<void>? _browserCancellation;
 
   @override
   bool get authorized =>
@@ -20,8 +21,9 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
 
   Future<Map<String, dynamic>> _call(
     String function,
-    Map<String, Object?> input,
-  ) async {
+    Map<String, Object?> input, {
+    TaskContext? task,
+  }) async {
     final source = service._source(sourceId);
     final values = service.configFor(sourceId).values;
     final output = await service._invoke(
@@ -30,7 +32,7 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
       service._parameters(source, values),
       values,
       [],
-      null,
+      task,
       input: input,
     );
     if (output is! Map<String, dynamic>) {
@@ -40,6 +42,7 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
       );
     }
     if (output['error'] != null) {
+      if (!_disposed && output['authorized'] == false) _update(output);
       final message = service._redactSession(
         '${output['error']}',
         service._sessions[sourceId],
@@ -99,6 +102,13 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
         'Invalid source verification link',
       );
     }
+    final inputType = output['inputType'] ?? 'code';
+    if (inputType != 'code' && inputType != 'apiKey') {
+      throw const ManifestSourceException(
+        'invalid_response',
+        'Invalid source authorization input type',
+      );
+    }
     if (!_disposed) _update(output);
     return ContentSourceVerification(
       link: uri,
@@ -106,12 +116,16 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
           ? DateTime.tryParse(output['publishedAt'] as String)
           : null,
       description: output['description'] as String? ?? '',
+      inputType: inputType as String,
+      browser: output['browser'] == null
+          ? null
+          : ContentSourceBrowserVerification.fromJson(output['browser']),
     );
   }
 
   @override
   Future<void> authorize(String code) async {
-    final output = await _call('authorize', {'code': code});
+    final output = await _call('authorize', {'code': code.trim()});
     if (!_disposed) _update(output);
     if (!authorized) {
       throw const ManifestSourceException(
@@ -122,13 +136,80 @@ class _ScriptSourceAuthorization extends ContentSourceAuthorization {
   }
 
   @override
+  Future<void> authorizeInBrowser(
+    ContentSourceVerification verification, {
+    required Future<bool> Function(Uri) openBrowser,
+    required Future<void> cancelled,
+  }) async {
+    final configuration = verification.browser;
+    if (configuration == null) {
+      throw const FormatException(
+        'Source does not declare browser authorization',
+      );
+    }
+    if (_browserCancellation != null) {
+      throw StateError('Another source authorization is in progress');
+    }
+    final cancellation = Completer<void>();
+    _browserCancellation = cancellation;
+    final progress = TaskProgress(
+      'source-authorization-$sourceId',
+      'Source authorization',
+    );
+    final task = TaskContext(progress, () {});
+    void cancel() {
+      progress.cancellationRequested = true;
+      if (!cancellation.isCompleted) cancellation.complete();
+    }
+
+    cancelled.then((_) => cancel());
+    cancellation.future.then((_) => progress.cancellationRequested = true);
+    try {
+      final callback = await const ContentSourceBrowserAuth().authorize(
+        link: verification.link,
+        configuration: configuration,
+        openBrowser: openBrowser,
+        cancelled: cancellation.future,
+      );
+      task.checkCancelled();
+      final output = await Future.any<Map<String, dynamic>>([
+        _call('authorize', {'callback': callback}, task: task),
+        cancellation.future.then<Map<String, dynamic>>(
+          (_) => throw const TaskCancelled(),
+        ),
+      ]);
+      task.checkCancelled();
+      if (!_disposed) _update(output);
+      if (!authorized) {
+        throw const ManifestSourceException(
+          'invalid_key',
+          'Source authorization was not accepted',
+        );
+      }
+    } finally {
+      cancel();
+      if (identical(_browserCancellation, cancellation)) {
+        _browserCancellation = null;
+      }
+    }
+  }
+
+  @override
   Future<void> signOut() async {
+    if (_browserCancellation case final cancellation?
+        when !cancellation.isCompleted) {
+      cancellation.complete();
+    }
     await service._saveSession(sourceId, null);
     _update({'authorized': false});
   }
 
   @override
   void dispose() {
+    if (_browserCancellation case final cancellation?
+        when !cancellation.isCompleted) {
+      cancellation.complete();
+    }
     _disposed = true;
     _expiry?.cancel();
     super.dispose();

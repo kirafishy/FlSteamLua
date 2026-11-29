@@ -49,6 +49,7 @@ class ContentResolver {
         entry.key,
         appId,
         requestedCapabilities: entry.value,
+        manifestPins: [for (final bundle in bundles) ...bundle.manifestPins],
         dlcIds: plan.dlcIds,
         pinManifests: pinManifests,
         refreshMetadata: refreshMetadata,
@@ -225,6 +226,43 @@ class ContentResolver {
       }
     }
     return result;
+  }
+
+  Future<ContentArtifact?> resolveManifestFile(
+    ContentSourcePayload payload, {
+    required int depotId,
+    required String manifestId,
+    TaskContext? task,
+  }) async {
+    final artifacts = _expandArtifacts(
+      await _prepareNative(payload.artifacts, task: task),
+    );
+    final expected = '${depotId}_$manifestId.manifest';
+    for (final artifact in artifacts) {
+      task?.checkCancelled();
+      if (p.posix.basename(artifact.filename.replaceAll('\\', '/')) !=
+              expected ||
+          (artifact.capability != null &&
+              artifact.capability != ContentCapability.manifestFiles)) {
+        continue;
+      }
+      final manifest = DepotManifest.parse(artifact.bytes);
+      if (manifest.depotId != depotId ||
+          '${manifest.manifestGid}' != manifestId) {
+        throw FormatException(
+          'Manifest filename does not match its depot and GID: $expected',
+        );
+      }
+      return ContentArtifact(
+        filename: expected,
+        bytes: manifest.toBytes(),
+        capability: ContentCapability.manifestFiles,
+        sourceId: artifact.sourceId,
+        depotId: depotId,
+        manifestId: manifestId,
+      );
+    }
+    return null;
   }
 
   static Future<List<int>> _tar(

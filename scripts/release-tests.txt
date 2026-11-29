@@ -124,3 +124,10 @@ test/logs/logs_page_test.dart
 test/patching/clear_game_tickets_test.dart
 test/patching/ticket_clear_sheet_test.dart
 test/patching/ticket_clear_test.dart
+
+# Regressions affected since v0.1.20.
+test/content_sources/content_source_browser_auth_test.dart
+test/manifests/liushuile_script_test.dart
+test/manifests/manifesthub2_script_test.dart
+test/tools/manifest_monitor_downloads_test.dart
+test/tools/manifest_monitor_page_test.dart

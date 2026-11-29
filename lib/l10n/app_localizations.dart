@@ -6231,7 +6231,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe.
   ///
   /// In en, this message translates to:
-  /// **'Watch new Steam content_log requests and download manifests from code providers and Steam CDN into depotcache. Tasks continue across pages.'**
+  /// **'Watch new Steam content_log requests and download manifests through request codes and Steam CDN or the selected manifest file source into depotcache. Tasks continue across pages.'**
   String
   get watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe;
 
@@ -13055,6 +13055,60 @@ abstract class AppLocalizations {
   /// **'Could not load the verification link'**
   String get sourceVerificationUnavailable;
 
+  /// No description provided for @sourceApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get sourceApiKey;
+
+  /// No description provided for @sourceApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter or paste the API key'**
+  String get sourceApiKeyHint;
+
+  /// No description provided for @sourceOpenAuthorizationWebsite.
+  ///
+  /// In en, this message translates to:
+  /// **'Open authorization website'**
+  String get sourceOpenAuthorizationWebsite;
+
+  /// No description provided for @sourceBrowserAuthorize.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize in browser'**
+  String get sourceBrowserAuthorize;
+
+  /// No description provided for @sourceBrowserAuthorizationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in and authorize this content source in your browser. Return here when finished; the result will be received automatically.'**
+  String get sourceBrowserAuthorizationHint;
+
+  /// No description provided for @sourceBrowserAuthorizationWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for browser authorization…'**
+  String get sourceBrowserAuthorizationWaiting;
+
+  /// No description provided for @sourceBrowserPortUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Local authorization port {port} is unavailable. Close the app using this port, then try again.'**
+  String sourceBrowserPortUnavailable(int port);
+
+  /// No description provided for @sourceBrowserOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the browser. Check your default browser and try again.'**
+  String get sourceBrowserOpenFailed;
+
+  /// No description provided for @sourceBrowserAuthorizationTimedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser authorization timed out. Try again and complete sign-in in the browser.'**
+  String get sourceBrowserAuthorizationTimedOut;
+
   /// No description provided for @chooseLocalGame.
   ///
   /// In en, this message translates to:
@@ -13312,6 +13366,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matching logs'**
   String get logsNoMatches;
+
+  /// No description provided for @manifestMonitorDefaultInterface.
+  ///
+  /// In en, this message translates to:
+  /// **'Request code + Steam CDN'**
+  String get manifestMonitorDefaultInterface;
+
+  /// No description provided for @manifestMonitorDownloadInterface.
+  ///
+  /// In en, this message translates to:
+  /// **'Download interface'**
+  String get manifestMonitorDownloadInterface;
+
+  /// No description provided for @manifestMonitorSourceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected content source is unavailable. Select another source.'**
+  String get manifestMonitorSourceUnavailable;
+
+  /// No description provided for @manifestMonitorTargetMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The source did not return manifest {manifestId} for depot {depotId}.'**
+  String manifestMonitorTargetMissing(int depotId, String manifestId);
 }
 
 class _AppLocalizationsDelegate

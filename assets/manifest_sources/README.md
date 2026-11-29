@@ -29,7 +29,13 @@ async function test(ctx) {
 }
 ```
 
-- `ctx.params`: parsed source settings plus the requested numeric `appid` during downloads. Kernel request-code calls additionally provide numeric `depotid` and decimal-string `gid`; use the string unchanged to retain the complete uint64 value.
+- `ctx.params`: parsed source settings plus the requested numeric `appid` during downloads. Kernel request-code and manifest-monitor calls additionally provide numeric `depotid` and decimal-string `gid`; use the string unchanged to retain the complete uint64 value.
+- A separate manifest source receives the preceding Lua's `manifestPins` as
+  `[{depotId, manifestId}]`; manifest IDs remain decimal strings.
+- The manifest monitor also sends its exact target in a single-item
+  `manifestPins` list. Sources declaring `manifestFiles` can be selected for
+  monitoring. Only the requested depot/version is saved from the returned
+  files or archive; an unavailable version is reported as a failed task.
 - `ctx.log(message)`: appends a task log, with configured secret values redacted by the host.
 - `ctx.http.get(url, options)` and `ctx.http.post(url, options)`: return Promises. HTTP/HTTPS only; the host performs all network access.
 - HTTP options: string `headers`, `responseType` (`text`, `json`, `base64`), `timeout` in seconds, `allowNonSuccess`, `maxBytes`; POST also accepts `body` and `contentType`.
@@ -39,6 +45,31 @@ async function test(ctx) {
 - Optional `test(ctx)` returns `{ok, message, errorKind?, statusCode?}`. A source without `test` is not reported as connection-tested.
 
 QuickJS runs in a separate Dart isolate with a bounded JS heap and execution limit. Scripts receive no filesystem bridge. Source password fields are stored with current-user Windows DPAPI rather than in the public source settings JSON.
+
+## Tingyu Cloud (liushuile)
+
+The built-in **听雨的蛙云清单** source downloads Lua by AppID from
+`https://yun.liushuile.dpdns.org/`. Open this source's configuration and choose
+browser authorization, then sign in with Steam. The website returns the
+credentials to a temporary local callback; the source verifies them and saves
+its session using the app's encrypted storage. Connection testing checks
+the account's library revision without downloading or uploading game content.
+This source provides Lua only; the site's “清单” endpoint returns Lua text.
+
+## ManifestHub2
+
+Open the shared authorization form, visit the source website to complete its
+verification, and paste the generated API Key. Free keys expire 24 hours after
+the website issues them. The source checks the key when the authorization form
+is refreshed and during testing/downloads; rejected keys clear the session.
+The opaque key does not expose its issuance time, so the app does not start a
+new 24-hour countdown when it is pasted.
+
+Depot and manifest IDs come from the selected Lua. If that Lua does not contain
+IDs, the source queries public SteamCMD app metadata and downloads the matching
+manifest files. These download targets are not persistent user configuration.
+When selected in the manifest monitor, it uses the IDs from Steam's content
+log directly, without querying public app metadata.
 
 ## Source authorization
 
@@ -59,6 +90,9 @@ source-specific messages belong to the script.
 - When `ctx.input.refresh` is true, `authorization(ctx)` also returns an HTTPS
   `link` for the QR code, optional ISO `publishedAt`, and optional localized
   `description`. Refresh may update the session.
+- Returning `inputType: "apiKey"` selects the shared masked key input and
+  website link instead of the QR-code form. `authorize(ctx)` still receives the
+  entered value as `ctx.input.code`. The default input type remains `code`.
 - `authorize(ctx)` receives `ctx.input.code` and returns
   `{authorized, expiresAt?, session?}`. `expiresAt` is an ISO date-time string.
   Use the server's expiry. Errors use `{error, errorKind, statusCode?}` and
@@ -67,6 +101,35 @@ source-specific messages belong to the script.
   server revokes access. Signing out clears this source's session locally.
 - Never log codes, tickets, or secrets. The host additionally redacts known
   session values from messages and logs.
+
+### Browser callback authorization
+
+For sources with a local browser callback, `authorization(ctx)` may include
+`browser` alongside its HTTPS `link` when `ctx.input.refresh` is true:
+
+```javascript
+browser: {
+  port: 8801,
+  origin: "https://source.example",
+  callbackPath: "/bind",
+  probes: {
+    "/ping": {ok: true},
+    "/health": {ok: true, bind: {bound: false}}
+  }
+}
+```
+
+The shared form offers browser authorization instead of a QR/code input. The
+host listens on IPv4 loopback before opening the link. It serves the declared
+GET probes and accepts one JSON POST at `callbackPath` from the exact HTTPS
+origin, then calls `authorize(ctx)` with `ctx.input.callback`. The script must
+validate the callback and verify credentials with its server before returning
+`{authorized: true, session: {...}}`. Passwords and tokens belong in the session,
+not in required form parameters. Startup status remains an offline operation.
+
+The callback receiver closes on completion, cancellation or timeout. Closing
+the authorization form cancels pending verification. Unsupported paths are
+not forwarded to local application or game operations.
 
 `ctx.crypto` exposes asynchronous operations, with no source-specific keys:
 

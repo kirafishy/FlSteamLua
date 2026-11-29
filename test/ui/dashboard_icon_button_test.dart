@@ -21,11 +21,14 @@ void main() {
                     disabledBackgroundColor: colors.surface,
                   ),
                 ),
-                child: ui.DashboardIconButton(
-                  glyph: ui.AppGlyphs.check,
-                  tooltip: 'Confirm',
-                  selected: true,
-                  onPressed: enabled ? () {} : null,
+                child: SizedBox(
+                  height: ui.DashboardCardHeader.height,
+                  child: ui.DashboardIconButton(
+                    glyph: ui.AppGlyphs.check,
+                    tooltip: 'Confirm',
+                    selected: true,
+                    onPressed: enabled ? () {} : null,
+                  ),
                 ),
               ),
             ),
@@ -41,6 +44,12 @@ void main() {
           )
           .first;
       expect(material.color, colors.primary);
+      expect(tester.getSize(find.byType(IconButton)), const Size.square(40));
+      expect(tester.getSize(find.byType(ui.GlyphIcon)), const Size.square(18));
+      expect(
+        tester.getCenter(find.byType(IconButton)).dy,
+        tester.getCenter(find.byType(ui.DashboardIconButton)).dy,
+      );
     });
   }
 }

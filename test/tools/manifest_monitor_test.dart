@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
@@ -9,6 +10,35 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  Future<File> createLog(String prefix) async {
+    final temp = await Directory.systemTemp.createTemp(prefix);
+    addTearDown(() => temp.delete(recursive: true));
+    final log = File(p.join(temp.path, 'logs', 'content_log.txt'));
+    await log.parent.create();
+    await log.writeAsString('');
+    return log;
+  }
+
+  Future<void> waitForStatus(
+    TaskCenter tasks,
+    String title,
+    TaskStatus status,
+  ) {
+    final done = Completer<void>();
+    void changed() {
+      if (tasks.tasks.any(
+        (task) => task.title == title && task.status == status,
+      )) {
+        tasks.removeListener(changed);
+        done.complete();
+      }
+    }
+
+    tasks.addListener(changed);
+    changed();
+    return done.future;
+  }
+
   test(
     'parses real content log request while preserving 64-bit manifest IDs',
     () {
@@ -101,6 +131,147 @@ void main() {
       expect(requests.map((r) => r.depotId), [71]);
       monitor.stop();
       expect(monitor.isRunning, false);
+    },
+  );
+
+  test(
+    'stop cancels only its download and a restart drains the new queue',
+    () async {
+      final log = await createLog('flsteam-monitor-restart-');
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final unrelated = tasks.begin('Unrelated download');
+      final started = Completer<TaskContext>();
+      final release = Completer<void>();
+      final requests = <int>[];
+      final monitor = ManifestMonitor(
+        tasks: tasks,
+        interval: const Duration(days: 1),
+        pacing: Duration.zero,
+        download: (request, task) async {
+          requests.add(request.depotId);
+          if (request.depotId == 71) {
+            started.complete(task);
+            await release.future;
+          }
+        },
+      );
+      addTearDown(monitor.dispose);
+      await monitor.start(log.parent.parent.path);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 71, Manifest: 200)\n'
+        'BYldRequestDepotManifest(App: 50, Depot: 73, Manifest: 400)\n',
+        mode: FileMode.append,
+      );
+      await monitor.poll();
+      final oldTask = await started.future;
+
+      monitor.stop();
+      expect(oldTask.isCancelled, isTrue);
+      expect(unrelated.isCancelled, isFalse);
+      await monitor.start(log.parent.parent.path);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 72, Manifest: 300)\n',
+        mode: FileMode.append,
+      );
+      await monitor.poll();
+      expect(requests, [71]);
+
+      final restarted = waitForStatus(
+        tasks,
+        'Manifest 72',
+        TaskStatus.succeeded,
+      );
+      release.complete();
+      await restarted;
+      expect(oldTask.task.status, TaskStatus.cancelled);
+      expect(requests, [71, 72]);
+      expect(
+        monitor.logs.any((line) => line.contains('Saved 71_200')),
+        isFalse,
+      );
+      expect(unrelated.task.status, TaskStatus.running);
+      expect(unrelated.isCancelled, isFalse);
+    },
+  );
+
+  test(
+    'dispose cancels its in-flight task without cancelling other work',
+    () async {
+      final log = await createLog('flsteam-monitor-dispose-');
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final unrelated = tasks.begin('Unrelated download');
+      final started = Completer<TaskContext>();
+      final release = Completer<void>();
+      final monitor = ManifestMonitor(
+        tasks: tasks,
+        interval: const Duration(days: 1),
+        download: (request, task) async {
+          started.complete(task);
+          await release.future;
+        },
+      );
+      await monitor.start(log.parent.parent.path);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 71, Manifest: 200)\n',
+        mode: FileMode.append,
+      );
+      await monitor.poll();
+      final task = await started.future;
+
+      monitor.dispose();
+      expect(task.isCancelled, isTrue);
+      expect(unrelated.isCancelled, isFalse);
+      final cancelled = waitForStatus(
+        tasks,
+        'Manifest 71',
+        TaskStatus.cancelled,
+      );
+      release.complete();
+      await cancelled;
+      expect(unrelated.task.status, TaskStatus.running);
+    },
+  );
+
+  test(
+    'poll interrupted by stop cannot enqueue old lines after restart',
+    () async {
+      final log = await createLog('flsteam-monitor-poll-');
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final requests = <int>[];
+      final monitor = ManifestMonitor(
+        tasks: tasks,
+        interval: const Duration(days: 1),
+        pacing: Duration.zero,
+        download: (request, task) async => requests.add(request.depotId),
+      );
+      addTearDown(monitor.dispose);
+      await monitor.start(log.parent.parent.path);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 71, Manifest: 200)\n',
+        mode: FileMode.append,
+      );
+
+      final oldPoll = monitor.poll();
+      monitor.stop();
+      await monitor.start(log.parent.parent.path);
+      await oldPoll;
+      expect(requests, isEmpty);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 72, Manifest: 300)\n',
+        mode: FileMode.append,
+      );
+      final downloaded = waitForStatus(
+        tasks,
+        'Manifest 72',
+        TaskStatus.succeeded,
+      );
+      await monitor.poll();
+      await downloaded;
+      expect(requests, [72]);
+      expect(monitor.isRunning, isTrue);
     },
   );
 }

@@ -4,6 +4,9 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
+import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
+import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
+import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/tools/steam_extraction_pages.dart';
@@ -28,6 +31,9 @@ void main() {
     late ToolsController controller;
     late LibraryService library;
     late SteamProtocolService steam;
+    late ContentSourceRegistry contentSources;
+    late ManifestSourceService manifests;
+    late KeyCacheService keyCache;
     await tester.runAsync(() async {
       directory = await Directory.systemTemp.createTemp('flsteam-tools-ui-');
       paths = AppPaths(p.join(directory.path, 'app'));
@@ -36,8 +42,16 @@ void main() {
       await settings.set('language', 'en');
       library = LibraryService(paths: paths, settings: settings);
       steam = SteamProtocolService(paths: paths, settings: settings);
+      manifests = ManifestSourceService(paths: paths, settings: settings);
+      keyCache = KeyCacheService(paths: paths, settings: settings);
+      contentSources = ContentSourceRegistry(
+        manifests: manifests,
+        keyCache: keyCache,
+        settings: settings,
+      );
       controller = ToolsController(
         library: library,
+        contentSources: contentSources,
         appPaths: paths,
         settings: settings,
         tasks: tasks,
@@ -128,6 +142,9 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+      contentSources.dispose();
+      manifests.dispose();
+      keyCache.dispose();
       steam.dispose();
       library.dispose();
       achievements.dispose();

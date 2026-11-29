@@ -247,181 +247,269 @@ class _LogsPageState extends State<LogsPage> {
       ? '—'
       : time;
 
-  Widget _filterMenu() => ui.CommonPopupBox(
-    targetBuilder: (open) => ui.DashboardIconButton(
-      glyph: ui.AppGlyphs.filter,
-      tooltip: context.l10n.logsFilter,
-      selected: _sources.isNotEmpty || _levels.isNotEmpty,
-      onPressed: open,
-    ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
-      items: [
-        for (final source in LogSource.values)
-          ui.CommonPopupMenuItem(
-            label: _sourceName(source),
-            checked: _sources.contains(source),
-            onPressed: () => _toggle(_sources, source),
-          ),
-        for (final level in LogLevel.values)
-          ui.CommonPopupMenuItem(
-            label: _levelName(level),
-            checked: _levels.contains(level),
-            onPressed: () => _toggle(_levels, level),
-          ),
-      ],
+  ({int sources, int levels}) _filterCounts(double width) {
+    final style =
+        FilledButtonTheme.of(context).style?.textStyle?.resolve({}) ??
+        Theme.of(context).textTheme.labelLarge;
+    double buttonWidth(String label) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      // Reserve the selected check glyph so toggling never folds the option.
+      final width = painter.width.ceilToDouble() + 28 + 24 + 8;
+      painter.dispose();
+      return width;
+    }
+
+    var used = 0.0;
+    var sources = 0;
+    var levels = 0;
+    for (final source in LogSource.values) {
+      final next =
+          used + (sources == 0 ? 0 : 8) + buttonWidth(_sourceName(source));
+      if (next > width) break;
+      used = next;
+      sources++;
+    }
+    if (sources == LogSource.values.length) {
+      for (final level in LogLevel.values) {
+        final next =
+            used + (levels == 0 ? 17 : 8) + buttonWidth(_levelName(level));
+        if (next > width) break;
+        used = next;
+        levels++;
+      }
+    }
+    return (sources: sources, levels: levels);
+  }
+
+  Widget _filterButton({
+    required String id,
+    required String label,
+    required bool selected,
+    required VoidCallback onPressed,
+  }) => Semantics(
+    selected: selected,
+    child: ui.TonalButton(
+      key: ValueKey(id),
+      size: ui.TonalButtonSize.compact,
+      glyph: selected ? ui.AppGlyphs.check : null,
+      label: label,
+      onPressed: onPressed,
     ),
   );
+
+  Widget _filterOverflow({required int sources, required int levels}) =>
+      ui.CommonPopupBox(
+        targetBuilder: (open) => ui.DashboardIconButton(
+          key: const ValueKey('log-filter-overflow'),
+          glyph: ui.AppGlyphs.more,
+          tooltip: context.l10n.logsFilter,
+          selected:
+              LogSource.values.skip(sources).any(_sources.contains) ||
+              LogLevel.values.skip(levels).any(_levels.contains),
+          onPressed: open,
+        ),
+        popupBuilder: (_) => ui.CommonPopupMenu(
+          items: [
+            for (final source in LogSource.values.skip(sources))
+              ui.CommonPopupMenuItem(
+                label: _sourceName(source),
+                checked: _sources.contains(source),
+                section: source.index == sources
+                    ? ui.CommonPopupMenuSection(title: context.l10n.logsSource)
+                    : null,
+                onPressed: () => _toggle(_sources, source),
+              ),
+            for (final level in LogLevel.values.skip(levels))
+              ui.CommonPopupMenuItem(
+                label: _levelName(level),
+                checked: _levels.contains(level),
+                section: level.index == levels
+                    ? ui.CommonPopupMenuSection(title: context.l10n.logsLevel)
+                    : null,
+                onPressed: () => _toggle(_levels, level),
+              ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final entries = _visible;
     final filtered =
         _sources.isNotEmpty || _levels.isNotEmpty || _query.isNotEmpty;
-    return ui.CommonScaffold(
-      title: context.l10n.logsTitle,
-      searchState: ui.AppBarSearchState(
-        onSearch: (query) => setState(() => _query = query),
-      ),
-      searchHint: context.l10n.logsSearch,
-      actions: [
-        _filterMenu(),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.arrowDown,
-          tooltip: _following
-              ? context.l10n.logsPause
-              : context.l10n.logsFollow,
-          selected: _following,
-          onPressed: () => _follow(!_following),
-        ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.copy,
-          tooltip: context.l10n.logsCopyVisible,
-          onPressed: entries.isEmpty
-              ? null
-              : () => _copy(entries.map((entry) => entry.text).join('\n')),
-        ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.broom,
-          tooltip: context.l10n.logsClearView,
-          onPressed: () {
-            widget.service.clearView();
-            setState(() {
-              _snapshot = widget.service.entries;
-              _sorted = false;
-              _following = true;
-              _tableGeneration++;
-            });
-          },
-        ),
-      ],
-      body: Padding(
-        padding: const EdgeInsets.only(top: ui.pageContentTopInset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_sources.isNotEmpty || _levels.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      for (final source in _sources)
-                        ui.CommonChip(
-                          label: _sourceName(source),
-                          onDeleted: () => _toggle(_sources, source),
-                        ),
-                      for (final level in _levels)
-                        ui.CommonChip(
-                          label: _levelName(level),
-                          onDeleted: () => _toggle(_levels, level),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            Expanded(
-              child: ui.NullStatusSwitcher(
-                isLoading: widget.service.loading && _snapshot.isEmpty,
-                isEmpty: entries.isEmpty,
-                isSearching: filtered,
-                nullStatus: ui.NullStatus(
-                  label: context.l10n.logsEmpty,
-                  description: context.l10n.logsEmptyDescription,
-                ),
-                searchStatus: ui.NullStatus(
-                  label: context.l10n.logsNoMatches,
-                  illustration: ui.NullStatusIllustration.search,
-                ),
-                child: ui.RecordTableFrame<LogEntry>(
-                  key: ValueKey(_tableGeneration),
-                  tableId: 'runtime-logs',
-                  items: entries,
-                  columnsOf: _columns,
-                  onSortChanged: (sort) {
-                    _sorted = sort != null;
-                    _follow(sort == null);
-                  },
-                  builder: (context, table, items) => ui.CommonScrollBar(
-                    controller: _scroll,
-                    child: ui.ScrollToEndBox(
-                      controller: _scroll,
-                      enable: _following,
-                      onCancelToEnd: () => _follow(false),
-                      onResumeToEnd: () => _follow(true),
-                      child: ListView.builder(
-                        key: const ValueKey('log-entries'),
-                        controller: _scroll,
-                        physics: _physics,
-                        padding: const EdgeInsets.only(top: 4, bottom: 16),
-                        itemCount: items.length,
-                        itemExtent: table?.rowHeight,
-                        itemBuilder: (context, index) {
-                          final entry = items[index];
-                          if (table != null) {
-                            return ui.RecordTableRow(
-                              key: ValueKey(entry.id),
-                              table: table,
-                              cells: table.cellsOf(context, entry),
-                              striped: index.isEven,
-                              onTap: () => _detail(entry),
-                            );
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: ui.RecordListItem(
-                              key: ValueKey(entry.id),
-                              onTap: () => _detail(entry),
-                              header: ui.RecordHeader(
-                                children: [
-                                  ui.RecordTimestamp(_clock(entry.time)),
-                                  ui.RecordLabel(
-                                    label: _sourceName(entry.source),
-                                  ),
-                                  ui.RecordLabel(
-                                    label: _levelName(entry.level),
-                                    tone: _tone(entry.level),
-                                  ),
-                                ],
-                              ),
-                              body: Text(
-                                entry.message,
-                                maxLines: 4,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final counts = _filterCounts(constraints.maxWidth - 32);
+        final hasOverflow =
+            counts.sources < LogSource.values.length ||
+            counts.levels < LogLevel.values.length;
+        return ui.CommonScaffold(
+          title: context.l10n.logsTitle,
+          searchState: ui.AppBarSearchState(
+            onSearch: (query) => setState(() => _query = query),
+          ),
+          searchHint: context.l10n.logsSearch,
+          actions: [
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.arrowDown,
+              tooltip: _following
+                  ? context.l10n.logsPause
+                  : context.l10n.logsFollow,
+              selected: _following,
+              onPressed: () => _follow(!_following),
+            ),
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.copy,
+              tooltip: context.l10n.logsCopyVisible,
+              onPressed: entries.isEmpty
+                  ? null
+                  : () => _copy(entries.map((entry) => entry.text).join('\n')),
+            ),
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.broom,
+              tooltip: context.l10n.logsClearView,
+              onPressed: () {
+                widget.service.clearView();
+                setState(() {
+                  _snapshot = widget.service.entries;
+                  _sorted = false;
+                  _following = true;
+                  _tableGeneration++;
+                });
+              },
+            ),
+            if (hasOverflow)
+              _filterOverflow(sources: counts.sources, levels: counts.levels),
+          ],
+          body: Padding(
+            padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (counts.sources > 0 || counts.levels > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Row(
+                      key: const ValueKey('log-filter-row'),
+                      spacing: 8,
+                      children: [
+                        for (final source in LogSource.values.take(
+                          counts.sources,
+                        ))
+                          _filterButton(
+                            id: 'log-source-${source.name}',
+                            label: _sourceName(source),
+                            selected: _sources.contains(source),
+                            onPressed: () => _toggle(_sources, source),
+                          ),
+                        if (counts.sources > 0 && counts.levels > 0)
+                          SizedBox(
+                            key: const ValueKey('log-filter-divider'),
+                            width: 1,
+                            height: 20,
+                            child: ColoredBox(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.outlineVariant,
                             ),
-                          );
-                        },
+                          ),
+                        for (final level in LogLevel.values.take(counts.levels))
+                          _filterButton(
+                            id: 'log-level-${level.name}',
+                            label: _levelName(level),
+                            selected: _levels.contains(level),
+                            onPressed: () => _toggle(_levels, level),
+                          ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: ui.NullStatusSwitcher(
+                    isLoading: widget.service.loading && _snapshot.isEmpty,
+                    isEmpty: entries.isEmpty,
+                    isSearching: filtered,
+                    nullStatus: ui.NullStatus(
+                      label: context.l10n.logsEmpty,
+                      description: context.l10n.logsEmptyDescription,
+                    ),
+                    searchStatus: ui.NullStatus(
+                      label: context.l10n.logsNoMatches,
+                      illustration: ui.NullStatusIllustration.search,
+                    ),
+                    child: ui.RecordTableFrame<LogEntry>(
+                      key: ValueKey(_tableGeneration),
+                      tableId: 'runtime-logs',
+                      items: entries,
+                      columnsOf: _columns,
+                      onSortChanged: (sort) {
+                        _sorted = sort != null;
+                        _follow(sort == null);
+                      },
+                      builder: (context, table, items) => ui.CommonScrollBar(
+                        controller: _scroll,
+                        child: ui.ScrollToEndBox(
+                          controller: _scroll,
+                          enable: _following,
+                          onCancelToEnd: () => _follow(false),
+                          onResumeToEnd: () => _follow(true),
+                          child: ListView.builder(
+                            key: const ValueKey('log-entries'),
+                            controller: _scroll,
+                            physics: _physics,
+                            padding: const EdgeInsets.only(top: 4, bottom: 16),
+                            itemCount: items.length,
+                            itemExtent: table?.rowHeight,
+                            itemBuilder: (context, index) {
+                              final entry = items[index];
+                              if (table != null) {
+                                return ui.RecordTableRow(
+                                  key: ValueKey(entry.id),
+                                  table: table,
+                                  cells: table.cellsOf(context, entry),
+                                  striped: index.isEven,
+                                  onTap: () => _detail(entry),
+                                );
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: ui.RecordListItem(
+                                  key: ValueKey(entry.id),
+                                  onTap: () => _detail(entry),
+                                  header: ui.RecordHeader(
+                                    children: [
+                                      ui.RecordTimestamp(_clock(entry.time)),
+                                      ui.RecordLabel(
+                                        label: _sourceName(entry.source),
+                                      ),
+                                      ui.RecordLabel(
+                                        label: _levelName(entry.level),
+                                        tone: _tone(entry.level),
+                                      ),
+                                    ],
+                                  ),
+                                  body: Text(
+                                    entry.message,
+                                    maxLines: 4,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

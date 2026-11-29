@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/content_sources/content_source_authorization.dart';
 import 'package:fl_steam_lua/features/manifests/encrypted_secret_store.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_script_runner.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
@@ -29,6 +31,8 @@ class _MemorySecrets implements SecretValueStore {
   }
 }
 
+class _LoopbackHttpOverrides extends HttpOverrides {}
+
 class _AuthorizationRunner implements ManifestScriptRunner {
   final calls =
       <({String source, String function, Map<String, Object?> environment})>[];
@@ -36,6 +40,11 @@ class _AuthorizationRunner implements ManifestScriptRunner {
   final authorizeStarted = Completer<void>();
   DateTime expiresAt = DateTime.now().toUtc().add(const Duration(days: 1));
   Map<String, dynamic>? downloadResult;
+  Map<String, Object?>? browser;
+  Object? authorizeError;
+  Map<String, dynamic>? authorizeResult;
+  final authorizeReturned = Completer<void>();
+  TaskContext? authorizationTask;
 
   @override
   Future<Object?> invoke({
@@ -72,9 +81,11 @@ class _AuthorizationRunner implements ManifestScriptRunner {
         'link': 'https://fixture.test/$source/code',
         'publishedAt': '2026-11-28T00:00:00Z',
         'description': 'Fixture source verification',
+        if (browser != null) 'browser': browser,
       };
     }
     if (function == 'authorize') {
+      authorizationTask = task;
       await request({
         'method': 'POST',
         'url': 'https://fixture.test/$source/authorize',
@@ -84,15 +95,20 @@ class _AuthorizationRunner implements ManifestScriptRunner {
       });
       if (!authorizeStarted.isCompleted) authorizeStarted.complete();
       await authorizeGate?.future;
-      return <String, dynamic>{
-        'authorized': true,
-        'expiresAt': expiresAt.toIso8601String(),
-        'session': <String, dynamic>{
-          'ticket': '$source-private-ticket',
-          'deviceSecret': '$source-private-device-secret',
-          'expiresAt': expiresAt.toIso8601String(),
-        },
-      };
+      final callback = input['callback'];
+      if (callback is Map) log('Callback token: ${callback['token']}');
+      if (!authorizeReturned.isCompleted) authorizeReturned.complete();
+      if (authorizeError != null) throw authorizeError!;
+      return authorizeResult ??
+          <String, dynamic>{
+            'authorized': true,
+            'expiresAt': expiresAt.toIso8601String(),
+            'session': <String, dynamic>{
+              'ticket': '$source-private-ticket',
+              'deviceSecret': '$source-private-device-secret',
+              'expiresAt': expiresAt.toIso8601String(),
+            },
+          };
     }
     if (function == 'download') {
       log('ticket=${session['ticket']}');
@@ -158,6 +174,181 @@ void main() {
     client.close();
     await temp.delete(recursive: true);
   });
+
+  Future<ContentSourceVerification> prepareBrowser() async {
+    final available = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final port = available.port;
+    await available.close(force: true);
+    runner.browser = {
+      'port': port,
+      'origin': 'https://fixture.test',
+      'callbackPath': '/bind',
+      'probes': {
+        '/ping': {'ok': true},
+      },
+    };
+    await service.initialize();
+    return service.authorizationFor('luatools')!.fetchVerification();
+  }
+
+  Future<bool> bindBrowser(
+    ContentSourceVerification verification, {
+    String token = 'new-private-callback-token',
+  }) async {
+    final local = IOClient(_LoopbackHttpOverrides().createHttpClient(null));
+    try {
+      final response = await local.post(
+        Uri.parse('http://127.0.0.1:${verification.browser!.port}/bind'),
+        headers: {
+          'Origin': 'https://fixture.test',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'steamid': '76561198000000001',
+          'token': token,
+          'persona': 'Fixture',
+        }),
+      );
+      expect(response.statusCode, 200);
+      return true;
+    } finally {
+      local.close();
+    }
+  }
+
+  test(
+    'browser callback is verified by the source and its session is isolated',
+    () async {
+      final verification = await prepareBrowser();
+      final authorization = service.authorizationFor('luatools')!;
+      expect(verification.browser!.origin, 'https://fixture.test');
+      await authorization.authorizeInBrowser(
+        verification,
+        openBrowser: (_) => bindBrowser(verification),
+        cancelled: Completer<void>().future,
+      );
+      expect(authorization.authorized, isTrue);
+      expect(secrets.values.keys, ['luatools.authorization']);
+      expect(service.authorizationFor('ryuu')!.authorized, isFalse);
+      expect(runner.authorizationTask!.task.logs, [
+        'Callback token: [redacted]',
+      ]);
+      final call = runner.calls.lastWhere(
+        (call) => call.function == 'authorize',
+      );
+      expect((call.environment['input'] as Map)['callback'], {
+        'steamid': '76561198000000001',
+        'token': 'new-private-callback-token',
+        'persona': 'Fixture',
+      });
+      final rebound = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        verification.browser!.port,
+      );
+      await rebound.close(force: true);
+    },
+  );
+
+  test(
+    'cancellation during callback verification prevents a late session save',
+    () async {
+      final verification = await prepareBrowser();
+      runner.authorizeGate = Completer<void>();
+      final cancelled = Completer<void>();
+      final authorization = service.authorizationFor('luatools')!;
+      final pending = authorization.authorizeInBrowser(
+        verification,
+        openBrowser: (_) => bindBrowser(verification),
+        cancelled: cancelled.future,
+      );
+      final stopped = expectLater(pending, throwsA(isA<TaskCancelled>()));
+      await runner.authorizeStarted.future;
+      cancelled.complete();
+      await stopped;
+      runner.authorizeGate!.complete();
+      await runner.authorizeReturned.future;
+      await authorization.fetchVerification();
+      expect(authorization.authorized, isFalse);
+      expect(secrets.values, isEmpty);
+    },
+  );
+
+  for (final returnedError in [false, true]) {
+    test(
+      'pasted API keys are trimmed and redacted from ${returnedError ? 'returned' : 'thrown'} validation errors',
+      () async {
+        await service.initialize();
+        const apiKey = 'new-api-key/with?private=value';
+        final message =
+            'Key $apiKey or ${Uri.encodeComponent(apiKey)} rejected';
+        if (returnedError) {
+          runner.authorizeResult = {
+            'error': message,
+            'errorKind': 'invalid_key',
+          };
+        } else {
+          runner.authorizeError = StateError(message);
+        }
+
+        await expectLater(
+          service.authorizationFor('luatools')!.authorize('  $apiKey\n'),
+          throwsA(
+            isA<ManifestSourceException>().having(
+              (error) => error.message,
+              'redacted error',
+              allOf(
+                isNot(contains(apiKey)),
+                isNot(contains(Uri.encodeComponent(apiKey))),
+                contains('Key [redacted] or [redacted] rejected'),
+              ),
+            ),
+          ),
+        );
+        expect((runner.calls.last.environment['input'] as Map)['code'], apiKey);
+        expect(service.authorizationFor('luatools')!.authorized, isFalse);
+        expect(secrets.values, isEmpty);
+      },
+    );
+
+    test(
+      'new browser credentials are redacted from ${returnedError ? 'returned' : 'thrown'} validation errors',
+      () async {
+        final verification = await prepareBrowser();
+        const token = 'new-callback-token/with?private=value';
+        final message =
+            'Token $token or ${Uri.encodeComponent(token)} rejected';
+        if (returnedError) {
+          runner.authorizeResult = {
+            'error': message,
+            'errorKind': 'invalid_key',
+          };
+        } else {
+          runner.authorizeError = StateError(message);
+        }
+        await expectLater(
+          service
+              .authorizationFor('luatools')!
+              .authorizeInBrowser(
+                verification,
+                openBrowser: (_) => bindBrowser(verification, token: token),
+                cancelled: Completer<void>().future,
+              ),
+          throwsA(
+            isA<ManifestSourceException>().having(
+              (error) => error.message,
+              'redacted error',
+              allOf(
+                isNot(contains(token)),
+                isNot(contains(Uri.encodeComponent(token))),
+                contains('[redacted]'),
+              ),
+            ),
+          ),
+        );
+        expect(secrets.values, isEmpty);
+      },
+    );
+  }
 
   test(
     'initialization restores isolated sessions without network requests',
@@ -252,6 +443,45 @@ void main() {
       expect(service.authorizationFor('luatools')!.authorized, isTrue);
     },
   );
+
+  for (final clearSession in [false, true]) {
+    test(
+      'failed reauthorization updates status while the source ${clearSession ? 'clears' : 'retains'} its session',
+      () async {
+        await service.initialize();
+        final authorization = service.authorizationFor('luatools')!;
+        await authorization.authorize('valid-fixture-code');
+        final previousSession = secrets.values['luatools.authorization'];
+        var changes = 0;
+        authorization.addListener(() => changes++);
+        runner.authorizeResult = {
+          'authorized': false,
+          'error': 'API Key expired',
+          'errorKind': 'invalid_key',
+          'statusCode': 401,
+          if (clearSession) 'session': null,
+        };
+
+        await expectLater(
+          authorization.authorize('expired-fixture-code'),
+          throwsA(
+            isA<ManifestSourceException>()
+                .having((error) => error.kind, 'error kind', 'invalid_key')
+                .having((error) => error.message, 'message', 'API Key expired')
+                .having((error) => error.statusCode, 'HTTP status', 401),
+          ),
+        );
+
+        expect(authorization.authorized, isFalse);
+        expect(authorization.expiresAt, isNull);
+        expect(changes, 1);
+        expect(
+          secrets.values['luatools.authorization'],
+          clearSession ? isNull : previousSession,
+        );
+      },
+    );
+  }
 
   test(
     'signOut removes one source session and leaves other authorization intact',

@@ -3466,7 +3466,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String
   get watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe =>
-      'Watch new Steam content_log requests and download manifests from code providers and Steam CDN into depotcache. Tasks continue across pages.';
+      'Watch new Steam content_log requests and download manifests through request codes and Steam CDN or the selected manifest file source into depotcache. Tasks continue across pages.';
 
   @override
   String get noLogEntriesYet => 'No log entries yet';
@@ -7328,6 +7328,39 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not load the verification link';
 
   @override
+  String get sourceApiKey => 'API key';
+
+  @override
+  String get sourceApiKeyHint => 'Enter or paste the API key';
+
+  @override
+  String get sourceOpenAuthorizationWebsite => 'Open authorization website';
+
+  @override
+  String get sourceBrowserAuthorize => 'Authorize in browser';
+
+  @override
+  String get sourceBrowserAuthorizationHint =>
+      'Sign in and authorize this content source in your browser. Return here when finished; the result will be received automatically.';
+
+  @override
+  String get sourceBrowserAuthorizationWaiting =>
+      'Waiting for browser authorization…';
+
+  @override
+  String sourceBrowserPortUnavailable(int port) {
+    return 'Local authorization port $port is unavailable. Close the app using this port, then try again.';
+  }
+
+  @override
+  String get sourceBrowserOpenFailed =>
+      'Could not open the browser. Check your default browser and try again.';
+
+  @override
+  String get sourceBrowserAuthorizationTimedOut =>
+      'Browser authorization timed out. Try again and complete sign-in in the browser.';
+
+  @override
   String get chooseLocalGame => 'Choose a local game';
 
   @override
@@ -7465,4 +7498,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsNoMatches => 'No matching logs';
+
+  @override
+  String get manifestMonitorDefaultInterface => 'Request code + Steam CDN';
+
+  @override
+  String get manifestMonitorDownloadInterface => 'Download interface';
+
+  @override
+  String get manifestMonitorSourceUnavailable =>
+      'The selected content source is unavailable. Select another source.';
+
+  @override
+  String manifestMonitorTargetMissing(int depotId, String manifestId) {
+    return 'The source did not return manifest $manifestId for depot $depotId.';
+  }
 }

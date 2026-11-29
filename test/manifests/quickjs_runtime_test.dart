@@ -73,7 +73,7 @@ depotkeys：https://pan.invalid/current/depotkeys.json
     });
   });
 
-  for (final source in ['luatools', 'ryuu', 'hubcap', 'manifesthub2']) {
+  for (final source in ['luatools', 'ryuu', 'hubcap']) {
     test(
       '$source async script downloads through its existing endpoint',
       () async {

@@ -3354,7 +3354,7 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String
   get watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe =>
-      '监听 Steam content_log 新请求，并从清单代码源及 Steam CDN 下载到 depotcache。任务在切页后继续。';
+      '监听 Steam content_log 新请求，通过请求码 + Steam CDN 或所选清单文件内容源下载到 depotcache。任务在切页后继续。';
 
   @override
   String get noLogEntriesYet => '尚无监听记录';
@@ -7040,6 +7040,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourceVerificationUnavailable => '无法加载验证链接';
 
   @override
+  String get sourceApiKey => 'API 密钥';
+
+  @override
+  String get sourceApiKeyHint => '输入或粘贴 API 密钥';
+
+  @override
+  String get sourceOpenAuthorizationWebsite => '打开授权网站';
+
+  @override
+  String get sourceBrowserAuthorize => '在浏览器中授权';
+
+  @override
+  String get sourceBrowserAuthorizationHint =>
+      '在浏览器中登录并授权此内容源。完成后返回此处，应用会自动接收授权结果。';
+
+  @override
+  String get sourceBrowserAuthorizationWaiting => '正在等待浏览器授权…';
+
+  @override
+  String sourceBrowserPortUnavailable(int port) {
+    return '本地授权端口 $port 不可用，请关闭占用该端口的应用后重试。';
+  }
+
+  @override
+  String get sourceBrowserOpenFailed => '无法打开浏览器，请检查默认浏览器设置后重试。';
+
+  @override
+  String get sourceBrowserAuthorizationTimedOut => '浏览器授权已超时，请重试并在浏览器中完成登录。';
+
+  @override
   String get chooseLocalGame => '选择本地游戏';
 
   @override
@@ -7174,4 +7204,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get logsNoMatches => '没有匹配的日志';
+
+  @override
+  String get manifestMonitorDefaultInterface => '请求码 + Steam CDN';
+
+  @override
+  String get manifestMonitorDownloadInterface => '下载接口';
+
+  @override
+  String get manifestMonitorSourceUnavailable => '所选内容源不可用，请重新选择。';
+
+  @override
+  String manifestMonitorTargetMissing(int depotId, String manifestId) {
+    return '内容源没有返回仓库 $depotId 的清单 $manifestId。';
+  }
 }

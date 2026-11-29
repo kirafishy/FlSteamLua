@@ -4,6 +4,7 @@
 import 'dart:ui' show FontFeature, lerpDouble;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 import 'context.dart';
@@ -736,51 +737,60 @@ class DashboardIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final duration = context.motionDuration(const Duration(milliseconds: 220));
-    return AnimatedContainer(
-      duration: duration,
-      curve: Curves.easeOutCubic,
+    return SizedBox(
       width: 40,
-      height: 40,
-      decoration: ShapeDecoration(
-        color: selected
-            ? selectedBackgroundColor ?? colorScheme.primary
-            : Colors.transparent,
-        shape: const CircleBorder(),
-      ),
-      child: IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        iconSize: iconSize,
-        style: IconButton.styleFrom(
-          padding: icon == null ? null : EdgeInsets.zero,
-          minimumSize: const Size.square(40),
-          fixedSize: const Size.square(40),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: selected
-              ? selectedBackgroundColor ?? colorScheme.primary
-              : null,
-          disabledBackgroundColor: selected
-              ? selectedBackgroundColor ?? colorScheme.primary
-              : null,
-          foregroundColor: selected
-              ? selectedForegroundColor ?? colorScheme.onPrimary
-              : colorScheme.onSurfaceVariant,
-          disabledForegroundColor: selected
-              ? (selectedForegroundColor ?? colorScheme.onPrimary).withValues(
-                  alpha: .38,
-                )
-              : null,
-          shape: const CircleBorder(),
-        ),
-        icon: AnimatedSwitcher(
+      child: OverflowBox(
+        fit: OverflowBoxFit.deferToChild,
+        minHeight: 40,
+        maxHeight: 40,
+        child: AnimatedContainer(
           duration: duration,
-          switchInCurve: Curves.easeOutBack,
-          switchOutCurve: Curves.easeIn,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: ScaleTransition(scale: animation, child: child),
+          curve: Curves.easeOutCubic,
+          width: 40,
+          height: 40,
+          decoration: ShapeDecoration(
+            color: selected
+                ? selectedBackgroundColor ?? colorScheme.primary
+                : Colors.transparent,
+            shape: const CircleBorder(),
           ),
-          child: icon ?? GlyphIcon(glyph, key: ValueKey(glyph), size: iconSize),
+          child: IconButton(
+            tooltip: tooltip,
+            onPressed: onPressed,
+            iconSize: iconSize,
+            style: IconButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size.square(40),
+              fixedSize: const Size.square(40),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              backgroundColor: selected
+                  ? selectedBackgroundColor ?? colorScheme.primary
+                  : null,
+              disabledBackgroundColor: selected
+                  ? selectedBackgroundColor ?? colorScheme.primary
+                  : null,
+              foregroundColor: selected
+                  ? selectedForegroundColor ?? colorScheme.onPrimary
+                  : colorScheme.onSurfaceVariant,
+              disabledForegroundColor: selected
+                  ? (selectedForegroundColor ?? colorScheme.onPrimary)
+                        .withValues(alpha: .38)
+                  : null,
+              shape: const CircleBorder(),
+            ),
+            icon: AnimatedSwitcher(
+              duration: duration,
+              switchInCurve: Curves.easeOutBack,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(scale: animation, child: child),
+              ),
+              child:
+                  icon ??
+                  GlyphIcon(glyph, key: ValueKey(glyph), size: iconSize),
+            ),
+          ),
         ),
       ),
     );

@@ -13,6 +13,7 @@ class _Registry implements ContentSourceRegistry {
   final definitions = <String, ContentSourceDefinition>{};
   final payloads = <String, ContentSourcePayload>{};
   final calls = <String, int>{};
+  final requestedPins = <String, List<ManifestPin>>{};
 
   @override
   ContentSourceDefinition source(String id) => definitions[id]!;
@@ -23,12 +24,14 @@ class _Registry implements ContentSourceRegistry {
     int appId, {
     required Set<ContentCapability> requestedCapabilities,
     ({int depotId, String manifestId})? manifestRequest,
+    List<ManifestPin> manifestPins = const [],
     Set<int> dlcIds = const {},
     bool pinManifests = false,
     bool refreshMetadata = true,
     TaskContext? task,
   }) async {
     calls.update(sourceId, (count) => count + 1, ifAbsent: () => 1);
+    requestedPins[sourceId] = manifestPins;
     return payloads[sourceId]!;
   }
 
@@ -359,6 +362,50 @@ void main() {
     final result = await resolver.resolveLocal(440, [input.path]);
     expect(result.lua, isNotNull);
     expect(await marker.exists(), isFalse);
+  });
+
+  test('Lua pins reach the separately selected manifest source', () async {
+    source(
+      'script:lua',
+      {ContentCapability.lua},
+      ContentSourcePayload(
+        artifacts: [
+          lua(
+            'addappid(440)\n'
+            'setManifestid(441,"9007199254740993",0)\n'
+            '--setManifestid(442,"18446744073709551615",0)\n',
+          ),
+        ],
+      ),
+    );
+    source(
+      'script:manifests',
+      {ContentCapability.manifestFiles},
+      ContentSourcePayload(
+        artifacts: [
+          manifest(),
+          manifest(depot: 442, gid: '18446744073709551615'),
+        ],
+      ),
+    );
+
+    final bundle = await resolver.resolve(
+      440,
+      const ContentPlan(
+        luaSourceId: 'script:lua',
+        manifestSourceId: 'script:manifests',
+      ),
+    );
+
+    expect(registry.requestedPins['script:lua'], isEmpty);
+    expect(
+      registry.requestedPins['script:manifests']!.map(
+        (pin) => (pin.depotId, pin.manifestId),
+      ),
+      [(441, '9007199254740993'), (442, '18446744073709551615')],
+    );
+    expect(bundle.manifestFiles, hasLength(2));
+    expect(registry.calls, {'script:lua': 1, 'script:manifests': 1});
   });
 
   test('one source serving both capabilities is fetched once', () async {

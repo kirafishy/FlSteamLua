@@ -225,6 +225,7 @@ class ContentSourceRegistry extends ChangeNotifier {
     int appId, {
     required Set<ContentCapability> requestedCapabilities,
     ({int depotId, String manifestId})? manifestRequest,
+    List<ManifestPin> manifestPins = const [],
     Set<int> dlcIds = const {},
     bool pinManifests = false,
     bool refreshMetadata = true,
@@ -244,6 +245,7 @@ class ContentSourceRegistry extends ChangeNotifier {
         appId,
         requestedCapabilities: requestedCapabilities,
         manifestRequest: manifestRequest,
+        manifestPins: manifestPins,
         task: task,
       );
     }

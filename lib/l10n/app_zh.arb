@@ -1330,7 +1330,7 @@
   "addDlc": "添加 DLC",
   "environmentDiagnostics": "环境诊断",
   "manifestMonitorAndDownloadRepair": "清单监听与下载修复",
-  "watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe": "监听 Steam content_log 新请求，并从清单代码源及 Steam CDN 下载到 depotcache。任务在切页后继续。",
+  "watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe": "监听 Steam content_log 新请求，通过请求码 + Steam CDN 或所选清单文件内容源下载到 depotcache。任务在切页后继续。",
   "noLogEntriesYet": "尚无监听记录",
   "stopMonitoring": "停止监听",
   "startMonitoring": "开始监听",
@@ -2906,6 +2906,16 @@
   "sourceVerificationCode": "验证码",
   "sourceVerificationCodeHint": "输入或粘贴验证码",
   "sourceVerificationUnavailable": "无法加载验证链接",
+  "sourceApiKey": "API 密钥",
+  "sourceApiKeyHint": "输入或粘贴 API 密钥",
+  "sourceOpenAuthorizationWebsite": "打开授权网站",
+  "sourceBrowserAuthorize": "在浏览器中授权",
+  "sourceBrowserAuthorizationHint": "在浏览器中登录并授权此内容源。完成后返回此处，应用会自动接收授权结果。",
+  "sourceBrowserAuthorizationWaiting": "正在等待浏览器授权…",
+  "sourceBrowserPortUnavailable": "本地授权端口 {port} 不可用，请关闭占用该端口的应用后重试。",
+  "@sourceBrowserPortUnavailable": {"placeholders":{"port":{"type":"int"}}},
+  "sourceBrowserOpenFailed": "无法打开浏览器，请检查默认浏览器设置后重试。",
+  "sourceBrowserAuthorizationTimedOut": "浏览器授权已超时，请重试并在浏览器中完成登录。",
   "chooseLocalGame": "选择本地游戏",
   "noLocalGamesForPicker": "暂无 Lua 库游戏或本地已安装游戏",
   "dashboardEditPanels": "自定义仪表盘",
@@ -2969,5 +2979,15 @@
   "logsSearch": "搜索日志内容或模块",
   "logsEmpty": "暂无日志",
   "logsEmptyDescription": "软件运行事件以及已有的内核、云存档插件日志会显示在这里。",
-  "logsNoMatches": "没有匹配的日志"
+  "logsNoMatches": "没有匹配的日志",
+  "manifestMonitorDefaultInterface": "请求码 + Steam CDN",
+  "manifestMonitorDownloadInterface": "下载接口",
+  "manifestMonitorSourceUnavailable": "所选内容源不可用，请重新选择。",
+  "manifestMonitorTargetMissing": "内容源没有返回仓库 {depotId} 的清单 {manifestId}。",
+  "@manifestMonitorTargetMissing": {
+    "placeholders": {
+      "depotId": { "type": "int" },
+      "manifestId": { "type": "String" }
+    }
+  }
 }

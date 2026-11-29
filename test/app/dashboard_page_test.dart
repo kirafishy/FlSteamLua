@@ -260,6 +260,11 @@ void main() {
       matching: find.widgetWithText(ui.TonalButton, label),
     );
     expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getCenter(button).dy, closeTo(tester.getCenter(card).dy, .1));
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('dashboard-settings'))).dy,
+      closeTo(tester.getCenter(card).dy, .1),
+    );
     final action =
         tester.widget<ui.TonalButton>(button).onPressed!
             as Future<void> Function();

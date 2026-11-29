@@ -3,6 +3,42 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.21] - 2026-11-29
+
+### 中文
+
+#### 新增
+
+- 内置“听雨的蛙云清单”内容源，通过浏览器完成网站的 Steam 登录和授权后下载 Lua；授权会话加密保存，关闭授权页或超时会停止等待。
+- 清单监听支持选择已启用的清单文件内容源，保留默认请求码与 Steam CDN 下载方式。选择器位于状态卡片右侧，可跳转内容源配置；监听期间锁定选择。
+
+#### 修复与改进
+
+- ManifestHub2 使用统一 API Key 授权表单，支持跳转网站获取密钥、校验和退出授权；不再要求在来源配置中手填 Depot 和清单 ID。无效或过期密钥会清除授权状态。
+- 升级后，原 ManifestHub2 配置中的 API Key 需要在新的授权表单中重新粘贴并验证。
+- 分别选择 Lua 来源和清单来源时，将 Lua 中的固定清单传给清单来源，保留完整版本号；ManifestHub2 在 Lua 缺少清单信息时查询公开游戏元数据。
+- 清单监听按 Steam 日志指定的 Depot 和版本获取文件，只校验并保存匹配目标；版本不存在时明确报错。停止监听会取消其活动下载并清除队列，重启监听不再沿用上一轮的读取结果。
+- 内容源授权支持网站回调和 API Key 两种交互，完善取消、重新授权失败状态及授权输入脱敏。
+- 日志页直接显示来源和级别筛选，空间不足的选项移入顶栏菜单，改善窄窗口与大字号布局。
+- 修复仪表盘 Steam 操作区对齐，以及卡片标题压缩圆形工具按钮和图标的问题；清单监听记录数移到日志标题栏，与清空操作并列。
+
+### English
+
+#### Added
+
+- Added the built-in Tingyu Cloud Lua source with browser-based website Steam sign-in and authorization. Sessions use encrypted storage, and closing the form or reaching the timeout stops waiting.
+- The manifest monitor can use enabled manifest-file content sources alongside its default request-code and Steam CDN route. The selector sits in the status card, links to source configuration and is locked while monitoring.
+
+#### Fixed and improved
+
+- ManifestHub2 now uses the shared API-key authorization form with a website link, validation and sign-out. Depot and manifest IDs are no longer persistent configuration fields. Rejected or expired keys clear the authorization state.
+- After upgrading, paste and validate the API key from the previous ManifestHub2 configuration in the new authorization form.
+- When Lua and manifests use different sources, the resolver passes the Lua's exact manifest pins to the manifest source without losing version precision. ManifestHub2 queries public game metadata when the Lua contains no pins.
+- Monitoring fetches the depot/version requested in Steam's log, validates and saves only the matching file, and reports unavailable versions. Stopping cancels the active monitor download and queue; restarting discards reads from the previous session.
+- Shared content-source authorization supports browser callbacks and API keys, with improved cancellation, failed reauthorization status and sensitive-input redaction.
+- Log source and level filters are directly visible, with excess options moved into the toolbar menu for narrow windows and enlarged text.
+- Fixed Steam-control alignment on the dashboard and circular toolbar buttons being compressed by card headers. The monitor's record count now sits beside the clear action in the log header.
+
 ## [0.1.20] - 2026-11-29
 
 ### 中文

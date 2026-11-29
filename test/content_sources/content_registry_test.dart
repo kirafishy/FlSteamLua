@@ -115,6 +115,21 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test('Liushuile is a built-in Lua source awaiting browser authorization', () {
+    final source = registry.source('script:liushuile');
+    expect(source.name, '听雨的蛙云清单');
+    expect(source.kind, ContentSourceKind.script);
+    expect(source.builtIn, isTrue);
+    expect(source.capabilities, {ContentCapability.lua});
+    expect(source.configurationComplete, isFalse);
+    final definition = scripts.sources.singleWhere(
+      (value) => value.id == 'liushuile',
+    );
+    expect(definition.parameters.map((parameter) => parameter.key), ['appid']);
+    expect(registry.authorizationFor(source.id), isNotNull);
+    expect(registry.authorizationFor(source.id)!.authorized, isFalse);
+  });
+
   test(
     'source identity is namespaced and script enabled state persists',
     () async {
@@ -205,6 +220,48 @@ void main() {
           throwsA(isA<ManifestSourceException>()),
         );
       }
+    },
+  );
+
+  test(
+    'manifest files receive exact target IDs in the script context',
+    () async {
+      final fixture = File('${directory.path}/files.js');
+      await fixture.writeAsString(
+        '// @id files\n// @provides manifest\n// @manifest-types files',
+      );
+      await scripts.importScript(fixture);
+      runner.output = {
+        'filename': '441_9007199254740993.manifest',
+        'content': 'AA==',
+        'encoding': 'base64',
+        'capability': 'manifestFiles',
+      };
+
+      await registry.fetch(
+        'script:files',
+        440,
+        requestedCapabilities: {ContentCapability.manifestFiles},
+        manifestPins: const [
+          ManifestPin(
+            depotId: 441,
+            manifestId: '9007199254740993',
+            sourceId: 'script:lua',
+          ),
+          ManifestPin(
+            depotId: 442,
+            manifestId: '18446744073709551615',
+            sourceId: 'script:lua',
+          ),
+        ],
+      );
+
+      expect(runner.params!['appid'], 440);
+      expect(runner.params!['requestedCapabilities'], ['manifestFiles']);
+      expect(runner.params!['manifestPins'], [
+        {'depotId': 441, 'manifestId': '9007199254740993'},
+        {'depotId': 442, 'manifestId': '18446744073709551615'},
+      ]);
     },
   );
 

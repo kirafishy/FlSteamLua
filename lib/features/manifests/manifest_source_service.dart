@@ -13,6 +13,7 @@ import '../../core/task_center.dart';
 import '../network/network_preferences.dart';
 import '../content_sources/content_models.dart';
 import '../content_sources/content_source_authorization.dart';
+import '../content_sources/content_source_browser_auth.dart';
 import 'encrypted_secret_store.dart';
 import 'manifest_http_host.dart';
 import 'manifest_models.dart';
@@ -65,6 +66,7 @@ class ManifestSourceService extends ChangeNotifier {
       'hubcap',
       'manifesthub2',
       'keysteam',
+      'liushuile',
     ]) {
       final script = await _loadAsset('assets/manifest_sources/$name.js');
       final definition = ManifestScriptParser.parse(script, builtIn: true);
@@ -306,6 +308,7 @@ class ManifestSourceService extends ChangeNotifier {
     Map<String, String>? values,
     Set<ContentCapability>? requestedCapabilities,
     ({int depotId, String manifestId})? manifestRequest,
+    List<ManifestPin> manifestPins = const [],
   }) async {
     if (appId <= 0) throw ArgumentError.value(appId, 'appId');
     final source = _source(sourceId);
@@ -314,7 +317,11 @@ class ManifestSourceService extends ChangeNotifier {
       ..['appid'] = appId
       ..['requestedCapabilities'] = requestedCapabilities
           ?.map((value) => value.name)
-          .toList();
+          .toList()
+      ..['manifestPins'] = [
+        for (final pin in manifestPins)
+          {'depotId': pin.depotId, 'manifestId': pin.manifestId},
+      ];
     if (manifestRequest != null) {
       params['depotid'] = manifestRequest.depotId;
       params['gid'] = manifestRequest.manifestId;
@@ -641,8 +648,8 @@ class ManifestSourceService extends ChangeNotifier {
         request: (request) => host.request(request, task: task),
         log: (message) {
           final safe = _redactSession(
-            _redact(message, values, source),
-            session,
+            _redactSession(_redact(message, values, source), session),
+            input,
           );
           logs.add(safe);
           task?.report(safe);
@@ -651,12 +658,17 @@ class ManifestSourceService extends ChangeNotifier {
     } on TaskCancelled {
       rethrow;
     } catch (error) {
+      task?.checkCancelled();
       throw ManifestSourceException(
         error is ManifestSourceException ? error.kind : 'script_error',
-        _redactSession(_redact('$error', values, source), session),
+        _redactSession(
+          _redactSession(_redact('$error', values, source), session),
+          input,
+        ),
         statusCode: error is ManifestSourceException ? error.statusCode : null,
       );
     }
+    task?.checkCancelled();
     if ((_sessionRevisions[source.id] ?? 0) != revision) {
       throw const TaskCancelled();
     }
@@ -690,7 +702,10 @@ class ManifestSourceService extends ChangeNotifier {
       output = Map<String, dynamic>.from(output);
       for (final key in ['error', 'message']) {
         if (output[key] is String) {
-          output[key] = _redactSession(output[key] as String, session);
+          output[key] = _redactSession(
+            _redactSession(output[key] as String, session),
+            input,
+          );
         }
       }
     }

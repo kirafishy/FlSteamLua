@@ -12,6 +12,8 @@ import '../achievements/achievement_service.dart';
 import '../patching/ticket_page.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 import 'manifest_monitor.dart';
+import 'manifest_monitor_downloads.dart';
+import '../content_sources/content_source_registry.dart';
 import '../kernel/kernel_service.dart';
 import '../network/network_preferences.dart';
 import 'online/online_pages.dart';
@@ -35,6 +37,7 @@ class ToolsController {
     required TaskCenter tasks,
     required KernelService kernel,
     required LibraryService library,
+    required ContentSourceRegistry contentSources,
     SteamProtocolService? steam,
   }) : service = ToolsService(paths: appPaths, settings: settings),
        _manifestClient = NetworkHttpClient(settings: settings),
@@ -55,10 +58,15 @@ class ToolsController {
       resolveCode: kernel.fetchManifestCode,
       client: _manifestClient,
     );
+    manifestDownloads = ManifestMonitorDownloads(
+      registry: contentSources,
+      settings: settings,
+      cdn: downloader,
+    );
     monitor = ManifestMonitor(
       tasks: tasks,
       download: (request, task) async {
-        await downloader.download(settings.steamPath, request, task);
+        await manifestDownloads.download(settings.steamPath, request, task);
       },
     );
   }
@@ -68,6 +76,7 @@ class ToolsController {
   late final SteamVersionService versions;
   final NetworkHttpClient _manifestClient;
   late final ManifestCdnDownloader downloader;
+  late final ManifestMonitorDownloads manifestDownloads;
   final TrainerService trainers;
   final OnlineFixService onlineFix;
   late final ManifestMonitor monitor;
@@ -83,6 +92,7 @@ class ToolsController {
     iconRepair?.dispose();
     versions.dispose();
     monitor.dispose();
+    manifestDownloads.dispose();
     downloader.dispose();
     _manifestClient.close();
     service.dispose();
@@ -213,6 +223,8 @@ class _ToolsPageState extends State<ToolsPage> {
             ManifestMonitorPage(
               monitor: _controller.monitor,
               steamPath: widget.settings.steamPath,
+              downloads: _controller.manifestDownloads,
+              tasks: widget.tasks,
             ),
           ),
         ),

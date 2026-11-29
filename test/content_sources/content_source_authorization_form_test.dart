@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_authorization.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_authorization_form.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Authorization extends ContentSourceAuthorization {
@@ -16,6 +18,10 @@ class _Authorization extends ContentSourceAuthorization {
   Completer<ContentSourceVerification>? pendingVerification;
   Completer<void>? pendingAuthorization;
   Object? authorizationError;
+  int browserRequests = 0;
+  int browserCancellations = 0;
+  ContentSourceVerification? submittedBrowserVerification;
+  Completer<void>? pendingBrowserAuthorization;
   ContentSourceVerification verification = ContentSourceVerification(
     link: Uri.parse('https://verification.example.test/current'),
     description: 'Get the current verification code.',
@@ -41,6 +47,32 @@ class _Authorization extends ContentSourceAuthorization {
     await pendingAuthorization?.future;
     final error = authorizationError;
     if (error != null) throw error;
+    isAuthorized = true;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> authorizeInBrowser(
+    ContentSourceVerification verification, {
+    required Future<bool> Function(Uri) openBrowser,
+    required Future<void> cancelled,
+  }) async {
+    browserRequests++;
+    submittedBrowserVerification = verification;
+    final error = authorizationError;
+    if (error != null) throw error;
+    if (!await openBrowser(verification.link)) {
+      throw const ContentSourceBrowserAuthException(
+        ContentSourceBrowserAuthFailure.openFailed,
+      );
+    }
+    await Future.any<void>([
+      pendingBrowserAuthorization?.future ?? Future<void>.value(),
+      cancelled.then((_) {
+        browserCancellations++;
+        throw const TaskCancelled();
+      }),
+    ]);
     isAuthorized = true;
     notifyListeners();
   }
@@ -106,6 +138,44 @@ void main() {
   TextButton authorizeButton(WidgetTester tester) => tester.widget<TextButton>(
     find.widgetWithText(TextButton, texts.authorize),
   );
+
+  TextButton browserAuthorizeButton(WidgetTester tester) =>
+      tester.widget<TextButton>(
+        find.widgetWithText(TextButton, texts.sourceBrowserAuthorize),
+      );
+
+  List<MethodCall> useBrowserVerification(
+    WidgetTester tester, {
+    bool launchSucceeds = true,
+  }) {
+    authorization.verification = ContentSourceVerification(
+      link: Uri.parse('https://fixture.test/authorize'),
+      description: 'The source uses your browser session.',
+      browser: const ContentSourceBrowserVerification(
+        port: 8801,
+        origin: 'https://fixture.test',
+        callbackPath: '/bind',
+        probes: {
+          '/ping': {'ok': true},
+        },
+      ),
+    );
+    final calls = <MethodCall>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      calls.add(call);
+      return launchSucceeds;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    return calls;
+  }
 
   void expectSharedError(WidgetTester tester) {
     expect(find.text(texts.operationFailedDetails), findsOneWidget);
@@ -288,6 +358,200 @@ void main() {
         isTrue,
       );
       expect(find.byType(ui.QrCodeView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('API key mode masks input and opens the authorization website', (
+    tester,
+  ) async {
+    final launches = useBrowserVerification(tester);
+    authorization.verification = ContentSourceVerification(
+      link: Uri.parse('https://fixture.test/account/api-key'),
+      description: 'Create a key on your account page.',
+      inputType: 'apiKey',
+    );
+    await mount(tester);
+    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(
+      find.byKey(const ValueKey('source-verification-code')),
+      findsNothing,
+    );
+    expect(find.text(texts.sourceApiKey), findsOneWidget);
+    final field = find.descendant(
+      of: find.byType(ui.FormRowSecretTextField),
+      matching: find.byType(TextFormField),
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: field, matching: find.byType(TextField)),
+          )
+          .obscureText,
+      isTrue,
+    );
+    expect(authorizeButton(tester).onPressed, isNull);
+    expect(launches, isEmpty);
+
+    await tester.tap(find.text(texts.sourceOpenAuthorizationWebsite));
+    await settle(tester);
+    expect(
+      launches.single.arguments['url'],
+      'https://fixture.test/account/api-key',
+    );
+    await tester.enterText(field, 'fixture-api-key');
+    await tester.pump();
+    await tester.tap(find.text(texts.authorize));
+    await settle(tester);
+    expect(authorization.submittedCodes, ['fixture-api-key']);
+    expect(authorization.browserRequests, 0);
+    expect(find.byType(ContentSourceAuthorizationForm), findsNothing);
+    expect(find.text(texts.sourceAuthorizationSucceeded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('browser authorization opens once and receives completion', (
+    tester,
+  ) async {
+    final launches = useBrowserVerification(tester);
+    authorization.pendingBrowserAuthorization = Completer<void>();
+    await mount(tester);
+    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(find.byType(ui.FormRowTextField), findsNothing);
+    expect(find.text(texts.sourceBrowserAuthorizationHint), findsNothing);
+    expect(find.text(authorization.verification.description), findsOneWidget);
+    expect(find.text(texts.sourceAuthorizationRequired), findsOneWidget);
+    expect(browserAuthorizeButton(tester).onPressed, isNotNull);
+    expect(launches, isEmpty);
+
+    await tester.tap(find.text(texts.sourceBrowserAuthorize));
+    await settle(tester);
+    expect(authorization.browserRequests, 1);
+    expect(
+      authorization.submittedBrowserVerification,
+      authorization.verification,
+    );
+    expect(authorization.submittedCodes, isEmpty);
+    expect(launches.single.arguments['url'], 'https://fixture.test/authorize');
+    expect(find.text(texts.sourceBrowserAuthorizationWaiting), findsOneWidget);
+    expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+    final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+    expect(form.saving, isTrue);
+    expect(form.canSave, isFalse);
+    expect(form.actions.single.onPressed, isNull);
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, texts.cancel))
+          .onPressed,
+      isNotNull,
+    );
+
+    authorization.pendingBrowserAuthorization!.complete();
+    await settle(tester);
+    expect(authorization.authorized, isTrue);
+    expect(find.byType(ContentSourceAuthorizationForm), findsNothing);
+    expect(find.text(texts.sourceAuthorizationSucceeded), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'browser cancellation closes quietly and ignores late completion',
+    (tester) async {
+      useBrowserVerification(tester);
+      authorization.pendingBrowserAuthorization = Completer<void>();
+      await mount(tester);
+      await tester.tap(find.text(texts.sourceBrowserAuthorize));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(TextButton, texts.cancel));
+      await settle(tester);
+      expect(authorization.browserCancellations, 1);
+      expect(authorization.authorized, isFalse);
+      expect(find.byType(ContentSourceAuthorizationForm), findsNothing);
+      expect(find.text(texts.operationFailedDetails), findsNothing);
+      expect(find.text(texts.sourceAuthorizationSucceeded), findsNothing);
+
+      authorization.pendingBrowserAuthorization!.complete();
+      await settle(tester);
+      expect(find.text('Configure source'), findsOneWidget);
+      expect(find.text(texts.sourceAuthorizationSucceeded), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('disposing a browser form cancels its pending callback', (
+    tester,
+  ) async {
+    useBrowserVerification(tester);
+    authorization.pendingBrowserAuthorization = Completer<void>();
+    await mount(tester);
+    await tester.tap(find.text(texts.sourceBrowserAuthorize));
+    await settle(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    expect(authorization.browserCancellations, 1);
+    expect(authorization.authorized, isFalse);
+    expect(tester.takeException(), isNull);
+    authorization.pendingBrowserAuthorization!.complete();
+    await tester.pump();
+  });
+
+  testWidgets('browser launch failure uses shared feedback and permits retry', (
+    tester,
+  ) async {
+    useBrowserVerification(tester, launchSucceeds: false);
+    final original = authorization.verification;
+    authorization.verification = ContentSourceVerification(
+      link: original.link,
+      browser: original.browser,
+    );
+    await mount(tester);
+    expect(find.text(texts.sourceBrowserAuthorizationHint), findsOneWidget);
+    await tester.tap(find.text(texts.sourceBrowserAuthorize));
+    await settle(tester);
+    expect(find.text(texts.sourceBrowserOpenFailed), findsOneWidget);
+    expect(authorization.authorized, isFalse);
+    expect(find.byType(ContentSourceAuthorizationForm), findsOneWidget);
+    expect(find.text(texts.sourceBrowserAuthorizationWaiting), findsNothing);
+    expect(browserAuthorizeButton(tester).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'browser port and timeout failures show localized retry guidance',
+    (tester) async {
+      final launches = useBrowserVerification(tester);
+      authorization.authorizationError =
+          const ContentSourceBrowserAuthException(
+            ContentSourceBrowserAuthFailure.portUnavailable,
+            port: 8801,
+          );
+      await mount(tester);
+      await tester.tap(find.text(texts.sourceBrowserAuthorize));
+      await settle(tester);
+      expect(
+        find.text(texts.sourceBrowserPortUnavailable(8801)),
+        findsOneWidget,
+      );
+      expect(launches, isEmpty);
+      expect(browserAuthorizeButton(tester).onPressed, isNotNull);
+
+      authorization.authorizationError =
+          const ContentSourceBrowserAuthException(
+            ContentSourceBrowserAuthFailure.timedOut,
+          );
+      await tester.tap(find.text(texts.sourceBrowserAuthorize));
+      await settle(tester);
+      expect(
+        find.text(texts.sourceBrowserAuthorizationTimedOut),
+        findsOneWidget,
+      );
+      expect(find.byType(ContentSourceAuthorizationForm), findsOneWidget);
+      expect(browserAuthorizeButton(tester).onPressed, isNotNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },

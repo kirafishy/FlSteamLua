@@ -1553,7 +1553,7 @@
   "addDlc": "Add DLC",
   "environmentDiagnostics": "Environment diagnostics",
   "manifestMonitorAndDownloadRepair": "Manifest monitor and download repair",
-  "watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe": "Watch new Steam content_log requests and download manifests from code providers and Steam CDN into depotcache. Tasks continue across pages.",
+  "watchNewSteamContentLogRequestsAndDownloadManifestsFromCodeProvidersAndSteamCdnIntoDe": "Watch new Steam content_log requests and download manifests through request codes and Steam CDN or the selected manifest file source into depotcache. Tasks continue across pages.",
   "noLogEntriesYet": "No log entries yet",
   "stopMonitoring": "Stop monitoring",
   "startMonitoring": "Start monitoring",
@@ -3281,6 +3281,16 @@
   "sourceVerificationCode": "Verification code",
   "sourceVerificationCodeHint": "Enter or paste the code",
   "sourceVerificationUnavailable": "Could not load the verification link",
+  "sourceApiKey": "API key",
+  "sourceApiKeyHint": "Enter or paste the API key",
+  "sourceOpenAuthorizationWebsite": "Open authorization website",
+  "sourceBrowserAuthorize": "Authorize in browser",
+  "sourceBrowserAuthorizationHint": "Sign in and authorize this content source in your browser. Return here when finished; the result will be received automatically.",
+  "sourceBrowserAuthorizationWaiting": "Waiting for browser authorization…",
+  "sourceBrowserPortUnavailable": "Local authorization port {port} is unavailable. Close the app using this port, then try again.",
+  "@sourceBrowserPortUnavailable": {"placeholders":{"port":{"type":"int"}}},
+  "sourceBrowserOpenFailed": "Could not open the browser. Check your default browser and try again.",
+  "sourceBrowserAuthorizationTimedOut": "Browser authorization timed out. Try again and complete sign-in in the browser.",
   "chooseLocalGame": "Choose a local game",
   "noLocalGamesForPicker": "No Lua library or installed games",
   "dashboardEditPanels": "Customize dashboard",
@@ -3344,5 +3354,15 @@
   "logsSearch": "Search log content or module",
   "logsEmpty": "No logs yet",
   "logsEmptyDescription": "New application events and available core or cloud-save logs appear here.",
-  "logsNoMatches": "No matching logs"
+  "logsNoMatches": "No matching logs",
+  "manifestMonitorDefaultInterface": "Request code + Steam CDN",
+  "manifestMonitorDownloadInterface": "Download interface",
+  "manifestMonitorSourceUnavailable": "The selected content source is unavailable. Select another source.",
+  "manifestMonitorTargetMissing": "The source did not return manifest {manifestId} for depot {depotId}.",
+  "@manifestMonitorTargetMissing": {
+    "placeholders": {
+      "depotId": { "type": "int" },
+      "manifestId": { "type": "String" }
+    }
+  }
 }

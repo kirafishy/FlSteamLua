@@ -83,29 +83,27 @@ void main() {
     Future<void> Function(_LogsFixture fixture) body, {
     Size size = const Size(1280, 900),
     double textScale = 1,
+    Locale locale = const Locale('en'),
   }) async {
     late _LogsFixture fixture;
     await tester.runAsync(() async => fixture = await _LogsFixture.create());
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     try {
       // Start and finish the page's initial file poll in the real async zone.
       // Later file changes are refreshed explicitly, keeping UI time deterministic.
       await tester.runAsync(() async {
         await tester.pumpWidget(
           MaterialApp(
-            locale: const Locale('en'),
+            locale: locale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             theme: ui.buildAppTheme(),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(textScale)),
-              child: ui.StatusManager(child: child!),
-            ),
+            builder: (context, child) => ui.StatusManager(child: child!),
             home: LogsPage(service: fixture.logs),
           ),
         );
@@ -122,25 +120,8 @@ void main() {
 
   Finder entriesView() => find.byKey(const ValueKey('log-entries'));
 
-  Future<void> chooseFilter(WidgetTester tester, String label) async {
-    await tester.tap(find.byTooltip(texts.logsFilter));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ui.CommonPopupMenu),
-        matching: find.text(label),
-      ),
-    );
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> removeFilter(WidgetTester tester, String label) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ui.CommonChip),
-        matching: find.text(label),
-      ),
-    );
+  Future<void> toggleFilter(WidgetTester tester, String id) async {
+    await tester.tap(find.byKey(ValueKey(id)));
     await tester.pumpAndSettle();
   }
 
@@ -183,24 +164,52 @@ void main() {
   });
 
   testWidgets(
-    'source and level popup filters intersect and chips remove them',
+    'source and level buttons intersect and toggle off at desktop width',
     (tester) async {
-      await withFixture(tester, (_) async {
-        await chooseFilter(tester, texts.kernel);
-        expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
-        expect(find.text(_applicationMessage), findsNothing);
-        expect(find.text(_cloudMessage), findsNothing);
-        await chooseFilter(tester, texts.logsWarning);
-        expect(find.byType(ui.RecordTableRow), findsOneWidget);
-        expect(find.text(_warningMessage), findsOneWidget);
-        expect(find.text(_kernelMessage), findsNothing);
+      await withFixture(
+        tester,
+        (_) async {
+          final row = find.byKey(const ValueKey('log-filter-row'));
+          expect(
+            find.descendant(of: row, matching: find.byType(ui.TonalButton)),
+            findsNWidgets(9),
+          );
+          expect(
+            find.byKey(const ValueKey('log-filter-overflow')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('log-filter-divider')),
+            findsOneWidget,
+          );
+          expect(tester.getTopLeft(row).dy, ui.pageContentTopInset);
+          await toggleFilter(tester, 'log-source-kernel');
+          expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+          expect(find.text(_applicationMessage), findsNothing);
+          expect(find.text(_cloudMessage), findsNothing);
+          expect(
+            tester
+                .widget<ui.TonalButton>(
+                  find.byKey(const ValueKey('log-source-kernel')),
+                )
+                .glyph,
+            ui.AppGlyphs.check,
+          );
+          await toggleFilter(tester, 'log-level-warning');
+          expect(find.byType(ui.RecordTableRow), findsOneWidget);
+          expect(find.text(_warningMessage), findsOneWidget);
+          expect(find.text(_kernelMessage), findsNothing);
 
-        await removeFilter(tester, texts.logsWarning);
-        expect(find.text(_kernelMessage), findsOneWidget);
-        await removeFilter(tester, texts.kernel);
-        expect(find.byType(ui.RecordTableRow), findsNWidgets(5));
-        expect(find.byType(ui.CommonChip), findsNothing);
-      });
+          await toggleFilter(tester, 'log-level-warning');
+          expect(find.text(_kernelMessage), findsOneWidget);
+          await toggleFilter(tester, 'log-source-kernel');
+          expect(find.byType(ui.RecordTableRow), findsNWidgets(5));
+          expect(find.byType(ui.CommonChip), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        size: const Size(1000, 900),
+        locale: const Locale('zh'),
+      );
     },
   );
 
@@ -367,15 +376,100 @@ void main() {
             tester.getTopLeft(entriesView()).dy,
             greaterThanOrEqualTo(ui.pageContentTopInset),
           );
+          final overflow = find.byKey(const ValueKey('log-filter-overflow'));
+          expect(overflow, findsOneWidget);
+          expect(
+            tester.getBottomLeft(overflow).dy,
+            lessThan(ui.pageContentTopInset),
+          );
+          final row = find.byKey(const ValueKey('log-filter-row'));
+          expect(tester.getTopLeft(row).dy, ui.pageContentTopInset);
+          expect(tester.getBottomRight(row).dx, lessThanOrEqualTo(520));
+          void expectFiltersInsideRow() {
+            final bounds = tester.getRect(row);
+            for (final button
+                in find
+                    .descendant(of: row, matching: find.byType(ui.TonalButton))
+                    .evaluate()) {
+              final rect = tester.getRect(find.byWidget(button.widget));
+              expect(rect.left, greaterThanOrEqualTo(bounds.left));
+              expect(rect.right, lessThanOrEqualTo(bounds.right));
+            }
+          }
+
+          expectFiltersInsideRow();
+          await tester.tap(overflow);
+          await tester.pumpAndSettle();
+          final menu = find.byType(ui.CommonPopupMenu);
+          final warning = find.descendant(
+            of: menu,
+            matching: find.text(texts.logsWarning),
+          );
+          await tester.ensureVisible(warning);
+          await tester.tap(warning);
+          await tester.pumpAndSettle();
+          expect(find.byType(ui.RecordListItem), findsOneWidget);
+          expect(find.text(_warningMessage), findsOneWidget);
+          await tester.tap(overflow);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ui.CommonPopupMenu>(menu)
+                .items
+                .singleWhere((item) => item.label == texts.logsWarning)
+                .checked,
+            isTrue,
+          );
+          await tester.ensureVisible(warning);
+          await tester.tap(warning);
+          await tester.pumpAndSettle();
+          expect(find.byType(ui.RecordListItem), findsWidgets);
           expect(tester.takeException(), isNull);
 
           tester.view.physicalSize = const Size(900, 1000);
           await tester.pumpAndSettle();
           expect(find.byType(ui.RecordTableRow), findsWidgets);
+          expect(overflow, findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('log-source-application')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('log-source-kernel')),
+            findsOneWidget,
+          );
+          for (final level in LogLevel.values) {
+            expect(
+              find.byKey(ValueKey('log-level-${level.name}')),
+              findsNothing,
+            );
+          }
+          expect(
+            find.byKey(const ValueKey('log-filter-divider')),
+            findsNothing,
+          );
+          expect(tester.getBottomRight(row).dx, lessThanOrEqualTo(900));
+          expectFiltersInsideRow();
           expect(
             tester.getTopLeft(find.byType(ui.TableColumnResizer)).dy,
             greaterThanOrEqualTo(ui.pageContentTopInset),
           );
+          expect(tester.takeException(), isNull);
+
+          tester.platformDispatcher.textScaleFactorTestValue = 1;
+          await tester.pumpAndSettle();
+          for (final source in LogSource.values) {
+            expect(
+              find.byKey(ValueKey('log-source-${source.name}')),
+              findsOneWidget,
+            );
+          }
+          expect(find.byKey(const ValueKey('log-level-trace')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('log-filter-divider')),
+            findsOneWidget,
+          );
+          expectFiltersInsideRow();
           expect(tester.takeException(), isNull);
         },
         size: const Size(520, 1000),

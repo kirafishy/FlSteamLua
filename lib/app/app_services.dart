@@ -135,6 +135,7 @@ class AppServices extends ChangeNotifier {
     );
     tools = ToolsController(
       library: library,
+      contentSources: contentSources,
       steam: steam,
       appPaths: paths,
       settings: settings,

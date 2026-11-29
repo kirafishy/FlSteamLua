@@ -487,54 +487,50 @@ class _SteamClientCardState extends State<_SteamClientCard> {
       key: const ValueKey('dashboard-steam-launcher'),
       semanticLabel: context.l10n.steamClient,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
+      child: Row(
+        spacing: 12,
         children: [
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.steamClient,
-                      style: ui.DashboardText.rowTitle(context),
-                    ),
-                    Text(
-                      status,
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  context.l10n.steamClient,
+                  style: ui.DashboardText.rowTitle(context),
+                ),
+                Text(
+                  status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.DashboardText.label(context),
+                ),
+                if (widget.connected) ...[
+                  const SizedBox(height: 8),
+                  Tooltip(
+                    message: widget.services.library.steamPath ?? '',
+                    child: Text(
+                      widget.services.library.steamPath ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ui.DashboardText.label(context),
                     ),
-                  ],
-                ),
-              ),
-              ui.TonalButton(
-                glyph: actionGlyph,
-                label: actionLabel,
-                onPressed: widget.connected && checking ? null : _toggleSteam,
-              ),
-              ui.DashboardIconButton(
-                key: const ValueKey('dashboard-settings'),
-                glyph: ui.AppGlyphs.settings,
-                tooltip: context.l10n.steamInstallationFolder,
-                onPressed: widget.onSettings,
-              ),
-            ],
-          ),
-          if (widget.connected)
-            Tooltip(
-              message: widget.services.library.steamPath ?? '',
-              child: Text(
-                widget.services.library.steamPath ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ui.DashboardText.label(context),
-              ),
+                  ),
+                ],
+              ],
             ),
+          ),
+          ui.TonalButton(
+            glyph: actionGlyph,
+            label: actionLabel,
+            onPressed: widget.connected && checking ? null : _toggleSteam,
+          ),
+          ui.DashboardIconButton(
+            key: const ValueKey('dashboard-settings'),
+            glyph: ui.AppGlyphs.settings,
+            tooltip: context.l10n.steamInstallationFolder,
+            onPressed: widget.onSettings,
+          ),
         ],
       ),
     );

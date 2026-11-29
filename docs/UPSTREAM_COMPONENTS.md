@@ -400,6 +400,16 @@ view comes from FlClash `lib/ui/qr_code.dart` at
 QR 3.x for the app's Dart SDK. The adapter is needed because FlClash has no
 content-source authorization protocol.
 
+Browser-based content-source authorization uses the same `FormPage`, status
+row and shared feedback as code-based authorization. It adapts the cloud OAuth
+form's browser launch, waiting and cancellation lifecycle. A script supplies
+the authorization link and callback protocol; the shared form renders the
+matching interaction without a source-specific page.
+
+API-key content sources use this same authorization form with the shared
+`FormRowSecretTextField` and a link to the source website. The source script
+owns key validation and expiry handling.
+
 Shared Steam account selection in `features/library/steam_account_picker.dart`
 adapts FlClash `features/form/selection_sheet.dart` using `SideSheetScaffold`,
 `DecorationListItem`, `SelectionCheck`, `CommonScrollBar`, and `SteamAvatar`.
@@ -441,6 +451,18 @@ The unified runtime log page adapts FlClash `views/dns_queries.dart` and
 fixed sortable header, resizable columns, striped rows and compact list layout;
 it removes the upstream provider dependency while retaining the shared table
 primitives. Application, kernel and cloud-plugin records supply the business
-columns. Toolbar search, filter chips, follow-end scrolling, empty states,
-feedback and record details reuse the existing common components. Clearing the
-view retains source files and continues reading subsequent records.
+columns. Toolbar search, follow-end scrolling, empty states, feedback and record
+details reuse the existing common components. Source and level filters use
+`TonalButton` below the toolbar, separated by a short divider. Options that do
+not fit move into the AppBar's `CommonPopupMenu`, following FlClash
+`_foldBarActions` and `_OverflowMenuButton`. The page supplies the width-based
+selection because the local scaffold exposes widget actions. Clearing the view
+retains source files and continues reading subsequent records.
+
+The manifest monitor's download selector follows FlClash
+`views/proxies/group_tabs.dart`: a `TonalButton` opens a checked
+`CommonPopupMenu` from the status card's trailing controls. The record count
+sits in the activity-log header beside the clear action. The menu offers the
+current request-code/CDN route and enabled
+manifest-file sources. Source configuration opens the existing
+`ContentSourcesPage`; the monitor retains its runtime-output page frame.
