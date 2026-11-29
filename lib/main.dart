@@ -8,6 +8,9 @@ import 'app/app_shell.dart';
 import 'app/quick_start_page.dart';
 import 'core/app_paths.dart';
 import 'core/system_appearance.dart';
+import 'features/library/local_game_picker.dart';
+import 'features/logs/app_log_hooks.dart';
+import 'features/logs/log_entry.dart';
 import 'platform/desktop/desktop_integration.dart';
 import 'ui/localization.dart';
 import 'ui/ui.dart' as ui;
@@ -16,13 +19,33 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ui.registerAppLicenses();
   final services = AppServices(AppPaths.platform());
-  await services.initialize();
+  installAppLogHooks(services.applicationLog);
+  services.applicationLog.record(
+    LogLevel.info,
+    'application',
+    'Starting FlSteamLua',
+  );
+  try {
+    await services.initialize();
+  } catch (error, stack) {
+    services.applicationLog.record(
+      LogLevel.error,
+      'startup',
+      '$error',
+      stack: stack,
+    );
+    await services.applicationLog.flush();
+    rethrow;
+  }
   if (Platform.isWindows) {
     final desktop = DesktopIntegration(
       settings: services.settings,
       onExitRequested: services.shutdown,
       onRestartSteam: services.library.processActions.restart,
-      onError: (error) => services.startupErrors.add('Desktop: $error'),
+      onError: (error) {
+        services.startupErrors.add('Desktop: $error');
+        services.applicationLog.record(LogLevel.error, 'desktop', '$error');
+      },
     );
     await desktop.initialize();
   }
@@ -98,7 +121,14 @@ class FlSteamLuaApp extends ConsumerWidget {
                     topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
                     child: ui.ThemeCrossFade(
                       reduceMotion: MediaQuery.disableAnimationsOf(context),
-                      child: child!,
+                      child: ListenableBuilder(
+                        listenable: services.library,
+                        child: child,
+                        builder: (context, child) => LocalGameCatalog(
+                          games: services.library.games,
+                          child: child!,
+                        ),
+                      ),
                     ),
                   ),
                 ),

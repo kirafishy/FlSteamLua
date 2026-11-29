@@ -10,6 +10,7 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/local_game_picker.dart';
 import '../network/network_cover_image.dart';
 import 'lua_vdf_converter.dart';
 import 'manifest_monitor.dart';
@@ -253,7 +254,7 @@ class _ToolConverterPageState extends State<ToolConverterPage> {
                 title: context.l10n.appidOptional,
                 trailing: SizedBox(
                   width: 180,
-                  child: ui.FormRowTextField(
+                  child: AppIdPickerField(
                     controller: _appId,
                     hintText: context.l10n.appidOptional,
                     keyboardType: TextInputType.number,

@@ -111,3 +111,16 @@ test/manifests/keysteam_script_test.dart
 test/manifests/manifest_crypto_host_test.dart
 test/manifests/manifest_source_authorization_test.dart
 test/core/directory_rename_test.dart
+
+# Regressions affected since v0.1.19.
+test/app/dashboard_page_test.dart
+test/content_sources/direct_content_entry_test.dart
+test/desktop/registry_editor_test.dart
+test/library/local_game_picker_test.dart
+test/library/steam_account_picker_test.dart
+test/logs/app_log_service_test.dart
+test/logs/log_service_test.dart
+test/logs/logs_page_test.dart
+test/patching/clear_game_tickets_test.dart
+test/patching/ticket_clear_sheet_test.dart
+test/patching/ticket_clear_test.dart

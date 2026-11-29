@@ -17,6 +17,9 @@ import '../features/kernel/kernel_service.dart';
 import '../features/key_cache/key_cache_service.dart';
 import '../features/lan_transfer/lan_transfer_service.dart';
 import '../features/library/library_service.dart';
+import '../features/logs/app_log_service.dart';
+import '../features/logs/log_entry.dart';
+import '../features/logs/log_service.dart';
 import '../features/manifests/manifest_source_service.dart';
 import '../features/network/network_preferences.dart';
 import '../features/network/network_proxy.dart';
@@ -185,6 +188,12 @@ class AppServices extends ChangeNotifier {
       },
     );
     settings.addListener(_settingsChanged);
+    applicationLog = AppLogService(paths: paths)..attachTasks(tasks);
+    logs = LogService(
+      application: applicationLog,
+      kernelRoot: () => kernel.installRoot,
+      steamRoot: () => settings.steamPath,
+    );
     _trainerLifecycle = TrainerLifecycle(
       library: library,
       trainers: tools.trainers,
@@ -194,6 +203,8 @@ class AppServices extends ChangeNotifier {
   }
 
   final AppPaths paths;
+  late final AppLogService applicationLog;
+  late final LogService logs;
   late final SettingsStore settings;
   late final LibraryService library;
   late final ManifestSourceService manifests;
@@ -255,6 +266,7 @@ class AppServices extends ChangeNotifier {
     }
     paths.configureStorageLocations(settings.storageLocations);
     await paths.initialize();
+    await applicationLog.initialize();
     try {
       await kernel.syncManifestConfiguration();
     } catch (error) {
@@ -296,6 +308,9 @@ class AppServices extends ChangeNotifier {
       startupErrors.add('Preferences: $error');
     }
     initialized = true;
+    for (final error in startupErrors) {
+      applicationLog.record(LogLevel.error, 'startup', error);
+    }
     notifyListeners();
   }
 
@@ -305,6 +320,7 @@ class AppServices extends ChangeNotifier {
     try {
       paths.configureStorageLocations(settings.storageLocations);
       await paths.initialize();
+      if (name == 'logs') await applicationLog.reopen();
     } catch (_) {
       await settings.setStorageLocation(name, previous);
       paths.configureStorageLocations(settings.storageLocations);
@@ -324,10 +340,14 @@ class AppServices extends ChangeNotifier {
     await tasks.cancelAndWait();
     await steam.stopCustomStatus();
     await achievements.close();
+    logs.stop();
+    await applicationLog.flush();
   }
 
   @override
   void dispose() {
+    logs.dispose();
+    applicationLog.dispose();
     steamStatus.dispose();
     preferences.dispose();
     _trainerLifecycle.detach();

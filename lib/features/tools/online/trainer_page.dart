@@ -15,6 +15,7 @@ import 'online_services.dart';
 import 'online_widgets.dart';
 import '../../../ui/localization.dart';
 import '../../../ui/ui.dart' as ui;
+import '../../library/local_game_picker.dart';
 
 enum _TrainerMode { browse, downloads, bindings }
 
@@ -27,14 +28,12 @@ class TrainerToolsPage extends StatefulWidget {
     required this.settings,
     required this.tasks,
     this.game,
-    this.games = const [],
     this.service,
   });
   final AppPaths appPaths;
   final SettingsStore settings;
   final TaskCenter tasks;
   final GameEntry? game;
-  final List<GameEntry> games;
   final TrainerService? service;
   @override
   State<TrainerToolsPage> createState() => _TrainerToolsPageState();
@@ -292,40 +291,21 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
             onSave: save,
             error: formError,
             children: [
-              if (widget.games.isNotEmpty)
-                ui.generateSection(
-                  title: context.l10n.chooseAGame,
-                  items: [
-                    ui.FormRowSelect<int>(
-                      title: context.l10n.chooseFromLibrary,
-                      value: null,
-                      options: [
-                        for (final item in widget.games)
-                          (item.appId, item.name),
-                      ],
-                      onChanged: (id) {
-                        if (id == null) return;
-                        final selected = widget.games.firstWhere(
-                          (item) => item.appId == id,
-                        );
-                        appId.text = '${selected.appId}';
-                        name.text = selected.name;
-                        gamePath.text = selected.executablePath ?? '';
-                        update(() => formError = null);
-                      },
-                    ),
-                  ],
-                ),
               ui.generateSection(
                 title: context.l10n.basicInfo,
                 items: [
                   ui.FormRow(
                     title: 'AppID',
-                    trailing: ui.FormRowTextField(
+                    trailing: AppIdPickerField(
                       controller: appId,
                       hintText: 'AppID',
                       keyboardType: TextInputType.number,
                       onChanged: (_) => update(() => formError = null),
+                      onGamePicked: (selected) {
+                        name.text = selected.name;
+                        gamePath.text = selected.executablePath ?? '';
+                        update(() => formError = null);
+                      },
                     ),
                   ),
                   ui.FormRow(

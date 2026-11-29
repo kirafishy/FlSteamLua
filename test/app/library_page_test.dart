@@ -36,6 +36,53 @@ class _FakeLuaLibrary extends LibraryService {
       const LuaValidationResult(LuaValidationStatus.notNeeded);
 }
 
+class _MenuLibrary extends LibraryService {
+  _MenuLibrary(AppPaths paths)
+    : super(paths: paths, settings: SettingsStore(paths));
+
+  final opened = <(String, int)>[];
+
+  @override
+  List<GameEntry> get games => const [
+    GameEntry(appId: 10, name: 'First Lua game', luaPath: 'fixture/10.lua'),
+    GameEntry(
+      appId: 20,
+      name: 'Second Lua game',
+      luaPath: 'fixture/20.lua',
+      isInstalled: true,
+    ),
+  ];
+
+  @override
+  Future<void> openSteamDb(int appId) async => opened.add(('steamdb', appId));
+
+  @override
+  Future<void> openTicketRegistry(int appId) async =>
+      opened.add(('ticket-registry', appId));
+
+  @override
+  Future<void> openStore(int appId) async => opened.add(('steam-store', appId));
+}
+
+class _MenuServices extends AppServices {
+  _MenuServices(super.paths) {
+    _fixtureLibrary = _MenuLibrary(paths);
+  }
+
+  _MenuLibrary? _fixtureLibrary;
+  _MenuLibrary get fixtureLibrary => _fixtureLibrary!;
+
+  @override
+  LibraryService get library => _fixtureLibrary ?? super.library;
+
+  @override
+  void dispose() {
+    super.library.dispose();
+    super.dispose();
+    fixtureLibrary.settings.dispose();
+  }
+}
+
 class _FeedbackObserver extends ui.StatusManager {
   const _FeedbackObserver({required super.child, required this.onMessage});
 
@@ -451,6 +498,10 @@ void main() {
         l10n.gamePatches,
         l10n.trainers,
         l10n.openGameFolder,
+        l10n.openSteamDb,
+        l10n.openTicketRegistry,
+        l10n.openSteamStore,
+        l10n.clearTicketAuthorization,
         l10n.lanSendToLan,
         l10n.luaExtraction,
         l10n.denuvoTicketExtraction,
@@ -541,6 +592,62 @@ void main() {
         .singleWhere((item) => item.label == 'Manage game saves');
     action.onPressed!();
     expect(destinations, [('cloud', 20)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Lua context links act on the right-clicked game', (
+    tester,
+  ) async {
+    late _MenuServices menuServices;
+    await tester.runAsync(() async {
+      menuServices = _MenuServices(AppPaths(p.join(temp.path, 'menu')));
+    });
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    addTearDown(() async {
+      await menuServices.shutdown();
+      menuServices.dispose();
+    });
+    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ui.buildAppTheme(),
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
+          body: LibraryPage(
+            services: menuServices,
+            onSettings: () {},
+            detailBuilder: (game) => Text('Detail ${game.appId}'),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    for (final appId in [20, 10]) {
+      final card = find.byWidgetPredicate(
+        (widget) => widget is GameCard && widget.game.appId == appId,
+      );
+      for (final action in [
+        (l10n.openSteamDb, 'steamdb'),
+        (l10n.openTicketRegistry, 'ticket-registry'),
+        (l10n.openSteamStore, 'steam-store'),
+      ]) {
+        final origin = tester.getTopLeft(card) + const Offset(70, 60);
+        await tester.tapAt(origin, buttons: kSecondaryMouseButton);
+        await settle(tester);
+        await tester.tap(find.text(l10n.more));
+        await settle(tester);
+        await tester.tap(find.text(action.$1));
+        await settle(tester);
+        expect(menuServices.fixtureLibrary.opened.last, (action.$2, appId));
+      }
+    }
+    expect(menuServices.fixtureLibrary.opened, hasLength(6));
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

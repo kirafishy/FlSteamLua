@@ -23,6 +23,8 @@ import 'shortcut_icon_service.dart';
 import 'shortcut_icon_page.dart';
 import 'custom_status_sheet.dart';
 import '../library/library_service.dart';
+import '../logs/log_service.dart';
+import '../logs/logs_page.dart';
 import '../steam_versions/steam_version_service.dart';
 import '../steam_versions/steam_versions_page.dart';
 
@@ -115,6 +117,7 @@ class ToolsPage extends StatefulWidget {
     this.lanTransfer,
     this.steam,
     this.achievements,
+    this.logs,
     this.destinations = const [],
     this.onGameChanged,
     this.onChooseGame,
@@ -130,6 +133,7 @@ class ToolsPage extends StatefulWidget {
   final LanTransferService? lanTransfer;
   final SteamProtocolService? steam;
   final AchievementService? achievements;
+  final LogService? logs;
   final List<ToolDestination> destinations;
   final VoidCallback? onGameChanged;
   final VoidCallback? onChooseGame;
@@ -348,7 +352,6 @@ class _ToolsPageState extends State<ToolsPage> {
               settings: widget.settings,
               tasks: widget.tasks,
               game: game,
-              games: widget.games,
               service: _controller.trainers,
             ),
           ),
@@ -387,6 +390,13 @@ class _ToolsPageState extends State<ToolsPage> {
           subtitle: context.l10n.steamPathClientAndDataDirectories,
           onPressed: () => _push(DiagnosticsPage(service: _controller.service)),
         ),
+        if (widget.logs case final logs?)
+          _ToolEntry(
+            glyph: ui.AppGlyphs.logs,
+            title: context.l10n.logsTitle,
+            subtitle: context.l10n.logsDescription,
+            onPressed: () => _push(LogsPage(service: logs)),
+          ),
         _ToolEntry(
           glyph: ui.AppGlyphs.logs,
           title: context.l10n.applicationFolders,

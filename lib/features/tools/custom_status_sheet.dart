@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/settings_store.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/local_game_picker.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 
 Future<void> showCustomStatusSheet(
@@ -215,7 +216,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
               if (_ownedApp)
                 ui.FormRow(
                   title: 'AppID',
-                  trailing: ui.FormRowTextField(
+                  trailing: AppIdPickerField(
                     key: const ValueKey('custom-status-app-id'),
                     controller: _appId,
                     enabled: !_busy,

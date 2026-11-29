@@ -9,6 +9,7 @@ import 'package:fl_steam_lua/features/content_sources/content_source_registry.da
 import 'package:fl_steam_lua/features/dlc_analysis/dlc_analysis_page.dart';
 import 'package:fl_steam_lua/features/dlc_analysis/dlc_analysis_service.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
+import 'package:fl_steam_lua/features/library/local_game_picker.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,7 @@ class _Analysis extends DlcAnalysisService {
     : super(paths: paths, settings: settings);
 
   final sourceIds = <String?>[];
+  final requestedGames = <(int, String?)>[];
 
   @override
   Future<DlcAnalysisResult> analyze(
@@ -45,6 +47,7 @@ class _Analysis extends DlcAnalysisService {
     TaskContext? task,
   }) async {
     sourceIds.add(sourceId);
+    requestedGames.add((appId, luaPath));
     return DlcAnalysisResult(
       appId: appId,
       name: 'Fixture',
@@ -56,6 +59,101 @@ class _Analysis extends DlcAnalysisService {
 }
 
 void main() {
+  testWidgets('local game selection updates both AppID and Lua target', (
+    tester,
+  ) async {
+    late Directory directory;
+    await tester.runAsync(() async {
+      directory = await Directory.systemTemp.createTemp('fl-dlc-picker-');
+    });
+    final paths = AppPaths(directory.path);
+    final settings = SettingsStore(paths);
+    final tasks = TaskCenter();
+    final sources = _Sources(paths, settings);
+    final manifests = ManifestSourceService(paths: paths, settings: settings);
+    final contentSources = ContentSourceRegistry(
+      manifests: manifests,
+      keyCache: sources,
+      settings: settings,
+    );
+    final service = _Analysis(paths, settings);
+    addTearDown(() async {
+      service.dispose();
+      contentSources.dispose();
+      manifests.dispose();
+      sources.dispose();
+      settings.dispose();
+      tasks.dispose();
+      await directory.delete(recursive: true);
+    });
+    tester.view.physicalSize = const Size(1100, 850);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      LocalGameCatalog(
+        games: const [
+          GameEntry(appId: 550, name: 'Lua game', luaPath: r'C:\lua\550.lua'),
+          GameEntry(appId: 620, name: 'Installed game', isInstalled: true),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: DlcAnalysisPage(
+            paths: paths,
+            settings: settings,
+            tasks: tasks,
+            contentSources: contentSources,
+            service: service,
+            game: const GameEntry(
+              appId: 440,
+              name: 'Original game',
+              luaPath: r'C:\lua\440.lua',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final id in [550, 620]) {
+      await tester.tap(find.byTooltip('Choose a local game'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('game-picker-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dlc-analysis-start')));
+      await tester.pumpAndSettle();
+    }
+    expect(service.requestedGames, [(550, r'C:\lua\550.lua'), (620, '')]);
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('dlc-analysis-app-id')),
+        matching: find.byType(TextFormField),
+      ),
+      '730',
+    );
+    await tester.tap(find.byKey(const ValueKey('dlc-analysis-start')));
+    await tester.pumpAndSettle();
+    expect(service.requestedGames.last, (730, ''));
+    expect(find.text('Installed game'), findsNothing);
+    await tester.tap(find.byTooltip('Choose a local game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('game-picker-550')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('dlc-analysis-app-id')),
+        matching: find.byType(TextFormField),
+      ),
+      '730',
+    );
+    await tester.tap(find.byKey(const ValueKey('dlc-analysis-start')));
+    await tester.pumpAndSettle();
+    expect(service.requestedGames.last, (730, ''));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('content source choice belongs to this analysis only', (
     tester,
   ) async {

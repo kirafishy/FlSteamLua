@@ -12,8 +12,8 @@ import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/achievements/achievements_page.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_icon.dart';
 import 'package:fl_steam_lua/features/achievements/binary_stats_document.dart';
-import 'package:fl_steam_lua/features/library/library_service.dart'
-    show SteamLocalAccount;
+import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/achievements/worker_session.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/ui/theme.dart';
@@ -94,6 +94,29 @@ class _Worker implements AchievementWorkerSession {
   Future<SteamTickets> tickets() async => throw UnimplementedError();
 }
 
+class _AccountLibrary extends LibraryService {
+  _AccountLibrary({required super.paths, required super.settings});
+
+  List<SteamLocalAccount> localAccounts = const [];
+  Completer<void>? refreshGate;
+
+  @override
+  List<SteamLocalAccount> get accounts => localAccounts;
+
+  @override
+  Future<void> refreshAccounts() async {
+    await refreshGate?.future;
+  }
+
+  @override
+  String? avatarPath(SteamLocalAccount account) => null;
+
+  void updateAccounts(List<SteamLocalAccount> value) {
+    localAccounts = value;
+    notifyListeners();
+  }
+}
+
 void main() {
   const games = [
     GameEntry(appId: 10, name: 'Alpha Adventure'),
@@ -171,6 +194,7 @@ void main() {
     bool settle = true,
     String steamPath = 'C:/FixtureSteam',
     Future<bool> Function()? steamRunningReader,
+    LibraryService? library,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -191,6 +215,7 @@ void main() {
             selectedGame: selectedGame,
             language: 'en',
             steamRunningReader: steamRunningReader,
+            library: library,
           ),
         ),
       ),
@@ -551,6 +576,125 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await waitForLoad(tester);
   }
+
+  testWidgets(
+    'account loading blocks game entry and library updates refresh the selector',
+    (tester) async {
+      final library = _AccountLibrary(
+        paths: settings.paths,
+        settings: settings,
+      );
+      addTearDown(library.dispose);
+      library.localAccounts = const [
+        SteamLocalAccount(
+          steamId: '76561197960265770',
+          accountName: 'fixture42',
+          personaName: 'Library account 42',
+          mostRecent: true,
+        ),
+      ];
+      final gate = Completer<void>();
+      library.refreshGate = gate;
+      await mount(
+        tester,
+        steamRunningReader: () async => false,
+        library: library,
+        settle: false,
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<SteamAccountSelectorButton>(
+              find.byKey(const ValueKey('achievement-account-menu')),
+            )
+            .enabled,
+        isFalse,
+      );
+      await tester.tap(find.text('Alpha Adventure'));
+      await tester.pump();
+      expect(service.game, isNull);
+      gate.complete();
+      await tester.pumpAndSettle();
+      library.updateAccounts(const [
+        SteamLocalAccount(
+          steamId: '76561197960265770',
+          accountName: 'fixture42',
+          personaName: 'Renamed library account 42',
+          mostRecent: true,
+        ),
+        SteamLocalAccount(
+          steamId: '76561197960265772',
+          accountName: 'fixture44',
+          personaName: 'New library account 44',
+        ),
+      ]);
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('achievement-account-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Renamed library account 42'), findsOneWidget);
+      expect(find.text('New library account 44'), findsOneWidget);
+      expect(find.text('Local account 43'), findsNothing);
+      expect(service.game, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'offline browser selects another account before opening and writes only its cache',
+    (tester) async {
+      await tester.runAsync(() => offlineFiles());
+      final currentCache = File(
+        '${temp.path}/appcache/stats/UserGameStats_42_10.bin',
+      );
+      final selectedCache = File(
+        '${temp.path}/appcache/stats/UserGameStats_43_10.bin',
+      );
+      final original = await tester.runAsync(currentCache.readAsBytes);
+      await tester.runAsync(
+        () => mount(
+          tester,
+          steamPath: temp.path,
+          steamRunningReader: () async => false,
+          settle: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(service.game, isNull);
+      await tester.tap(find.byKey(const ValueKey('achievement-account-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.text('All accounts'), findsNothing);
+      await tester.tap(find.text('Local account 43'));
+      await tester.pumpAndSettle();
+      expect(service.game, isNull);
+      await tester.runAsync(() => tester.tap(find.text('Alpha Adventure')));
+      await waitForLoad(tester);
+      expect(service.mode, AchievementEditMode.offline);
+      expect(service.accountId, '43');
+      expect(workers, isEmpty);
+      expect(
+        service.data!.achievements.every((item) => !item.stateKnown),
+        isTrue,
+      );
+      expect(
+        find.byKey(const ValueKey('achievement-account-menu')),
+        findsOneWidget,
+      );
+      service.setAchievement('first', true);
+      await tester.runAsync(service.save);
+      await tester.pumpAndSettle();
+      expect(await tester.runAsync(selectedCache.exists), isTrue);
+      expect(await tester.runAsync(currentCache.readAsBytes), original);
+      await chooseMode(tester, AchievementEditMode.online);
+      expect(service.mode, AchievementEditMode.online);
+      await chooseMode(tester, AchievementEditMode.offline);
+      await waitForLoad(tester);
+      expect(service.accountId, '43');
+      expect(service.data!.achievements.first.achieved, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'offline time-only changes use strict local time and save confirmation',

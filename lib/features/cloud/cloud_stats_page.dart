@@ -10,6 +10,7 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/game_card.dart';
 import '../library/library_service.dart';
+import '../library/steam_account_picker.dart';
 import '../steam_protocol/steam_avatar.dart';
 import 'cloud_remote_data.dart';
 import 'cloud_service.dart';
@@ -39,15 +40,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
   late final _search = ui.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
-  late final _accounts = {
-    for (final account in widget.library?.accounts ?? <SteamLocalAccount>[])
-      (BigInt.parse(account.steamId) & BigInt.from(0xffffffff)).toString(): (
-        name: account.personaName.isNotEmpty
-            ? account.personaName
-            : account.accountName,
-        avatar: widget.library?.avatarPath(account),
-      ),
-  };
+  Map<String, SteamAccountOption> _accounts = {};
   List<CloudRemoteStats>? _stats;
   TaskContext? _task;
   String _query = '', _account = '';
@@ -58,6 +51,8 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
   @override
   void initState() {
     super.initState();
+    _readAccounts();
+    widget.library?.addListener(_accountsChanged);
     _sourceName = widget.service.storage(widget.service.activeStorageId).name;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_refresh());
@@ -66,6 +61,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
 
   @override
   void dispose() {
+    widget.library?.removeListener(_accountsChanged);
     _task?.task.cancellationRequested = true;
     _scroll.dispose();
     super.dispose();
@@ -77,6 +73,31 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
       GameEntry(appId: appId, name: context.l10n.cloudCleanupGameLabel(appId));
 
   String _accountName(String id) => _accounts[id]?.name ?? id;
+
+  void _readAccounts() {
+    final library = widget.library;
+    _accounts = {
+      for (final account in steamAccountOptions(
+        accounts: library?.accounts ?? const [],
+        avatarPath: library?.avatarPath,
+      ))
+        account.id: account,
+    };
+  }
+
+  void _accountsChanged() {
+    if (mounted) setState(_readAccounts);
+  }
+
+  @override
+  void didUpdateWidget(covariant CloudStatsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.library != widget.library) {
+      oldWidget.library?.removeListener(_accountsChanged);
+      widget.library?.addListener(_accountsChanged);
+      _readAccounts();
+    }
+  }
 
   Future<void> _refresh() async {
     if (_busy) return;
@@ -129,43 +150,14 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
     }
   }
 
-  Future<void> _filterAccount() async {
-    final accounts = _stats!.map((stat) => stat.game.accountId).toSet().toList()
-      ..sort();
-    final selected = await ui.showModalSideSheet<String>(
-      context: context,
-      builder: (sheet) => ui.SideSheetScaffold(
-        title: sheet.l10n.cloudAccountFilter,
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            24,
-          ),
-          children: [
-            ui.generateSection(
-              items: [
-                ui.DecorationListItem(
-                  title: Text(sheet.l10n.cloudAllAccounts),
-                  isSelected: _account.isEmpty,
-                  onPressed: () => Navigator.of(sheet).pop(''),
-                ),
-                for (final id in accounts)
-                  ui.DecorationListItem(
-                    leading: SteamAvatar(path: _accounts[id]?.avatar, size: 28),
-                    title: Text(_accountName(id)),
-                    subtitle: _accountName(id) == id ? null : Text(id),
-                    isSelected: _account == id,
-                    onPressed: () => Navigator.of(sheet).pop(id),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    if (selected != null && mounted) setState(() => _account = selected);
+  List<SteamAccountOption> get _accountOptions {
+    final ids =
+        _stats?.map((stat) => stat.game.accountId).toSet().toList() ?? [];
+    ids.sort();
+    return [
+      for (final id in ids)
+        _accounts[id] ?? SteamAccountOption(id: id, name: id),
+    ];
   }
 
   Widget _details(CloudRemoteStats stat) => _CloudStatsGamePage(
@@ -332,7 +324,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Row(
                 children: [
-                  SteamAvatar(path: _accounts[account]?.avatar, size: 28),
+                  SteamAvatar(path: _accounts[account]?.avatarPath, size: 28),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -397,12 +389,14 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
     searchHint: context.l10n.searchGamesOrAppid,
     isLoading: _busy,
     actions: [
-      ui.DashboardIconButton(
+      SteamAccountSelectorButton(
         key: const ValueKey('cloud-stats-account-filter'),
-        glyph: ui.AppGlyphs.account,
-        selected: _account.isNotEmpty,
-        tooltip: context.l10n.cloudAccountFilter,
-        onPressed: _stats == null || _busy ? null : _filterAccount,
+        accounts: _accountOptions,
+        selectedId: _account,
+        allowAll: true,
+        title: context.l10n.cloudAccountFilter,
+        enabled: _stats != null && !_busy,
+        onSelected: (id) => setState(() => _account = id),
       ),
       ui.DashboardIconButton(
         key: const ValueKey('cloud-stats-layout'),

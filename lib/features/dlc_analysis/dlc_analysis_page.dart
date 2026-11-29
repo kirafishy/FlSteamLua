@@ -9,6 +9,7 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/ui.dart' as ui;
 import '../content_sources/content_source_registry.dart';
+import '../library/local_game_picker.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 import 'dlc_analysis_service.dart';
 import '../../ui/localization.dart';
@@ -43,6 +44,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
   late final ContentSourceRegistry _contentSources;
   late final TextEditingController _appId;
   late final TextEditingController _luaPath;
+  GameEntry? _selectedGame;
   DlcAnalysisResult? _result;
   final Set<int> _selected = {};
   DlcDepotKind? _filter;
@@ -66,6 +68,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
         );
     _appId = TextEditingController(text: widget.game?.appId.toString() ?? '');
     _luaPath = TextEditingController(text: widget.game?.luaPath ?? '');
+    _selectedGame = widget.game;
   }
 
   Future<void> _loadSources() async {
@@ -400,7 +403,7 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
   Widget _configurationSection(AppLocalizations texts) => ui.generateSection(
     title: texts.dlcManagementAndAnalysis,
     items: [
-      if (widget.game case final game?)
+      if (_selectedGame case final game?)
         ui.DecorationListItem(
           leading: const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 20),
           title: Text(game.name),
@@ -427,13 +430,26 @@ class _DlcAnalysisPageState extends State<DlcAnalysisPage> {
       ui.FormRow(
         title: 'AppID',
         leading: const ui.GlyphIcon(ui.AppGlyphs.appsList, size: 20),
-        trailing: ui.FormRowTextField(
+        trailing: AppIdPickerField(
           key: const ValueKey('dlc-analysis-app-id'),
           controller: _appId,
           enabled: !_busy,
           keyboardType: TextInputType.number,
           hintText: 'AppID',
-          onChanged: (_) => setState(() => _result = null),
+          onChanged: (value) => setState(() {
+            _result = null;
+            if (_selectedGame?.appId.toString() != value.trim()) {
+              if (_luaPath.text == _selectedGame?.luaPath) {
+                _luaPath.clear();
+              }
+              _selectedGame = null;
+            }
+          }),
+          onGamePicked: (game) => setState(() {
+            _selectedGame = game;
+            _luaPath.text = game.luaPath ?? '';
+            _result = null;
+          }),
         ),
       ),
       ui.DecorationListItem(

@@ -81,6 +81,33 @@ void main() {
   });
 
   test(
+    'local account catalogue rejects invalid SteamID64 directory identities',
+    () async {
+      await write(
+        p.join(steam.path, 'config', 'loginusers.vdf'),
+        Kv1.stringify({
+          'users': {
+            'invalid': {'AccountName': 'invalid-text'},
+            '76561197960265728': {'AccountName': 'zero-account'},
+            '76561202255233024': {'AccountName': 'outside-account-range'},
+            '../76561197960265770': {'AccountName': 'invalid-path'},
+            '76561197960265770': {
+              'AccountName': 'valid',
+              'PersonaName': 'Valid account',
+              'MostRecent': '1',
+            },
+          },
+        }),
+      );
+      final accounts = await library.listAccounts();
+      expect(accounts, hasLength(1));
+      expect(accounts.single.accountId, '42');
+      expect(accounts.single.personaName, 'Valid account');
+      expect(accounts.single.mostRecent, isTrue);
+    },
+  );
+
+  test(
     'reads current Steam account playtime for installed and Lua games',
     () async {
       await manifest(steam.path, 10, 'Installed Game');
@@ -656,6 +683,15 @@ void main() {
       ]);
     },
   );
+
+  test('game website shortcuts use the selected AppID', () async {
+    await library.openSteamDb(4348910);
+    await library.openStore(620);
+    expect(opened, [
+      Uri.parse('https://steamdb.info/app/4348910/'),
+      Uri.parse('https://store.steampowered.com/app/620/'),
+    ]);
+  });
 
   test('Steam update control preserves unrelated Steam.cfg keys', () async {
     final config = File(p.join(steam.path, 'Steam.cfg'));

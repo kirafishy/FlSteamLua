@@ -7326,4 +7326,143 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sourceVerificationUnavailable =>
       'Could not load the verification link';
+
+  @override
+  String get chooseLocalGame => 'Choose a local game';
+
+  @override
+  String get noLocalGamesForPicker => 'No Lua library or installed games';
+
+  @override
+  String get dashboardEditPanels => 'Customize dashboard';
+
+  @override
+  String get dashboardChooseGame => 'Choose a game from your library';
+
+  @override
+  String get dashboardNoActiveTasks => 'No tasks running';
+
+  @override
+  String dashboardAppId(String id) {
+    return 'AppID $id';
+  }
+
+  @override
+  String dashboardSourceErrors(int count) {
+    return '$count failed';
+  }
+
+  @override
+  String dashboardSourcesPending(int count) {
+    return '$count need setup';
+  }
+
+  @override
+  String get dashboardEnableCloud => 'Enable cloud saves';
+
+  @override
+  String get dashboardDisableCloud => 'Disable cloud saves';
+
+  @override
+  String get openSteamDb => 'Open SteamDB';
+
+  @override
+  String get openTicketRegistry => 'Open ticket registry';
+
+  @override
+  String get openSteamStore => 'Open Steam store';
+
+  @override
+  String get clearTicketAuthorization => 'Clear tickets';
+
+  @override
+  String get ticketClearDescription =>
+      'Clear this game\'s listed ticket values and old Lua ticket statements. An encrypted backup is saved first; restore it from Authorization tickets → Tools → Restore previous credentials.';
+
+  @override
+  String get ticketNothingToClear =>
+      'No tickets or cached identity to clear for this game.';
+
+  @override
+  String get ticketCleared =>
+      'Tickets cleared. The previous credentials can be restored from the authorization page.';
+
+  @override
+  String get logsTitle => 'Logs';
+
+  @override
+  String get logsDescription => 'Application, core and cloud-save plugin logs';
+
+  @override
+  String get logsApplication => 'Application';
+
+  @override
+  String get logsTrace => 'Trace';
+
+  @override
+  String get logsDebug => 'Debug';
+
+  @override
+  String get logsInfo => 'Info';
+
+  @override
+  String get logsWarning => 'Warning';
+
+  @override
+  String get logsError => 'Error';
+
+  @override
+  String get logsUnspecified => 'Unspecified';
+
+  @override
+  String get logsCopied => 'Logs copied';
+
+  @override
+  String get logsDetail => 'Log details';
+
+  @override
+  String get logsTime => 'Time';
+
+  @override
+  String get logsSource => 'Source';
+
+  @override
+  String get logsLevel => 'Level';
+
+  @override
+  String get logsModule => 'Module';
+
+  @override
+  String get logsMessage => 'Message';
+
+  @override
+  String get logsFile => 'Log file';
+
+  @override
+  String get logsFilter => 'Filter sources and levels';
+
+  @override
+  String get logsPause => 'Pause follow';
+
+  @override
+  String get logsFollow => 'Follow latest';
+
+  @override
+  String get logsCopyVisible => 'Copy filtered logs';
+
+  @override
+  String get logsClearView => 'Clear view';
+
+  @override
+  String get logsSearch => 'Search log content or module';
+
+  @override
+  String get logsEmpty => 'No logs yet';
+
+  @override
+  String get logsEmptyDescription =>
+      'New application events and available core or cloud-save logs appear here.';
+
+  @override
+  String get logsNoMatches => 'No matching logs';
 }

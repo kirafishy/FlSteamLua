@@ -12,7 +12,7 @@ import '../../ui/localization.dart';
 import '../patching/ticket_authorization.dart';
 import '../library/library_service.dart';
 import '../library/game_card.dart';
-import '../steam_protocol/steam_avatar.dart';
+import '../library/steam_account_picker.dart';
 import 'cloud_service.dart';
 import 'cloud_backups_sheet.dart';
 import 'cloud_storage_page.dart';
@@ -66,14 +66,15 @@ class _CloudPageState extends State<CloudPage> {
   );
   String _query = '', _account = '';
   CloudService get service => widget.service;
-  Map<String, ({SteamLocalAccount account, String? avatar})> _accounts = {};
+  Map<String, SteamAccountOption> _accounts = {};
   void _readAccounts() {
     final library = widget.library;
     _accounts = {
-      if (library != null)
-        for (final account in library.accounts)
-          (BigInt.parse(account.steamId) & BigInt.from(0xffffffff)).toString():
-              (account: account, avatar: library.avatarPath(account)),
+      for (final account in steamAccountOptions(
+        accounts: library?.accounts ?? const [],
+        avatarPath: library?.avatarPath,
+      ))
+        account.id: account,
     };
   }
 
@@ -81,14 +82,7 @@ class _CloudPageState extends State<CloudPage> {
     if (mounted) setState(_readAccounts);
   }
 
-  String _accountLabel(String id) {
-    final account = _accounts[id]?.account;
-    return account == null
-        ? id
-        : account.personaName.isNotEmpty
-        ? account.personaName
-        : account.accountName;
-  }
+  String _accountLabel(String id) => _accounts[id]?.name ?? id;
 
   @override
   void initState() {
@@ -254,50 +248,15 @@ class _CloudPageState extends State<CloudPage> {
       steam: widget.steamProcess,
     ),
   );
-  Future<void> _filterAccount() async {
-    final accounts = {
+  List<SteamAccountOption> get _accountOptions {
+    final ids = {
       ..._accounts.keys,
-      ...service.saves.map((v) => v.accountId),
+      ...service.saves.map((save) => save.accountId),
     }.toList()..sort();
-    final selected = await ui.showModalSideSheet<String>(
-      context: context,
-      builder: (sheet) => ui.SideSheetScaffold(
-        title: context.l10n.cloudAccountFilter,
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            24,
-          ),
-          children: [
-            ui.generateSection(
-              items: [
-                for (final id in ['', ...accounts])
-                  ui.DecorationListItem(
-                    leading: id.isEmpty
-                        ? const ui.GlyphIcon(ui.AppGlyphs.account)
-                        : SteamAvatar(path: _accounts[id]?.avatar, size: 28),
-                    title: Text(
-                      id.isEmpty
-                          ? sheet.l10n.cloudAllAccounts
-                          : _accountLabel(id),
-                    ),
-                    subtitle: id.isNotEmpty && _accounts.containsKey(id)
-                        ? Text(id)
-                        : null,
-                    trailing: id == _account
-                        ? const ui.GlyphIcon(ui.AppGlyphs.checkCircle)
-                        : null,
-                    onPressed: () => Navigator.of(sheet).pop(id),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    if (selected != null && mounted) setState(() => _account = selected);
+    return [
+      for (final id in ids)
+        _accounts[id] ?? SteamAccountOption(id: id, name: id),
+    ];
   }
 
   @override
@@ -393,22 +352,13 @@ class _CloudPageState extends State<CloudPage> {
           ),
         ],
         [
-          ui.DashboardIconButton(
+          SteamAccountSelectorButton(
             key: const ValueKey('cloud-account-filter'),
-            glyph: ui.AppGlyphs.account,
-            selected: _account.isNotEmpty,
-            iconSize: _account.isEmpty ? 18 : 28,
-            icon: _account.isEmpty
-                ? null
-                : SteamAvatar(
-                    key: ValueKey('cloud-avatar-$_account'),
-                    path: _accounts[_account]?.avatar,
-                    size: 28,
-                  ),
-            tooltip: _account.isEmpty
-                ? context.l10n.cloudAllAccounts
-                : '${context.l10n.cloudAccountFilter} · ${_accountLabel(_account)} ($_account)',
-            onPressed: _filterAccount,
+            accounts: _accountOptions,
+            selectedId: _account,
+            allowAll: true,
+            title: context.l10n.cloudAccountFilter,
+            onSelected: (id) => setState(() => _account = id),
           ),
           ui.DashboardIconButton(
             glyph: ui.AppGlyphs.clock,

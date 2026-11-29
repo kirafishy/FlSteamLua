@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fl_steam_lua/platform/desktop/folder_launcher.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -44,19 +45,21 @@ void main() {
   );
 
   test(
-    'Windows folder paths stay in one unmodified process argument',
+    'Windows directory URI paths reach Explorer without a trailing quote escape',
     () async {
       for (final path in [
         r'C:\',
         r'C:\Games\中文目录',
         r'C:\Games\a,b',
         r'\\server\share\Game Data',
+        'C:\\Program Files (x86)\\Steam\\config\\stplug-in\\',
+        'C:\\Games\\中文 & space\\',
       ]) {
         await openFolder(
           path,
           startProcess: (executable, arguments, {required mode}) async {
             expect(executable, 'explorer.exe');
-            expect(arguments, [path]);
+            expect(arguments, [p.windows.normalize(path)]);
             expect(mode, ProcessStartMode.detached);
             return _DetachedProcess();
           },

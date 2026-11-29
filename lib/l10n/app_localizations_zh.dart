@@ -5474,7 +5474,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ticketWrittenVerified => '票据已写入并校验';
 
   @override
-  String get restorePreApplyCredentials => '恢复应用前凭据';
+  String get restorePreApplyCredentials => '恢复操作前凭据';
 
   @override
   String get ticketRestoreCompleteSet =>
@@ -7038,4 +7038,140 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourceVerificationUnavailable => '无法加载验证链接';
+
+  @override
+  String get chooseLocalGame => '选择本地游戏';
+
+  @override
+  String get noLocalGamesForPicker => '暂无 Lua 库游戏或本地已安装游戏';
+
+  @override
+  String get dashboardEditPanels => '自定义仪表盘';
+
+  @override
+  String get dashboardChooseGame => '从游戏库选择游戏开始游玩';
+
+  @override
+  String get dashboardNoActiveTasks => '暂无进行中的任务';
+
+  @override
+  String dashboardAppId(String id) {
+    return 'AppID $id';
+  }
+
+  @override
+  String dashboardSourceErrors(int count) {
+    return '$count 个异常';
+  }
+
+  @override
+  String dashboardSourcesPending(int count) {
+    return '$count 个待配置';
+  }
+
+  @override
+  String get dashboardEnableCloud => '启用云存档';
+
+  @override
+  String get dashboardDisableCloud => '停用云存档';
+
+  @override
+  String get openSteamDb => '打开 SteamDB';
+
+  @override
+  String get openTicketRegistry => '打开票据注册表';
+
+  @override
+  String get openSteamStore => '打开 Steam 商店';
+
+  @override
+  String get clearTicketAuthorization => '清除票据';
+
+  @override
+  String get ticketClearDescription =>
+      '清除当前游戏下列票据值及 Lua 旧票据语句。操作前会加密备份，可在“授权票据 → 工具 → 恢复操作前凭据”中恢复。';
+
+  @override
+  String get ticketNothingToClear => '当前游戏没有可清除的票据或缓存身份。';
+
+  @override
+  String get ticketCleared => '票据已清除，可在授权页面恢复操作前凭据。';
+
+  @override
+  String get logsTitle => '日志';
+
+  @override
+  String get logsDescription => '查看软件、内核和云存档插件日志';
+
+  @override
+  String get logsApplication => '软件';
+
+  @override
+  String get logsTrace => '跟踪';
+
+  @override
+  String get logsDebug => '调试';
+
+  @override
+  String get logsInfo => '信息';
+
+  @override
+  String get logsWarning => '警告';
+
+  @override
+  String get logsError => '错误';
+
+  @override
+  String get logsUnspecified => '未标注';
+
+  @override
+  String get logsCopied => '已复制日志';
+
+  @override
+  String get logsDetail => '日志详情';
+
+  @override
+  String get logsTime => '时间';
+
+  @override
+  String get logsSource => '来源';
+
+  @override
+  String get logsLevel => '级别';
+
+  @override
+  String get logsModule => '模块';
+
+  @override
+  String get logsMessage => '内容';
+
+  @override
+  String get logsFile => '日志文件';
+
+  @override
+  String get logsFilter => '筛选来源与级别';
+
+  @override
+  String get logsPause => '暂停跟随';
+
+  @override
+  String get logsFollow => '跟随最新';
+
+  @override
+  String get logsCopyVisible => '复制筛选结果';
+
+  @override
+  String get logsClearView => '清空显示';
+
+  @override
+  String get logsSearch => '搜索日志内容或模块';
+
+  @override
+  String get logsEmpty => '暂无日志';
+
+  @override
+  String get logsEmptyDescription => '软件运行事件以及已有的内核、云存档插件日志会显示在这里。';
+
+  @override
+  String get logsNoMatches => '没有匹配的日志';
 }

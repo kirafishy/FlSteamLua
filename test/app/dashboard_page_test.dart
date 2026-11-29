@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
@@ -7,11 +8,15 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class _Library extends LibraryService {
   _Library(AppPaths paths, SettingsStore settings)
@@ -51,19 +56,81 @@ class _Library extends LibraryService {
   }
 }
 
+class _Cloud extends CloudService {
+  _Cloud(AppPaths paths, SettingsStore settings)
+    : super(
+        paths: paths,
+        settings: settings,
+        configDirectory: paths.file('cloud-fixture'),
+        processReader: () async => [],
+      ) {
+    _setEnabled(false);
+  }
+
+  final List<String> operations = [];
+  TaskContext? enableTask;
+
+  @override
+  String get kernelRoot => paths.file('Steam');
+
+  void _setEnabled(bool enabled) {
+    status = CloudStatus(
+      enabled: enabled,
+      syncPath: paths.file('saves'),
+      provider: 'folder',
+      configured: true,
+      pluginInstalled: true,
+    );
+  }
+
+  @override
+  Future<void> refreshStatus() async => notifyListeners();
+
+  @override
+  Future<CloudPluginStatus> inspectPlugin() async => CloudPluginStatus(
+    installed: status.pluginInstalled,
+    enabled: status.enabled,
+    path: '$kernelRoot/cloud_redirect.dll',
+  );
+
+  @override
+  Future<void> enableRedirect({TaskContext? context}) async {
+    expect(busy, isTrue, reason: 'Cloud changes must use runMutation');
+    enableTask = context;
+    operations.add('enable');
+    _setEnabled(true);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> disableRedirect() async {
+    expect(busy, isTrue, reason: 'Cloud changes must use runMutation');
+    operations.add('disable');
+    _setEnabled(false);
+    notifyListeners();
+  }
+}
+
 class _Services extends AppServices {
   _Services(super.paths)
-    : fixtureLibrary = _Library(paths, SettingsStore(paths));
+    : fixtureLibrary = _Library(paths, SettingsStore(paths)),
+      fixtureCloud = _Cloud(paths, SettingsStore(paths));
   final _Library fixtureLibrary;
+  final _Cloud fixtureCloud;
   @override
   LibraryService get library => fixtureLibrary;
+  @override
+  CloudService get cloud => fixtureCloud;
 
   @override
   void dispose() {
     final fixtureSettings = fixtureLibrary.settings;
+    final fixtureCloudSettings = fixtureCloud.settings;
     super.library.dispose();
+    super.cloud.dispose();
     super.dispose();
     fixtureSettings.dispose();
+    fixtureCloudSettings.dispose();
   }
 }
 
@@ -79,33 +146,65 @@ void main() {
   tearDown(() async {
     await services.shutdown();
     services.dispose();
+    CoverCache.clearMemoryForTest();
     await temp.delete(recursive: true);
   });
 
   Future<void> mount(
     WidgetTester tester, {
     double width = 1280,
+    double height = 1100,
+    double textScale = 1,
     void Function(int)? onLibraryTab,
     void Function(String)? onOpenFeature,
     VoidCallback? onShowTasks,
+    VoidCallback? onSettings,
   }) async {
-    tester.view.physicalSize = Size(width, 1100);
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.runAsync(() async {
+      if (services.fixtureLibrary.entries.isNotEmpty) {
+        const coverUrl = 'https://fixtures.example.test/dashboard-cover.png';
+        final client = MockClient((request) async {
+          expect(request.url.toString(), coverUrl);
+          return http.Response.bytes(
+            base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0'
+              'IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAN'
+              'SURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
+            ),
+            200,
+          );
+        });
+        try {
+          await CoverCache(services.settings, client: client).fileFor(coverUrl);
+        } finally {
+          client.close();
+        }
+        services.fixtureLibrary.entries = services.fixtureLibrary.entries
+            .map((game) => game.copyWith(coverUrl: coverUrl))
+            .toList();
+      }
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: ui.buildAppTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: Scaffold(
             body: DashboardPage(
               services: services,
               onNavigate: (_) {},
               detailBuilder: (game) => Text('Details ${game.appId}'),
-              onSettings: () {},
+              onSettings: onSettings ?? () {},
               onLibraryTab: onLibraryTab,
               onOpenFeature: onOpenFeature,
               onShowTasks: onShowTasks,
@@ -114,11 +213,62 @@ void main() {
         ),
       );
       await services.kernel.loadLocal();
+      // Finish the real cached-image reads before a test can tear down its files.
+      await Future.wait(
+        tester
+            .widgetList<FutureBuilder<CachedCover?>>(
+              find.byWidgetPredicate(
+                (widget) => widget is FutureBuilder<CachedCover?>,
+              ),
+            )
+            .map((widget) => widget.future!),
+      );
     });
     await tester.pump();
   }
 
-  testWidgets('library overview selects tabs and the Steam card starts it', (
+  void expectContained(Rect child, Rect parent) {
+    expect(child.left, greaterThanOrEqualTo(parent.left - .1));
+    expect(child.top, greaterThanOrEqualTo(parent.top - .1));
+    expect(child.right, lessThanOrEqualTo(parent.right + .1));
+    expect(child.bottom, lessThanOrEqualTo(parent.bottom + .1));
+  }
+
+  Future<void> expectToolsVisible(WidgetTester tester) async {
+    final tools = find.byKey(const ValueKey('dashboard-tools'));
+    await tester.ensureVisible(tools);
+    final bounds = tester.getRect(tools);
+    for (final key in [
+      'dashboard-trainers',
+      'dashboard-onlinefix',
+      'dashboard-achievements',
+      'dashboard-tool-settings',
+    ]) {
+      final button = find.byKey(ValueKey(key));
+      expect(button.hitTestable(), findsOneWidget);
+      expectContained(tester.getRect(button), bounds);
+    }
+  }
+
+  Future<void> activateSteamButton(
+    WidgetTester tester,
+    Finder card,
+    String label,
+  ) async {
+    final button = find.descendant(
+      of: card,
+      matching: find.widgetWithText(ui.TonalButton, label),
+    );
+    expect(button.hitTestable(), findsOneWidget);
+    final action =
+        tester.widget<ui.TonalButton>(button).onPressed!
+            as Future<void> Function();
+    // Await the actual callback, including its post-operation status refresh.
+    await tester.runAsync(action);
+    await tester.pump();
+  }
+
+  testWidgets('library tabs and Steam controls keep their actions', (
     tester,
   ) async {
     services.fixtureLibrary.entries = const [
@@ -126,7 +276,12 @@ void main() {
       GameEntry(appId: 2, name: 'Installed', isInstalled: true),
     ];
     final selected = <int>[];
-    await mount(tester, onLibraryTab: selected.add);
+    var settingsOpened = 0;
+    await mount(
+      tester,
+      onLibraryTab: selected.add,
+      onSettings: () => settingsOpened++,
+    );
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('dashboard-library-overview')),
@@ -135,19 +290,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-lua-library')));
     await tester.tap(find.byKey(const ValueKey('dashboard-steam-library')));
     expect(selected, [0, 1]);
-    expect(find.byType(ui.DashboardCard), findsNWidgets(11));
+    expect(find.byType(ui.DashboardCard), findsNWidgets(9));
+    expect(find.text(localizationsFor('en').manifestMonitoring), findsNothing);
     final steamLauncher = find.byKey(
       const ValueKey('dashboard-steam-launcher'),
     );
     expect(steamLauncher, findsOneWidget);
-    await tester.runAsync(
-      () => tester.tap(
-        find.descendant(of: steamLauncher, matching: find.text('Start Steam')),
-      ),
-    );
-    await tester.pump();
+    await activateSteamButton(tester, steamLauncher, 'Start Steam');
     expect(services.fixtureLibrary.steamStarts, 1);
     expect(services.fixtureLibrary.steamRunning, isTrue);
+    await activateSteamButton(
+      tester,
+      steamLauncher,
+      localizationsFor('en').stopSteam,
+    );
+    expect(services.fixtureLibrary.steamStops, 1);
+    expect(services.fixtureLibrary.steamRunning, isFalse);
+    await tester.tap(find.byKey(const ValueKey('dashboard-settings')));
+    expect(settingsOpened, 1);
     expect(find.text('Your games. Your progress.'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -167,6 +327,9 @@ void main() {
       'dashboard-content-sources',
       'dashboard-trainers',
       'dashboard-onlinefix',
+      'dashboard-achievements',
+      'dashboard-tool-settings',
+      'dashboard-cloud',
     ]) {
       final target = find.byKey(ValueKey(key));
       await tester.ensureVisible(target);
@@ -175,7 +338,14 @@ void main() {
     final tasks = find.byKey(const ValueKey('dashboard-tasks'));
     await tester.ensureVisible(tasks);
     await tester.tap(tasks);
-    expect(opened, ['content_sources', 'trainers', 'onlinefix']);
+    expect(opened, [
+      'content_sources',
+      'trainers',
+      'onlinefix',
+      'achievements',
+      'settings',
+      'cloud',
+    ]);
     expect(tasksOpened, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -195,10 +365,28 @@ void main() {
         appId: 20,
         name: 'Recent fixture',
         isInstalled: true,
-        lastPlayed: DateTime(2026),
+        lastPlayed: DateTime(2026, 4),
       ),
+      for (final id in [30, 40, 50])
+        GameEntry(
+          appId: id,
+          name: 'Older fixture $id',
+          isInstalled: true,
+          lastPlayed: DateTime(2026, 6 - id ~/ 10),
+        ),
     ];
     await mount(tester);
+    expect(
+      find.byKey(const ValueKey('dashboard-recent-game-10')),
+      findsNothing,
+    );
+    for (final id in [20, 30, 40]) {
+      expect(find.byKey(ValueKey('dashboard-recent-game-$id')), findsOneWidget);
+    }
+    expect(
+      find.byKey(const ValueKey('dashboard-recent-game-50')),
+      findsNothing,
+    );
     for (final entry in [
       (id: 10, key: 'dashboard-game-10'),
       (id: 20, key: 'dashboard-recent-game-20'),
@@ -215,6 +403,72 @@ void main() {
     expect(
       services.tasks.tasks.map((task) => task.appId),
       containsAll([10, 20]),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('cloud switch confirms, stops Steam and changes redirection', (
+    tester,
+  ) async {
+    Future<void> settle() async {
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 50),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 8),
+      );
+    }
+
+    Future<void> tapInRealAsync(Finder target) async {
+      await tester.runAsync(() => tester.tap(target));
+    }
+
+    services.fixtureLibrary.steamRunning = true;
+    final cloud = services.fixtureCloud;
+    final texts = localizationsFor('en');
+    await mount(tester);
+    await settle();
+    final toggle = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-cloud')),
+      matching: find.byType(ui.CommonSwitch),
+    );
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    // Start and resume the callback in the real zone, so TaskCenter's idle
+    // completion can also be awaited by the real asynchronous tearDown.
+    await tapInRealAsync(toggle);
+    await settle();
+    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.text(texts.cloudStopAndContinue), findsOneWidget);
+    expect(cloud.operations, isEmpty);
+    await tapInRealAsync(find.text(texts.cancel));
+    await settle();
+    expect(cloud.operations, isEmpty);
+    expect(services.fixtureLibrary.steamStops, 0);
+    expect(services.tasks.tasks, isEmpty);
+
+    await tapInRealAsync(toggle);
+    await settle();
+    await tapInRealAsync(find.byKey(const ValueKey('cloud-confirm-operation')));
+    await settle();
+    expect(services.fixtureLibrary.steamStops, 1);
+    expect(cloud.operations, ['enable']);
+    expect(cloud.enableTask, isNotNull);
+    expect(cloud.enableTask!.task.status, TaskStatus.succeeded);
+    expect(cloud.busy, isFalse);
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+
+    await tapInRealAsync(toggle);
+    await settle();
+    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(cloud.operations, ['enable']);
+    await tapInRealAsync(find.byKey(const ValueKey('cloud-confirm-operation')));
+    await settle();
+    expect(cloud.operations, ['enable', 'disable']);
+    expect(services.fixtureLibrary.steamStops, 1);
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    expect(
+      services.tasks.tasks.map((task) => task.status),
+      everyElement(TaskStatus.succeeded),
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -237,7 +491,8 @@ void main() {
       });
     });
     try {
-      await mount(tester);
+      var tasksOpened = 0;
+      await mount(tester, onShowTasks: () => tasksOpened++);
       final cancel = find.text('Cancel task');
       await tester.ensureVisible(cancel);
       expect(
@@ -252,6 +507,7 @@ void main() {
       await tester.pump();
       expect(services.tasks.tasks.single.cancellationRequested, isTrue);
       expect(find.text('Cancelling'), findsOneWidget);
+      expect(tasksOpened, 0);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.runAsync(() async {
@@ -262,22 +518,84 @@ void main() {
     }
   });
 
-  testWidgets('narrow dashboard wraps controls without overflow', (
+  testWidgets('desktop dashboard keeps groups separate and tools on screen', (
     tester,
   ) async {
-    await mount(tester, width: 520);
-    expect(find.text('Dashboard'), findsOneWidget);
+    await mount(tester, height: 800);
+    await tester.pumpAndSettle();
+    final overview = [
+      'dashboard-status',
+      'dashboard-library-overview',
+      'dashboard-content-sources',
+    ].map((key) => tester.getRect(find.byKey(ValueKey(key)))).toList();
+    for (final key in [
+      'dashboard-steam-launcher',
+      'dashboard-kernel',
+      'dashboard-cloud',
+    ]) {
+      final controls = tester.getRect(find.byKey(ValueKey(key)));
+      for (final bounds in overview) {
+        expect(controls.top, greaterThanOrEqualTo(bounds.bottom + 8));
+      }
+    }
+    final titleBottom = tester.getBottomLeft(find.text('Dashboard')).dy;
+    for (final bounds in overview) {
+      expect(bounds.top, greaterThan(titleBottom));
+    }
+    final tools = find.byKey(const ValueKey('dashboard-tools'));
+    final recentBounds = tester.getRect(
+      find.byKey(const ValueKey('dashboard-recent')),
+    );
+    final taskBounds = tester.getRect(
+      find.byKey(const ValueKey('dashboard-tasks')),
+    );
+    final toolBounds = tester.getRect(tools);
+    expect(recentBounds.right, lessThan(taskBounds.left));
+    expect(taskBounds.bottom, lessThan(toolBounds.top));
+    expect(toolBounds.left, closeTo(taskBounds.left, .1));
+    expect(tester.getRect(tools).bottom, lessThanOrEqualTo(800));
+    expect(tools.hitTestable(), findsOneWidget);
+    await expectToolsVisible(tester);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('panel edit toggles show the card switches and hide cards', (
+  for (final width in [520.0, 900.0]) {
+    testWidgets('dashboard at $width fits larger text and every tool', (
+      tester,
+    ) async {
+      services.fixtureLibrary.entries = [
+        const GameEntry(
+          appId: 10,
+          name: 'A running game with a long title that needs to wrap safely',
+          isInstalled: true,
+          isRunning: true,
+        ),
+        GameEntry(
+          appId: 20,
+          name: 'A recently played game with another long display name',
+          isInstalled: true,
+          lastPlayed: DateTime(2026),
+        ),
+      ];
+      await mount(tester, width: width, height: 800, textScale: 1.5);
+      await tester.pumpAndSettle();
+      expect(find.text('Dashboard'), findsOneWidget);
+      await expectToolsVisible(tester);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('hidden panels close their group gap and can be restored', (
     tester,
   ) async {
     await mount(tester);
-    final steam = find.byKey(const ValueKey('dashboard-steam-launcher'));
-    final widthBefore = tester.getSize(steam).width;
-    final settings = find.byTooltip('Settings');
+    final status = find.byKey(const ValueKey('dashboard-status'));
+    final sources = find.byKey(const ValueKey('dashboard-content-sources'));
+    final widthBefore =
+        tester.getSize(status).width + tester.getSize(sources).width;
+    final settings = find.byTooltip('Customize dashboard');
     expect(settings, findsOneWidget);
     await tester.tap(settings);
     await tester.pump();
@@ -297,6 +615,30 @@ void main() {
       find.byKey(const ValueKey('dashboard-library-overview')),
       findsNothing,
     );
-    expect(tester.getSize(steam).width, greaterThan(widthBefore));
+    final widthAfter =
+        tester.getSize(status).width + tester.getSize(sources).width;
+    expect(widthAfter, greaterThan(widthBefore));
+    expect(
+      tester.getRect(status).top,
+      closeTo(tester.getRect(sources).top, .1),
+    );
+    await tester.tap(find.byTooltip('Customize dashboard'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('dashboard-panel-toggle-library')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.byTooltip('Done'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('dashboard-library-overview')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSize(status).width + tester.getSize(sources).width,
+      closeTo(widthBefore, .1),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

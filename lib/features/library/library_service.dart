@@ -24,6 +24,7 @@ import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
 import '../../platform/windows/dedicated_steam_launcher.dart';
+import '../../platform/windows/registry_editor.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../kernel/kernel_models.dart';
 import 'kv1.dart';
@@ -57,6 +58,9 @@ class SteamLocalAccount {
   final String accountName;
   final String personaName;
   final bool mostRecent;
+
+  String get accountId =>
+      (BigInt.parse(steamId) - BigInt.from(76561197960265728)).toString();
 }
 
 class ImportResult {
@@ -1109,6 +1113,19 @@ class LibraryService extends ChangeNotifier {
 
   Future<void> install(int appId) => _launchSteamUri('steam://install/$appId');
 
+  Future<void> openSteamDb(int appId) =>
+      _openGameWebsite(Uri.https('steamdb.info', '/app/$appId/'));
+
+  Future<void> openStore(int appId) =>
+      _openGameWebsite(Uri.https('store.steampowered.com', '/app/$appId/'));
+
+  Future<void> _openGameWebsite(Uri uri) async {
+    if (!await _open(uri)) throw StateError('Cannot open $uri');
+  }
+
+  Future<void> openTicketRegistry(int appId) =>
+      openSteamTicketRegistry(appId, runProcess: _run);
+
   Future<void> openSteamConsole() => _launchSteamUri('steam://open/console');
 
   /// Requests Steam's own validation. Completion means the request was sent,
@@ -1159,6 +1176,16 @@ class LibraryService extends ChangeNotifier {
     final accounts = <SteamLocalAccount>[];
     for (final item in users.entries) {
       if (item.value is! Map) continue;
+      final steamId = BigInt.tryParse(item.key);
+      final accountId = steamId == null
+          ? null
+          : steamId - BigInt.from(76561197960265728);
+      if (!RegExp(r'^[0-9]{17}$').hasMatch(item.key) ||
+          accountId == null ||
+          accountId <= BigInt.zero ||
+          accountId > BigInt.from(0xffffffff)) {
+        continue;
+      }
       final data = item.value as Map;
       final account = _stringValue(data, 'AccountName');
       if (account.isEmpty) continue;

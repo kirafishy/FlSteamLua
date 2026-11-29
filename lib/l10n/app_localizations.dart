@@ -13054,6 +13054,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not load the verification link'**
   String get sourceVerificationUnavailable;
+
+  /// No description provided for @chooseLocalGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a local game'**
+  String get chooseLocalGame;
+
+  /// No description provided for @noLocalGamesForPicker.
+  ///
+  /// In en, this message translates to:
+  /// **'No Lua library or installed games'**
+  String get noLocalGamesForPicker;
+
+  /// No description provided for @dashboardEditPanels.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize dashboard'**
+  String get dashboardEditPanels;
+
+  /// No description provided for @dashboardChooseGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a game from your library'**
+  String get dashboardChooseGame;
+
+  /// No description provided for @dashboardNoActiveTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks running'**
+  String get dashboardNoActiveTasks;
+
+  /// No description provided for @dashboardAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID {id}'**
+  String dashboardAppId(String id);
+
+  /// No description provided for @dashboardSourceErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String dashboardSourceErrors(int count);
+
+  /// No description provided for @dashboardSourcesPending.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} need setup'**
+  String dashboardSourcesPending(int count);
+
+  /// No description provided for @dashboardEnableCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable cloud saves'**
+  String get dashboardEnableCloud;
+
+  /// No description provided for @dashboardDisableCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable cloud saves'**
+  String get dashboardDisableCloud;
+
+  /// No description provided for @openSteamDb.
+  ///
+  /// In en, this message translates to:
+  /// **'Open SteamDB'**
+  String get openSteamDb;
+
+  /// No description provided for @openTicketRegistry.
+  ///
+  /// In en, this message translates to:
+  /// **'Open ticket registry'**
+  String get openTicketRegistry;
+
+  /// No description provided for @openSteamStore.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Steam store'**
+  String get openSteamStore;
+
+  /// No description provided for @clearTicketAuthorization.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear tickets'**
+  String get clearTicketAuthorization;
+
+  /// No description provided for @ticketClearDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear this game\'s listed ticket values and old Lua ticket statements. An encrypted backup is saved first; restore it from Authorization tickets → Tools → Restore previous credentials.'**
+  String get ticketClearDescription;
+
+  /// No description provided for @ticketNothingToClear.
+  ///
+  /// In en, this message translates to:
+  /// **'No tickets or cached identity to clear for this game.'**
+  String get ticketNothingToClear;
+
+  /// No description provided for @ticketCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Tickets cleared. The previous credentials can be restored from the authorization page.'**
+  String get ticketCleared;
+
+  /// No description provided for @logsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs'**
+  String get logsTitle;
+
+  /// No description provided for @logsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Application, core and cloud-save plugin logs'**
+  String get logsDescription;
+
+  /// No description provided for @logsApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Application'**
+  String get logsApplication;
+
+  /// No description provided for @logsTrace.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace'**
+  String get logsTrace;
+
+  /// No description provided for @logsDebug.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug'**
+  String get logsDebug;
+
+  /// No description provided for @logsInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get logsInfo;
+
+  /// No description provided for @logsWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning'**
+  String get logsWarning;
+
+  /// No description provided for @logsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get logsError;
+
+  /// No description provided for @logsUnspecified.
+  ///
+  /// In en, this message translates to:
+  /// **'Unspecified'**
+  String get logsUnspecified;
+
+  /// No description provided for @logsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs copied'**
+  String get logsCopied;
+
+  /// No description provided for @logsDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Log details'**
+  String get logsDetail;
+
+  /// No description provided for @logsTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get logsTime;
+
+  /// No description provided for @logsSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get logsSource;
+
+  /// No description provided for @logsLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Level'**
+  String get logsLevel;
+
+  /// No description provided for @logsModule.
+  ///
+  /// In en, this message translates to:
+  /// **'Module'**
+  String get logsModule;
+
+  /// No description provided for @logsMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get logsMessage;
+
+  /// No description provided for @logsFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Log file'**
+  String get logsFile;
+
+  /// No description provided for @logsFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter sources and levels'**
+  String get logsFilter;
+
+  /// No description provided for @logsPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause follow'**
+  String get logsPause;
+
+  /// No description provided for @logsFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow latest'**
+  String get logsFollow;
+
+  /// No description provided for @logsCopyVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy filtered logs'**
+  String get logsCopyVisible;
+
+  /// No description provided for @logsClearView.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear view'**
+  String get logsClearView;
+
+  /// No description provided for @logsSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search log content or module'**
+  String get logsSearch;
+
+  /// No description provided for @logsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No logs yet'**
+  String get logsEmpty;
+
+  /// No description provided for @logsEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'New application events and available core or cloud-save logs appear here.'**
+  String get logsEmptyDescription;
+
+  /// No description provided for @logsNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching logs'**
+  String get logsNoMatches;
 }
 
 class _AppLocalizationsDelegate

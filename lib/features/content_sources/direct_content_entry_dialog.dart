@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/game_entry.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/local_game_picker.dart';
 
 class DirectContentEntryResult {
   const DirectContentEntryResult(this.game);
@@ -27,6 +28,7 @@ class DirectContentEntryDialog extends StatefulWidget {
 
 class _DirectContentEntryDialogState extends State<DirectContentEntryDialog> {
   final _input = TextEditingController();
+  GameEntry? _selectedGame;
 
   @override
   void dispose() {
@@ -57,10 +59,12 @@ class _DirectContentEntryDialogState extends State<DirectContentEntryDialog> {
     Navigator.pop(
       context,
       DirectContentEntryResult(
-        GameEntry(
-          appId: appId,
-          name: context.l10n.appIdFallback((appId).toString()),
-        ),
+        _selectedGame?.appId == appId
+            ? _selectedGame!
+            : GameEntry(
+                appId: appId,
+                name: context.l10n.appIdFallback((appId).toString()),
+              ),
       ),
     );
   }
@@ -78,12 +82,13 @@ class _DirectContentEntryDialogState extends State<DirectContentEntryDialog> {
           items: [
             ui.FormRow(
               title: context.l10n.appIdOrStoreLink,
-              trailing: ui.FormRowTextField(
+              trailing: AppIdPickerField(
                 key: const ValueKey('direct-content-input'),
                 controller: _input,
                 textInputAction: TextInputAction.done,
                 autofocus: true,
                 onChanged: (_) => setState(() {}),
+                onGamePicked: (game) => setState(() => _selectedGame = game),
                 onFieldSubmitted: (_) {
                   if (appId != null) _submit();
                 },

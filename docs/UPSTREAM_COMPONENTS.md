@@ -399,3 +399,48 @@ view comes from FlClash `lib/ui/qr_code.dart` at
 `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`, with the constructor adapted to
 QR 3.x for the app's Dart SDK. The adapter is needed because FlClash has no
 content-source authorization protocol.
+
+Shared Steam account selection in `features/library/steam_account_picker.dart`
+adapts FlClash `features/form/selection_sheet.dart` using `SideSheetScaffold`,
+`DecorationListItem`, `SelectionCheck`, `CommonScrollBar`, and `SteamAvatar`.
+It supplies the Steam identity and optional all-accounts choice needed by
+achievement editing and cloud browsers; callers retain selection semantics.
+
+`features/library/local_game_picker.dart` composes `FormRowTextField` with
+`DashboardIconButton`, following `FormRowSecretTextField`'s inline action
+pattern. It opens the existing `game_picker_sheet.dart`, using toolbar search
+and grouped rows. This business adapter supplies the Lua/installed-game union
+and AppID filling while preserving manual text entry. `LocalGameCatalog`
+exposes the current library above application navigators, including forms and
+nested side sheets, without binding the common field to application services.
+
+Library ticket cleanup uses the same ticket confirmation side-sheet pattern.
+`ticket_clear_sheet.dart` lists the selected game's registry values and Lua
+statements through grouped `DecorationListItem` rows; the shared header action
+confirms cleanup. The operation reuses credential backup and restoration, and
+the success message links to the existing authorization recovery page.
+
+The Steam dashboard adapts FlClash `views/dashboard/layout.dart`,
+`widgets/current_outbound.dart`, `widgets/connection_stats.dart`,
+`widgets/profiles.dart` and `widgets/network_takeover.dart` at the pinned commit.
+`DashboardDensityScope` uses the page's available size; `DashboardCard`,
+`DashboardSwitchRow`, `DashboardBlock` and `TonalButton` retain shared surfaces
+and interactions. Overview, client controls, activity and tools form separate
+rows, whose heights follow their content. This business adapter is necessary
+because game launch, Lua sources and save management have different content
+from network traffic. Steam path management is part of the client control;
+cloud saves use the plugin's enable/disable actions through the existing cloud
+confirmation and mutation workflow. Recent games exclude the visible main game,
+and tasks and tools stack beside that list without stretching its shorter cards.
+Tools use natural button rows
+instead of a clipped fixed-aspect grid. Panel removal retains the existing
+shared motion primitives and closes its row's gap.
+
+The unified runtime log page adapts FlClash `views/dns_queries.dart` and
+`widgets/record_table.dart` at the pinned commit. `RecordTableFrame` keeps the
+fixed sortable header, resizable columns, striped rows and compact list layout;
+it removes the upstream provider dependency while retaining the shared table
+primitives. Application, kernel and cloud-plugin records supply the business
+columns. Toolbar search, filter chips, follow-end scrolling, empty states,
+feedback and record details reuse the existing common components. Clearing the
+view retains source files and continues reading subsequent records.

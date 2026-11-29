@@ -1,6 +1,7 @@
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'dart:io';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -282,18 +283,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<ui.DashboardIconButton>(
+              .widget<SteamAccountSelectorButton>(
                 find.byKey(const ValueKey('cloud-account-filter')),
               )
-              .selected,
-          isTrue,
+              .selectedId,
+          '123',
         );
         expect(find.text('Account ID · 123'), findsNothing);
         expect(tester.getTopLeft(firstGame).dy, firstTop);
         expect(
           tester
               .widget<SteamAvatar>(
-                find.byKey(const ValueKey('cloud-avatar-123')),
+                find.byKey(const ValueKey('steam-account-avatar-123')),
               )
               .path,
           library.avatar,
@@ -305,7 +306,10 @@ void main() {
         expect(find.text('Bob'), findsOneWidget);
         await tester.tap(find.text('Bob'));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('cloud-avatar-456')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('steam-account-avatar-456')),
+          findsOneWidget,
+        );
         expect(library.lookups, lookups);
         await tester.tap(find.byKey(const ValueKey('cloud-account-filter')));
         await tester.pumpAndSettle();

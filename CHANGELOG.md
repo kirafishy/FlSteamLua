@@ -3,6 +3,42 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.20] - 2026-11-29
+
+### 中文
+
+#### 新增
+
+- 游戏库右键菜单新增“清除票据”。确认页列出当前游戏的注册表票据及 Lua 票据语句，清理前创建加密备份，完成后可进入现有恢复页面；没有可清理内容时不创建备份。
+- 新增通用 Steam 账号选择器，供离线成就、云存档及云存档统计使用。离线成就可在游戏列表和编辑页切换账号，切换前确认未保存修改，并向所选账号保存。
+- AppID 输入增加本地游戏选择入口，合并 Lua 库和本地已安装游戏，支持按名称或 AppID 搜索，保留手动填写。覆盖内容获取、文件转换、Lua/票据提取、自定义状态、修改器绑定、DLC 分析及 GBE 配置。
+- 工具页新增统一日志页面，查看应用、内核和云存档插件日志，支持搜索、来源与级别筛选、排序、调整列宽、暂停或跟随、详情及复制。清空仅清除当前视图，后续日志继续显示。
+
+#### 修复与改进
+
+- 修复 Lua 库“打开 Lua 目录”的位置，补充 SteamDB、票据注册表和 Steam 商店快捷入口。
+- 仪表盘按内容重新组织概览、客户端控制、最近游戏、任务与工具，改善窗口缩放时的布局；最近游戏排除已展示的主游戏，隐藏面板后自动收拢空位。
+- 仪表盘加入云存档插件开关，沿用确认、Steam 状态处理和重启提示；插件缺失时禁用开关，并可进入云存档管理。
+- 应用日志接入启动、任务和运行异常，支持日志轮转与敏感字段脱敏。
+- DLC 分析手动更换 AppID 时清除原游戏自动填入的 Lua 路径，保留用户明确选择的路径；GBE 配置的 AppID 选择不改变原安装目标。
+
+### English
+
+#### Added
+
+- Added Clear tickets to the library context menu. The confirmation lists only the selected game's registry tickets and Lua ticket statements, creates an encrypted backup before cleanup, and links to the existing recovery page. Empty cleanup does not create a backup.
+- Added a shared Steam account picker for offline achievements, cloud saves and cloud statistics. Offline achievement accounts can be changed from both the game browser and editor, with confirmation for unsaved edits and saves targeting the selected account.
+- Added a local game picker beside AppID inputs, combining Lua-library and installed games with name/AppID search while retaining manual entry. Integrated it into content retrieval, file conversion, Lua/ticket extraction, custom status, trainer binding, DLC analysis and GBE configuration.
+- Added unified application, kernel and cloud-plugin logs under Tools, with search, source/level filters, sorting, resizable columns, pause/follow, details and copying. Clearing removes the current view while subsequent records continue to appear.
+
+#### Fixed and improved
+
+- Fixed the Lua library's Open Lua directory location and added shortcuts to SteamDB, the ticket registry and the Steam store.
+- Reorganized the dashboard's overview, client controls, recent games, tasks and tools to improve resizing. Recent games omit the featured game, and hidden panels close their layout gaps.
+- Added a cloud-save plugin switch to the dashboard, using the existing confirmation, Steam-state handling and restart feedback. The switch is disabled when the plugin is absent, with navigation to cloud management.
+- Connected application logging to startup, tasks and runtime errors, with log rotation and sensitive-field redaction.
+- Changing the AppID in DLC analysis clears a Lua path populated for the previous game while preserving explicitly selected paths. The GBE configuration picker retains the original installation target.
+
 ## [0.1.19] - 2026-11-28
 
 ### 中文

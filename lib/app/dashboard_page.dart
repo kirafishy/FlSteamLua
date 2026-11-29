@@ -6,6 +6,7 @@ import 'package:material_new_shapes/material_new_shapes.dart';
 
 import '../core/game_entry.dart';
 import '../core/task_center.dart';
+import '../features/cloud/cloud_workflows.dart';
 import '../features/content_sources/content_models.dart';
 import '../features/kernel/kernel_models.dart';
 import '../features/network/network_cover_image.dart';
@@ -45,13 +46,32 @@ class _DashboardPageState extends State<DashboardPage> {
   AppServices get services => widget.services;
   bool _kernelLoaded = false;
   String? _kernelError;
+  bool _cloudLoaded = false;
+  bool _cloudBusy = false;
   var _editingPanels = false;
   final _hiddenPanels = <String>{};
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     _readKernel();
+    _readCloud();
+  }
+
+  Future<void> _readCloud() async {
+    try {
+      await services.cloud.refreshStatus();
+      if (mounted) setState(() => _cloudLoaded = true);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
   }
 
   Future<void> _readKernel() async {
@@ -148,18 +168,40 @@ class _DashboardPageState extends State<DashboardPage> {
     ),
   );
 
-  Future<void> _toggleMonitor(bool enabled) async {
-    if (enabled && services.settings.steamPath.isEmpty) {
-      widget.onSettings();
-      return;
-    }
-    await showAction(context, () async {
-      if (enabled) {
-        await services.tools.monitor.start(services.settings.steamPath);
-      } else {
-        services.tools.monitor.stop();
+  Future<void> _toggleCloud(bool enabled) async {
+    setState(() => _cloudBusy = true);
+    try {
+      final title = enabled
+          ? context.l10n.dashboardEnableCloud
+          : context.l10n.dashboardDisableCloud;
+      if (!await confirmCloudOperation(
+            context,
+            title: title,
+            details: [(context.l10n.path, services.cloud.kernelRoot)],
+            steam: services.library.processActions,
+            stopSteam: true,
+          ) ||
+          !mounted) {
+        return;
       }
-    });
+      await services.tasks.run(
+        title,
+        (task) => services.cloud.runMutation(
+          () => enabled
+              ? services.cloud.enableRedirect(context: task)
+              : services.cloud.disableRedirect(),
+        ),
+      );
+      if (mounted) {
+        ui.showAppSuccess(context, context.l10n.cloudConfigurationSavedRestart);
+      }
+    } on TaskCancelled {
+      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _cloudBusy = false);
+    }
   }
 
   @override
@@ -193,47 +235,65 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           ui.DashboardIconButton(
             glyph: _editingPanels ? ui.AppGlyphs.check : ui.AppGlyphs.settings,
-            tooltip: _editingPanels ? context.l10n.done : context.l10n.settings,
+            tooltip: _editingPanels
+                ? context.l10n.done
+                : context.l10n.dashboardEditPanels,
             onPressed: _togglePanelEditing,
             selected: _editingPanels,
           ),
         ],
         body: LayoutBuilder(
-          builder: (context, constraints) => _DashboardContent(
-            context: context,
-            services: services,
-            connected: services.library.steamPath != null,
-            currentGame: running.firstOrNull ?? playable.firstOrNull,
-            lua: lua,
-            installed: installed,
-            enabledLua: enabledLua,
-            running: running,
-            playable: playable,
-            sources: sources,
-            enabledSources: sources.where((source) => source.enabled).length,
-            subscriptions: sources.where(
-              (source) =>
-                  source.kind == ContentSourceKind.subscription &&
-                  source.enabled &&
-                  source.configurationComplete,
+          builder: (context, constraints) => ui.DashboardDensityScope(
+            density: ui.DashboardDensity.of(
+              constraints.maxWidth,
+              height: constraints.maxHeight,
             ),
-            activeTasks: services.tasks.tasks
-                .where((task) => task.status == TaskStatus.running)
-                .toList(),
-            kernelLoaded: _kernelLoaded,
-            kernelError: _kernelError,
-            editingPanels: _editingPanels,
-            hiddenPanels: _hiddenPanels,
-            onLibrary: _library,
-            onFeature: _feature,
-            onSettings: widget.onSettings,
-            onSetPanelVisible: _setPanelVisible,
-            onTasks: _tasks,
-            onGameAction: _gameAction,
-            onUpdateSources: _updateSources,
-            onToggleKernel: _toggleKernel,
-            onToggleMonitor: _toggleMonitor,
-          ).build(constraints.maxWidth),
+            scale: MediaQuery.textScalerOf(context).scale(14) / 14,
+            child: Builder(
+              builder: (context) => _DashboardContent(
+                context: context,
+                scrollController: _scrollController,
+                services: services,
+                connected: services.library.steamPath != null,
+                currentGame: running.firstOrNull ?? playable.firstOrNull,
+                lua: lua,
+                installed: installed,
+                enabledLua: enabledLua,
+                running: running,
+                playable: playable,
+                sources: sources,
+                enabledSources: sources
+                    .where((source) => source.enabled)
+                    .length,
+                subscriptions: sources.where(
+                  (source) =>
+                      source.kind == ContentSourceKind.subscription &&
+                      source.enabled &&
+                      source.configurationComplete,
+                ),
+                activeTasks: services.tasks.tasks
+                    .where((task) => task.status == TaskStatus.running)
+                    .toList(),
+                kernelLoaded: _kernelLoaded,
+                kernelError: _kernelError,
+                cloudCanToggle:
+                    _cloudLoaded &&
+                    !_cloudBusy &&
+                    services.cloud.status.pluginInstalled,
+                editingPanels: _editingPanels,
+                hiddenPanels: _hiddenPanels,
+                onLibrary: _library,
+                onFeature: _feature,
+                onSettings: widget.onSettings,
+                onSetPanelVisible: _setPanelVisible,
+                onTasks: _tasks,
+                onGameAction: _gameAction,
+                onUpdateSources: _updateSources,
+                onToggleKernel: _toggleKernel,
+                onToggleCloud: _toggleCloud,
+              ).build(constraints.maxWidth),
+            ),
+          ),
         ),
       );
     },
@@ -313,13 +373,13 @@ class _DashboardPanel {
   const _DashboardPanel({
     required this.id,
     required this.span,
-    required this.height,
+    required this.group,
     required this.child,
   });
 
   final String id;
   final int span;
-  final double height;
+  final int group;
   final Widget child;
 }
 
@@ -426,30 +486,55 @@ class _SteamClientCardState extends State<_SteamClientCard> {
     return ui.DashboardCard(
       key: const ValueKey('dashboard-steam-launcher'),
       semanticLabel: context.l10n.steamClient,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
         children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.status,
-            title: context.l10n.steamClient,
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.l10n.steamClient,
+                      style: ui.DashboardText.rowTitle(context),
+                    ),
+                    Text(
+                      status,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.DashboardText.label(context),
+                    ),
+                  ],
+                ),
+              ),
+              ui.TonalButton(
+                glyph: actionGlyph,
+                label: actionLabel,
+                onPressed: widget.connected && checking ? null : _toggleSteam,
+              ),
+              ui.DashboardIconButton(
+                key: const ValueKey('dashboard-settings'),
+                glyph: ui.AppGlyphs.settings,
+                tooltip: context.l10n.steamInstallationFolder,
+                onPressed: widget.onSettings,
+              ),
+            ],
           ),
-          const Spacer(),
-          Text(
-            status,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.figure(context, ui.AppTextStyle.title2),
-          ),
-          const Spacer(),
-          SizedBox(
-            width: double.infinity,
-            child: ui.TonalButton(
-              size: ui.TonalButtonSize.section,
-              glyph: actionGlyph,
-              label: actionLabel,
-              onPressed: widget.connected && checking ? null : _toggleSteam,
+          if (widget.connected)
+            Tooltip(
+              message: widget.services.library.steamPath ?? '',
+              child: Text(
+                widget.services.library.steamPath ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ui.DashboardText.label(context),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -468,6 +553,7 @@ class _PanelPlacement {
 class _DashboardContent {
   const _DashboardContent({
     required this.context,
+    required this.scrollController,
     required this.services,
     required this.connected,
     required this.currentGame,
@@ -482,6 +568,7 @@ class _DashboardContent {
     required this.activeTasks,
     required this.kernelLoaded,
     required this.kernelError,
+    required this.cloudCanToggle,
     required this.editingPanels,
     required this.hiddenPanels,
     required this.onLibrary,
@@ -492,10 +579,11 @@ class _DashboardContent {
     required this.onGameAction,
     required this.onUpdateSources,
     required this.onToggleKernel,
-    required this.onToggleMonitor,
+    required this.onToggleCloud,
   });
 
   final BuildContext context;
+  final ScrollController scrollController;
   final AppServices services;
   final bool connected;
   final GameEntry? currentGame;
@@ -510,6 +598,7 @@ class _DashboardContent {
   final List<TaskProgress> activeTasks;
   final bool kernelLoaded;
   final String? kernelError;
+  final bool cloudCanToggle;
   final bool editingPanels;
   final Set<String> hiddenPanels;
   final void Function(int) onLibrary;
@@ -520,14 +609,14 @@ class _DashboardContent {
   final Future<void> Function(GameEntry) onGameAction;
   final Future<void> Function() onUpdateSources;
   final Future<void> Function(bool) onToggleKernel;
-  final Future<void> Function(bool) onToggleMonitor;
+  final Future<void> Function(bool) onToggleCloud;
 
   Widget build(double width) {
     final compact = width >= 600;
     final start = compact ? 16.0 : 12.0;
     final end = compact ? 24.0 : 12.0;
     final available = math.max(0.0, width - start - end);
-    final columns = available >= 1040
+    final columns = available >= 960
         ? 4
         : available >= 620
         ? 2
@@ -535,50 +624,54 @@ class _DashboardContent {
     final panels = _panels().where((panel) => visible(panel.id)).toList();
     final ids = panels.map((panel) => panel.id).join('-');
     final duration = context.motionDuration(const Duration(milliseconds: 320));
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsetsDirectional.fromSTEB(
-        start,
-        ui.pageContentTopInset,
-        end,
-        24,
-      ),
-      child: AnimatedSize(
-        duration: duration,
-        curve: Curves.easeOutCubic,
-        alignment: Alignment.topCenter,
-        child: AnimatedSwitcher(
+    return ui.CommonScrollBar(
+      controller: scrollController,
+      child: SingleChildScrollView(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          start,
+          ui.pageContentTopInset,
+          end,
+          24,
+        ),
+        child: AnimatedSize(
           duration: duration,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [...previous, ?current],
-          ),
-          transitionBuilder: (child, animation) {
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            );
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, -.012),
-                  end: Offset.zero,
-                ).animate(curved),
-                child: ScaleTransition(
-                  scale: Tween(begin: .988, end: 1.0).animate(curved),
-                  alignment: Alignment.topCenter,
-                  child: child,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            ),
+            transitionBuilder: (child, animation) {
+              final curved = CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              );
+              return FadeTransition(
+                opacity: curved,
+                child: SlideTransition(
+                  position: Tween(
+                    begin: const Offset(0, -.012),
+                    end: Offset.zero,
+                  ).animate(curved),
+                  child: ScaleTransition(
+                    scale: Tween(begin: .988, end: 1.0).animate(curved),
+                    alignment: Alignment.topCenter,
+                    child: child,
+                  ),
                 ),
-              ),
-            );
-          },
-          child: _grid(
-            key: ValueKey('dashboard-grid-$columns-$ids'),
-            columns: columns,
-            panels: panels,
+              );
+            },
+            child: _grid(
+              key: ValueKey('dashboard-grid-$columns-$ids'),
+              columns: columns,
+              panels: panels,
+            ),
           ),
         ),
       ),
@@ -588,31 +681,29 @@ class _DashboardContent {
   bool visible(String id) => !hiddenPanels.contains(id) || editingPanels;
 
   List<_DashboardPanel> _panels() => [
-    _DashboardPanel(id: 'status', span: 2, height: 208, child: _statusCard()),
+    _DashboardPanel(id: 'status', group: 0, span: 2, child: _statusCard()),
     _DashboardPanel(
       id: 'library',
+      group: 0,
       span: 1,
-      height: 164,
       child: _libraryOverviewCard(),
     ),
+    _DashboardPanel(id: 'sources', group: 0, span: 1, child: _sourceCard()),
     _DashboardPanel(
       id: 'steam_client',
-      span: 1,
-      height: 164,
+      group: 1,
+      span: 2,
       child: _SteamClientCard(
         services: services,
         connected: connected,
         onSettings: onSettings,
       ),
     ),
-    _DashboardPanel(id: 'sources', span: 2, height: 176, child: _sourceCard()),
-    _DashboardPanel(id: 'kernel', span: 1, height: 176, child: _kernelTile()),
-    _DashboardPanel(id: 'monitor', span: 1, height: 176, child: _monitorTile()),
-    _DashboardPanel(id: 'tools', span: 1, height: 176, child: _toolsCard()),
-    _DashboardPanel(id: 'tasks', span: 1, height: 176, child: _tasksCard()),
-    _DashboardPanel(id: 'cloud', span: 2, height: 176, child: _cloudCard()),
-    _DashboardPanel(id: 'recent', span: 2, height: 160, child: _recentCard()),
-    _DashboardPanel(id: 'system', span: 2, height: 160, child: _systemCard()),
+    _DashboardPanel(id: 'kernel', group: 1, span: 1, child: _kernelTile()),
+    _DashboardPanel(id: 'cloud', group: 1, span: 1, child: _cloudTile()),
+    _DashboardPanel(id: 'recent', group: 2, span: 2, child: _recentCard()),
+    _DashboardPanel(id: 'tasks', group: 2, span: 1, child: _tasksCard()),
+    _DashboardPanel(id: 'tools', group: 2, span: 1, child: _toolsCard()),
   ];
 
   Widget _grid({
@@ -621,28 +712,67 @@ class _DashboardContent {
     required List<_DashboardPanel> panels,
   }) {
     final gap = columns == 1 ? 12.0 : 16.0;
-    final rows = _pack(panels, columns);
+    final groups = <int, List<_DashboardPanel>>{};
+    for (final item in panels) {
+      groups.putIfAbsent(item.group, () => []).add(item);
+    }
     return Column(
       key: key,
       spacing: gap,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final row in rows)
-          SizedBox(
-            height: row
-                .map((placement) => placement.panel.height)
-                .reduce(math.max),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        for (final group in groups.values)
+          if (columns == 4 && group.first.group == 2 && group.length > 1)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               spacing: gap,
               children: [
-                for (final placement in row)
-                  Expanded(
-                    flex: placement.span,
-                    child: panel(placement.panel.id, placement.panel.child),
+                Expanded(child: panel(group.first.id, group.first.child)),
+                Expanded(
+                  child: Column(
+                    spacing: gap,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in group.skip(1))
+                        panel(item.id, item.child),
+                    ],
                   ),
+                ),
               ],
-            ),
-          ),
+            )
+          else
+            for (final row in _pack(group, columns))
+              if (row.length == 1)
+                panel(row.single.panel.id, row.single.panel.child)
+              else if (group.first.group == 2)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: gap,
+                  children: [
+                    for (final placement in row)
+                      Expanded(
+                        flex: placement.span,
+                        child: panel(placement.panel.id, placement.panel.child),
+                      ),
+                  ],
+                )
+              else
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: gap,
+                    children: [
+                      for (final placement in row)
+                        Expanded(
+                          flex: placement.span,
+                          child: panel(
+                            placement.panel.id,
+                            placement.panel.child,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
       ],
     );
   }
@@ -678,6 +808,7 @@ class _DashboardContent {
     final hidden = hiddenPanels.contains(id);
     final duration = context.motionDuration(const Duration(milliseconds: 220));
     return Stack(
+      fit: StackFit.passthrough,
       clipBehavior: Clip.none,
       children: [
         IgnorePointer(
@@ -735,7 +866,6 @@ class _DashboardContent {
   Widget _statusCard() {
     final game = currentGame;
     final colorScheme = Theme.of(context).colorScheme;
-    final colors = ui.DashboardColors.of(context);
     final action = !connected
         ? onSettings
         : game == null
@@ -748,158 +878,137 @@ class _DashboardContent {
         : game.isRunning
         ? context.l10n.stopGame2
         : context.l10n.launchGame;
+    final compact = ui.DashboardDensityScope.of(context).isCompact;
     return ui.DashboardCard(
+      key: const ValueKey('dashboard-status'),
       semanticLabel: context.l10n.status,
       padding: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
           PositionedDirectional(
-            end: -62,
-            top: -96,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: game?.isRunning == true ? 1 : 0),
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 420),
-              curve: Curves.easeOutCubic,
-              builder: (_, progress, _) => Transform.rotate(
-                angle: 0.18 + progress * 0.12,
-                child: Transform.scale(
-                  scale: 1 + progress * 0.035,
-                  child: ui.ShapeBadge(
-                    shape: MaterialShapes.cookie12Sided,
-                    color: Color.alphaBlend(
-                      colorScheme.primary.withValues(
-                        alpha: 0.055 + progress * 0.045,
-                      ),
-                      colors.tone,
-                    ),
-                    size: 300,
-                  ),
-                ),
-              ),
+            end: -60,
+            top: -95,
+            child: ui.ShapeBadge(
+              shape: MaterialShapes.cookie12Sided,
+              color: colorScheme.primary.withValues(alpha: .07),
+              size: 280,
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
-            child: Row(
+            padding: ui.dashboardCardPadding(
+              ui.DashboardDensityScope.of(context),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 14,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ui.DashboardCardHeader(
-                        glyph: ui.AppGlyphs.status,
-                        title: context.l10n.steamGames,
-                        leading: [
-                          ui.DashboardChip(
-                            label: connected
-                                ? context.l10n.connectedToSteam
-                                : context.l10n.steamIsNotConnected,
-                            tone: connected
-                                ? ui.DashboardChipTone.ok
-                                : ui.DashboardChipTone.warn,
-                            dot: connected,
+                ui.DashboardCardHeader(
+                  glyph: ui.AppGlyphs.status,
+                  title: context.l10n.steamGames,
+                  trailing: [
+                    ui.DashboardChip(
+                      label: connected
+                          ? context.l10n.connectedToSteam
+                          : context.l10n.steamIsNotConnected,
+                      tone: connected
+                          ? ui.DashboardChipTone.ok
+                          : ui.DashboardChipTone.warn,
+                      dot: connected,
+                    ),
+                  ],
+                ),
+                Row(
+                  spacing: 16,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 6,
+                        children: [
+                          Text(
+                            game?.name ??
+                                (connected
+                                    ? context.l10n.steamLibrary
+                                    : context.l10n.connectYourSteamLibrary),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                (compact
+                                        ? ui.AppTextStyle.title2
+                                        : ui.AppTextStyle.title1)
+                                    .of(context, emphasized: true),
+                          ),
+                          Text(
+                            game == null
+                                ? (connected
+                                      ? context.l10n.dashboardChooseGame
+                                      : context.l10n.chooseASteamFolderFirst)
+                                : game.isRunning
+                                ? context.l10n.running
+                                : context.l10n.recentlyPlayed,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.DashboardText.label(context),
                           ),
                         ],
                       ),
-                      const Spacer(),
-                      Text(
-                        game?.name ??
-                            (connected
-                                ? context.l10n.steamLibrary
-                                : context.l10n.connectYourSteamLibrary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui.AppTextStyle.title1.of(
-                          context,
-                          emphasized: true,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        game == null
-                            ? (connected
-                                  ? context
-                                        .l10n
-                                        .installedGamesAreReadFromSteamAppmanifestFilesLuaConfigurationsAreInTheFirstTab
-                                  : context
-                                        .l10n
-                                        .chooseYourSteamInstallationToReadLuaConfigurationsAndInstalledGames)
-                            : game.isRunning
-                            ? context.l10n.running
-                            : context.l10n.recentlyPlayed,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui.AppTextStyle.subheadline
-                            .of(context)
-                            .copyWith(color: colorScheme.onSurfaceVariant),
-                      ),
-                      const Spacer(),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (game != null) ...[
-                            ui.DashboardChip(label: 'AppID ${game.appId}'),
-                            ui.DashboardChip(
-                              label: game.isInstalled
-                                  ? context.l10n.installed
-                                  : context.l10n.notInstalled,
-                              tone: game.isInstalled
-                                  ? ui.DashboardChipTone.ok
-                                  : ui.DashboardChipTone.idle,
-                            ),
-                          ] else
-                            ui.DashboardChip(
-                              label: connected
-                                  ? context.l10n.steamLibrary
-                                  : context.l10n.chooseASteamFolderFirst,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: 108,
-                  child: Center(
-                    child: Tooltip(
+                    ),
+                    Tooltip(
                       message: actionLabel,
-                      child: Material(
-                        color: game?.isRunning == true
-                            ? colorScheme.primary
-                            : colorScheme.surfaceContainerHighest,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          key: game == null
-                              ? null
-                              : ValueKey('dashboard-game-${game.appId}'),
-                          customBorder: const CircleBorder(),
-                          onTap: action,
-                          child: SizedBox.square(
-                            dimension: 88,
-                            child: Icon(
-                              !connected
-                                  ? Icons.folder_open_outlined
-                                  : game == null
-                                  ? Icons.grid_view_rounded
-                                  : game.isRunning
-                                  ? Icons.stop_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 34,
-                              color: game?.isRunning == true
-                                  ? colorScheme.onPrimary
-                                  : colorScheme.onSurface,
+                      child: Semantics(
+                        button: true,
+                        label: actionLabel,
+                        child: Material(
+                          color: colorScheme.primary,
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: game == null
+                                ? null
+                                : ValueKey('dashboard-game-${game.appId}'),
+                            customBorder: const CircleBorder(),
+                            onTap: action,
+                            child: SizedBox.square(
+                              dimension: compact ? 64 : 76,
+                              child: Center(
+                                child: ui.GlyphIcon(
+                                  !connected
+                                      ? ui.AppGlyphs.settings
+                                      : game == null
+                                      ? ui.AppGlyphs.profiles
+                                      : ui.AppGlyphs.playPause(
+                                          game.isRunning ? 1 : 0,
+                                        ),
+                                  size: 30,
+                                  color: colorScheme.onPrimary,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
+                if (game != null)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ui.MetaChip(
+                        label: context.l10n.dashboardAppId('${game.appId}'),
+                      ),
+                      ui.DashboardChip(
+                        label: game.isInstalled
+                            ? context.l10n.installed
+                            : context.l10n.notInstalled,
+                        tone: game.isInstalled
+                            ? ui.DashboardChipTone.ok
+                            : ui.DashboardChipTone.idle,
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -908,96 +1017,79 @@ class _DashboardContent {
     );
   }
 
-  Widget _libraryOverviewCard() {
-    return ui.DashboardCard(
-      key: const ValueKey('dashboard-library-overview'),
-      semanticLabel: context.l10n.gameLibraries,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.profiles,
-            title: context.l10n.gameLibraries,
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _libraryMetric(
-                    key: const ValueKey('dashboard-lua-library'),
-                    title: context.l10n.lua,
-                    count: lua.length,
-                    detail: context.l10n.enabled3('$enabledLua'),
-                    ratio: lua.isEmpty ? 0 : enabledLua / lua.length,
-                    onTap: () => onLibrary(0),
-                  ),
-                ),
-                const VerticalDivider(
-                  width: 16,
-                  thickness: 1,
-                  indent: 4,
-                  endIndent: 4,
-                ),
-                Expanded(
-                  child: _libraryMetric(
-                    key: const ValueKey('dashboard-steam-library'),
-                    title: context.l10n.steamGames,
-                    count: installed.length,
-                    detail: context.l10n.running2('${running.length}'),
-                    ratio: installed.isEmpty
-                        ? 0
-                        : running.length / installed.length,
-                    onTap: () => onLibrary(1),
-                  ),
-                ),
-              ],
+  Widget _libraryOverviewCard() => ui.DashboardCard(
+    key: const ValueKey('dashboard-library-overview'),
+    semanticLabel: context.l10n.gameLibraries,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 16,
+      children: [
+        ui.DashboardCardHeader(
+          glyph: ui.AppGlyphs.profiles,
+          title: context.l10n.gameLibraries,
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Expanded(
+              child: _libraryMetric(
+                key: const ValueKey('dashboard-lua-library'),
+                title: context.l10n.lua,
+                count: lua.length,
+                detail: context.l10n.enabled3('$enabledLua'),
+                onTap: () => onLibrary(0),
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+            Expanded(
+              child: _libraryMetric(
+                key: const ValueKey('dashboard-steam-library'),
+                title: context.l10n.steamGames,
+                count: installed.length,
+                detail: context.l10n.running2('${running.length}'),
+                onTap: () => onLibrary(1),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   Widget _libraryMetric({
     required Key key,
     required String title,
     required int count,
     required String detail,
-    required double ratio,
     required VoidCallback onTap,
   }) => ui.DashboardBlock(
     key: key,
     radius: 16,
-    color: Colors.transparent,
-    padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
     onTap: onTap,
     semanticLabel: title,
     child: Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
       children: [
         Text(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: ui.DashboardText.rowTitle(context),
+          style: ui.DashboardText.label(context),
         ),
-        const Spacer(),
         Text(
           ui.dashboardCount(count),
-          maxLines: 1,
           style: ui.DashboardText.figure(context, ui.AppTextStyle.title1),
         ),
-        const SizedBox(height: 2),
         Text(
           detail,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: ui.DashboardText.label(context),
         ),
-        const SizedBox(height: 8),
-        ui.CommonProgressBar(value: ratio, height: 5),
       ],
     ),
   );
@@ -1005,131 +1097,97 @@ class _DashboardContent {
   Widget _kernelTile() {
     final kernel = services.kernel.installed;
     final value = kernel.installed && kernel.enabled;
+    final status = kernelError != null
+        ? context.l10n.couldNotReadKernel
+        : !kernelLoaded
+        ? context.l10n.detectingKernel
+        : !kernel.installed
+        ? context.l10n.notInstalled
+        : services.kernel.updateInfo?.hasUpdate == true
+        ? context.l10n.kernelUpdateAvailable(
+            services.kernel.updateInfo!.package.version,
+          )
+        : kernel.disabled
+        ? context.l10n.disabled
+        : kernel.entryState == InjectionEntryState.none
+        ? context.l10n.kernelStateMissingEntry
+        : kernel.entryState == InjectionEntryState.bothActive
+        ? context.l10n.kernelStateConflict
+        : value
+        ? context.l10n.configurationEnabled
+        : context.l10n.disabled;
     return ui.DashboardCard(
-      onTap: () => onFeature('kernel'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.wrench,
-            title: context.l10n.kernel,
-            chevron: true,
-          ),
-          const Spacer(),
-          Text(
-            kernel.installed
-                ? kernel.version ?? context.l10n.unknownVersion
-                : context.l10n.notInstalled,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.figure(context, ui.AppTextStyle.title2),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            kernelError != null
-                ? context.l10n.couldNotReadKernel
-                : !kernelLoaded
-                ? context.l10n.detectingKernel
-                : services.kernel.updateInfo?.hasUpdate == true
-                ? context.l10n.kernelUpdateAvailable(
-                    services.kernel.updateInfo!.package.version,
-                  )
-                : kernel.disabled
-                ? context.l10n.disabled
-                : kernel.installed &&
-                      kernel.entryState == InjectionEntryState.none
-                ? context.l10n.kernelStateMissingEntry
-                : kernel.entryState == InjectionEntryState.bothActive
-                ? context.l10n.kernelStateConflict
-                : value
-                ? context.l10n.configurationEnabled
-                : context.l10n.disabled,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.label(context),
-          ),
-          const Spacer(),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  context.l10n.enableKernel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ui.DashboardText.rowTitle(context),
-                ),
-              ),
-              ui.CommonSwitch(
-                value: value,
-                onChanged: kernel.installed
-                    ? onToggleKernel
-                    : (_) => onFeature('kernel'),
-                semanticLabel: context.l10n.enableKernel,
-              ),
-            ],
-          ),
-        ],
+      key: const ValueKey('dashboard-kernel'),
+      padding: EdgeInsets.zero,
+      child: Center(
+        child: ui.DashboardSwitchRow(
+          glyph: ui.AppGlyphs.wrench,
+          title: context.l10n.kernel,
+          subtitle: kernel.installed
+              ? '${kernel.version ?? context.l10n.unknownVersion} · $status'
+              : status,
+          value: value,
+          color: Colors.transparent,
+          showIcon: false,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          radius: 32,
+          onTap: () => onFeature('kernel'),
+          onChanged: kernel.installed
+              ? onToggleKernel
+              : (_) => onFeature('kernel'),
+        ),
       ),
     );
   }
 
-  Widget _monitorTile() => ListenableBuilder(
-    listenable: services.tools.monitor,
-    builder: (context, _) {
-      final running = services.tools.monitor.isRunning;
-      return ui.DashboardCard(
-        onTap: () => onFeature('tools'),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ui.DashboardCardHeader(
-              glyph: ui.AppGlyphs.cloudDownload,
-              title: context.l10n.manifestMonitoring,
-              chevron: true,
-            ),
-            const Spacer(),
-            Text(
-              running ? context.l10n.running : context.l10n.disabled,
-              style: ui.DashboardText.figure(context, ui.AppTextStyle.title2),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              context.l10n.fetchMissingManifestsRequestedBySteam,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: ui.DashboardText.label(context),
-            ),
-            const Spacer(),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.l10n.startMonitoring,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ui.DashboardText.rowTitle(context),
-                  ),
-                ),
-                ui.CommonSwitch(
-                  value: running,
-                  onChanged: onToggleMonitor,
-                  semanticLabel: context.l10n.manifestMonitoring,
-                ),
-              ],
-            ),
-          ],
+  Widget _cloudTile() {
+    final status = services.cloud.status;
+    final enabled = status.pluginInstalled && status.enabled;
+    return ui.DashboardCard(
+      key: const ValueKey('dashboard-cloud'),
+      padding: EdgeInsets.zero,
+      child: Center(
+        child: ui.DashboardSwitchRow(
+          glyph: ui.AppGlyphs.cloudSync,
+          title: context.l10n.cloudSaves,
+          subtitle: !status.pluginInstalled
+              ? context.l10n.notInstalled
+              : status.pendingRestart
+              ? context.l10n.cloudPendingRestart
+              : enabled
+              ? context.l10n.configurationEnabled
+              : context.l10n.disabled,
+          value: enabled,
+          color: Colors.transparent,
+          showIcon: false,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          radius: 32,
+          onTap: () => onFeature('cloud'),
+          onChanged: cloudCanToggle ? onToggleCloud : null,
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 
   Widget _sourceCard() {
-    final errors = sources.where((source) => source.hasError).length;
+    final errors = sources
+        .where(
+          (source) =>
+              source.enabled &&
+              source.configurationComplete &&
+              source.lastTestSucceeded == false,
+        )
+        .length;
+    final pending = sources
+        .where((source) => source.enabled && !source.configurationComplete)
+        .length;
     return ui.DashboardCard(
       key: const ValueKey('dashboard-content-sources'),
       onTap: () => onFeature('content_sources'),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 14,
         children: [
           ui.DashboardCardHeader(
             glyph: ui.AppGlyphs.link,
@@ -1137,40 +1195,53 @@ class _DashboardContent {
             chevron: true,
             trailing: [
               if (subscriptions.isNotEmpty)
-                Tooltip(
-                  message: context.l10n.updateCaches,
-                  child: InkWell(
-                    onTap: onUpdateSources,
-                    customBorder: const CircleBorder(),
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: ui.GlyphIcon(
-                        ui.AppGlyphs.refresh,
-                        size: 16,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
+                ui.DashboardIconButton(
+                  glyph: ui.AppGlyphs.refresh,
+                  tooltip: context.l10n.updateCaches,
+                  onPressed: onUpdateSources,
                 ),
             ],
           ),
-          const Spacer(),
-          Text(
-            ui.dashboardCount(sources.length),
-            style: ui.DashboardText.figure(context, ui.AppTextStyle.largeTitle),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 12,
+            children: [
+              Text(
+                ui.dashboardCount(sources.length),
+                style: ui.DashboardText.figure(context, ui.AppTextStyle.title1),
+              ),
+              Expanded(
+                child: Text(
+                  context.l10n.enabled4('$enabledSources'),
+                  style: ui.DashboardText.label(context),
+                ),
+              ),
+            ],
           ),
-          Text(
-            context.l10n.enabled4('$enabledSources'),
-            style: ui.DashboardText.label(context),
-          ),
-          const Spacer(),
-          ui.DashboardChip(
-            label: errors == 0
-                ? context.l10n.enabled
-                : context.l10n.failedSources,
-            tone: errors == 0
-                ? ui.DashboardChipTone.ok
-                : ui.DashboardChipTone.warn,
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              if (errors > 0)
+                ui.DashboardChip(
+                  label: context.l10n.dashboardSourceErrors(errors),
+                  tone: ui.DashboardChipTone.warn,
+                ),
+              if (pending > 0)
+                ui.DashboardChip(
+                  label: context.l10n.dashboardSourcesPending(pending),
+                  tone: ui.DashboardChipTone.warn,
+                ),
+              if (errors == 0 && pending == 0)
+                ui.DashboardChip(
+                  label: enabledSources > 0
+                      ? context.l10n.enabled
+                      : context.l10n.disabled,
+                  tone: enabledSources > 0
+                      ? ui.DashboardChipTone.ok
+                      : ui.DashboardChipTone.idle,
+                ),
+            ],
           ),
         ],
       ),
@@ -1178,48 +1249,66 @@ class _DashboardContent {
   }
 
   Widget _toolsCard() => ui.DashboardCard(
+    key: const ValueKey('dashboard-tools'),
     child: Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
       children: [
         ui.DashboardCardHeader(
           glyph: ui.AppGlyphs.tools,
           title: context.l10n.gameTools,
+          trailing: [
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.chevronForward,
+              tooltip: context.l10n.tools2,
+              onPressed: () => onFeature('tools'),
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: GridView.count(
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 2.2,
-            children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth >= 700 ? 4 : 2;
+            final items = [
               _toolTile(
-                key: const ValueKey('dashboard-trainers'),
                 ui.AppGlyphs.wrench,
                 context.l10n.trainers,
                 () => onFeature('trainers'),
+                key: const ValueKey('dashboard-trainers'),
               ),
               _toolTile(
-                key: const ValueKey('dashboard-onlinefix'),
                 ui.AppGlyphs.link,
                 context.l10n.onlineFixes,
                 () => onFeature('onlinefix'),
+                key: const ValueKey('dashboard-onlinefix'),
               ),
               _toolTile(
-                key: const ValueKey('dashboard-achievements'),
                 ui.AppGlyphs.star,
                 context.l10n.achievements,
                 () => onFeature('achievements'),
+                key: const ValueKey('dashboard-achievements'),
               ),
               _toolTile(
-                key: const ValueKey('dashboard-cloud'),
-                ui.AppGlyphs.cloudSync,
-                context.l10n.cloudSaves,
-                () => onFeature('cloud'),
+                ui.AppGlyphs.settings,
+                context.l10n.settings,
+                () => onFeature('settings'),
+                key: const ValueKey('dashboard-tool-settings'),
               ),
-            ],
-          ),
+            ];
+            return Column(
+              spacing: 8,
+              children: [
+                for (var start = 0; start < items.length; start += columns)
+                  Row(
+                    spacing: 8,
+                    children: [
+                      for (final item in items.skip(start).take(columns))
+                        Expanded(child: item),
+                    ],
+                  ),
+              ],
+            );
+          },
         ),
       ],
     ),
@@ -1230,22 +1319,7 @@ class _DashboardContent {
     String title,
     VoidCallback onTap, {
     Key? key,
-  }) => ui.DashboardBlock(
-    key: key,
-    radius: 16,
-    onTap: onTap,
-    semanticLabel: title,
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: 8,
-      children: [
-        ui.GlyphIcon(glyph, size: 18),
-        Flexible(
-          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-      ],
-    ),
-  );
+  }) => ui.TonalButton(key: key, glyph: glyph, label: title, onPressed: onTap);
 
   Widget _tasksCard() {
     final task = activeTasks.firstOrNull;
@@ -1253,176 +1327,98 @@ class _DashboardContent {
       key: const ValueKey('dashboard-tasks'),
       onTap: onTasks,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
         children: [
           ui.DashboardCardHeader(
             glyph: ui.AppGlyphs.cloudDownload,
             title: context.l10n.tasks,
             chevron: true,
+            leading: [
+              if (activeTasks.isNotEmpty)
+                ui.DashboardChip(label: ui.dashboardCount(activeTasks.length)),
+            ],
           ),
-          const Spacer(),
           Text(
-            ui.dashboardCount(activeTasks.length),
-            style: ui.DashboardText.figure(context, ui.AppTextStyle.largeTitle),
-          ),
-          Text(
-            task?.title ??
-                (activeTasks.isEmpty
-                    ? context.l10n.viewTasks
-                    : context.l10n.activeTasks),
-            maxLines: 1,
+            task?.title ?? context.l10n.dashboardNoActiveTasks,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.label(context),
+            style: ui.DashboardText.rowTitle(context),
           ),
-          const Spacer(),
           if (task != null) ...[
             ui.CommonProgressBar(
               key: const ValueKey('dashboard-task-progress'),
               value: task.progress,
             ),
-            const SizedBox(height: 8),
-            if (task.cancellationRequested)
-              Text(
-                context.l10n.cancelling2,
-                style: ui.DashboardText.label(context),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      task.message,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ui.DashboardText.label(context),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => services.tasks.cancel(task.id),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        context.l10n.cancelTask,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+            Text(
+              task.cancellationRequested
+                  ? context.l10n.cancelling2
+                  : task.message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: ui.DashboardText.label(context),
+            ),
+            if (!task.cancellationRequested)
+              ui.TonalButton(
+                glyph: ui.AppGlyphs.close,
+                label: context.l10n.cancelTask,
+                onPressed: () => services.tasks.cancel(task.id),
               ),
           ] else
             Text(
               context.l10n.viewTasks,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+              style: ui.DashboardText.label(context),
             ),
         ],
       ),
     );
   }
 
-  Widget _cloudCard() {
-    final status = services.cloud.status;
-    final active = status.pluginInstalled && status.enabled;
+  Widget _recentCard() {
+    final recent = playable
+        .where(
+          (game) =>
+              hiddenPanels.contains('status') ||
+              game.appId != currentGame?.appId,
+        )
+        .take(3);
     return ui.DashboardCard(
-      onTap: () => onFeature('cloud'),
+      key: const ValueKey('dashboard-recent'),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
         children: [
           ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.cloudSync,
-            title: context.l10n.cloudSaves,
-            chevron: true,
+            glyph: ui.AppGlyphs.clock,
+            title: context.l10n.recentlyPlayed,
+            trailing: [
+              ui.DashboardIconButton(
+                glyph: ui.AppGlyphs.chevronForward,
+                tooltip: context.l10n.allGames,
+                onPressed: () => onLibrary(1),
+              ),
+            ],
           ),
-          const Spacer(),
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            child: ui.DashboardChip(
-              key: ValueKey(active),
-              label: active
-                  ? context.l10n.configurationEnabled
-                  : status.remoteSyncConfigured
-                  ? context.l10n.configured
-                  : context.l10n.disabled,
-              tone: active
-                  ? ui.DashboardChipTone.ok
-                  : ui.DashboardChipTone.idle,
-              dot: active,
+          if (recent.isEmpty)
+            ui.TonalButton(
+              glyph: ui.AppGlyphs.profiles,
+              label: context.l10n.openLibrary,
+              onPressed: () => onLibrary(1),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            status.remoteSyncConfigured
-                ? status.provider
-                : context.l10n.cloudSaves,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.label(context),
-          ),
+          for (final game in recent) _recentGame(game),
         ],
       ),
     );
   }
-
-  Widget _recentCard() => ui.DashboardCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ui.DashboardCardHeader(
-          glyph: ui.AppGlyphs.clock,
-          title: context.l10n.recentlyPlayed,
-          trailing: [
-            InkWell(
-              onTap: () => onLibrary(1),
-              child: Text(
-                context.l10n.allGames,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (playable.isEmpty)
-          Expanded(
-            child: Center(
-              child: TextButton.icon(
-                onPressed: () => onLibrary(1),
-                icon: const ui.GlyphIcon(ui.AppGlyphs.profiles),
-                label: Text(context.l10n.openLibrary),
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: Column(
-              children: [
-                for (final game in playable.take(2))
-                  Expanded(child: _recentGame(game)),
-              ],
-            ),
-          ),
-      ],
-    ),
-  );
 
   Widget _recentGame(GameEntry game) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
     child: ui.DashboardBlock(
       key: ValueKey('dashboard-recent-game-${game.appId}'),
       radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       onTap: () => onGameAction(game),
       semanticLabel: game.name,
       child: Row(
@@ -1438,7 +1434,7 @@ class _DashboardContent {
                 url: game.imageUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
-                    const Icon(Icons.sports_esports_outlined, size: 18),
+                    const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 18),
               ),
             ),
           ),
@@ -1451,66 +1447,12 @@ class _DashboardContent {
               style: ui.AppTextStyle.subheadline.of(context, emphasized: true),
             ),
           ),
-          Icon(
-            game.isRunning ? Icons.stop_rounded : Icons.play_arrow_rounded,
+          ui.GlyphIcon(
+            ui.AppGlyphs.playPause(game.isRunning ? 1 : 0),
             size: 20,
           ),
         ],
       ),
-    ),
-  );
-
-  Widget _systemCard() => ui.DashboardCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ui.DashboardCardHeader(
-          glyph: ui.AppGlyphs.settings,
-          title: context.l10n.settings,
-          chevron: true,
-        ),
-        const SizedBox(height: 12),
-        Expanded(
-          child: ui.DashboardBlock(
-            radius: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        services.settings.steamPath.isEmpty
-                            ? context.l10n.steamIsNotConnected
-                            : services.settings.steamPath,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: ui.AppTextStyle.subheadline.of(
-                          context,
-                          emphasized: true,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        context.l10n.steamInstallationFolder,
-                        style: ui.DashboardText.label(context),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                FilledButton.tonalIcon(
-                  onPressed: onSettings,
-                  icon: const ui.GlyphIcon(ui.AppGlyphs.settings, size: 18),
-                  label: Text(context.l10n.settings),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
     ),
   );
 }

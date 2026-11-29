@@ -13,6 +13,8 @@ import '../features/library/lua_editor_page.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/library/game_card.dart';
 import '../features/patching/cw_authorization.dart';
+import '../features/patching/clear_game_tickets.dart';
+import '../features/patching/ticket_authorization.dart';
 import '../features/patching/ticket_page.dart';
 import '../features/tools/online/online_pages.dart';
 import '../features/store/store_service.dart';
@@ -204,6 +206,10 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _importing = false;
   bool _metadataBusy = false;
   bool _metadataScheduled = false;
+  bool _clearingTickets = false;
+  late final _ticketStore = TicketAuthorizationStore(
+    paths: widget.services.paths,
+  );
 
   LibraryService get _library => widget.services.library;
 
@@ -604,6 +610,27 @@ class _LibraryPageState extends State<LibraryPage> {
       ],
     ];
     final moreActions = [
+      _menuItem('steamdb', game, context.l10n.openSteamDb, ui.AppGlyphs.dns),
+      _menuItem(
+        'ticket-registry',
+        game,
+        context.l10n.openTicketRegistry,
+        ui.AppGlyphs.key,
+      ),
+      _menuItem(
+        'steam-store',
+        game,
+        context.l10n.openSteamStore,
+        ui.AppGlyphs.openExternal,
+      ),
+      ui.CommonPopupMenuItem(
+        label: context.l10n.clearTicketAuthorization,
+        glyph: ui.AppGlyphs.delete,
+        danger: true,
+        onPressed: _clearingTickets
+            ? null
+            : () => _action('clear-ticket', game),
+      ),
       if (game.isInstalled)
         _menuItem(
           'game-folder',
@@ -715,6 +742,29 @@ class _LibraryPageState extends State<LibraryPage> {
       );
     } else if (action == 'game-folder') {
       await showAction(context, () => _library.openDirectory(game.appId));
+    } else if (action == 'steamdb') {
+      await showAction(context, () => _library.openSteamDb(game.appId));
+    } else if (action == 'ticket-registry') {
+      await showAction(context, () => _library.openTicketRegistry(game.appId));
+    } else if (action == 'steam-store') {
+      await showAction(context, () => _library.openStore(game.appId));
+    } else if (action == 'clear-ticket') {
+      if (_clearingTickets) return;
+      setState(() => _clearingTickets = true);
+      try {
+        await showAction(
+          context,
+          () => clearGameTickets(
+            context,
+            game: game,
+            library: _library,
+            store: _ticketStore,
+            tasks: widget.services.tasks,
+          ),
+        );
+      } finally {
+        if (mounted) setState(() => _clearingTickets = false);
+      }
     } else if (action == 'validate-files') {
       if (game.isRunning) {
         ui.showAppFeedback(

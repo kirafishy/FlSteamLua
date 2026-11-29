@@ -3280,5 +3280,69 @@
   "sourceOpenVerification": "Open verification link",
   "sourceVerificationCode": "Verification code",
   "sourceVerificationCodeHint": "Enter or paste the code",
-  "sourceVerificationUnavailable": "Could not load the verification link"
+  "sourceVerificationUnavailable": "Could not load the verification link",
+  "chooseLocalGame": "Choose a local game",
+  "noLocalGamesForPicker": "No Lua library or installed games",
+  "dashboardEditPanels": "Customize dashboard",
+  "dashboardChooseGame": "Choose a game from your library",
+  "dashboardNoActiveTasks": "No tasks running",
+  "dashboardAppId": "AppID {id}",
+  "@dashboardAppId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "dashboardSourceErrors": "{count} failed",
+  "@dashboardSourceErrors": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardSourcesPending": "{count} need setup",
+  "@dashboardSourcesPending": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashboardEnableCloud": "Enable cloud saves",
+  "dashboardDisableCloud": "Disable cloud saves",
+  "openSteamDb": "Open SteamDB",
+  "openTicketRegistry": "Open ticket registry",
+  "openSteamStore": "Open Steam store",
+  "clearTicketAuthorization": "Clear tickets",
+  "ticketClearDescription": "Clear this game's listed ticket values and old Lua ticket statements. An encrypted backup is saved first; restore it from Authorization tickets → Tools → Restore previous credentials.",
+  "ticketNothingToClear": "No tickets or cached identity to clear for this game.",
+  "ticketCleared": "Tickets cleared. The previous credentials can be restored from the authorization page.",
+  "logsTitle": "Logs",
+  "logsDescription": "Application, core and cloud-save plugin logs",
+  "logsApplication": "Application",
+  "logsTrace": "Trace",
+  "logsDebug": "Debug",
+  "logsInfo": "Info",
+  "logsWarning": "Warning",
+  "logsError": "Error",
+  "logsUnspecified": "Unspecified",
+  "logsCopied": "Logs copied",
+  "logsDetail": "Log details",
+  "logsTime": "Time",
+  "logsSource": "Source",
+  "logsLevel": "Level",
+  "logsModule": "Module",
+  "logsMessage": "Message",
+  "logsFile": "Log file",
+  "logsFilter": "Filter sources and levels",
+  "logsPause": "Pause follow",
+  "logsFollow": "Follow latest",
+  "logsCopyVisible": "Copy filtered logs",
+  "logsClearView": "Clear view",
+  "logsSearch": "Search log content or module",
+  "logsEmpty": "No logs yet",
+  "logsEmptyDescription": "New application events and available core or cloud-save logs appear here.",
+  "logsNoMatches": "No matching logs"
 }

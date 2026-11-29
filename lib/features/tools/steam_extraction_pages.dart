@@ -13,6 +13,7 @@ import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../achievements/achievement_service.dart';
+import '../library/local_game_picker.dart';
 import '../patching/cw_authorization.dart';
 import '../patching/ticket_authorization.dart';
 import '../patching/ticket_page.dart';
@@ -242,21 +243,13 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                Text(
-                  texts.appIdForExtraction,
-                  style: ui.AppTextStyle.subheadline.of(
-                    context,
-                    emphasized: true,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ui.FilledInputTheme(
-                  borderRadius: ui.AppRadius.lg,
-                  child: TextField(
+                ui.FormRow(
+                  title: texts.appIdForExtraction,
+                  trailing: AppIdPickerField(
                     controller: _appId,
                     enabled: !_busy,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(hintText: 'AppID'),
+                    hintText: 'AppID',
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -640,21 +633,13 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  texts.appIdForExtraction,
-                  style: ui.AppTextStyle.subheadline.of(
-                    context,
-                    emphasized: true,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ui.FilledInputTheme(
-                  borderRadius: ui.AppRadius.lg,
-                  child: TextField(
+                ui.FormRow(
+                  title: texts.appIdForExtraction,
+                  trailing: AppIdPickerField(
                     controller: _appId,
                     enabled: !_busy,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(hintText: 'AppID'),
+                    hintText: 'AppID',
                   ),
                 ),
                 const SizedBox(height: 14),

@@ -22,11 +22,36 @@ enum DashboardDensity {
   bool get isDesktop => this != mobile;
   bool get isCompact => this == compact;
 
-  static DashboardDensity of(double width) {
+  static DashboardDensity of(double width, {double height = double.infinity}) {
     if (width < 640) return mobile;
-    if (width < 1040) return compact;
+    if (width < 1040 || height < 824) return compact;
     return standard;
   }
+}
+
+class DashboardDensityScope extends InheritedWidget {
+  const DashboardDensityScope({
+    super.key,
+    required this.density,
+    required this.scale,
+    required super.child,
+  });
+
+  final DashboardDensity density;
+  final double scale;
+
+  static DashboardDensityScope? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DashboardDensityScope>();
+
+  static DashboardDensity of(BuildContext context) =>
+      _of(context)?.density ??
+      DashboardDensity.of(MediaQuery.sizeOf(context).width);
+
+  static double scaleOf(BuildContext context) => _of(context)?.scale ?? 1;
+
+  @override
+  bool updateShouldNotify(DashboardDensityScope oldWidget) =>
+      density != oldWidget.density || scale != oldWidget.scale;
 }
 
 EdgeInsets dashboardCardPadding(DashboardDensity density) => switch (density) {
@@ -168,7 +193,7 @@ class DashboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final density = DashboardDensity.of(MediaQuery.sizeOf(context).width);
+    final density = DashboardDensityScope.of(context);
     final shape = AppShape.all(dashboardCardRadius(density));
     final content = Padding(
       padding: padding ?? dashboardCardPadding(density),
@@ -243,7 +268,7 @@ class DashboardCardHeader extends StatelessWidget {
       ],
     );
     return SizedBox(
-      height: height,
+      height: height * MediaQuery.textScalerOf(context).scale(14) / 14,
       child: Row(
         spacing: 8,
         children: [
@@ -483,6 +508,9 @@ class DashboardSwitchRow extends StatelessWidget {
     this.iconSize = 40,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
     this.radius = 20,
+    this.color,
+    this.showIcon = true,
+    this.onTap,
   });
 
   final Glyph glyph;
@@ -493,38 +521,45 @@ class DashboardSwitchRow extends StatelessWidget {
   final double iconSize;
   final EdgeInsetsGeometry padding;
   final double radius;
+  final Color? color;
+  final bool showIcon;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     return DashboardBlock(
       radius: radius,
+      color: color,
       padding: padding,
-      onTap: onChanged == null ? null : () => onChanged!(!value),
+      onTap: onTap ?? (onChanged == null ? null : () => onChanged!(!value)),
       semanticLabel: title,
       child: Row(
         spacing: 12,
         children: [
-          AnimatedContainer(
-            duration: context.motionDuration(const Duration(milliseconds: 220)),
-            width: iconSize,
-            height: iconSize,
-            decoration: ShapeDecoration(
-              color: value
-                  ? colorScheme.primary
-                  : colorScheme.surfaceContainerLowest,
-              shape: value ? AppShape.all(13) : AppShape.circle,
-            ),
-            child: Center(
-              child: GlyphIcon(
-                glyph,
-                size: iconSize * 0.5,
+          if (showIcon)
+            AnimatedContainer(
+              duration: context.motionDuration(
+                const Duration(milliseconds: 220),
+              ),
+              width: iconSize,
+              height: iconSize,
+              decoration: ShapeDecoration(
                 color: value
-                    ? colorScheme.onPrimary
-                    : colorScheme.onSurfaceVariant,
+                    ? colorScheme.primary
+                    : colorScheme.surfaceContainerLowest,
+                shape: value ? AppShape.all(13) : AppShape.circle,
+              ),
+              child: Center(
+                child: GlyphIcon(
+                  glyph,
+                  size: iconSize * 0.5,
+                  color: value
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
           Expanded(
             child: Column(
               mainAxisSize: MainAxisSize.min,

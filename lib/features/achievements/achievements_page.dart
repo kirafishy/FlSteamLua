@@ -7,7 +7,8 @@ import '../../core/settings_store.dart';
 import '../../ui/context.dart';
 import '../../ui/ui.dart' as ui;
 import '../network/network_cover_image.dart';
-import '../library/library_service.dart' show SteamLocalAccount;
+import '../library/library_service.dart';
+import '../library/steam_account_picker.dart';
 import 'achievement_icon.dart';
 import 'achievement_models.dart';
 import 'achievement_service.dart';
@@ -23,6 +24,7 @@ class AchievementsPage extends StatefulWidget {
     this.selectedGame,
     this.language = 'zh',
     this.steamRunningReader,
+    this.library,
   });
   final AchievementService service;
   final List<GameEntry> games;
@@ -31,6 +33,7 @@ class AchievementsPage extends StatefulWidget {
   final GameEntry? selectedGame;
   final String language;
   final Future<bool> Function()? steamRunningReader;
+  final LibraryService? library;
 
   @override
   State<AchievementsPage> createState() => _AchievementsPageState();
@@ -50,15 +53,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
   int _segment = 0;
   late AchievementEditMode _mode = widget.service.mode;
   String? _accountId;
-  bool _choosingMode = false;
+  List<SteamAccountOption> _accounts = const [];
+  bool _choosingMode = true;
   late final ui.AppBarSearchState _searchState;
 
   @override
   void initState() {
     super.initState();
     _accountId = widget.service.accountId;
-    _choosingMode =
-        widget.steamRunningReader != null && widget.service.game == null;
     _searchState = ui.AppBarSearchState(
       onSearch: (value) {
         if (!_editorOpen) {
@@ -73,18 +75,16 @@ class _AchievementsPageState extends State<AchievementsPage> {
         setState(() {});
       },
     );
-    if (widget.selectedGame != null || widget.steamRunningReader != null) {
-      _editorOpen = widget.selectedGame != null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _initializeMode();
-      });
-    }
+    widget.library?.addListener(_accountsChanged);
+    _editorOpen = widget.selectedGame != null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initializeMode();
+    });
   }
 
   Future<void> _initializeMode() async {
     final reader = widget.steamRunningReader;
     if (reader != null && widget.service.game == null) {
-      setState(() => _choosingMode = true);
       await _run(() async {
         final running = await reader();
         if (mounted) {
@@ -96,18 +96,47 @@ class _AchievementsPageState extends State<AchievementsPage> {
         }
       });
       if (!mounted) return;
-      setState(() => _choosingMode = false);
     }
+    await _run(() async {
+      if (widget.library case final library?) {
+        await library.refreshAccounts();
+      } else {
+        await widget.service.loadAccounts();
+      }
+      if (mounted) setState(_readAccounts);
+    });
+    if (!mounted) return;
     if (widget.selectedGame case final game?) {
       await _load(game);
-    } else if (mounted) {
-      setState(() => _editorOpen = false);
     }
+    if (mounted) setState(() => _choosingMode = false);
+  }
+
+  void _readAccounts() {
+    final accounts = widget.library?.accounts ?? widget.service.accounts;
+    _accounts = steamAccountOptions(
+      accounts: accounts,
+      avatarPath: widget.library?.avatarPath,
+    );
+    final recent = accounts.where((account) => account.mostRecent).firstOrNull;
+    _accountId ??=
+        widget.service.accountId ??
+        recent?.accountId ??
+        accounts.firstOrNull?.accountId;
+  }
+
+  void _accountsChanged() {
+    if (mounted) setState(_readAccounts);
   }
 
   @override
   void didUpdateWidget(covariant AchievementsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.library != widget.library) {
+      oldWidget.library?.removeListener(_accountsChanged);
+      widget.library?.addListener(_accountsChanged);
+      _readAccounts();
+    }
     if (widget.selectedGame != null &&
         widget.selectedGame?.appId != oldWidget.selectedGame?.appId) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -118,6 +147,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
 
   @override
   void dispose() {
+    widget.library?.removeListener(_accountsChanged);
     _gameSearch.dispose();
     _achievementSearch.dispose();
     _statsSearch.dispose();
@@ -125,8 +155,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
   }
 
   Future<void> _openGame(GameEntry game) async {
+    if (_choosingMode) return;
     if (widget.service.game?.appId == game.appId &&
         widget.service.mode == _mode &&
+        (_mode == AchievementEditMode.online ||
+            widget.service.accountId == _accountId) &&
         widget.service.data != null) {
       setState(() => _editorOpen = true);
       return;
@@ -151,29 +184,8 @@ class _AchievementsPageState extends State<AchievementsPage> {
     AchievementEditMode? mode,
     String? accountId,
   }) async {
-    final localeText = context.l10n;
     if (widget.service.isLoading || widget.service.isSaving) return;
-    if (widget.service.hasChanges) {
-      final discard = await ui.showFlDialog<bool>(
-        context: context,
-        builder: (context) => ui.CommonDialog(
-          title: localeText.discardPendingChanges,
-          destructive: true,
-          actions: [
-            ui.CommonDialogAction(
-              label: localeText.keepEditing,
-              onPressed: () => Navigator.pop(context, false),
-            ),
-            ui.CommonDialogAction(
-              label: localeText.discardAndContinue,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
-          child: Text(localeText.achievementSwitchDiscardHint),
-        ),
-      );
-      if (discard != true || !mounted) return;
-    }
+    if (!await _confirmDiscard() || !mounted) return;
     setState(() {
       _mode = mode ?? _mode;
       _accountId = accountId ?? _accountId;
@@ -193,7 +205,38 @@ class _AchievementsPageState extends State<AchievementsPage> {
         language: widget.language == 'zh' ? 'schinese' : 'english',
       ),
     );
-    if (mounted) setState(() => _accountId = widget.service.accountId);
+    if (mounted) {
+      setState(() {
+        if (widget.service.mode == AchievementEditMode.offline) {
+          _accountId = widget.service.accountId;
+        }
+        _readAccounts();
+      });
+    }
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!widget.service.hasChanges) return true;
+    final localeText = context.l10n;
+    return await ui.showFlDialog<bool>(
+          context: context,
+          builder: (context) => ui.CommonDialog(
+            title: localeText.discardPendingChanges,
+            destructive: true,
+            actions: [
+              ui.CommonDialogAction(
+                label: localeText.keepEditing,
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              ui.CommonDialogAction(
+                label: localeText.discardAndContinue,
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
+            child: Text(localeText.achievementSwitchDiscardHint),
+          ),
+        ) ==
+        true;
   }
 
   String _modeLabel(AchievementEditMode mode) =>
@@ -208,56 +251,37 @@ class _AchievementsPageState extends State<AchievementsPage> {
         checked: mode == _mode,
         onPressed: busy
             ? null
-            : () {
+            : () async {
                 if (mode == _mode) return;
                 final game = widget.service.game ?? widget.selectedGame;
-                if (game != null) {
-                  _load(game, mode: mode);
+                if (_editorOpen && game != null) {
+                  await _load(game, mode: mode);
                 } else {
+                  if (!await _confirmDiscard() || !mounted) return;
+                  widget.service.discardChanges();
                   setState(() => _mode = mode);
                 }
               },
       ),
   ];
 
-  String _idOf(SteamLocalAccount account) =>
-      AchievementService.accountIdOf(account);
-
-  Widget _accountAction(bool busy) {
-    final service = widget.service;
-    final selected = service.accounts
-        .where((item) => _idOf(item) == service.accountId)
-        .firstOrNull;
-    return ui.CommonPopupBox(
-      key: const ValueKey('achievement-account-menu'),
-      targetBuilder: (open) => ui.DashboardIconButton(
-        glyph: ui.AppGlyphs.profiles,
-        tooltip: selected == null
-            ? context.l10n.steamAccount
-            : '${context.l10n.steamAccount} · ${selected.personaName}',
-        onPressed: busy ? null : open,
-      ),
-      popupBuilder: (_) => ui.CommonPopupMenu(
-        items: [
-          if (service.accounts.isEmpty)
-            ui.CommonPopupMenuItem(label: context.l10n.noSteamAccounts),
-          for (final account in service.accounts)
-            ui.CommonPopupMenuItem(
-              label: account.personaName.isEmpty
-                  ? account.accountName
-                  : account.personaName,
-              checked: _idOf(account) == service.accountId,
-              onPressed: () {
-                final game = service.game ?? widget.selectedGame;
-                if (game != null && _idOf(account) != service.accountId) {
-                  _load(game, accountId: _idOf(account));
-                }
-              },
-            ),
-        ],
-      ),
-    );
-  }
+  Widget _accountAction(bool busy) => SteamAccountSelectorButton(
+    key: const ValueKey('achievement-account-menu'),
+    accounts: _accounts,
+    selectedId: _accountId,
+    enabled: !busy,
+    onSelected: (id) async {
+      if (id == _accountId) return;
+      final game = widget.service.game ?? widget.selectedGame;
+      if (_editorOpen && game != null) {
+        await _load(game, accountId: id);
+      } else {
+        if (!await _confirmDiscard() || !mounted) return;
+        widget.service.discardChanges();
+        setState(() => _accountId = id);
+      }
+    },
+  );
 
   void _batch(String action) {
     final service = widget.service;
@@ -680,6 +704,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
           searchState: _searchState,
           searchHint: context.l10n.searchGamesOrAppid,
           actions: [
+            if (_mode == AchievementEditMode.offline) _accountAction(busy),
             ui.CommonPopupBox(
               key: const ValueKey('achievement-filter'),
               targetBuilder: (open) => ui.DashboardIconButton(

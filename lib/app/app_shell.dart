@@ -277,6 +277,7 @@ class _AppShellState extends State<AppShell> {
         target == 3
             ? AchievementsPage(
                 service: services.achievements,
+                library: services.library,
                 steamRunningReader: services.library.isSteamRunning,
                 games: services.library.games,
                 steamPath: services.settings.steamPath,
@@ -502,7 +503,6 @@ class _AppShellState extends State<AppShell> {
       settings: services.settings,
       tasks: services.tasks,
       game: game,
-      games: services.library.games,
       service: services.tools.trainers,
     ),
   );
@@ -616,6 +616,7 @@ class _AppShellState extends State<AppShell> {
           steam: services.steam,
           achievements: services.achievements,
           onGameChanged: () => services.library.scan(),
+          logs: services.logs,
           destinations: _toolDestinations(game),
         ),
       ),
@@ -709,6 +710,7 @@ class _AppShellState extends State<AppShell> {
     ),
     3 => AchievementsPage(
       service: services.achievements,
+      library: services.library,
       steamRunningReader: services.library.isSteamRunning,
       games: services.library.games,
       steamPath: services.settings.steamPath,
@@ -733,6 +735,7 @@ class _AppShellState extends State<AppShell> {
       lanTransfer: services.lanTransfer,
       steam: services.steam,
       achievements: services.achievements,
+      logs: services.logs,
       onGameChanged: () => services.library.scan(),
       destinations: _toolDestinations(),
     ),

@@ -54,17 +54,6 @@ class AchievementService extends ChangeNotifier {
   bool get isSaving => _saving;
   bool get hasChanges => changeCount > 0;
 
-  static String accountIdOf(SteamLocalAccount account) {
-    final id = BigInt.tryParse(account.steamId);
-    final accountId = id == null ? null : id - BigInt.from(76561197960265728);
-    if (accountId == null ||
-        accountId <= BigInt.zero ||
-        accountId > BigInt.from(0xffffffff)) {
-      throw const FormatException('Invalid Steam account ID');
-    }
-    return accountId.toString();
-  }
-
   Future<void> loadAccounts() async {
     _accounts = await accountReader?.call() ?? const [];
     notifyListeners();
@@ -122,7 +111,7 @@ class AchievementService extends ChangeNotifier {
           final recent =
               _accounts.where((item) => item.mostRecent).firstOrNull ??
               _accounts.firstOrNull;
-          _accountId ??= recent == null ? null : accountIdOf(recent);
+          _accountId ??= recent?.accountId;
           if (_accountId == null) {
             throw StateError('No local Steam account is available');
           }

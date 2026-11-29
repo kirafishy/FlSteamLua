@@ -4,6 +4,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/library/local_game_picker.dart';
 import 'package:fl_steam_lua/features/patching/emulator_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_config.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_page.dart';
@@ -63,6 +64,7 @@ void main() {
         name: 'Game',
         installPath: directory.path,
         libraryPath: library.path,
+        isInstalled: true,
       );
     });
     final tasks = TaskCenter();
@@ -78,6 +80,7 @@ void main() {
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        builder: (_, child) => LocalGameCatalog(games: [game], child: child!),
         home: GoldbergPage(
           paths: paths,
           settings: settings,
@@ -112,6 +115,19 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.byType(ui.FormPage), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('goldberg-app-id')),
+      '456',
+    );
+    await tester.tap(find.byTooltip('Choose a local game'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('game-picker-123')));
+    await tester.pumpAndSettle();
+    final appIdField = find.descendant(
+      of: find.byKey(const ValueKey('goldberg-app-id')),
+      matching: find.byType(TextFormField),
+    );
+    expect(tester.widget<TextFormField>(appIdField).controller!.text, '123');
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();

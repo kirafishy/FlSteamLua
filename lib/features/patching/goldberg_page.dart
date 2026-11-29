@@ -11,6 +11,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../library/local_game_picker.dart';
 import 'emulator_service.dart';
 import 'goldberg_config.dart';
 import 'patching_service.dart';
@@ -561,7 +562,15 @@ class _GoldbergPageState extends State<GoldbergPage> {
         items: [
           ui.FormRow(
             title: 'AppID',
-            trailing: _field(_config.appId, (v) => _config.appId = v),
+            trailing: SizedBox(
+              width: 300,
+              child: AppIdPickerField(
+                key: const ValueKey('goldberg-app-id'),
+                initialValue: _config.appId,
+                enabled: !_busy,
+                onChanged: (value) => _config.appId = value,
+              ),
+            ),
           ),
           ui.FormRow(
             title: texts.accountName,

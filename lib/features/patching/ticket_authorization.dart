@@ -10,6 +10,7 @@ import 'package:win32_registry/win32_registry.dart';
 
 import '../../core/app_paths.dart';
 import '../../platform/windows/dpapi.dart';
+import '../../platform/windows/registry_editor.dart';
 import 'ticket_lua_cleanup.dart';
 export 'ticket_lua_cleanup.dart';
 
@@ -192,7 +193,7 @@ abstract interface class TicketRegistry {
 }
 
 class WindowsTicketRegistry implements TicketRegistry {
-  String _key(int appId) => 'Software\\Valve\\Steam\\Apps\\$appId';
+  String _key(int appId) => steamAppRegistryPath(appId);
 
   static String? activeSteamId() {
     if (!Platform.isWindows) return null;
@@ -328,18 +329,56 @@ class TicketAuthorizationStore {
     List<String> luaPaths = const [],
   }) async {
     final before = credentials(ticket.appId);
-    final lua = <TicketLuaCleanup>[];
-    for (final path in luaPaths.toSet()) {
-      if (!await File(path).exists()) continue;
-      final cleanup = await TicketLuaCleanup.read(path, ticket.appId);
-      if (cleanup.statements.isNotEmpty) lua.add(cleanup);
-    }
     return TicketApplyPlan(
       ticket: ticket,
       before: before,
-      lua: List.unmodifiable(lua),
+      lua: await _prepareLuaCleanup(ticket.appId, luaPaths),
     );
   }
+
+  Future<List<TicketLuaCleanup>> _prepareLuaCleanup(
+    int appId,
+    List<String> luaPaths,
+  ) async {
+    final lua = <TicketLuaCleanup>[];
+    for (final path in luaPaths.toSet()) {
+      if (!await File(path).exists()) continue;
+      final cleanup = await TicketLuaCleanup.read(path, appId);
+      if (cleanup.statements.isNotEmpty) lua.add(cleanup);
+    }
+    return List.unmodifiable(lua);
+  }
+
+  Future<TicketClearPlan> prepareClear(
+    int appId, {
+    List<String> luaPaths = const [],
+  }) async {
+    final before = credentials(appId);
+    return TicketClearPlan(
+      appId: appId,
+      before: before,
+      lua: await _prepareLuaCleanup(appId, luaPaths),
+    );
+  }
+
+  Future<TicketCredentialBackup?> clear(
+    TicketClearPlan plan,
+  ) => _exclusive(() async {
+    if (!plan.before.matches(credentials(plan.appId))) {
+      throw const TicketOperationException(TicketOperationFailure.stalePreview);
+    }
+    await _checkLua(plan.lua, original: true);
+    if (!plan.hasChanges) return null;
+    final backup = await _backup(plan.appId, plan.before, plan.lua, 'clear');
+    await _replace(
+      plan.appId,
+      plan.before,
+      const TicketCredentials(),
+      plan.lua,
+      modifyIdentity: true,
+    );
+    return backup;
+  });
 
   Future<TicketApplyResult> apply(
     AuthorizationTicket ticket, {
@@ -565,13 +604,17 @@ class TicketAuthorizationStore {
         undo.add(() => _atomicWrite(File(edit.path), edit.original));
         await _writeFile(File(edit.path), edit.updated);
       }
-      undo.add(
-        () async => registry.write(appId, 'AppTicket', before.appTicket),
-      );
-      registry.write(appId, 'AppTicket', next.appTicket);
-      undo.add(() async => registry.write(appId, 'ETicket', before.eTicket));
-      registry.write(appId, 'ETicket', next.eTicket);
-      if (modifyIdentity) {
+      if (!listEquals(before.appTicket, next.appTicket)) {
+        undo.add(
+          () async => registry.write(appId, 'AppTicket', before.appTicket),
+        );
+        registry.write(appId, 'AppTicket', next.appTicket);
+      }
+      if (!listEquals(before.eTicket, next.eTicket)) {
+        undo.add(() async => registry.write(appId, 'ETicket', before.eTicket));
+        registry.write(appId, 'ETicket', next.eTicket);
+      }
+      if (modifyIdentity && before.steamId != next.steamId) {
         undo.add(() async => registry.writeSteamId(appId, before.steamId));
         registry.writeSteamId(appId, next.steamId);
       }
@@ -675,6 +718,26 @@ class TicketApplyPlan {
   final AuthorizationTicket ticket;
   final TicketCredentials before;
   final List<TicketLuaCleanup> lua;
+}
+
+class TicketClearPlan {
+  const TicketClearPlan({
+    required this.appId,
+    required this.before,
+    required this.lua,
+  });
+
+  final int appId;
+  final TicketCredentials before;
+  final List<TicketLuaCleanup> lua;
+
+  List<String> get registryValues => [
+    if (before.appTicket != null) 'AppTicket',
+    if (before.eTicket != null) 'ETicket',
+    if (before.steamId != null) 'SteamID',
+  ];
+
+  bool get hasChanges => registryValues.isNotEmpty || lua.isNotEmpty;
 }
 
 class TicketCredentialBackup {

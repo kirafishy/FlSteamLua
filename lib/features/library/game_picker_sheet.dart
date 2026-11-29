@@ -6,24 +6,48 @@ import '../../ui/ui.dart' as ui;
 
 Future<GameEntry?> showGamePickerSheet(
   BuildContext context,
-  List<GameEntry> games,
-) => ui.showModalSideSheet<GameEntry>(
+  List<GameEntry> games, {
+  String? title,
+  String? emptyLabel,
+  int? selectedAppId,
+}) => ui.showModalSideSheet<GameEntry>(
   context: context,
-  builder: (_) => _GamePicker(games: games),
+  builder: (_) => _GamePicker(
+    games: games,
+    title: title,
+    emptyLabel: emptyLabel,
+    selectedAppId: selectedAppId,
+  ),
 );
 
 class _GamePicker extends StatefulWidget {
-  const _GamePicker({required this.games});
+  const _GamePicker({
+    required this.games,
+    this.title,
+    this.emptyLabel,
+    this.selectedAppId,
+  });
   final List<GameEntry> games;
+  final String? title;
+  final String? emptyLabel;
+  final int? selectedAppId;
   @override
   State<_GamePicker> createState() => _GamePickerState();
 }
 
 class _GamePickerState extends State<_GamePicker> {
+  final _scroll = ScrollController();
   String _query = '';
   late final _search = ui.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final games = widget.games
@@ -32,7 +56,7 @@ class _GamePickerState extends State<_GamePicker> {
         )
         .toList();
     return ui.SideSheetScaffold(
-      title: context.l10n.chooseAGame,
+      title: widget.title ?? context.l10n.chooseAGame,
       searchState: _search,
       body: Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -45,28 +69,41 @@ class _GamePickerState extends State<_GamePicker> {
           isEmpty: games.isEmpty,
           isSearching: _query.isNotEmpty,
           nullStatus: ui.NullStatus(
-            label: context.l10n.yourLibraryHasNoGamesYet,
+            label: widget.emptyLabel ?? context.l10n.yourLibraryHasNoGamesYet,
             illustration: ui.NullStatusIllustration.steam,
           ),
           searchStatus: ui.NullStatus(
             label: context.l10n.noSearchResults,
             illustration: ui.NullStatusIllustration.search,
           ),
-          child: ListView.builder(
-            padding: EdgeInsets.zero,
-            itemCount: games.length,
-            itemBuilder: (_, index) {
-              final game = games[index];
-              return ui.ItemPositionProvider(
-                position: ui.ItemPosition.get(index, games.length),
-                child: ui.DecorationListItem(
-                  title: Text(game.name),
-                  subtitle: Text('AppID ${game.appId}'),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
-                  onPressed: () => Navigator.pop(context, game),
-                ),
-              );
-            },
+          child: ui.CommonScrollBar(
+            controller: _scroll,
+            child: ListView.builder(
+              controller: _scroll,
+              padding: EdgeInsets.zero,
+              itemCount: games.length,
+              itemBuilder: (_, index) {
+                final game = games[index];
+                return ui.ItemPositionProvider(
+                  position: ui.ItemPosition.get(index, games.length),
+                  child: ui.DecorationListItem(
+                    key: ValueKey('game-picker-${game.appId}'),
+                    title: Text(game.name),
+                    subtitle: Text(
+                      [
+                        'AppID ${game.appId}',
+                        if (game.hasLua) context.l10n.luaLibrary,
+                        if (game.isInstalled) context.l10n.installed,
+                      ].join(' · '),
+                    ),
+                    trailing: game.appId == widget.selectedAppId
+                        ? const ui.SelectionCheck()
+                        : const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    onPressed: () => Navigator.pop(context, game),
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
