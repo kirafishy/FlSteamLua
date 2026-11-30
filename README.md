@@ -29,6 +29,8 @@ flutter pub get
 flutter run -d windows
 ```
 
+
+
 应用数据保存在 `%LOCALAPPDATA%\FlSteamLua`。首次启动读取当前 Steam 安装、账户和游戏库，并显示快速开始引导；不迁移旧应用配置或历史记录。敏感缓存、会话和凭证使用当前 Windows 用户的 DPAPI 加密。
 
 成就和票据功能需要同目录下的 `steam_worker.exe`、`steam_bridge.dll`；局域网传输需要 `lan_transfer_engine.exe`，原生云存档同步使用 `cloud_sync_worker.exe`。发行脚本会构建并打包这些组件。开发时可先执行发行构建，或参照 `scripts/build-release.ps1` 的 Go、worker 与 native 构建命令。应用不调用原 WPF 程序，不需要 .NET 后台。
@@ -65,3 +67,6 @@ QuickJS 原生测试需要先构建 Windows 插件。全套测试串行运行，
 FlSteamLua 使用 GPL-3.0。FlClash 界面组件及动效参考固定提交 `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`；功能依据本地 Fluent-Steam-Lua `aeec310a536506304bdd16420bbe1601595abad3` 和原工作区已有增强，以 Dart 重写。
 
 原项目目录保持独立。以后按功能差异移植上游更新，不直接合并 C# 文件。采用版本、组件映射和修改说明见 `docs/UPSTREAMS.md`；完整声明见 `THIRD-PARTY-NOTICES.md` 和 `assets/licenses`，应用内入口为“设置 → 关于 → 开源许可”。
+
+## 友链
+ - [linux.do](https://linux.do/)— 一个舒适的、涵盖所有科技和生活领域的中文社区。
