@@ -56,6 +56,7 @@ class _StorePageState extends State<StorePage>
   final _scroll = ScrollController();
   final _items = <StoreGame>[];
   final _adding = <int>{};
+  final _typesByAppId = <int, String>{};
   StoreCategory _category = StoreCategory.all;
   Completer<void>? _cancel;
   bool _loading = true;
@@ -135,6 +136,7 @@ class _StorePageState extends State<StorePage>
         _total = page.totalCount;
         _hasMore = page.hasMore;
       });
+      unawaited(_loadTypes(page.items, cancel.future));
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
       });
@@ -178,6 +180,7 @@ class _StorePageState extends State<StorePage>
         _hasMore = page.hasMore;
         _page++;
       });
+      unawaited(_loadTypes(page.items, _cancel?.future));
       _scheduleAutoLoad();
     } on StoreRequestCancelled {
       // A newer query owns the page now.
@@ -226,6 +229,32 @@ class _StorePageState extends State<StorePage>
   }
 
   Future<void> _retry() => _items.isEmpty ? _reload() : _more(retry: true);
+
+  Future<void> _loadTypes(
+    Iterable<StoreGame> games,
+    Future<void>? cancelled,
+  ) async {
+    final pendingIds = <int>[
+      for (final game in games)
+        if (game.type.isEmpty && !_typesByAppId.containsKey(game.appId))
+          game.appId,
+    ];
+    if (pendingIds.isEmpty) return;
+
+    try {
+      final types = await widget.service.typesForIds(
+        pendingIds,
+        cancelled: cancelled,
+      );
+      if (!mounted) return;
+      _typesByAppId.addAll(types);
+      if (types.isNotEmpty) setState(() {});
+    } on StoreRequestCancelled {
+      // A newer page request owns the visible results.
+    } on StoreException {
+      // Store type metadata enriches results but does not block browsing.
+    }
+  }
 
   Future<void> _add(StoreGame game) async {
     final callback = widget.onAddGame;
@@ -597,6 +626,14 @@ class _StorePageState extends State<StorePage>
                                   ),
                             ),
                           ),
+                          if (game.isDlc ||
+                              _typesByAppId[game.appId] == 'dlc') ...[
+                            ui.MetaChip(
+                              key: ValueKey('store-card-dlc-${game.appId}'),
+                              label: context.l10n.storeDlcLabel,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           if (widget.onAddGame != null)
                             IconButton(
                               tooltip: context.l10n.addToLibrary,

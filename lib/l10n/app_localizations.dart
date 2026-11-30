@@ -830,6 +830,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancel;
 
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
   /// No description provided for @deleteLuaRecord2.
   ///
   /// In en, this message translates to:
@@ -5409,6 +5415,30 @@ abstract class AppLocalizations {
   /// **'Store'**
   String get store;
 
+  /// No description provided for @storeDlcLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC'**
+  String get storeDlcLabel;
+
+  /// No description provided for @viewBaseGame.
+  ///
+  /// In en, this message translates to:
+  /// **'View base game'**
+  String get viewBaseGame;
+
+  /// No description provided for @baseGameUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam did not provide the base game for this DLC.'**
+  String get baseGameUnavailable;
+
+  /// No description provided for @dlcAddRedirectedToBaseGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Add this DLC through its base game. The base game page has been opened.'**
+  String get dlcAddRedirectedToBaseGame;
+
   /// No description provided for @discoverGamesPurchaseAndInstallThroughSteam.
   ///
   /// In en, this message translates to:
@@ -6636,6 +6666,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add to Lua library'**
   String get contentImport;
+
+  /// No description provided for @contentImportDlcSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose DLC to include'**
+  String get contentImportDlcSelection;
+
+  /// No description provided for @contentImportDlcSelectionSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected}/{total} selected'**
+  String contentImportDlcSelectionSummary(int selected, int total);
+
+  /// No description provided for @contentImportLuaStructure.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua structure'**
+  String get contentImportLuaStructure;
+
+  /// No description provided for @contentImportRawLua.
+  ///
+  /// In en, this message translates to:
+  /// **'View raw Lua'**
+  String get contentImportRawLua;
+
+  /// No description provided for @contentImportAppRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'App records'**
+  String get contentImportAppRecords;
+
+  /// No description provided for @contentImportFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Files to import'**
+  String get contentImportFiles;
+
+  /// No description provided for @contentImportLuaFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua file'**
+  String get contentImportLuaFile;
+
+  /// No description provided for @contentImportFilesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files'**
+  String contentImportFilesCount(int count);
+
+  /// No description provided for @contentImportAppIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID {appId}'**
+  String contentImportAppIdLabel(int appId);
+
+  /// No description provided for @contentImportTargetApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Target game'**
+  String get contentImportTargetApp;
+
+  /// No description provided for @contentImportDlcRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC'**
+  String get contentImportDlcRecords;
+
+  /// No description provided for @contentImportOtherAppRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Other or unclassified AppIDs'**
+  String get contentImportOtherAppRecords;
+
+  /// No description provided for @contentImportKeyPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'Key configured'**
+  String get contentImportKeyPresent;
+
+  /// No description provided for @contentImportKeyAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'No key detected'**
+  String get contentImportKeyAbsent;
+
+  /// No description provided for @contentImportNoKeyValue.
+  ///
+  /// In en, this message translates to:
+  /// **'No literal depot key provided'**
+  String get contentImportNoKeyValue;
+
+  /// No description provided for @contentImportTokenRecordInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID {appId} · token value hidden'**
+  String contentImportTokenRecordInfo(int appId);
+
+  /// No description provided for @contentImportTokenRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Access-token records'**
+  String get contentImportTokenRecords;
+
+  /// No description provided for @contentImportManifestPins.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifest versions in Lua'**
+  String get contentImportManifestPins;
+
+  /// No description provided for @contentImportStoreComparison.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Store DLC comparison'**
+  String get contentImportStoreComparison;
+
+  /// No description provided for @contentImportStoreMissingDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'Listed in the Store, absent from Lua'**
+  String get contentImportStoreMissingDlc;
+
+  /// No description provided for @contentImportStoreDlcUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Store DLC list was unavailable; other AppIDs cannot be classified yet'**
+  String get contentImportStoreDlcUnavailable;
+
+  /// No description provided for @contentImportNoStoreMissingDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'All Store-listed DLCs are present in Lua'**
+  String get contentImportNoStoreMissingDlc;
+
+  /// No description provided for @contentImportManifestCache.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifest cache'**
+  String get contentImportManifestCache;
+
+  /// No description provided for @contentImportManifestBuildId.
+  ///
+  /// In en, this message translates to:
+  /// **'Build ID {buildId}'**
+  String contentImportManifestBuildId(int buildId);
+
+  /// No description provided for @contentImportManifestCacheNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam\'s depotcache is shared by the client. An existing filename only means that cache path already has a file; the cache does not record which game originally produced it.'**
+  String get contentImportManifestCacheNote;
+
+  /// No description provided for @contentImportCacheMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'The target already has identical content'**
+  String get contentImportCacheMatches;
+
+  /// No description provided for @contentImportCacheConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The target already has different content'**
+  String get contentImportCacheConflict;
+
+  /// No description provided for @contentImportCacheWillWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'This cache file will be written'**
+  String get contentImportCacheWillWrite;
+
+  /// No description provided for @contentImportManifestIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Depot {depotId} · Manifest {manifestId}'**
+  String contentImportManifestIdentity(int depotId, String manifestId);
+
+  /// No description provided for @contentImportLuaCommandCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} supported Lua commands parsed'**
+  String contentImportLuaCommandCount(int count);
 
   /// No description provided for @luaContentSource.
   ///
@@ -9211,11 +9421,83 @@ abstract class AppLocalizations {
   /// **'Open log and backup folders'**
   String get openLogsAndBackups;
 
-  /// No description provided for @dlcAnalysisDescription.
+  /// No description provided for @luaDlcCurrentTitle.
   ///
   /// In en, this message translates to:
-  /// **'Manage DLC records, compare Steam depot metadata with Lua, and preview additions.'**
-  String get dlcAnalysisDescription;
+  /// **'Current Lua'**
+  String get luaDlcCurrentTitle;
+
+  /// No description provided for @luaDlcSourceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC source: {source}'**
+  String luaDlcSourceLabel(String source);
+
+  /// No description provided for @luaDlcNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'This game does not have a Lua file in the library.'**
+  String get luaDlcNoFile;
+
+  /// No description provided for @luaDlcCurrentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No DLC AppIDs are configured in this Lua file.'**
+  String get luaDlcCurrentEmpty;
+
+  /// No description provided for @luaDlcSourceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected source has no DLC entries.'**
+  String get luaDlcSourceEmpty;
+
+  /// No description provided for @luaDlcSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lua file changed. Reload it before editing DLC.'**
+  String get luaDlcSourceChanged;
+
+  /// No description provided for @luaDlcHasKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key included'**
+  String get luaDlcHasKey;
+
+  /// No description provided for @luaDlcAppIdOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'AppID only'**
+  String get luaDlcAppIdOnly;
+
+  /// No description provided for @luaDlcApplySourceAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Already in Lua. Apply this source again'**
+  String get luaDlcApplySourceAgain;
+
+  /// No description provided for @luaDlcAddAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Add all'**
+  String get luaDlcAddAll;
+
+  /// No description provided for @luaDlcSupplementKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Find DLC keys'**
+  String get luaDlcSupplementKeys;
+
+  /// No description provided for @luaDlcKeyLookupComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Lookup complete. Available keys are matched to DLC.'**
+  String get luaDlcKeyLookupComplete;
+
+  /// No description provided for @luaDlcNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no DLC changes to save.'**
+  String get luaDlcNoChanges;
 
   /// No description provided for @managePatchesAndLicenses.
   ///

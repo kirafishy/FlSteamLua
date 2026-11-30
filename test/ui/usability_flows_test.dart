@@ -243,10 +243,14 @@ void main() {
       );
       tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('content-import-files')));
+      await tester.pumpAndSettle();
       expect(
         find.text('File exists; confirm backup and replacement'),
         findsOneWidget,
       );
+      tester.widget<ui.FormPage>(find.byType(ui.FormPage).last).onBack?.call();
+      await tester.pumpAndSettle();
       expect(
         tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
         isFalse,
@@ -256,14 +260,16 @@ void main() {
       );
       replacement.onChanged!(true);
       await tester.pumpAndSettle();
+      expect(
+        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+        isTrue,
+      );
+      await tester.tap(find.byKey(const ValueKey('content-import-files')));
+      await tester.pumpAndSettle();
       expect(find.text('Will be backed up and replaced'), findsOneWidget);
       expect(
         find.text('File exists; confirm backup and replacement'),
         findsNothing,
-      );
-      expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
-        isTrue,
       );
       await tester.pumpWidget(const SizedBox());
     },

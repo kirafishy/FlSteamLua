@@ -148,6 +148,7 @@
   "deleteLuaRecord": "Delete Lua?",
   "onlyThisLuaFileWillBeDeletedTheGameStaysInstalled": "Only this Lua file will be deleted. The game stays installed.",
   "cancel": "Cancel",
+  "back": "Back",
   "deleteLuaRecord2": "Delete Lua",
   "unfavorite": "Unfavorite",
   "favorite": "Favorite",
@@ -1393,6 +1394,10 @@
   "pinCurrentPublicManifestVersions": "Pin current public manifest versions",
   "chooseFolderExport": "Choose folder & export",
   "store": "Store",
+  "storeDlcLabel": "DLC",
+  "viewBaseGame": "View base game",
+  "baseGameUnavailable": "Steam did not provide the base game for this DLC.",
+  "dlcAddRedirectedToBaseGame": "Add this DLC through its base game. The base game page has been opened.",
   "discoverGamesPurchaseAndInstallThroughSteam": "Discover games. Purchase and install through Steam.",
   "searchGameTitles": "Search game titles",
   "showAdultContent": "Show adult content",
@@ -1621,6 +1626,65 @@
   "sourceNeverUpdated": "Not updated",
   "noContentSources": "No content sources yet",
   "contentImport": "Add to Lua library",
+  "contentImportDlcSelection": "Choose DLC to include",
+  "contentImportDlcSelectionSummary": "{selected}/{total} selected",
+  "@contentImportDlcSelectionSummary": {
+    "placeholders": {
+      "selected": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "contentImportLuaStructure": "Lua structure",
+  "contentImportRawLua": "View raw Lua",
+  "contentImportAppRecords": "App records",
+  "contentImportFiles": "Files to import",
+  "contentImportLuaFile": "Lua file",
+  "contentImportFilesCount": "{count} files",
+  "@contentImportFilesCount": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "contentImportAppIdLabel": "AppID {appId}",
+  "@contentImportAppIdLabel": {
+    "placeholders": { "appId": { "type": "int" } }
+  },
+  "contentImportTargetApp": "Target game",
+  "contentImportDlcRecords": "DLC",
+  "contentImportOtherAppRecords": "Other or unclassified AppIDs",
+  "contentImportKeyPresent": "Key configured",
+  "contentImportKeyAbsent": "No key detected",
+  "contentImportNoKeyValue": "No literal depot key provided",
+  "contentImportTokenRecordInfo": "AppID {appId} · token value hidden",
+  "@contentImportTokenRecordInfo": {
+    "placeholders": { "appId": { "type": "int" } }
+  },
+  "contentImportTokenRecords": "Access-token records",
+  "contentImportManifestPins": "Manifest versions in Lua",
+  "contentImportStoreComparison": "Steam Store DLC comparison",
+  "contentImportStoreMissingDlc": "Listed in the Store, absent from Lua",
+  "contentImportStoreDlcUnavailable": "Steam Store DLC list was unavailable; other AppIDs cannot be classified yet",
+  "contentImportNoStoreMissingDlc": "All Store-listed DLCs are present in Lua",
+  "contentImportManifestCache": "Manifest cache",
+  "contentImportManifestBuildId": "Build ID {buildId}",
+  "@contentImportManifestBuildId": {
+    "placeholders": { "buildId": { "type": "int" } }
+  },
+  "contentImportManifestCacheNote": "Steam's depotcache is shared by the client. An existing filename only means that cache path already has a file; the cache does not record which game originally produced it.",
+  "contentImportCacheMatches": "The target already has identical content",
+  "contentImportCacheConflict": "The target already has different content",
+  "contentImportCacheWillWrite": "This cache file will be written",
+  "contentImportManifestIdentity": "Depot {depotId} · Manifest {manifestId}",
+  "@contentImportManifestIdentity": {
+    "placeholders": {
+      "depotId": { "type": "int" },
+      "manifestId": { "type": "String" }
+    }
+  },
+  "contentImportLuaCommandCount": "{count} supported Lua commands parsed",
+  "@contentImportLuaCommandCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "luaContentSource": "Lua content source",
   "manifestContentSource": "Manifest source (optional)",
   "noManifestSource": "None; let Steam or the kernel retrieve manifests",
@@ -2292,7 +2356,24 @@
   "applicationFolders": "Application folders",
   "applicationFoldersFooter": "Logs and backups stay inside the application data directory. Opening a folder does not modify its contents.",
   "openLogsAndBackups": "Open log and backup folders",
-  "dlcAnalysisDescription": "Manage DLC records, compare Steam depot metadata with Lua, and preview additions.",
+  "luaDlcCurrentTitle": "Current Lua",
+  "luaDlcSourceLabel": "DLC source: {source}",
+  "@luaDlcSourceLabel": {
+    "placeholders": {
+      "source": { "type": "String" }
+    }
+  },
+  "luaDlcNoFile": "This game does not have a Lua file in the library.",
+  "luaDlcCurrentEmpty": "No DLC AppIDs are configured in this Lua file.",
+  "luaDlcSourceEmpty": "The selected source has no DLC entries.",
+  "luaDlcSourceChanged": "The Lua file changed. Reload it before editing DLC.",
+  "luaDlcHasKey": "Key included",
+  "luaDlcAppIdOnly": "AppID only",
+  "luaDlcApplySourceAgain": "Already in Lua. Apply this source again",
+  "luaDlcAddAll": "Add all",
+  "luaDlcSupplementKeys": "Find DLC keys",
+  "luaDlcKeyLookupComplete": "Lookup complete. Available keys are matched to DLC.",
+  "luaDlcNoChanges": "There are no DLC changes to save.",
   "managePatchesAndLicenses": "Apply patches and manage license configuration.",
   "kernelDownloadsAndNetwork": "Kernel, downloads and network",
   "conversionResults": "Conversion results",

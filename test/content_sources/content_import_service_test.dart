@@ -144,20 +144,95 @@ void main() {
 
   test('conflict without overwrite skips the entire bundle', () async {
     final previous = await write(p.join(library.lua, '440.lua'), 'old Lua');
-    final preview = await importer.preview(bundle());
+    final content = bundle();
+    final manifest = File(
+      p.join(library.steam, 'depotcache', '441_123.manifest'),
+    );
+    await manifest.parent.create(recursive: true);
+    await manifest.writeAsBytes(content.manifestFiles.single.bytes);
+    final preview = await importer.preview(content);
     expect(preview.hasConflicts, isTrue);
+    expect(preview.entries.last.isIdentical, isTrue);
     final result = await importer.commit(preview);
     expect(result.written, isEmpty);
     expect(result.wroteLua, isFalse);
     expect(result.skipped, hasLength(2));
     expect(await previous.readAsString(), 'old Lua');
-    expect(
-      await File(
-        p.join(library.steam, 'depotcache', '441_123.manifest'),
-      ).exists(),
-      isFalse,
-    );
+    expect(await manifest.readAsBytes(), content.manifestFiles.single.bytes);
     expect(library.scans, 0);
+  });
+
+  test(
+    'identical shared depot cache is skipped while Lua is imported',
+    () async {
+      final content = bundle();
+      final manifest = File(
+        p.join(library.steam, 'depotcache', '441_123.manifest'),
+      );
+      await manifest.parent.create(recursive: true);
+      await manifest.writeAsBytes(content.manifestFiles.single.bytes);
+
+      final preview = await importer.preview(content);
+      expect(preview.hasConflicts, isFalse);
+      expect(preview.entries.map((entry) => entry.isIdentical), [false, true]);
+
+      final result = await importer.commit(preview);
+      expect(result.written, [p.join(library.lua, '440.lua')]);
+      expect(result.skipped, [manifest.path]);
+      expect(result.backups, isEmpty);
+      expect(result.wroteLua, isTrue);
+      expect(library.scans, 1);
+      expect(validationRequests, isEmpty);
+      expect(await manifest.readAsBytes(), content.manifestFiles.single.bytes);
+    },
+  );
+
+  test(
+    'fully identical bundle skips writes, scan and Steam validation',
+    () async {
+      final content = bundle();
+      final lua = File(p.join(library.lua, '440.lua'));
+      final manifest = File(
+        p.join(library.steam, 'depotcache', '441_123.manifest'),
+      );
+      await lua.parent.create(recursive: true);
+      await manifest.parent.create(recursive: true);
+      await lua.writeAsBytes(content.lua!.bytes);
+      await manifest.writeAsBytes(content.manifestFiles.single.bytes);
+
+      final preview = await importer.preview(content);
+      expect(preview.hasConflicts, isFalse);
+      expect(preview.entries.every((entry) => entry.isIdentical), isTrue);
+
+      final result = await importer.commit(preview);
+      expect(result.written, isEmpty);
+      expect(result.skipped, [lua.path, manifest.path]);
+      expect(result.wroteLua, isFalse);
+      expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
+      expect(library.scans, 0);
+      expect(validationRequests, isEmpty);
+    },
+  );
+
+  test('changed identical cache target after preview is rejected', () async {
+    final content = bundle();
+    final manifest = File(
+      p.join(library.steam, 'depotcache', '441_123.manifest'),
+    );
+    await manifest.parent.create(recursive: true);
+    await manifest.writeAsBytes(content.manifestFiles.single.bytes);
+    final preview = await importer.preview(content);
+    expect(preview.entries.last.isIdentical, isTrue);
+
+    await manifest.writeAsString('external replacement after preview');
+    await expectLater(
+      importer.commit(preview),
+      throwsA(isA<ContentImportException>()),
+    );
+    expect(await manifest.readAsString(), 'external replacement after preview');
+    expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
+    expect(library.scans, 0);
+    expect(validationRequests, isEmpty);
   });
 
   test('overwrite retains a backup of each previous target', () async {

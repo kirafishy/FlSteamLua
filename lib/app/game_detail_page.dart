@@ -20,10 +20,12 @@ class GameDetailPage extends StatefulWidget {
     required this.services,
     required this.game,
     required this.onDestination,
+    required this.onOpenGame,
   });
   final AppServices services;
   final GameEntry game;
   final void Function(String, GameEntry) onDestination;
+  final void Function(BuildContext, GameEntry) onOpenGame;
 
   @override
   State<GameDetailPage> createState() => _GameDetailPageState();
@@ -168,6 +170,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Future<void> _download() async {
     final details = _details;
+    if (_loadingDetails || details == null) return;
+    if (details.isDlc) {
+      final parent = details.parentGame;
+      if (parent == null) {
+        ui.showAppError(context, context.l10n.baseGameUnavailable);
+        return;
+      }
+      ui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
+      widget.onOpenGame(context, parent.toGameEntry());
+      return;
+    }
     final result = await showContentImportDialog(
       context,
       registry: services.contentSources,
@@ -177,9 +190,15 @@ class _GameDetailPageState extends State<GameDetailPage> {
       appId: game.appId,
       gameName: game.name,
       dlcOptions: [
-        for (final id in details?.dlcIds ?? const <int>[])
-          ContentImportDlcOption(appId: id, name: _dlc[id]?.name ?? 'DLC $id'),
+        for (final id in details.dlcIds)
+          ContentImportDlcOption(
+            appId: id,
+            name: _dlc[id]?.name ?? 'DLC $id',
+            imageUrl: _dlc[id]?.headerImage ?? '',
+          ),
       ],
+      storeDlcIdsKnown: true,
+      store: services.store,
     );
     if (result != null && result.written.isNotEmpty) {
       await services.library.updateGameMetadata(
@@ -266,7 +285,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   ('achievements', context.l10n.manageAchievements),
                   ('trainers', context.l10n.trainers),
                   ('onlinefix', context.l10n.onlineFixes),
-                  ('dlc_analysis', context.l10n.dlcAnalysis),
+                  ('lua_dlc_management', context.l10n.dlcAnalysis),
                   ('key_cache', context.l10n.keySubscriptionsOfflineLua),
                   ('tools', context.l10n.gameToolsAndVersionManagement),
                   ('patch_settings', context.l10n.gamePatches),
@@ -394,7 +413,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                 label: Text(context.l10n.installWithSteam),
                               ),
                             OutlinedButton.icon(
-                              onPressed: _busy ? null : _download,
+                              key: const ValueKey('game-detail-add-to-library'),
+                              onPressed:
+                                  _busy || _loadingDetails || _details == null
+                                  ? null
+                                  : _download,
                               icon: const Icon(Icons.add),
                               label: Text(
                                 (current.hasLua
@@ -402,6 +425,20 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                     : context.l10n.addToLibrary),
                               ),
                             ),
+                            if (_details?.isDlc == true)
+                              ui.TonalButton(
+                                key: const ValueKey(
+                                  'game-detail-view-base-game',
+                                ),
+                                onPressed: _details!.parentGame == null
+                                    ? null
+                                    : () => widget.onOpenGame(
+                                        context,
+                                        _details!.parentGame!.toGameEntry(),
+                                      ),
+                                glyph: ui.AppGlyphs.appsList,
+                                label: context.l10n.viewBaseGame,
+                              ),
                             if (current.installPath != null)
                               IconButton.outlined(
                                 onPressed: () => _run(

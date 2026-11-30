@@ -171,7 +171,7 @@ void main() {
         (_) async {
           final row = find.byKey(const ValueKey('log-filter-row'));
           expect(
-            find.descendant(of: row, matching: find.byType(ui.TonalButton)),
+            find.descendant(of: row, matching: find.byType(ui.CommonCard)),
             findsNWidgets(9),
           );
           expect(
@@ -187,14 +187,11 @@ void main() {
           expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
           expect(find.text(_applicationMessage), findsNothing);
           expect(find.text(_cloudMessage), findsNothing);
-          expect(
-            tester
-                .widget<ui.TonalButton>(
-                  find.byKey(const ValueKey('log-source-kernel')),
-                )
-                .glyph,
-            ui.AppGlyphs.check,
+          final selectedSource = tester.widget<ui.CommonCard>(
+            find.byKey(const ValueKey('log-source-kernel')),
           );
+          expect(selectedSource.isSelected, isTrue);
+          expect(selectedSource.fillsSelection, isTrue);
           await toggleFilter(tester, 'log-level-warning');
           expect(find.byType(ui.RecordTableRow), findsOneWidget);
           expect(find.text(_warningMessage), findsOneWidget);
@@ -389,7 +386,7 @@ void main() {
             final bounds = tester.getRect(row);
             for (final button
                 in find
-                    .descendant(of: row, matching: find.byType(ui.TonalButton))
+                    .descendant(of: row, matching: find.byType(ui.CommonCard))
                     .evaluate()) {
               final rect = tester.getRect(find.byWidget(button.widget));
               expect(rect.left, greaterThanOrEqualTo(bounds.left));

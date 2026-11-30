@@ -67,9 +67,7 @@ final _markSlide = SpringDescription.withDampingRatio(
   stiffness: 2350,
   ratio: .95,
 );
-final _markFade = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 380),
-);
+const _markFadeDuration = Duration(milliseconds: 120);
 
 class TonalButtonGroup extends StatefulWidget {
   const TonalButtonGroup({
@@ -116,6 +114,7 @@ class _TonalButtonGroupState extends State<TonalButtonGroup>
     final mark = widget.children.length > 1 ? _mark ??= _HoverMark(this) : null;
     final buttons = TonalButtonTheme(
       grouped: true,
+      hoverHighlight: false,
       size: widget.size,
       child: mark == null
           ? row
@@ -177,7 +176,7 @@ class _HoverMark {
       _travel.value = 0;
       _springTo(_travel, 1, _markSlide);
     }
-    _springTo(_shown, 1, _markFade);
+    _shown.animateTo(1, duration: _markFadeDuration, curve: Curves.easeOut);
   }
 
   void leave(Object slot) {
@@ -185,7 +184,7 @@ class _HoverMark {
       _slot = null;
       _box = null;
       _from = _painted;
-      _springTo(_shown, 0, _markFade);
+      _shown.animateTo(0, duration: _markFadeDuration, curve: Curves.easeOut);
     }
   }
 
@@ -361,6 +360,7 @@ class TonalButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = this.glyph;
+    final hasHoverMark = _HoverMarkScope.maybeOf(context) != null;
     final label = Text(this.label);
     return ElasticPress(
       enabled: onPressed != null,
@@ -371,6 +371,7 @@ class TonalButton extends StatelessWidget {
         ),
         child: TonalButtonTheme(
           grouped: true,
+          hoverHighlight: !hasHoverMark,
           size: size,
           child: glyph == null
               ? FilledButton(onPressed: onPressed, child: label)
@@ -389,12 +390,14 @@ class TonalButtonTheme extends StatelessWidget {
   const TonalButtonTheme({
     super.key,
     this.grouped = false,
+    this.hoverHighlight = true,
     this.glass = false,
     this.size = TonalButtonSize.bar,
     required this.child,
   });
 
   final bool grouped;
+  final bool hoverHighlight;
   final bool glass;
   final TonalButtonSize size;
   final Widget child;
@@ -434,12 +437,23 @@ class TonalButtonTheme extends StatelessWidget {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         backgroundColor: pane?.backgroundColor,
         backgroundBuilder: (context, states, child) {
-          final content = behind == null
+          final base = behind == null
               ? child!
               : behind(context, states, child);
+          final content = hoverHighlight &&
+                  states.contains(WidgetState.hovered) &&
+                  !states.contains(WidgetState.disabled)
+              ? DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: colorScheme.onSurface.withValues(alpha: .04),
+                    shape: AppShape.full,
+                  ),
+                  child: base,
+                )
+              : base;
           final mark = _HoverMarkScope.maybeOf(context);
           return mark == null
-              ? ElasticHover(child: content)
+              ? content
               : _HoverSlot(
                   mark: mark,
                   enabled: !states.contains(WidgetState.disabled),

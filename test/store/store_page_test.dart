@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_steam_lua/features/store/store_page.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
@@ -9,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 class _PagedStoreService extends StoreService {
   final offsets = <int>[];
   final requests = <({String query, int offset})>[];
+  final typeRequests = <List<int>>[];
+  final knownTypes = <int, String>{};
+  Completer<Map<int, String>>? pendingTypeRequest;
   bool failNextMore = false;
 
   @override
@@ -47,9 +52,53 @@ class _PagedStoreService extends StoreService {
       hasMore: true,
     );
   }
+
+  @override
+  Future<Map<int, String>> typesForIds(
+    Iterable<int> appIds, {
+    Future<void>? cancelled,
+  }) async {
+    final ids = appIds.toList(growable: false);
+    typeRequests.add(ids);
+    final pending = pendingTypeRequest;
+    if (pending != null && typeRequests.length == 1) return pending.future;
+    return {for (final id in ids) id: ?knownTypes[id]};
+  }
 }
 
 void main() {
+  testWidgets('store marks DLC after its batch metadata resolves', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _PagedStoreService()
+      ..knownTypes[1] = 'dlc'
+      ..pendingTypeRequest = Completer<Map<int, String>>();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: StorePage(service: service, onOpenGame: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('store-card-dlc-1')), findsNothing);
+    expect(service.typeRequests.first, [1]);
+    service.pendingTypeRequest!.complete({1: 'dlc'});
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('store-card-dlc-1')), findsOneWidget);
+    expect(find.text('DLC'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('store appends pages automatically and exposes page jump', (
     tester,
   ) async {

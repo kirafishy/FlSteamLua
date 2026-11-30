@@ -257,8 +257,7 @@ class _LogsPageState extends State<LogsPage> {
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
       )..layout();
-      // Reserve the selected check glyph so toggling never folds the option.
-      final width = painter.width.ceilToDouble() + 28 + 24 + 8;
+      final width = painter.width.ceilToDouble() + 28;
       painter.dispose();
       return width;
     }
@@ -290,14 +289,16 @@ class _LogsPageState extends State<LogsPage> {
     required String label,
     required bool selected,
     required VoidCallback onPressed,
-  }) => Semantics(
-    selected: selected,
-    child: ui.TonalButton(
+  }) => SizedBox(
+    height: ui.TonalButtonSize.section.button,
+    child: ui.CommonCard(
       key: ValueKey(id),
-      size: ui.TonalButtonSize.compact,
-      glyph: selected ? ui.AppGlyphs.check : null,
-      label: label,
+      isSelected: selected,
+      fillsSelection: true,
+      shape: ui.AppShape.full,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       onPressed: onPressed,
+      child: Text(label),
     ),
   );
 

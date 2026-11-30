@@ -3,6 +3,34 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.22] - 2026-12-01
+
+### 中文
+
+#### 新增
+
+- 游戏库和游戏详情菜单新增 Lua DLC 管理，可并排查看当前 Lua 与官方商店、订阅或 Lua 内容源提供的候选 DLC，并补充订阅来源中的可用密钥。
+- 入库预览新增 Lua 结构、Lua 原文、清单缓存和待写入文件页面，可对照 Steam 商店 DLC 列表查看 Lua 中的游戏与 DLC，并选择要包含的 DLC。
+- Steam 商店和游戏详情页标记 DLC；从商店或 DLC 详情尝试入库时会提示并打开主体游戏。
+
+#### 改进
+
+- 入库时跳过内容相同的文件，显示文件冲突，并在写入失败后恢复原文件；只有 Lua 内容发生变化时才请求 Steam 验证。
+- 优化 DLC 列表的排列和滚动效果、表单分页浏览、按钮悬停反馈及日志筛选布局。
+
+### English
+
+#### Added
+
+- Added Lua DLC management to the library and game-detail menus. It shows the current Lua beside DLC candidates from the Steam store, subscriptions or Lua content sources, and can find available keys from a subscription.
+- Added import-preview pages for Lua structure, raw Lua, manifest cache and pending files. The structure view compares Lua entries with the Steam store DLC list and lets users choose which DLC to include.
+- The Steam store and game-detail page now identify DLC. Trying to add a DLC from the store or its detail page explains that the base game is required and opens that game.
+
+#### Improved
+
+- Import skips identical files, reports conflicts and restores original files after a failed write. Steam validation runs only when Lua content changes.
+- Improved DLC list ordering and scrolling, paged form navigation, button hover feedback and log-filter layout.
+
 ## [0.1.21] - 2026-11-29
 
 ### 中文

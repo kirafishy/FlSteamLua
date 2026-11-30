@@ -76,23 +76,6 @@ void main() {
     },
   );
 
-  test('DLC addition is idempotent and refuses removal of base game', () async {
-    final lua = File(p.join(temp.path, '50.lua'));
-    await lua.writeAsString(
-      'addappid(50)\naddappid(51)\naddappid(71,1,"KEY")\n',
-    );
-    final game = GameEntry(appId: 50, name: 'Fixture', luaPath: lua.path);
-    final service = ToolsService(paths: paths, settings: settings);
-    addTearDown(service.dispose);
-    expect(await service.addDlc(game, [51, 52, 52]), 1);
-    expect(await service.addDlc(game, [52]), 0);
-    await expectLater(service.removeDlc(game, [50]), throwsFormatException);
-    await service.removeDlc(game, [52]);
-    final text = await lua.readAsString();
-    expect(text, isNot(contains('addappid(52)')));
-    expect(text, contains('addappid(71,1,"KEY")'));
-  });
-
   test('installed manifests supports both ACF depot layouts', () async {
     final steamapps = Directory(p.join(temp.path, 'library', 'steamapps'));
     await steamapps.create(recursive: true);

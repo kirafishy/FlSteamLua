@@ -492,7 +492,7 @@ void main() {
         l10n.pinInstalledVersion,
         l10n.validateGameFiles,
         l10n.clearDownloadedManifests,
-        l10n.dlcManagementAndAnalysis,
+        l10n.dlcAnalysis,
         l10n.manageGameSaves,
         l10n.editAchievements,
         l10n.gamePatches,

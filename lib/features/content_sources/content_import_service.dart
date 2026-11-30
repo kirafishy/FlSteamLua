@@ -16,18 +16,21 @@ class ContentImportEntry {
     required this.artifact,
     required this.exists,
     this.originalHash,
+    this.isIdentical = false,
   });
   final String path;
   final ContentArtifact artifact;
   final bool exists;
   final String? originalHash;
+  final bool isIdentical;
 }
 
 class ContentImportPreview {
   const ContentImportPreview({required this.bundle, required this.entries});
   final ContentBundle bundle;
   final List<ContentImportEntry> entries;
-  bool get hasConflicts => entries.any((entry) => entry.exists);
+  bool get hasConflicts =>
+      entries.any((entry) => entry.exists && !entry.isIdentical);
 }
 
 class ContentImportResult {
@@ -111,14 +114,19 @@ class ContentImportService {
       );
       await _checkTarget(file);
       final exists = await file.exists();
+      final bytes = exists ? await file.readAsBytes() : null;
+      final originalHash = bytes == null
+          ? null
+          : sha256.convert(bytes).toString();
       entries.add(
         ContentImportEntry(
           path: file.path,
           artifact: artifact,
           exists: exists,
-          originalHash: exists
-              ? sha256.convert(await file.readAsBytes()).toString()
-              : null,
+          originalHash: originalHash,
+          isIdentical:
+              originalHash != null &&
+              originalHash == sha256.convert(artifact.bytes).toString(),
         ),
       );
     }
@@ -141,19 +149,14 @@ class ContentImportService {
     final cleanupErrors = <String, String>{};
     final cleanupWarnings = <String>[];
     String? beforeLua;
-    late String afterLua;
+    String? afterLua;
     var scanAttempted = false;
     final transaction = '${DateTime.now().microsecondsSinceEpoch}';
+    final skipped = <String>[];
+    final changedEntries = <ContentImportEntry>[];
+    final originalBytesByPath = <String, List<int>?>{};
     try {
       task?.checkCancelled();
-      if (preview.hasConflicts && !overwrite) {
-        return ContentImportResult(
-          written: const [],
-          skipped: preview.entries.map((entry) => entry.path).toList(),
-          backups: const {},
-          wroteLua: false,
-        );
-      }
       for (final entry in preview.entries) {
         task?.checkCancelled();
         final file = File(entry.path);
@@ -169,6 +172,25 @@ class ContentImportService {
             file.path,
           );
         }
+        originalBytesByPath[entry.path] = originalBytes;
+        if (entry.isIdentical) {
+          skipped.add(entry.path);
+        } else {
+          changedEntries.add(entry);
+        }
+      }
+      if (preview.hasConflicts && !overwrite) {
+        return ContentImportResult(
+          written: const [],
+          skipped: preview.entries.map((entry) => entry.path).toList(),
+          backups: const {},
+          wroteLua: false,
+        );
+      }
+      for (final entry in changedEntries) {
+        task?.checkCancelled();
+        final file = File(entry.path);
+        final originalBytes = originalBytesByPath[entry.path];
         if (identical(entry.artifact, preview.bundle.lua)) {
           beforeLua = originalBytes == null ? null : utf8.decode(originalBytes);
           afterLua = utf8.decode(entry.artifact.bytes);
@@ -177,7 +199,7 @@ class ContentImportService {
         final temporary = File('${file.path}.$transaction.content-stage');
         staged[entry.path] = temporary;
         await temporary.writeAsBytes(entry.artifact.bytes, flush: true);
-        if (exists) {
+        if (entry.exists) {
           final backup = File(
             library.paths.file(
               p.join(
@@ -201,12 +223,14 @@ class ContentImportService {
       }
       task?.checkCancelled();
       // Cancellation after this point must wait for a complete commit or rollback.
-      for (final entry in preview.entries) {
+      for (final entry in changedEntries) {
         attempted.add(entry.path);
         await _write(File(entry.path), await staged[entry.path]!.readAsBytes());
       }
-      scanAttempted = true;
-      await library.scan();
+      if (attempted.isNotEmpty) {
+        scanAttempted = true;
+        await library.scan();
+      }
     } catch (error) {
       final rollbackErrors = <String, String>{};
       for (final path in attempted.reversed) {
@@ -255,17 +279,24 @@ class ContentImportService {
     }
     // Steam validation is a follow-up request after the import transaction.
     // A failed request must not roll back files that were already committed.
-    final validationOutcome = await library.requestValidationAfterLuaChange(
-      preview.bundle.appId,
-      beforeLua,
-      afterLua,
-      task: task,
+    final wroteLua = changedEntries.any(
+      (entry) =>
+          identical(entry.artifact, preview.bundle.lua) &&
+          attempted.contains(entry.path),
     );
+    final validationOutcome = wroteLua
+        ? await library.requestValidationAfterLuaChange(
+            preview.bundle.appId,
+            beforeLua,
+            afterLua!,
+            task: task,
+          )
+        : const LuaValidationResult(LuaValidationStatus.notNeeded);
     return ContentImportResult(
       written: List.unmodifiable(attempted),
-      skipped: const [],
+      skipped: List.unmodifiable(skipped),
       backups: Map.unmodifiable(backups),
-      wroteLua: true,
+      wroteLua: wroteLua,
       cleanupWarnings: cleanupWarnings,
       validationOutcome: validationOutcome,
     );

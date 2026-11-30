@@ -13,7 +13,8 @@ test/core/app_changelog_test.dart
 test/core/core_test.dart
 test/desktop/folder_launcher_test.dart
 test/desktop/update_service_test.dart
-test/dlc_analysis/dlc_analysis_service_test.dart
+test/dlc_management/lua_dlc_service_test.dart
+test/dlc_management/lua_dlc_document_test.dart
 test/kernel/kernel_service_test.dart
 test/kernel/kernel_install_mode_test.dart
 test/key_cache/key_cache_service_test.dart
@@ -37,9 +38,17 @@ test/steam_protocol/cm_test.dart
 test/steam_protocol/manifest_test.dart
 test/steam_protocol/service_test.dart
 test/store/store_service_test.dart
+test/store/store_page_test.dart
 test/tools/manifest_monitor_test.dart
 test/tools/online/online_services_test.dart
 test/tools/tools_service_test.dart
+test/app/detail_test.dart
+test/content_sources/content_import_dialog_test.dart
+test/content_sources/lua_import_summary_test.dart
+test/dlc_management/lua_dlc_page_test.dart
+test/ui/paged_form_sheet_test.dart
+test/ui/edge_fade_test.dart
+test/ui/button_hover_test.dart
 
 # Additional regressions affected since v0.1.14.
 test/app/library_page_test.dart
@@ -67,7 +76,6 @@ test/cloud/cloud_storage_form_test.dart
 test/cloud/cloud_worker_lifecycle_test.dart
 test/cloud/native_provider_store_test.dart
 test/core/download_manager_test.dart
-test/dlc_analysis/dlc_analysis_page_test.dart
 test/patching/emulator_service_test.dart
 test/patching/game_patch_navigation_page_test.dart
 test/patching/goldberg_config_test.dart

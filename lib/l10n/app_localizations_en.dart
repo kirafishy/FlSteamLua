@@ -429,6 +429,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancel => 'Cancel';
 
   @override
+  String get back => 'Back';
+
+  @override
   String get deleteLuaRecord2 => 'Delete Lua';
 
   @override
@@ -3030,6 +3033,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get store => 'Store';
 
   @override
+  String get storeDlcLabel => 'DLC';
+
+  @override
+  String get viewBaseGame => 'View base game';
+
+  @override
+  String get baseGameUnavailable =>
+      'Steam did not provide the base game for this DLC.';
+
+  @override
+  String get dlcAddRedirectedToBaseGame =>
+      'Add this DLC through its base game. The base game page has been opened.';
+
+  @override
   String get discoverGamesPurchaseAndInstallThroughSteam =>
       'Discover games. Purchase and install through Steam.';
 
@@ -3680,6 +3697,116 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get contentImport => 'Add to Lua library';
+
+  @override
+  String get contentImportDlcSelection => 'Choose DLC to include';
+
+  @override
+  String contentImportDlcSelectionSummary(int selected, int total) {
+    return '$selected/$total selected';
+  }
+
+  @override
+  String get contentImportLuaStructure => 'Lua structure';
+
+  @override
+  String get contentImportRawLua => 'View raw Lua';
+
+  @override
+  String get contentImportAppRecords => 'App records';
+
+  @override
+  String get contentImportFiles => 'Files to import';
+
+  @override
+  String get contentImportLuaFile => 'Lua file';
+
+  @override
+  String contentImportFilesCount(int count) {
+    return '$count files';
+  }
+
+  @override
+  String contentImportAppIdLabel(int appId) {
+    return 'AppID $appId';
+  }
+
+  @override
+  String get contentImportTargetApp => 'Target game';
+
+  @override
+  String get contentImportDlcRecords => 'DLC';
+
+  @override
+  String get contentImportOtherAppRecords => 'Other or unclassified AppIDs';
+
+  @override
+  String get contentImportKeyPresent => 'Key configured';
+
+  @override
+  String get contentImportKeyAbsent => 'No key detected';
+
+  @override
+  String get contentImportNoKeyValue => 'No literal depot key provided';
+
+  @override
+  String contentImportTokenRecordInfo(int appId) {
+    return 'AppID $appId · token value hidden';
+  }
+
+  @override
+  String get contentImportTokenRecords => 'Access-token records';
+
+  @override
+  String get contentImportManifestPins => 'Manifest versions in Lua';
+
+  @override
+  String get contentImportStoreComparison => 'Steam Store DLC comparison';
+
+  @override
+  String get contentImportStoreMissingDlc =>
+      'Listed in the Store, absent from Lua';
+
+  @override
+  String get contentImportStoreDlcUnavailable =>
+      'Steam Store DLC list was unavailable; other AppIDs cannot be classified yet';
+
+  @override
+  String get contentImportNoStoreMissingDlc =>
+      'All Store-listed DLCs are present in Lua';
+
+  @override
+  String get contentImportManifestCache => 'Manifest cache';
+
+  @override
+  String contentImportManifestBuildId(int buildId) {
+    return 'Build ID $buildId';
+  }
+
+  @override
+  String get contentImportManifestCacheNote =>
+      'Steam\'s depotcache is shared by the client. An existing filename only means that cache path already has a file; the cache does not record which game originally produced it.';
+
+  @override
+  String get contentImportCacheMatches =>
+      'The target already has identical content';
+
+  @override
+  String get contentImportCacheConflict =>
+      'The target already has different content';
+
+  @override
+  String get contentImportCacheWillWrite => 'This cache file will be written';
+
+  @override
+  String contentImportManifestIdentity(int depotId, String manifestId) {
+    return 'Depot $depotId · Manifest $manifestId';
+  }
+
+  @override
+  String contentImportLuaCommandCount(int count) {
+    return '$count supported Lua commands parsed';
+  }
 
   @override
   String get luaContentSource => 'Lua content source';
@@ -5113,8 +5240,50 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openLogsAndBackups => 'Open log and backup folders';
 
   @override
-  String get dlcAnalysisDescription =>
-      'Manage DLC records, compare Steam depot metadata with Lua, and preview additions.';
+  String get luaDlcCurrentTitle => 'Current Lua';
+
+  @override
+  String luaDlcSourceLabel(String source) {
+    return 'DLC source: $source';
+  }
+
+  @override
+  String get luaDlcNoFile =>
+      'This game does not have a Lua file in the library.';
+
+  @override
+  String get luaDlcCurrentEmpty =>
+      'No DLC AppIDs are configured in this Lua file.';
+
+  @override
+  String get luaDlcSourceEmpty => 'The selected source has no DLC entries.';
+
+  @override
+  String get luaDlcSourceChanged =>
+      'The Lua file changed. Reload it before editing DLC.';
+
+  @override
+  String get luaDlcHasKey => 'Key included';
+
+  @override
+  String get luaDlcAppIdOnly => 'AppID only';
+
+  @override
+  String get luaDlcApplySourceAgain =>
+      'Already in Lua. Apply this source again';
+
+  @override
+  String get luaDlcAddAll => 'Add all';
+
+  @override
+  String get luaDlcSupplementKeys => 'Find DLC keys';
+
+  @override
+  String get luaDlcKeyLookupComplete =>
+      'Lookup complete. Available keys are matched to DLC.';
+
+  @override
+  String get luaDlcNoChanges => 'There are no DLC changes to save.';
 
   @override
   String get managePatchesAndLicenses =>

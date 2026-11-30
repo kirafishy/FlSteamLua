@@ -317,21 +317,6 @@ class _ToolsPageState extends State<ToolsPage> {
               ),
             ),
           ),
-        if (game?.hasLua == true)
-          _ToolEntry(
-            glyph: ui.AppGlyphs.puzzle,
-            title: context.l10n.addDlcAppids,
-            subtitle:
-                context.l10n.appendDlcEntriesWithoutDuplicatingExistingRecords,
-            onPressed: () => _push(
-              DlcEditorPage(
-                service: _controller.service,
-                tasks: widget.tasks,
-                game: game!,
-                onChanged: widget.onGameChanged,
-              ),
-            ),
-          ),
         if (game != null)
           _ToolEntry(
             glyph: ui.AppGlyphs.photos,

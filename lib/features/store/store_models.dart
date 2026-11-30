@@ -39,6 +39,7 @@ class StoreGame {
     this.platforms = const [],
     this.isFree = false,
     this.comingSoon = false,
+    this.type = '',
   });
 
   final int appId;
@@ -49,6 +50,9 @@ class StoreGame {
   final List<String> platforms;
   final bool isFree;
   final bool comingSoon;
+  final String type;
+
+  bool get isDlc => type.toLowerCase() == 'dlc';
 
   Uri get storeUri => Uri.https('store.steampowered.com', '/app/$appId/');
 
@@ -67,7 +71,7 @@ class StoreGameDetails extends StoreGame {
     super.isFree,
     super.comingSoon,
     this.description = '',
-    this.type = 'game',
+    super.type = '',
     this.website,
     this.price,
     this.dlcIds = const [],
@@ -78,10 +82,10 @@ class StoreGameDetails extends StoreGame {
     this.achievementCount = 0,
     this.controllerSupport,
     this.requiredAge = 0,
+    this.parentGame,
   });
 
   final String description;
-  final String type;
   final Uri? website;
   final StorePrice? price;
   final List<int> dlcIds;
@@ -92,6 +96,7 @@ class StoreGameDetails extends StoreGame {
   final int achievementCount;
   final String? controllerSupport;
   final int requiredAge;
+  final StoreGame? parentGame;
 }
 
 class StorePageResult {

@@ -87,6 +87,7 @@ class KeyCacheService extends ChangeNotifier {
   final KeyCacheMetadataLoader? metadataLoader;
   final List<KeyCacheSubscription> _subscriptions = [];
   final Map<String, KeyCacheData> _cacheMemory = {};
+  final Map<int, SteamAppInfo> _publicMetadataMemory = {};
   Future<void>? _loading;
   Future<void> _operations = Future.value();
   bool _disposed = false;
@@ -98,6 +99,8 @@ class KeyCacheService extends ChangeNotifier {
       paths.file('cache/key-subscriptions/$id/keys.json.dpapi');
   String _metadataPath(int appId, String sourceId) =>
       paths.file('cache/key-subscriptions/$sourceId/apps/$appId.json');
+  String _publicMetadataPath(int appId) =>
+      paths.file('cache/steam-appinfo/$appId.json');
 
   static String _protectData(String value) =>
       WindowsDpapi.protectString(value, entropy: 'FlSteamLua:key-cache');
@@ -110,7 +113,10 @@ class KeyCacheService extends ChangeNotifier {
 
   Future<void> load() => _loading ??= _load();
 
-  void clearMemoryCache() => _cacheMemory.clear();
+  void clearMemoryCache() {
+    _cacheMemory.clear();
+    _publicMetadataMemory.clear();
+  }
 
   Future<void> _load() async {
     final file = File(_configPath);
@@ -369,6 +375,40 @@ class KeyCacheService extends ChangeNotifier {
       validateRedirect: (_, target) => _validateUrl(target.toString()),
     );
     return utf8.decode(bytes);
+  }
+
+  /// Reads public app metadata without fetching it or selecting a subscription.
+  Future<SteamAppInfo?> cachedPublicAppMetadata(int appId) async {
+    _validateId(appId);
+    final memory = _publicMetadataMemory[appId];
+    if (memory != null) return memory;
+    final file = File(_publicMetadataPath(appId));
+    if (!await file.exists()) return null;
+    final metadata = await _parseLocalAppAsync(
+      appId,
+      await file.readAsString(),
+    );
+    _publicMetadataMemory[appId] = metadata;
+    return metadata;
+  }
+
+  /// Reuses public metadata by AppID and fetches a missing record without a token.
+  Future<SteamAppInfo> loadPublicAppMetadata(
+    int appId, {
+    TaskContext? task,
+  }) async {
+    task?.checkCancelled();
+    final cached = await cachedPublicAppMetadata(appId);
+    if (cached != null) return cached;
+    task?.checkCancelled();
+    final metadata = await _fetchApp(appId, null, task);
+    task?.checkCancelled();
+    await _writeAtomic(
+      File(_publicMetadataPath(appId)),
+      jsonEncode(metadata.data),
+    );
+    _publicMetadataMemory[appId] = metadata;
+    return metadata;
   }
 
   Future<void> refreshAppMetadata(
@@ -686,7 +726,6 @@ KeyCacheLuaPreview buildKeyCacheLua({
   final written = <int>{};
   final tokens = <int>{};
   final missing = <int>{};
-  final skipped = <int>{};
   var matched = 0;
   String comment(String value) => value.replaceAll(RegExp(r'[\r\n]'), ' ');
   void app(int id, String name, {bool requireKey = false}) {
@@ -712,7 +751,6 @@ KeyCacheLuaPreview buildKeyCacheLua({
 
   final allDlcIds = main.dlcAppIds.toSet();
   final selectedDlcIds = allDlcIds.intersection(dlcIds);
-  final mainDepotIds = main.depots.map((depot) => depot.depotId).toSet();
   app(main.appId, main.name);
   token(main.appId);
   void depot(SteamDepotInfo value) {
@@ -739,22 +777,14 @@ KeyCacheLuaPreview buildKeyCacheLua({
   }
   if (selectedDlcIds.isNotEmpty) {
     for (final dlc in dlcs) {
-      final keyless =
-          cache.depotKeys[dlc.appId] == null &&
-          (dlc.depots.isNotEmpty || mainDepotIds.contains(dlc.appId));
-      if (keyless) {
-        skipped.add(dlc.appId);
-        missing.add(dlc.appId);
-      } else {
-        app(dlc.appId, dlc.name);
-      }
+      app(dlc.appId, dlc.name);
       token(dlc.appId);
       for (final value in dlc.depots) {
         depot(value);
       }
     }
   }
-  if (matched == 0) {
+  if (matched == 0 && selectedDlcIds.isEmpty) {
     throw StateError(
       'This subscription contains no matching keys or tokens for app ${main.appId}',
     );
@@ -765,7 +795,7 @@ KeyCacheLuaPreview buildKeyCacheLua({
     lua: out.toString(),
     sourceName: sourceName,
     missingDepotIds: missing.toList()..sort(),
-    skippedDlcIds: skipped.toList()..sort(),
+    skippedDlcIds: const [],
     dlcIds: selectedDlcIds.toList()..sort(),
   );
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum FadeEdgeSide { top, bottom }
+enum FadeEdgeSide { top, bottom, both }
 
 /// Fades a scrolling surface where it meets a fixed header or footer.
 class FadeEdge extends StatelessWidget {
@@ -22,18 +22,33 @@ class FadeEdge extends StatelessWidget {
       shaderCallback: (bounds) {
         final fraction = bounds.height <= 0
             ? 0.0
-            : (extent / bounds.height).clamp(0.0, 1.0);
-        final top = side == FadeEdgeSide.top;
+            : (extent / bounds.height).clamp(
+                0.0,
+                side == FadeEdgeSide.both ? 0.5 : 1.0,
+              );
         if (fraction <= 0) {
           return const LinearGradient(
             colors: [Colors.white, Colors.white],
           ).createShader(bounds);
         }
         return LinearGradient(
-          begin: top ? Alignment.topCenter : Alignment.bottomCenter,
-          end: top ? Alignment.bottomCenter : Alignment.topCenter,
-          colors: const [Colors.transparent, Colors.white],
-          stops: top ? [0, fraction] : [1 - fraction, 1],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: switch (side) {
+            FadeEdgeSide.top => const [Colors.transparent, Colors.white],
+            FadeEdgeSide.bottom => const [Colors.white, Colors.transparent],
+            FadeEdgeSide.both => const [
+              Colors.transparent,
+              Colors.white,
+              Colors.white,
+              Colors.transparent,
+            ],
+          },
+          stops: switch (side) {
+            FadeEdgeSide.top => [0, fraction],
+            FadeEdgeSide.bottom => [1 - fraction, 1],
+            FadeEdgeSide.both => [0, fraction, 1 - fraction, 1],
+          },
         ).createShader(bounds);
       },
       child: child,

@@ -13,7 +13,7 @@ import '../features/cloud/cloud_page.dart';
 import '../features/cloud/cloud_redirect_plugin_page.dart';
 import '../features/cloud/cloud_service.dart';
 import '../features/cloud/cloud_workflows.dart';
-import '../features/dlc_analysis/dlc_analysis_page.dart';
+import '../features/dlc_management/lua_dlc_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/lan_transfer/lan_transfer_models.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
@@ -264,6 +264,12 @@ class _AppShellState extends State<AppShell> {
     services: services,
     game: game,
     onDestination: _destination,
+    onOpenGame: (context, game) => Navigator.of(context).push(
+      ui.buildAppPageRoute(
+        builder: (_) => _detail(game),
+        reduceMotion: MediaQuery.disableAnimationsOf(context),
+      ),
+    ),
   );
 
   void _destination(String destination, GameEntry game) {
@@ -294,8 +300,8 @@ class _AppShellState extends State<AppShell> {
                 steamProcess: services.library.processActions,
               ),
       );
-    } else if (destination == 'dlc_analysis') {
-      _openDlcAnalysis(game);
+    } else if (destination == 'lua_dlc_management') {
+      _openLuaDlcManagement(game);
     } else if (destination == 'key_cache') {
       _openKeyCache(game);
     } else if (destination == 'patch_settings') {
@@ -475,15 +481,14 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _openDlcAnalysis([GameEntry? game]) => _push(
-    DlcAnalysisPage(
-      paths: services.paths,
-      settings: services.settings,
-      tasks: services.tasks,
+  void _openLuaDlcManagement(GameEntry game) => _push(
+    LuaDlcPage(
       game: game,
-      protocol: services.steam,
-      contentSources: services.contentSources,
-      onChanged: () => services.library.scan(),
+      library: services.library,
+      store: services.store,
+      sources: services.contentSources,
+      resolver: services.contentResolver,
+      tasks: services.tasks,
     ),
   );
 
@@ -617,37 +622,41 @@ class _AppShellState extends State<AppShell> {
           achievements: services.achievements,
           onGameChanged: () => services.library.scan(),
           logs: services.logs,
-          destinations: _toolDestinations(game),
         ),
       ),
     );
   }
-
-  List<ToolDestination> _toolDestinations([GameEntry? game]) => [
-    ToolDestination(
-      glyph: ui.AppGlyphs.dataUsage,
-      label: context.l10n.dlcAnalysis,
-      description: context.l10n.dlcAnalysisDescription,
-      onPressed: () => _openDlcAnalysis(game),
-    ),
-  ];
 
   Future<void> _addStoreGame(
     GameEntry game, {
     String? initialLuaSourceId,
     bool resolveStoreDetails = true,
   }) async {
+    StoreGameDetails? details;
+    if (resolveStoreDetails) {
+      late final StoreGameDetails resolvedDetails;
+      try {
+        resolvedDetails = await services.store.details(game.appId);
+      } catch (error) {
+        if (mounted) ui.showAppError(context, error);
+        return;
+      }
+      details = resolvedDetails;
+      if (!mounted) return;
+      if (resolvedDetails.isDlc) {
+        final parent = resolvedDetails.parentGame;
+        if (parent == null) {
+          ui.showAppError(context, context.l10n.baseGameUnavailable);
+          return;
+        }
+        ui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
+        await _push(_detail(parent.toGameEntry()));
+        return;
+      }
+    }
     if (services.settings.steamPath.isEmpty) {
       await _steamFiles();
       if (!mounted || services.settings.steamPath.isEmpty) return;
-    }
-    StoreGameDetails? details;
-    if (resolveStoreDetails) {
-      try {
-        details = await services.store.details(game.appId);
-      } on Object {
-        details = null;
-      }
     }
     if (!mounted) return;
     final result = await showContentImportDialog(
@@ -663,6 +672,8 @@ class _AppShellState extends State<AppShell> {
         for (final id in details?.dlcIds ?? const <int>[])
           ContentImportDlcOption(appId: id, name: 'DLC $id'),
       ],
+      storeDlcIdsKnown: details != null,
+      store: services.store,
     );
     if (result != null &&
         result.written.isNotEmpty &&
@@ -737,7 +748,6 @@ class _AppShellState extends State<AppShell> {
       achievements: services.achievements,
       logs: services.logs,
       onGameChanged: () => services.library.scan(),
-      destinations: _toolDestinations(),
     ),
     6 => SettingsPage(services: services, onOpenPage: _push),
     _ => ContentSourcesPage(

@@ -11,7 +11,6 @@ import 'package:flutter/material.dart';
 const double _pressGrowth = 1 / 8;
 const double _maxPressGrowth = 16;
 const double _liftSnap = 0.975;
-const double _hoverSwell = 0.4;
 const double _pullLimit = 7 / 32;
 const double _pullStretch = 0.5;
 final _trackSpring = SpringDescription.withDurationAndBounce(
@@ -22,11 +21,6 @@ final _pressSpring = SpringDescription.withDampingRatio(
   stiffness: 311,
   ratio: 0.593,
 );
-final _settleSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 500),
-  bounce: 0.32,
-);
-
 double _rubberBand(double overshoot, double limit) {
   final pull = 1 - 1 / (overshoot.abs() * 0.55 / limit + 1);
   return limit * pull * overshoot.sign;
@@ -205,25 +199,16 @@ abstract interface class ElasticPressHandle {
   void drag(Offset position);
 
   void release();
-
-  void hover(bool entered);
 }
 
 class _ElasticPressState extends State<ElasticPress>
     with TickerProviderStateMixin
     implements ElasticPressHandle {
   late final _Spring _lift = _Spring(this, 0);
-  late final _Spring _hover = _Spring(this, 0);
   late final _Spring _pullX = _Spring(this, 0);
   late final _Spring _pullY = _Spring(this, 0);
-  late final Listenable _motion = Listenable.merge([
-    _lift,
-    _hover,
-    _pullX,
-    _pullY,
-  ]);
+  late final Listenable _motion = Listenable.merge([_lift, _pullX, _pullY]);
   int? _pointer;
-  var _hovers = 0;
   Offset _origin = Offset.zero;
   bool _releasing = false;
 
@@ -236,7 +221,6 @@ class _ElasticPressState extends State<ElasticPress>
   @override
   void dispose() {
     _lift.dispose();
-    _hover.dispose();
     _pullX.dispose();
     _pullY.dispose();
     super.dispose();
@@ -325,18 +309,6 @@ class _ElasticPressState extends State<ElasticPress>
   void release() => _release();
 
   @override
-  void hover(bool entered) {
-    if (!mounted) {
-      return;
-    }
-    _hovers = math.max(0, _hovers + (entered ? 1 : -1));
-    _hover.springTo(
-      widget.enabled && _hovers > 0 ? _hoverSwell : 0,
-      _settleSpring,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: _handlePointerDown,
@@ -346,7 +318,7 @@ class _ElasticPressState extends State<ElasticPress>
       child: AnimatedBuilder(
         animation: _motion,
         builder: (_, child) => _PressTransform(
-          lift: _lift.value + (1 - _lift.value) * _hover.value,
+          lift: _lift.value,
           press: _lift.value,
           pull: Offset(_pullX.value, _pullY.value),
           maxGrowth: widget.maxGrowth,
@@ -355,51 +327,6 @@ class _ElasticPressState extends State<ElasticPress>
         ),
         child: widget.child,
       ),
-    );
-  }
-}
-
-/// Lifts the [ElasticPress] around [child] part way while a pointer hovers over
-/// it, as iPadOS lifts a button under its pointer.
-class ElasticHover extends StatefulWidget {
-  const ElasticHover({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  State<ElasticHover> createState() => _ElasticHoverState();
-}
-
-class _ElasticHoverState extends State<ElasticHover> {
-  ElasticPressHandle? _entered;
-
-  void _handleEnter(PointerEnterEvent event) {
-    if (_entered != null) {
-      return;
-    }
-    _entered = ElasticPress.maybeOf(context)?..hover(true);
-  }
-
-  void _handleExit(PointerExitEvent event) => _leave();
-
-  void _leave() {
-    _entered?.hover(false);
-    _entered = null;
-  }
-
-  @override
-  void dispose() {
-    _leave();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      opaque: false,
-      onEnter: _handleEnter,
-      onExit: _handleExit,
-      child: widget.child,
     );
   }
 }

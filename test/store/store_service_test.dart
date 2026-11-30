@@ -158,6 +158,8 @@ void main() {
         expect(page.items.map((item) => item.appId), [3236900, 4848020]);
         expect(page.items.first.name, '重生酒馆');
         expect(page.items.first.priceText, r'$17.99');
+        expect(page.items.first.type, isEmpty);
+        expect(page.items.first.isDlc, isFalse);
         expect(page.items.last.isFree, isTrue);
         expect(page.totalCount, 2);
         expect(page.hasMore, isFalse);
@@ -331,6 +333,76 @@ void main() {
         unavailable.details(440),
         throwsA(isA<StoreException>()),
       );
+    });
+
+    test(
+      'reads DLC parent from the appdetails fullgame relationship',
+      () async {
+        final service = StoreService(
+          client: MockClient((request) async {
+            expect(request.url.path, '/api/appdetails');
+            return _json({
+              '378648': {
+                'success': true,
+                'data': {
+                  'name': 'The Witcher 3: Blood and Wine',
+                  'type': 'dlc',
+                  'fullgame': {
+                    'appid': '292030',
+                    'name': 'The Witcher 3: Wild Hunt',
+                  },
+                },
+              },
+            });
+          }),
+        );
+
+        final dlc = await service.details(378648);
+        expect(dlc.isDlc, isTrue);
+        expect(dlc.parentGame?.appId, 292030);
+        expect(dlc.parentGame?.name, 'The Witcher 3: Wild Hunt');
+        expect(
+          dlc.parentGame?.headerImage,
+          contains('/steam/apps/292030/header.jpg'),
+        );
+      },
+    );
+
+    test('looks up game types for a batch of app ids in one request', () async {
+      var requests = 0;
+      final service = StoreService(
+        client: MockClient((request) async {
+          requests++;
+          expect(request.url.host, 'api.steampowered.com');
+          expect(request.url.path, '/IStoreBrowseService/GetItems/v1/');
+          final input =
+              jsonDecode(request.url.queryParameters['input_json']!)
+                  as Map<String, dynamic>;
+          expect(input['ids'], [
+            {'appid': 378648},
+            {'appid': 292030},
+            {'appid': 999},
+          ]);
+          expect(input['context'], {
+            'language': 'schinese',
+            'country_code': 'CN',
+          });
+          expect(input['data_request'], {'include_basic_info': true});
+          return _json({
+            'response': {
+              'store_items': [
+                {'appid': 378648, 'success': 1, 'type': 4},
+                {'appid': 292030, 'success': 1, 'type': 0},
+                {'appid': 999, 'success': 0, 'type': 4},
+              ],
+            },
+          });
+        }),
+      );
+
+      final types = await service.typesForIds([378648, 292030, 378648, 999]);
+      expect(requests, 1);
+      expect(types, {378648: 'dlc', 292030: 'game'});
     });
 
     test('adult details retry against the global catalog region', () async {

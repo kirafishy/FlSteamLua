@@ -13,7 +13,6 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../library/kv1.dart';
-import '../library/file_recovery.dart';
 import '../network/network_preferences.dart';
 import 'lua_vdf_converter.dart';
 
@@ -256,46 +255,6 @@ class ToolsService {
     return result;
   }
 
-  Future<int> addDlc(GameEntry game, Iterable<int> appIds) async {
-    final ids = appIds.toSet();
-    if (ids.any((id) => id <= 0 || id == game.appId)) {
-      throw const FormatException('Invalid DLC AppID');
-    }
-    final file = _luaFile(game);
-    var text = await file.readAsString();
-    final existing = <int>{};
-    for (final line in const LineSplitter().convert(text)) {
-      final match = _bare.firstMatch(line) ?? _depot.firstMatch(line);
-      if (match != null) existing.add(int.parse(match[1]!));
-    }
-    final missing = ids.difference(existing).toList()..sort();
-    if (missing.isEmpty) return 0;
-    if (!text.endsWith('\n')) text += '\n';
-    text += '${missing.map((id) => 'addappid($id)').join('\n')}\n';
-    await _backupAndWrite(file, text);
-    return missing.length;
-  }
-
-  Future<void> removeDlc(GameEntry game, Iterable<int> appIds) async {
-    final ids = appIds.toSet();
-    if (ids.contains(game.appId)) {
-      throw const FormatException('Cannot remove the base AppID');
-    }
-    final file = _luaFile(game);
-    final lines = const LineSplitter().convert(await file.readAsString());
-    final output = lines.where((line) {
-      final entry = _bare.firstMatch(line) ?? _depot.firstMatch(line);
-      final pin = _pin.firstMatch(line);
-      final id = entry != null
-          ? int.parse(entry[1]!)
-          : pin != null
-          ? int.parse(pin[2]!)
-          : null;
-      return !ids.contains(id);
-    });
-    await _backupAndWrite(file, '${output.join('\n')}\n');
-  }
-
   Future<File> downloadCover(
     int appId, {
     String kind = 'header',
@@ -424,23 +383,6 @@ class ToolsService {
       throw const FileSystemException('This game has no Lua configuration');
     }
     return File(path);
-  }
-
-  Future<void> _backupAndWrite(File file, String text) async {
-    final directory = paths.directory('backups/lua');
-    await directory.create(recursive: true);
-    final backupPath = p.join(
-      directory.path,
-      '${p.basename(file.path)}.${DateTime.now().microsecondsSinceEpoch}.bak',
-    );
-    await file.copy(backupPath);
-    await FileRecoveryStore(paths: paths).register(
-      backupPath: backupPath,
-      targetPath: file.path,
-      operation: 'luaTools',
-      appId: int.tryParse(p.basenameWithoutExtension(file.path)),
-    );
-    await _writeLua(file, text);
   }
 
   Future<void> _writeLua(File file, String text) async {

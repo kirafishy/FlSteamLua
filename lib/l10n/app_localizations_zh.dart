@@ -404,6 +404,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancel => '取消';
 
   @override
+  String get back => '返回';
+
+  @override
   String get deleteLuaRecord2 => '删除 Lua';
 
   @override
@@ -2926,6 +2929,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get store => '商店';
 
   @override
+  String get storeDlcLabel => 'DLC';
+
+  @override
+  String get viewBaseGame => '查看主体游戏';
+
+  @override
+  String get baseGameUnavailable => 'Steam 未提供此 DLC 对应的主体游戏信息。';
+
+  @override
+  String get dlcAddRedirectedToBaseGame => 'DLC 需通过主体游戏入库，已打开主体游戏。';
+
+  @override
   String get discoverGamesPurchaseAndInstallThroughSteam =>
       '发现游戏，在 Steam 购买或安装。';
 
@@ -3560,6 +3575,112 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get contentImport => '添加到 Lua 库';
+
+  @override
+  String get contentImportDlcSelection => '选择要包含的 DLC';
+
+  @override
+  String contentImportDlcSelectionSummary(int selected, int total) {
+    return '已选 $selected/$total 项';
+  }
+
+  @override
+  String get contentImportLuaStructure => 'Lua 结构';
+
+  @override
+  String get contentImportRawLua => '查看 Lua 原文';
+
+  @override
+  String get contentImportAppRecords => '应用记录';
+
+  @override
+  String get contentImportFiles => '待写入文件';
+
+  @override
+  String get contentImportLuaFile => 'Lua 文件';
+
+  @override
+  String contentImportFilesCount(int count) {
+    return '$count 个文件';
+  }
+
+  @override
+  String contentImportAppIdLabel(int appId) {
+    return 'AppID $appId';
+  }
+
+  @override
+  String get contentImportTargetApp => '目标游戏';
+
+  @override
+  String get contentImportDlcRecords => 'DLC';
+
+  @override
+  String get contentImportOtherAppRecords => '其他或未分类 AppID';
+
+  @override
+  String get contentImportKeyPresent => '密钥已配置';
+
+  @override
+  String get contentImportKeyAbsent => '未检测到密钥';
+
+  @override
+  String get contentImportNoKeyValue => '未提供字面仓库密钥';
+
+  @override
+  String contentImportTokenRecordInfo(int appId) {
+    return 'AppID $appId · 令牌内容已隐藏';
+  }
+
+  @override
+  String get contentImportTokenRecords => '访问令牌记录';
+
+  @override
+  String get contentImportManifestPins => 'Lua 中的清单版本';
+
+  @override
+  String get contentImportStoreComparison => 'Steam 商店 DLC 对比';
+
+  @override
+  String get contentImportStoreMissingDlc => '商店列表中有、Lua 未列出';
+
+  @override
+  String get contentImportStoreDlcUnavailable =>
+      '未获取到 Steam 商店 DLC 列表，无法比较；其他 AppID 暂无法分类';
+
+  @override
+  String get contentImportNoStoreMissingDlc => '商店列表中的 DLC 均已在 Lua 中列出';
+
+  @override
+  String get contentImportManifestCache => '清单缓存';
+
+  @override
+  String contentImportManifestBuildId(int buildId) {
+    return 'Build ID $buildId';
+  }
+
+  @override
+  String get contentImportManifestCacheNote =>
+      'Steam 的 depotcache 是客户端共享缓存。已存在同名文件只表示该缓存路径已有文件，缓存本身不会记录它最初属于哪个游戏。';
+
+  @override
+  String get contentImportCacheMatches => '目标路径已有相同内容';
+
+  @override
+  String get contentImportCacheConflict => '目标路径已有不同内容';
+
+  @override
+  String get contentImportCacheWillWrite => '将写入此缓存文件';
+
+  @override
+  String contentImportManifestIdentity(int depotId, String manifestId) {
+    return 'Depot $depotId · Manifest $manifestId';
+  }
+
+  @override
+  String contentImportLuaCommandCount(int count) {
+    return '解析到 $count 条支持的 Lua 指令';
+  }
 
   @override
   String get luaContentSource => 'Lua 内容源';
@@ -4953,8 +5074,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openLogsAndBackups => '打开日志与备份目录';
 
   @override
-  String get dlcAnalysisDescription =>
-      '管理 DLC 条目，对照 Steam 仓库元数据与 Lua 配置并预览追加内容。';
+  String get luaDlcCurrentTitle => '当前 Lua';
+
+  @override
+  String luaDlcSourceLabel(String source) {
+    return 'DLC 来源：$source';
+  }
+
+  @override
+  String get luaDlcNoFile => '此游戏在 Lua 库中没有 Lua 文件。';
+
+  @override
+  String get luaDlcCurrentEmpty => '当前 Lua 文件中没有 DLC AppID。';
+
+  @override
+  String get luaDlcSourceEmpty => '所选来源没有 DLC 条目。';
+
+  @override
+  String get luaDlcSourceChanged => 'Lua 文件已更改，请重新加载后再编辑 DLC。';
+
+  @override
+  String get luaDlcHasKey => '已带密钥';
+
+  @override
+  String get luaDlcAppIdOnly => '仅 AppID';
+
+  @override
+  String get luaDlcApplySourceAgain => '已在 Lua 中，点击使用此来源覆盖';
+
+  @override
+  String get luaDlcAddAll => '一键追加';
+
+  @override
+  String get luaDlcSupplementKeys => '补充密钥';
+
+  @override
+  String get luaDlcKeyLookupComplete => '已完成查询，可用密钥已匹配到 DLC。';
+
+  @override
+  String get luaDlcNoChanges => '没有需要保存的 DLC 变更。';
 
   @override
   String get managePatchesAndLicenses => '应用补丁并管理许可配置。';

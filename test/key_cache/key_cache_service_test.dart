@@ -330,6 +330,101 @@ async function download(ctx) {
   );
 
   test(
+    'public metadata cache misses do not fetch source metadata or keys',
+    () async {
+      var metadataCalls = 0;
+      final cache = service(
+        loader: (id, token) async {
+          metadataCalls++;
+          throw StateError('A cache-only read must not fetch metadata');
+        },
+      );
+      final sourceMetadata = File(
+        paths.file('cache/key-subscriptions/custom/apps/10.json'),
+      );
+      await sourceMetadata.parent.create(recursive: true);
+      await sourceMetadata.writeAsString(
+        jsonEncode({
+          'common': {'name': 'Source-only metadata'},
+        }),
+      );
+
+      expect(await cache.cachedPublicAppMetadata(10), isNull);
+      expect(metadataCalls, 0);
+      expect(networkCalls, 0);
+      expect(
+        await File(paths.file('cache/steam-appinfo/10.json')).exists(),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'public metadata is reused from memory and disk across services',
+    () async {
+      var metadataCalls = 0;
+      final cache = service(
+        loader: (id, token) async {
+          metadataCalls++;
+          return SteamAppInfo.fromData(id, {
+            'common': {'name': 'Public fixture game'},
+            'extended': {'listofdlc': '20'},
+            'depots': {
+              '11': {'dlcappid': '20'},
+            },
+          });
+        },
+      );
+
+      final first = await cache.loadPublicAppMetadata(10);
+      expect(await cache.loadPublicAppMetadata(10), same(first));
+      expect(await cache.cachedPublicAppMetadata(10), same(first));
+      cache.clearMemoryCache();
+      final fromDisk = (await cache.cachedPublicAppMetadata(10))!;
+      expect(fromDisk.name, 'Public fixture game');
+      expect(fromDisk.dlcAppIds, [20]);
+      expect(fromDisk.depots.single.depotId, 11);
+      expect(fromDisk.depots.single.dlcAppId, 20);
+
+      final restored = service(
+        loader: (id, token) async {
+          metadataCalls++;
+          throw StateError('The persisted public record must be reused');
+        },
+      );
+      expect((await restored.loadPublicAppMetadata(10)).name, first.name);
+      expect(metadataCalls, 1);
+      expect(networkCalls, 0);
+    },
+  );
+
+  test(
+    'public metadata caches empty depots without subscription tokens',
+    () async {
+      final tokens = <String?>[];
+      final cache = service(
+        loader: (id, token) async {
+          tokens.add(token);
+          return SteamAppInfo.fromData(id, {
+            'common': {'name': 'DLC without dedicated depots'},
+          });
+        },
+      );
+      await cache.upsert(custom);
+      await cache.update(custom.id);
+      expect((await cache.readCache(custom.id)).appTokens[10], isNotNull);
+      final calls = networkCalls;
+
+      expect((await cache.loadPublicAppMetadata(10)).depots, isEmpty);
+      expect((await cache.loadPublicAppMetadata(10)).depots, isEmpty);
+      cache.clearMemoryCache();
+      expect((await cache.loadPublicAppMetadata(10)).depots, isEmpty);
+      expect(tokens, [null]);
+      expect(networkCalls, calls);
+    },
+  );
+
+  test(
     'offline generation only reads cached metadata and saving is explicit',
     () async {
       var metadataCalls = 0;
@@ -396,6 +491,36 @@ async function download(ctx) {
       expect(await file.readAsString(), preview.lua);
     },
   );
+
+  test('keyless selected DLC remains in generated Lua as an AppID', () {
+    final preview = buildKeyCacheLua(
+      main: SteamAppInfo(
+        appId: 10,
+        name: 'Fixture game',
+        depots: const [],
+        dlcAppIds: const [20],
+        data: const {},
+      ),
+      dlcs: [
+        SteamAppInfo(
+          appId: 20,
+          name: 'Fixture DLC',
+          depots: const [SteamDepotInfo(depotId: 200, appId: 20)],
+          dlcAppIds: const [],
+          data: const {},
+        ),
+      ],
+      cache: KeyCacheData(depotKeys: {99: key('a')}),
+      sourceName: 'Fixture source',
+      dlcIds: const {20},
+      pinManifests: false,
+    );
+
+    expect(preview.lua, contains('addappid(20)'));
+    expect(preview.lua, isNot(contains('addappid(200')));
+    expect(preview.missingDepotIds, [200]);
+    expect(preview.skippedDlcIds, isEmpty);
+  });
 
   test(
     'cache parser preserves 64-bit tokens without numeric precision loss',

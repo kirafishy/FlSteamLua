@@ -109,6 +109,7 @@ void main() {
       await fixture.waitForStatuses(2);
       await fixture.service.logOff(forget: false);
       await fixture.waitForStatuses(3);
+      await fixture.waitForMessage(706, 1);
       expect(fixture.statusPackets.last.body, isEmpty);
       expect(fixture.service.customStatus, isNull);
       final statusIndex = fixture.packets.lastIndexWhere(
@@ -276,6 +277,14 @@ class _StatusFixture {
 
   Future<void> waitForStatuses(int count) async {
     while (statusPackets.length < count) {
+      _packetChanged = Completer<void>();
+      await _packetChanged!.future.timeout(const Duration(seconds: 3));
+    }
+  }
+
+  Future<void> waitForMessage(int messageType, int count) async {
+    while (packets.where((packet) => packet.messageType == messageType).length <
+        count) {
       _packetChanged = Completer<void>();
       await _packetChanged!.future.timeout(const Duration(seconds: 3));
     }

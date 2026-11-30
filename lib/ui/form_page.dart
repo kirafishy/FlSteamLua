@@ -45,6 +45,8 @@ class FormPage extends StatelessWidget {
     this.saving = false,
     this.canSave = true,
     this.onCancel,
+    this.onBack,
+    this.showActions = true,
   });
 
   final String title;
@@ -54,6 +56,8 @@ class FormPage extends StatelessWidget {
   final bool saving;
   final bool canSave;
   final VoidCallback? onCancel;
+  final VoidCallback? onBack;
+  final bool showActions;
   final String? saveLabel;
   final List<Widget> children;
 
@@ -68,16 +72,18 @@ class FormPage extends StatelessWidget {
             title: title,
             actions: actions,
             error: error,
+            onBack: onBack,
             children: children,
           ),
         ),
-        _FormActions(
-          onSave: onSave,
-          saving: saving,
-          canSave: canSave,
-          saveLabel: saveLabel,
-          onCancel: onCancel,
-        ),
+        if (showActions)
+          _FormActions(
+            onSave: onSave,
+            saving: saving,
+            canSave: canSave,
+            saveLabel: saveLabel,
+            onCancel: onCancel,
+          ),
       ],
     );
   }
@@ -88,12 +94,14 @@ class _FormBody extends StatelessWidget {
     required this.title,
     required this.actions,
     required this.error,
+    required this.onBack,
     required this.children,
   });
 
   final String title;
   final List<FormPageAction> actions;
   final String? error;
+  final VoidCallback? onBack;
   final List<Widget> children;
 
   @override
@@ -116,7 +124,7 @@ class _FormBody extends StatelessWidget {
           height: _headerHeight,
           child: FloatingHeader(
             backgroundColor: pageColor,
-            child: _FormHeader(title: title, actions: actions),
+            child: _FormHeader(title: title, actions: actions, onBack: onBack),
           ),
         ),
       ],
@@ -125,10 +133,15 @@ class _FormBody extends StatelessWidget {
 }
 
 class _FormHeader extends StatelessWidget {
-  const _FormHeader({required this.title, required this.actions});
+  const _FormHeader({
+    required this.title,
+    required this.actions,
+    required this.onBack,
+  });
 
   final String title;
   final List<FormPageAction> actions;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +149,29 @@ class _FormHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          const SizedBox(width: 12),
+          if (onBack != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: IconButton(
+                tooltip: context.l10n.back,
+                onPressed: onBack,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(_headerActionSize),
+                  fixedSize: const Size.square(_headerActionSize),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: context.raisedSurfaceLevel.colorOf(
+                    context.colorScheme,
+                  ),
+                  foregroundColor: context.colorScheme.onSurfaceVariant,
+                  shape: AppShape.circle,
+                ),
+                icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
+              ),
+            )
+          else if (actions.isNotEmpty)
+            const SizedBox(width: _headerActionSize + 16)
+          else
+            const SizedBox(width: 12),
           Expanded(
             child: Center(
               child: Padding(
@@ -161,8 +196,11 @@ class _FormHeader extends StatelessWidget {
                     child: _FormActionButton(action: action),
                   ),
               ],
-            ),
-          const SizedBox(width: 12),
+            )
+          else if (onBack != null || actions.isNotEmpty)
+            const SizedBox(width: _headerActionSize + 16)
+          else
+            const SizedBox(width: 12),
         ],
       ),
     );

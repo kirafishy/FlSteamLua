@@ -8,6 +8,7 @@ import 'package:fl_steam_lua/app/game_detail_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/store/store_screenshot.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
@@ -86,10 +87,13 @@ class _Library extends LibraryService {
 class _Store extends StoreService {
   bool fail = false;
   Completer<StoreGameDetails>? pending;
+  final Map<int, StoreGameDetails> detailsById = {};
   @override
   Future<StoreGameDetails> details(int appId, {Future<void>? cancelled}) async {
     if (fail) throw const StoreException('Fixture: offline');
     if (pending != null) return pending!.future;
+    final fixture = detailsById[appId];
+    if (fixture != null) return fixture;
     return StoreGameDetails(
       appId: appId,
       name: 'Fixture Adventure',
@@ -149,6 +153,7 @@ void main() {
     locale: Locale(language),
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
+    builder: (_, child) => ui.StatusManager(child: child!),
     home: page,
   );
 
@@ -175,6 +180,7 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
@@ -189,6 +195,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('DLC add action shows feedback above the base game route', (
+    tester,
+  ) async {
+    largeView(tester);
+    const dlc = GameEntry(appId: 441, name: 'Fixture Expansion');
+    const baseGame = StoreGame(
+      appId: 440,
+      name: 'Fixture Adventure',
+      headerImage: 'https://example.invalid/base-game.jpg',
+    );
+    services.fakeStore.detailsById[dlc.appId] = const StoreGameDetails(
+      appId: 441,
+      name: 'Fixture Expansion',
+      headerImage: 'https://example.invalid/dlc.jpg',
+      type: 'dlc',
+      parentGame: baseGame,
+    );
+    final openedApps = <int>[];
+    const redirectMessage =
+        'Add this DLC through its base game. The base game page has been opened.';
+    await tester.pumpWidget(
+      app(
+        GameDetailPage(
+          services: services,
+          game: dlc,
+          onDestination: (_, _) {},
+          onOpenGame: (context, parent) {
+            openedApps.add(parent.appId);
+            Navigator.of(context).push(
+              ui.buildAppPageRoute(
+                builder: (_) => GameDetailPage(
+                  services: services,
+                  game: parent,
+                  onDestination: (_, _) {},
+                  onOpenGame: (_, _) {},
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('game-detail-view-base-game')));
+    await tester.pumpAndSettle();
+    expect(openedApps, [440]);
+    expect(find.text(redirectMessage), findsNothing);
+    Navigator.of(tester.element(find.byType(GameDetailPage))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('game-detail-add-to-library')));
+    await tester.pumpAndSettle();
+    expect(openedApps, [440, 440]);
+    expect(
+      tester.widget<GameDetailPage>(find.byType(GameDetailPage)).game.appId,
+      440,
+    );
+    expect(find.text(redirectMessage), findsOneWidget);
+    expect(find.byType(ContentImportDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'playtime displays Steam minutes as hours and preserves unknown',
     (tester) async {
@@ -200,6 +270,7 @@ void main() {
             services: services,
             game: game,
             onDestination: (_, _) {},
+            onOpenGame: (_, _) {},
           ),
         ),
       );
@@ -228,6 +299,7 @@ void main() {
             services: services,
             game: game,
             onDestination: (_, _) {},
+            onOpenGame: (_, _) {},
           ),
         ),
       );
@@ -269,12 +341,21 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
     await tester.pump();
     expect(find.byKey(const ValueKey('store-details-loading')), findsOneWidget);
     expect(find.byType(ui.SkeletonPill), findsNWidgets(4));
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('game-detail-add-to-library')),
+          )
+          .onPressed,
+      isNull,
+    );
     services.fakeStore.pending!.complete(
       const StoreGameDetails(
         appId: 440,
@@ -296,6 +377,7 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
@@ -330,6 +412,7 @@ void main() {
           game: game,
           onDestination: (destination, selected) =>
               destinations.add((destination, selected.appId)),
+          onOpenGame: (_, _) {},
         ),
       ),
     );
@@ -359,19 +442,20 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete record'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(services.fakeLibrary.removals, 0);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(services.fakeLibrary.removals, 0);
-    await tester.tap(find.text('Delete record'));
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete record').last);
+    await tester.tap(find.text('Delete').last);
     await tester.pumpAndSettle();
     expect(services.fakeLibrary.removals, 1);
     expect(find.text('Lua record'), findsNothing);
@@ -388,6 +472,7 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
@@ -418,6 +503,7 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
       ),
     );
@@ -471,6 +557,7 @@ void main() {
           services: services,
           game: game,
           onDestination: (_, _) {},
+          onOpenGame: (_, _) {},
         ),
         language: 'zh',
       ),

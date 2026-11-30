@@ -583,9 +583,9 @@ class _LibraryPageState extends State<LibraryPage> {
       if (widget.onDestination != null) ...[
         if (game.hasLua)
           _menuItem(
-            'dlc_analysis',
+            'lua_dlc_management',
             game,
-            context.l10n.dlcManagementAndAnalysis,
+            context.l10n.dlcAnalysis,
             ui.AppGlyphs.addCircle,
           ),
         _menuItem(

@@ -204,6 +204,18 @@ class StoreService {
       }
     }
     final isFree = data['is_free'] == true;
+    final fullGame = _map(data['fullgame']);
+    final parentAppId = _integer(fullGame['appid']);
+    final parentName = _string(fullGame['name']);
+    final parentGame =
+        parentAppId != null && parentAppId > 0 && parentName.trim().isNotEmpty
+        ? StoreGame(
+            appId: parentAppId,
+            name: parentName,
+            headerImage: _image(null, parentAppId),
+            type: 'game',
+          )
+        : null;
     final websiteString = _string(data['website']);
     final website = Uri.tryParse(websiteString);
     return StoreGameDetails(
@@ -230,7 +242,8 @@ class StoreService {
                 .text ??
             '',
       ),
-      type: _string(data['type'], 'game'),
+      type: _string(data['type']),
+      parentGame: parentGame,
       website:
           website != null &&
               (website.scheme == 'http' || website.scheme == 'https')
@@ -262,12 +275,25 @@ class StoreService {
 
   Future<List<StoreGame>> dlc(int appId, {Future<void>? cancelled}) async {
     final game = await details(appId, cancelled: cancelled);
+    return dlcForDetails(game, cancelled: cancelled);
+  }
+
+  Future<List<StoreGame>> dlcForDetails(
+    StoreGameDetails game, {
+    Future<void>? cancelled,
+  }) => detailsForIds(game.dlcIds, cancelled: cancelled);
+
+  Future<List<StoreGame>> detailsForIds(
+    Iterable<int> appIds, {
+    Future<void>? cancelled,
+  }) async {
+    final ids = appIds.toSet().toList(growable: false);
     final result = <StoreGame>[];
-    // Bound concurrent Store API calls to avoid bursts for games with many DLCs.
-    for (var offset = 0; offset < game.dlcIds.length; offset += 4) {
+    // Bound concurrent Store API calls while preserving the requested order.
+    for (var offset = 0; offset < ids.length; offset += 4) {
       result.addAll(
         await Future.wait(
-          game.dlcIds
+          ids
               .skip(offset)
               .take(4)
               .map((id) => details(id, cancelled: cancelled)),
@@ -275,6 +301,37 @@ class StoreService {
       );
     }
     return List.unmodifiable(result);
+  }
+
+  Future<Map<int, String>> typesForIds(
+    Iterable<int> appIds, {
+    Future<void>? cancelled,
+  }) async {
+    final ids = appIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return const {};
+    final input = <String, Object>{
+      'ids': [
+        for (final id in ids) {'appid': id},
+      ],
+      'context': {'language': language, 'country_code': countryCode},
+      'data_request': {'include_basic_info': true},
+    };
+    final root = await _getJson(
+      Uri.https('api.steampowered.com', '/IStoreBrowseService/GetItems/v1/', {
+        'input_json': jsonEncode(input),
+      }),
+      cancelled: cancelled,
+    );
+    final response = root['response'];
+    if (response is! Map<String, dynamic> || response['store_items'] is! List) {
+      throw const StoreException('Steam returned invalid Store Browse data');
+    }
+    final items = response['store_items'] as List;
+    return Map.unmodifiable({
+      for (final value in items)
+        if (_parseStoreBrowseType(_map(value)) case final entry?)
+          entry.$1: entry.$2,
+    });
   }
 
   Future<Map<String, dynamic>> _getJson(
@@ -397,6 +454,19 @@ class StoreService {
       : value is String
       ? int.tryParse(value)
       : null;
+  static (int, String)? _parseStoreBrowseType(Map<String, dynamic> item) {
+    final appId = _integer(item['appid']);
+    if (_integer(item['success']) != 1 || appId == null || appId <= 0) {
+      return null;
+    }
+    final type = switch (_integer(item['type'])) {
+      0 => 'game',
+      4 => 'dlc',
+      _ => '',
+    };
+    return type.isEmpty ? null : (appId, type);
+  }
+
   static String _clean(String value) =>
       value.replaceAll(RegExp(r'\s+'), ' ').trim();
 

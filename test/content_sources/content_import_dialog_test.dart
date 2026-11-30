@@ -1,6 +1,7 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
@@ -8,6 +9,7 @@ import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart
 import 'package:fl_steam_lua/features/content_sources/content_import_service.dart';
 import 'package:fl_steam_lua/features/content_sources/content_resolver.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
+import 'package:fl_steam_lua/features/content_sources/content_sources_page.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
@@ -85,6 +87,87 @@ class _FailingResolver extends ContentResolver {
     bool refreshMetadata = true,
     TaskContext? task,
   }) async => throw const FormatException('Fixture preview failure');
+}
+
+class _CapturingResolver extends ContentResolver {
+  _CapturingResolver(super.registry);
+
+  final plans = <ContentPlan>[];
+
+  @override
+  Future<ContentBundle> resolve(
+    int appId,
+    ContentPlan plan, {
+    bool pinManifests = false,
+    bool refreshMetadata = true,
+    TaskContext? task,
+  }) async {
+    plans.add(plan);
+    return ContentBundle(
+      appId: appId,
+      lua: ContentArtifact(
+        filename: '$appId.lua',
+        bytes: utf8.encode('''
+addappid(440, 1, "key-440")
+addappid(441, 1, "key-441")
+addappid(100)
+addtoken(440, "token-440")
+setManifestid(100, "123456789", 42)
+'''),
+        capability: ContentCapability.lua,
+      ),
+      manifestFiles: [
+        ContentArtifact(
+          filename: '100_$appId.manifest',
+          bytes: [1, 2, 3],
+          capability: ContentCapability.manifestFiles,
+          depotId: 100,
+          manifestId: '123456789',
+        ),
+      ],
+    );
+  }
+}
+
+class _PreviewingImporter extends ContentImportService {
+  _PreviewingImporter(LibraryService library) : super(library: library);
+
+  final result = ContentImportResult(
+    written: [],
+    skipped: ['fixture/440.lua'],
+    backups: {},
+    wroteLua: false,
+  );
+  var commitCount = 0;
+
+  @override
+  Future<ContentImportPreview> preview(ContentBundle bundle) async =>
+      ContentImportPreview(
+        bundle: bundle,
+        entries: [
+          ContentImportEntry(
+            path: 'fixture/${bundle.appId}.lua',
+            artifact: bundle.lua!,
+            exists: false,
+          ),
+          for (final manifest in bundle.manifestFiles)
+            ContentImportEntry(
+              path: 'fixture/${manifest.filename}',
+              artifact: manifest,
+              exists: false,
+            ),
+        ],
+      );
+
+  @override
+  Future<ContentImportResult> commit(
+    ContentImportPreview preview, {
+    bool overwrite = false,
+    TaskContext? task,
+  }) async {
+    commitCount++;
+    return result;
+  }
 }
 
 class _FailingImporter extends ContentImportService {
@@ -165,6 +248,56 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> mountPublicDialog(
+    WidgetTester tester, {
+    required _CapturingResolver resolver,
+    required _PreviewingImporter importer,
+    required ValueChanged<ContentImportResult?> onResult,
+  }) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(),
+        home: ui.StatusManager(
+          child: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => onResult(
+                  await showContentImportDialog(
+                    context,
+                    registry: registry,
+                    resolver: resolver,
+                    importer: importer,
+                    tasks: tasks,
+                    appId: 440,
+                    gameName: 'Test game',
+                    initialLuaSourceId: 'subscription:lua',
+                    dlcOptions: const [
+                      ContentImportDlcOption(
+                        appId: 441,
+                        name: 'Test DLC Alpha',
+                        imageUrl: 'https://example.test/dlc-441.jpg',
+                      ),
+                      ContentImportDlcOption(appId: 442, name: 'Second DLC'),
+                    ],
+                    storeDlcIdsKnown: true,
+                  ),
+                ),
+                child: const Text('Open public import'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open public import'));
     await tester.pumpAndSettle();
   }
 
@@ -334,6 +467,198 @@ void main() {
       expect(find.text('Details'), findsOneWidget);
       expect(tasks.tasks.single.status, TaskStatus.failed);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'public import keeps its preview and source while detail pages are opened and closed',
+    (tester) async {
+      final resolver = _CapturingResolver(registry);
+      final importer = _PreviewingImporter(library);
+      var completed = false;
+      await mountPublicDialog(
+        tester,
+        resolver: resolver,
+        importer: importer,
+        onResult: (_) => completed = true,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+      await tester.pumpAndSettle();
+      expect(
+        tasks.tasks.first.status,
+        TaskStatus.succeeded,
+        reason: '${tasks.tasks.first.error}',
+      );
+      expect(resolver.plans, hasLength(1));
+      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      expect(form.saveLabel, 'Import');
+
+      String? selectedSource() => tester
+          .widget<ui.FormRowSelect<String>>(
+            find.byKey(const ValueKey('content-import-lua-source')),
+          )
+          .value;
+
+      expect(selectedSource(), 'subscription:lua');
+
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('content-import-files')),
+        300,
+        scrollable: find.descendant(
+          of: find.byType(ui.FormPage),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('content-import-files')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('content-import-files')));
+      await tester.pumpAndSettle();
+      expect(find.text('fixture/440.lua'), findsOneWidget);
+      expect(find.text('fixture/100_440.manifest'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('content-import-lua-structure')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Steam Store DLC comparison'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('lua-structure-dlc-441')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('lua-structure-target-440')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('lua-structure-other-100')),
+        findsOneWidget,
+      );
+      expect(find.text('Test DLC Alpha'), findsOneWidget);
+      expect(find.text('AppID 441'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<ui.AppImage>(find.byType(ui.AppImage))
+            .any((image) => image.url == 'https://example.test/dlc-441.jpg'),
+        isTrue,
+      );
+      expect(find.text('Key configured'), findsNWidgets(2));
+      expect(find.text('No key detected'), findsOneWidget);
+      expect(find.text('442'), findsOneWidget);
+      expect(find.text('AppID 440 · token value hidden'), findsOneWidget);
+      expect(find.text('Depot 100 · Manifest 123456789'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('content-import-lua-structure')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('content-import-lua-raw')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('addappid(440, 1'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('content-import-manifest-cache')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Depot 100 · Manifest 123456789'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('content-import-lua-structure')),
+        findsOneWidget,
+      );
+      expect(completed, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('content source management opens outside the form sheet', (
+    tester,
+  ) async {
+    // This test focuses on leaving the nested form sheet. The synthetic script
+    // entries have no matching ManifestSourceService definitions in this
+    // fixture, so remove them before building the real source-management page.
+    registry.definitions.removeWhere(
+      (source) => source.kind == ContentSourceKind.script,
+    );
+    await mountPublicDialog(
+      tester,
+      resolver: _CapturingResolver(registry),
+      importer: _PreviewingImporter(library),
+      onResult: (_) {},
+    );
+
+    await tester.tap(find.byKey(const ValueKey('import-configure-source')));
+    await tester.pumpAndSettle();
+
+    final page = find.byType(ContentSourcesPage);
+    expect(page, findsOneWidget);
+    expect(ui.isSheetPage(tester.element(page)), isFalse);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ui.NestedPagedSheet), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'DLC selection reaches the resolver and commit closes the public import with its result',
+    (tester) async {
+      final resolver = _CapturingResolver(registry);
+      final importer = _PreviewingImporter(library);
+      ContentImportResult? result;
+      var completed = false;
+      await mountPublicDialog(
+        tester,
+        resolver: resolver,
+        importer: importer,
+        onResult: (value) {
+          result = value;
+          completed = true;
+        },
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('content-import-dlc-selection')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test DLC Alpha'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('0/2 selected'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey('content-import-dlc-selection')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Test DLC Alpha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/2 selected'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+      await tester.pumpAndSettle();
+      expect(resolver.plans, hasLength(1));
+      expect(resolver.plans.single.dlcIds, {441});
+
+      await tester.tap(find.widgetWithText(TextButton, 'Import'));
+      await tester.pumpAndSettle();
+      expect(completed, isTrue);
+      expect(result, same(importer.result));
+      expect(importer.commitCount, 1);
+      expect(find.byType(ContentImportDialog), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 

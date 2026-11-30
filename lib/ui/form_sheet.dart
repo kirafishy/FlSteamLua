@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'color.dart';
 import 'context.dart';
 import 'dialog.dart';
+import 'paged_sheet.dart';
+import 'sheet_navigator.dart';
 import 'shape.dart';
 import 'surface.dart';
 
@@ -101,7 +103,7 @@ Future<T?> showFormSheet<T>({
   required WidgetBuilder builder,
   Color? backgroundColor,
 }) {
-  return Navigator.of(context).push<T>(
+  return sheetNavigatorOf(context).push<T>(
     FormSheetRoute<T>(
       builder: builder,
       backgroundColor: backgroundColor,
@@ -110,3 +112,14 @@ Future<T?> showFormSheet<T>({
     ),
   );
 }
+
+/// A form sheet whose rows can push [PagedSheetRoute] pages in the same card.
+Future<T?> showPagedFormSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  Color? backgroundColor,
+}) => showFormSheet<T>(
+  context: context,
+  backgroundColor: backgroundColor,
+  builder: (_) => NestedPagedSheet(builder: builder),
+);
