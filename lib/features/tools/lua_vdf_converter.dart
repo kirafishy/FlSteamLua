@@ -1,18 +1,26 @@
 // Adapted from Fluent-Steam-Lua's LuaVdfConverter (zlib license).
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
 import '../../core/task_center.dart';
 import '../library/kv1.dart';
+import 'conversion_inputs.dart';
 
 enum ConversionDirection { auto, luaToVdf, vdfToLua }
 
 class ConversionResult {
-  const ConversionResult(this.source, {this.output, this.error});
+  const ConversionResult(
+    this.source, {
+    this.output,
+    this.error,
+    this.errorCode,
+  });
   final String source;
   final String? output;
   final String? error;
+  final String? errorCode;
   bool get succeeded => error == null;
 }
 
@@ -106,13 +114,19 @@ class LuaVdfConverter {
         if (appId == null) {
           throw const FormatException('Specify an AppID or use <AppID>.lua');
         }
-        output = luaToVdf(content, appId);
+        final resolvedAppId = appId;
+        output = await Isolate.run(
+          () => LuaVdfConverter().luaToVdf(content, resolvedAppId),
+        );
         resultExtension = '.vdf';
       } else {
-        output = vdfToLua(
-          content,
-          appId: appId,
-          includeManifestIds: includeManifestIds,
+        final resolvedAppId = appId;
+        output = await Isolate.run(
+          () => LuaVdfConverter().vdfToLua(
+            content,
+            appId: resolvedAppId,
+            includeManifestIds: includeManifestIds,
+          ),
         );
         resultExtension = '.lua';
       }
@@ -123,8 +137,22 @@ class LuaVdfConverter {
           '${p.basenameWithoutExtension(source)}$resultExtension',
         ),
       );
-      if (!overwrite && await target.exists()) {
-        throw FileSystemException('Output already exists', target.path);
+      if (p.equals(p.absolute(source), p.absolute(target.path))) {
+        return ConversionResult(
+          source,
+          error: 'source_output_same',
+          errorCode: 'source_output_same',
+        );
+      }
+      if (!overwrite) {
+        if (await target.exists()) {
+          return ConversionResult(
+            source,
+            error: 'output_exists',
+            errorCode: 'output_exists',
+          );
+        }
+        await target.create(exclusive: true);
       }
       await target.writeAsString(output, flush: true);
       return ConversionResult(source, output: target.path);
@@ -156,6 +184,35 @@ class LuaVdfConverter {
         ),
       );
       task?.report(p.basename(files[index]), (index + 1) / files.length);
+    }
+    return results;
+  }
+
+  Future<List<ConversionResult>> convertInputs(
+    List<ConversionInput> inputs, {
+    required String outputDirectory,
+    int? appId,
+    bool includeManifestIds = false,
+    TaskContext? task,
+    void Function(ConversionResult)? onResult,
+  }) async {
+    final results = <ConversionResult>[];
+    for (var index = 0; index < inputs.length; index++) {
+      task?.checkCancelled();
+      final input = inputs[index];
+      results.add(
+        await convertFile(
+          input.path,
+          outputDirectory: p.join(
+            outputDirectory,
+            p.dirname(input.relativePath),
+          ),
+          appId: appId,
+          includeManifestIds: includeManifestIds,
+        ),
+      );
+      onResult?.call(results.last);
+      task?.reportProgress(p.basename(input.path), (index + 1) / inputs.length);
     }
     return results;
   }

@@ -38,7 +38,6 @@ class LuaImportCommand {
 
   bool get hasDepotKey =>
       kind == LuaImportCommandKind.addAppId &&
-      flag == 1 &&
       value != null &&
       RegExp(r'^[A-Fa-f0-9]{64}$').hasMatch(value!);
 
@@ -52,7 +51,7 @@ class LuaImportCommand {
   };
 }
 
-enum LuaImportAppRole { target, dlc, other }
+enum LuaImportAppRole { target, dlc, depot, other }
 
 class LuaImportAppEntry {
   const LuaImportAppEntry({required this.appId, required this.role});
@@ -71,6 +70,31 @@ class LuaImportSummary {
   final int targetAppId;
   final List<LuaImportCommand> commands;
   final List<LuaImportAppEntry> apps;
+
+  LuaImportSummary classify({
+    required Iterable<int> knownDlcIds,
+    Iterable<int> knownDepotIds = const [],
+  }) {
+    final dlcIds = knownDlcIds.toSet();
+    final depotIds = knownDepotIds.toSet();
+    return LuaImportSummary(
+      targetAppId: targetAppId,
+      commands: commands,
+      apps: List.unmodifiable([
+        for (final app in apps)
+          LuaImportAppEntry(
+            appId: app.appId,
+            role: app.appId == targetAppId
+                ? LuaImportAppRole.target
+                : dlcIds.contains(app.appId)
+                ? LuaImportAppRole.dlc
+                : depotIds.contains(app.appId)
+                ? LuaImportAppRole.depot
+                : LuaImportAppRole.other,
+          ),
+      ]),
+    );
+  }
 
   List<int> get dlcIds => [
     for (final app in apps)
@@ -96,6 +120,7 @@ class LuaImportSummary {
     required String source,
     required int targetAppId,
     required Iterable<int> storeDlcIds,
+    Iterable<int> knownDepotIds = const [],
   }) {
     if (targetAppId <= 0) throw ArgumentError.value(targetAppId, 'targetAppId');
     final knownDlcIds = storeDlcIds.where((id) => id > 0).toSet();
@@ -225,16 +250,9 @@ class LuaImportSummary {
       commands: List.unmodifiable(commands),
       apps: List.unmodifiable([
         for (final appId in apps)
-          LuaImportAppEntry(
-            appId: appId,
-            role: appId == targetAppId
-                ? LuaImportAppRole.target
-                : knownDlcIds.contains(appId)
-                ? LuaImportAppRole.dlc
-                : LuaImportAppRole.other,
-          ),
+          LuaImportAppEntry(appId: appId, role: LuaImportAppRole.other),
       ]),
-    );
+    ).classify(knownDlcIds: knownDlcIds, knownDepotIds: knownDepotIds);
   }
 }
 
@@ -244,10 +262,10 @@ class LuaStoreDlcComparison {
     required this.missingStoreDlcIds,
   });
 
-  /// Store DLC IDs also present as literal addappid records in the Lua.
+  /// Known DLC IDs also present as literal addappid records in the Lua.
   final List<int> luaDlcIds;
 
-  /// Store DLC IDs absent from those Lua records. This describes configuration
+  /// Known DLC IDs absent from those Lua records. This describes configuration
   /// presence only, not account ownership or entitlement.
   final List<int> missingStoreDlcIds;
 }

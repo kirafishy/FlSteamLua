@@ -6,6 +6,7 @@ export 'button.dart';
 export 'caret_popup.dart';
 export 'card.dart';
 export 'chip.dart';
+export 'code_editor.dart';
 export 'collapsible_section.dart';
 export 'scaffold.dart';
 export 'scroll.dart';

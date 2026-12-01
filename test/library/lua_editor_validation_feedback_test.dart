@@ -3,6 +3,7 @@ import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_editor_page.dart';
+import 'package:fl_steam_lua/features/content_sources/lua_structure_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -68,7 +69,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       const content = 'addappid(10)\nsetManifestid(11,"123",0)';
-      await tester.enterText(find.byType(TextField), content);
+      final editor = tester.widget<ui.CommonCodeEditor>(
+        find.byKey(const ValueKey('lua-editor-content')),
+      );
+      editor.controller.requestFocus();
+      await tester.pump();
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.enterText(content);
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('lua-editor-save')));
       await tester.pump();
@@ -102,4 +109,61 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('Lua analysis reads the unsaved editor draft without saving', (
+    tester,
+  ) async {
+    final library = _Library(
+      const LuaValidationResult(LuaValidationStatus.notNeeded),
+    );
+    addTearDown(() {
+      library.settings.dispose();
+      library.dispose();
+    });
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ui.buildAppTheme(),
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: LuaEditorPage(
+          library: library,
+          game: const GameEntry(appId: 10, name: 'Fixture', luaPath: '10.lua'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final editor = tester.widget<ui.CommonCodeEditor>(
+      find.byKey(const ValueKey('lua-editor-content')),
+    );
+    editor.controller.requestFocus();
+    await tester.pump();
+    const draft = 'addappid(10)\naddappid(21)';
+    tester.testTextInput.enterText(draft);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('lua-editor-inspect')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    final analysis = tester.widget<LuaStructurePage>(
+      find.byType(LuaStructurePage),
+    );
+    expect(analysis.summary.apps.map((entry) => entry.appId), contains(21));
+    expect(library.saved, isNull);
+    Navigator.of(tester.element(find.byType(LuaStructurePage))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(editor.controller.text, draft);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('lua-editor-save')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(library.saved, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

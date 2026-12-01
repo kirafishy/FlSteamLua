@@ -6304,7 +6304,7 @@ abstract class AppLocalizations {
   /// No description provided for @convertLuaVdfAndAcfFilesToASeparateOutputFolder.
   ///
   /// In en, this message translates to:
-  /// **'Convert Lua, VDF and ACF files to a separate output folder'**
+  /// **'Convert Lua, VDF and ACF files or folders'**
   String get convertLuaVdfAndAcfFilesToASeparateOutputFolder;
 
   /// No description provided for @convertAFolder.
@@ -7422,6 +7422,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dark'**
   String get dark;
+
+  /// No description provided for @switchToLightTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to light theme'**
+  String get switchToLightTheme;
+
+  /// No description provided for @switchToDarkTheme.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to dark theme'**
+  String get switchToDarkTheme;
 
   /// No description provided for @displayLanguage.
   ///
@@ -9427,6 +9439,90 @@ abstract class AppLocalizations {
   /// **'Current Lua'**
   String get luaDlcCurrentTitle;
 
+  /// No description provided for @luaDlcSteamCmdSource.
+  ///
+  /// In en, this message translates to:
+  /// **'SteamCMD'**
+  String get luaDlcSteamCmdSource;
+
+  /// No description provided for @luaDlcSharedDepot.
+  ///
+  /// In en, this message translates to:
+  /// **'Base-game content'**
+  String get luaDlcSharedDepot;
+
+  /// No description provided for @luaDlcUnusedSeparateDepots.
+  ///
+  /// In en, this message translates to:
+  /// **'Unused separate depots: {ids}'**
+  String luaDlcUnusedSeparateDepots(String ids);
+
+  /// No description provided for @luaDlcSeparateDepotUnused.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate depot unused'**
+  String get luaDlcSeparateDepotUnused;
+
+  /// No description provided for @luaDlcDepotUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Depot not confirmed'**
+  String get luaDlcDepotUnknown;
+
+  /// No description provided for @luaDlcSeparateDepots.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate depots: {ids}'**
+  String luaDlcSeparateDepots(String ids);
+
+  /// No description provided for @luaDlcSeparateNeedsKeySource.
+  ///
+  /// In en, this message translates to:
+  /// **'Separate depot: select a content source with matching keys'**
+  String get luaDlcSeparateNeedsKeySource;
+
+  /// No description provided for @luaDlcMissingDepotKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing keys: {ids}'**
+  String luaDlcMissingDepotKeys(String ids);
+
+  /// No description provided for @luaDlcMissingKeyCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing keys: {count}'**
+  String luaDlcMissingKeyCount(int count);
+
+  /// No description provided for @contentImportDepotRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Depot records'**
+  String get contentImportDepotRecords;
+
+  /// No description provided for @contentImportSteamCmdComparison.
+  ///
+  /// In en, this message translates to:
+  /// **'SteamCMD DLC comparison'**
+  String get contentImportSteamCmdComparison;
+
+  /// No description provided for @contentImportSteamCmdMissingDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'Listed by SteamCMD, absent from Lua'**
+  String get contentImportSteamCmdMissingDlc;
+
+  /// No description provided for @contentImportSteamCmdDlcUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'SteamCMD metadata is unavailable; DLC and depot classification is incomplete'**
+  String get contentImportSteamCmdDlcUnavailable;
+
+  /// No description provided for @contentImportNoSteamCmdMissingDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'All SteamCMD-listed DLCs are present in Lua'**
+  String get contentImportNoSteamCmdMissingDlc;
+
   /// No description provided for @luaDlcSourceLabel.
   ///
   /// In en, this message translates to:
@@ -9498,6 +9594,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There are no DLC changes to save.'**
   String get luaDlcNoChanges;
+
+  /// No description provided for @luaDlcDraftUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC changes are pending. Select Save to write the Lua file.'**
+  String get luaDlcDraftUpdated;
+
+  /// No description provided for @luaDlcUnsavedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save DLC changes?'**
+  String get luaDlcUnsavedTitle;
+
+  /// No description provided for @luaDlcSaveAndLeave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and leave'**
+  String get luaDlcSaveAndLeave;
+
+  /// No description provided for @luaDlcSaveAndReload.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and reload'**
+  String get luaDlcSaveAndReload;
 
   /// No description provided for @managePatchesAndLicenses.
   ///
@@ -13672,6 +13792,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The source did not return manifest {manifestId} for depot {depotId}.'**
   String manifestMonitorTargetMissing(int depotId, String manifestId);
+
+  /// No description provided for @luaStructureMissingDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'Unconfigured DLC'**
+  String get luaStructureMissingDlc;
+
+  /// No description provided for @luaStructureNoRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No records'**
+  String get luaStructureNoRecords;
+
+  /// No description provided for @editorDevelopmentGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Development guide'**
+  String get editorDevelopmentGuide;
+
+  /// No description provided for @editorRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get editorRedo;
+
+  /// No description provided for @editorFontSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get editorFontSize;
+
+  /// No description provided for @editorFontLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large'**
+  String get editorFontLarge;
+
+  /// No description provided for @editorFontExtraLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra large'**
+  String get editorFontExtraLarge;
+
+  /// No description provided for @editorLineWrap.
+  ///
+  /// In en, this message translates to:
+  /// **'Line wrap'**
+  String get editorLineWrap;
+
+  /// No description provided for @editorReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get editorReplace;
+
+  /// No description provided for @editorReplaceAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace all'**
+  String get editorReplaceAll;
+
+  /// No description provided for @editorPreviousMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous match'**
+  String get editorPreviousMatch;
+
+  /// No description provided for @editorNextMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Next match'**
+  String get editorNextMatch;
+
+  /// No description provided for @editorMatchCase.
+  ///
+  /// In en, this message translates to:
+  /// **'Match case'**
+  String get editorMatchCase;
+
+  /// No description provided for @editorRegex.
+  ///
+  /// In en, this message translates to:
+  /// **'Regular expression'**
+  String get editorRegex;
+
+  /// No description provided for @editorStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {line}, column {column} · {lines} lines'**
+  String editorStatus(int line, int column, int lines);
+
+  /// No description provided for @ksLuaConversion.
+  ///
+  /// In en, this message translates to:
+  /// **'KS to Lua'**
+  String get ksLuaConversion;
+
+  /// No description provided for @ksLuaConversionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert KS files to Lua, individually or by folder'**
+  String get ksLuaConversionDescription;
+
+  /// No description provided for @conversionInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Input files'**
+  String get conversionInput;
+
+  /// No description provided for @conversionAddFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Add files'**
+  String get conversionAddFiles;
+
+  /// No description provided for @conversionAddFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add folder'**
+  String get conversionAddFolder;
+
+  /// No description provided for @conversionDropFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop files or folders here'**
+  String get conversionDropFiles;
+
+  /// No description provided for @conversionKsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepts only .ks files, including subfolders.'**
+  String get conversionKsHint;
+
+  /// No description provided for @conversionLuaVdfHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepts .lua, .vdf and .acf. Conversion follows each file’s type.'**
+  String get conversionLuaVdfHint;
+
+  /// No description provided for @conversionOpenOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Open output folder'**
+  String get conversionOpenOutput;
+
+  /// No description provided for @conversionAutoAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Detect automatically'**
+  String get conversionAutoAppId;
+
+  /// No description provided for @conversionKeepManifests.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep manifest versions when converting VDF to Lua'**
+  String get conversionKeepManifests;
+
+  /// No description provided for @conversionPreserveSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Source files are kept. Existing output files are not overwritten.'**
+  String get conversionPreserveSources;
+
+  /// No description provided for @conversionOutputExists.
+  ///
+  /// In en, this message translates to:
+  /// **'The output file already exists. Choose another folder or move that file.'**
+  String get conversionOutputExists;
+
+  /// No description provided for @conversionSourceEqualsOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'The output would replace the source. Choose another folder.'**
+  String get conversionSourceEqualsOutput;
+
+  /// No description provided for @conversionInvalidContent.
+  ///
+  /// In en, this message translates to:
+  /// **'This file’s content cannot be converted.'**
+  String get conversionInvalidContent;
+
+  /// No description provided for @conversionDecryptFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Decryption or validation failed. No output file was created.'**
+  String get conversionDecryptFailed;
+
+  /// No description provided for @conversionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved · {path}'**
+  String conversionSaved(String path);
+
+  /// No description provided for @conversionSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{succeeded} succeeded · {failed} failed'**
+  String conversionSummary(String succeeded, String failed);
+
+  /// No description provided for @conversionChooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get conversionChooseFolder;
+
+  /// No description provided for @conversionDeleteKs.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete original KS files'**
+  String get conversionDeleteKs;
+
+  /// No description provided for @conversionForceOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Force overwrite'**
+  String get conversionForceOverwrite;
+
+  /// No description provided for @conversionSourceDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Lua was saved, but the original KS file could not be deleted.'**
+  String get conversionSourceDeleteFailed;
+
+  /// No description provided for @libraryExternalLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'External links'**
+  String get libraryExternalLinks;
 }
 
 class _AppLocalizationsDelegate

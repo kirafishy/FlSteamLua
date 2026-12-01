@@ -2,8 +2,23 @@ import 'package:fl_steam_lua/features/content_sources/lua_import_summary.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('recognizes depot keys for both documented addappid flag forms', () {
+    final key = 'a' * 64;
+    final summary = LuaImportSummary.parse(
+      source:
+          'addappid(100)\naddappid(101, 0, "$key")\naddappid(102, 1, "$key")\n',
+      targetAppId: 100,
+      storeDlcIds: const [],
+    );
+    expect(
+      summary.commands
+          .where((command) => command.hasDepotKey)
+          .map((command) => command.appId),
+      [101, 102],
+    );
+  });
   test(
-    'parses literal records and classifies DLCs only by supplied Store IDs',
+    'parses literal records and classifies DLCs only by supplied metadata',
     () {
       final lua =
           '''
@@ -37,6 +52,36 @@ addappid(228988) -- shared depot comments are not classification data
       expect(summary.commands[1].value, 'a' * 64);
     },
   );
+
+  test('metadata separates depots from DLCs and can reclassify a preview', () {
+    final summary = LuaImportSummary.parse(
+      source: 'addappid(100)\naddappid(200)\naddappid(201)\naddappid(300)\n',
+      targetAppId: 100,
+      storeDlcIds: const [],
+    );
+    final classified = summary.classify(
+      knownDlcIds: const [200],
+      knownDepotIds: const [100, 200, 201],
+    );
+
+    expect(classified.apps.map((app) => (app.appId, app.role)), [
+      (100, LuaImportAppRole.target),
+      (200, LuaImportAppRole.dlc),
+      (201, LuaImportAppRole.depot),
+      (300, LuaImportAppRole.other),
+    ]);
+    expect(classified.otherAppIds, [300]);
+    expect(classified.commands, same(summary.commands));
+    expect(
+      LuaImportSummary.parse(
+        source: 'addappid(100)\naddappid(201)',
+        targetAppId: 100,
+        storeDlcIds: const [],
+        knownDepotIds: const [201],
+      ).apps.last.role,
+      LuaImportAppRole.depot,
+    );
+  });
 
   test(
     'ignores comments, strings, nested blocks, and nonliteral expressions',
@@ -136,7 +181,7 @@ addappid(103)
   });
 
   test(
-    'comparison reports Store IDs absent from Lua without claiming ownership',
+    'comparison reports known DLC IDs absent from Lua without claiming ownership',
     () {
       final summary = LuaImportSummary.parse(
         source: 'addappid(1)\naddappid(10)\naddappid(11)\n',

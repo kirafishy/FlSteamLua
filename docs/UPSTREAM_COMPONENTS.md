@@ -466,3 +466,89 @@ sits in the activity-log header beside the clear action. The menu offers the
 current request-code/CDN route and enabled
 manifest-file sources. Source configuration opens the existing
 `ContentSourcesPage`; the monitor retains its runtime-output page frame.
+
+The Lua, content-source JavaScript and subscription URL script editors share
+`ui/code_editor.dart`,
+adapted from the complete `EditorView`, `_CodeEditor` and `FindPanel` in FlClash
+`lib/pages/editor.dart` at the pinned commit. The shared full-height body uses
+the same CodeForge editor family, Atom One syntax palettes, line-number gutter,
+toolbar clearance, search/replace fields and tonal controls. File operations,
+Lua analysis, templates and script validation remain business adapters.
+
+FlClash's local CodeForge 10.14.0 fork requires Dart 3.13.2, Flutter 3.47.2 and
+its `rust_api` runtime, which the current application does not use. The adapter
+therefore vendors the official `code_forge` 9.10.0 package, the last Dart-backed
+version before the Rust migration, compatible with the project's SDK. Its
+official package README documents the rope/RenderBox editor and controller
+interfaces used here. `third_party/code_forge/PATCHES.md` records two local
+patches: the required `TextInputClient.onFocusReceived` method uses Flutter's
+default `false` behavior, and caret blinking starts and stops with the code
+input's focus. The vendored package retains its original
+assets, manifest and MIT license, copyright 2025 Athul A S; Flutter bundles its
+LICENSE through standard license collection. It stays outside the application's
+first-party lint scope and is compiled by tests and builds. The presentation
+adaptation retains FlClash's
+GPL-3.0 source notice. Native-only editor features and Clash-specific schema
+completion are not introduced. Each underlying editor instance owns its focus
+node. Focus controls only the code caret; the search and replace controls keep
+their `ElasticPress` drag and spring motion when the code input loses focus.
+The adapter does not gate the whole editor subtree with a focus-dependent
+`TickerMode`.
+
+All three editor pages follow FlClash `EditorView`'s unconditional pop
+interception: a clean document still disables route drag-back, so horizontal
+mouse selection cannot slide the page. The back action keeps the existing
+save-state check and explicitly permits the final pop.
+
+Popup submenu layout follows the existing unfold spring as well as its painted
+surface. The child content is still laid out at full height; only the space
+reported to the popup positioner grows and shrinks. This lets a menu near the
+screen bottom move gradually as a submenu opens and return smoothly when it
+closes, while menus with enough space keep their pinned corner.
+
+Library game menus use a nine-row visibility cap through `CommonPopupMenu`.
+`ContextMenuRegion` forwards that optional cap so card buttons, right-click
+menus and list rows share the same height, within the screen's available space.
+
+`CommonScrollBar` reserves a stable desktop content lane on the trailing side:
+the existing 8px track margin, 10px maximum thumb width and a 6px content gap.
+The lane is inside the scrollbar's frame and outside its viewport, so both
+`BaseScrollBehavior`'s automatic bars and explicit wrappers protect row content.
+Directionality places the lane beside the thumb in RTL layouts. Touch and
+hidden automatic bars keep their existing full-width content.
+
+An explicit wrapper without a controller owns a primary controller for its
+list, including on desktop; it suppresses the automatic bar for that same
+controller. Popup intrinsic-width measurements include the lane. Log table
+headers reserve the same width as their scrolling rows. The earlier DLC and
+Lua-analysis right-padding workarounds are removed so the lane is counted once.
+
+Full-page resource lists keep horizontal content padding inside their scroll
+view, as in FlClash `ResourcesView` and `ProfilesView`. Content-source density
+changes and shortcut-icon list spacing therefore do not move the scrollbar
+away from the page edge.
+
+## Desktop theme preview and transition
+
+The theme settings preview adapts FlClash's `MiniScreen` drawing and existing
+preview choices to FlSteamLua's desktop shell: window caption, left navigation,
+page toolbar, and simplified content blocks. Like the upstream sketch, the
+preview uses dots and short lines instead of visible labels or detailed icons.
+The upstream preview is phone-shaped, so the adapter keeps its color, surface
+and navigation-animation inputs while drawing a 16:10 desktop window.
+
+The window's theme shortcut reuses the pin button presentation through
+`WindowHeaderButton`. `ThemeCrossFade` retains the upstream frame-capture layer
+and adds an optional circular reveal from the pointer position. Keyboard
+activation uses the button center; reduced motion switches immediately. Theme
+changes elsewhere retain the existing fade.
+
+## File conversion workspace
+
+`conversion_page.dart` keeps the FlClash `ToolsView` grouped navigation and
+composes the existing `CommonScaffold`, `CommonCard`, `TonalButton`,
+`KeyedAnimatedList`, `CommonScrollBar` and `NullStatus` presentations. The pinned
+upstream has no file conversion workspace, so a feature-level adapter supplies
+one input queue, a compact output area and per-file results. File and folder
+selection are actions on that queue, not separate page modes. KS decoding remains
+in the bundled JavaScript source; the Dart adapter owns file selection and output.

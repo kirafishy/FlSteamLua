@@ -3,7 +3,7 @@
 // @provides lua
 // @description 扫码获取验证码后授权一天；验证码有效期为 20 分钟。授权票据由本内容源独立保存。
 // @author FlSteamLua
-// @version 1.0.0
+// @version 1.0.2
 // @homepage https://key.steamofl.com
 // @param appid type=number label="AppID" required=true
 
@@ -237,7 +237,116 @@ async function ksContent(ctx, packed, url) {
         dataBase64: ksBase64(packed.subarray(17)),
         aadBase64: ksBase64(ksUtf8("KSL5\u0003\u0000KSL5-AAD\u0000" + binding))
     });
-    return new TextDecoder("utf-8", { fatal: true }).decode(ksBytes(decoded));
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(ksBytes(decoded));
+}
+
+// Lua argument envelopes use a separate key and AAD from verification links.
+var KS_LUA_KEY = "655038a0a78d796f3f5e15e9cbe045e8031cc78dd70f5476ebd618c6212c2b90";
+var KS_LUA_AAD_PREFIX = "KSL4-KS|";
+
+async function ksLuaValue(ctx, value, kind) {
+    try {
+        var encoded = value.slice(6);
+        if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded) ||
+            encoded.replace(/=+$/, "").length % 4 === 1 ||
+            (encoded.indexOf("=") >= 0 && encoded.length % 4 !== 0)) throw new Error();
+        var packed = ksBytes(encoded);
+        if (packed.length <= 28) throw new Error();
+        var decoded = await ctx.crypto.decryptChaCha20Poly1305({
+            keyHex: KS_LUA_KEY,
+            nonceHex: ksHex(packed.subarray(0, 12)),
+            dataBase64: ksBase64(packed.subarray(12)),
+            aadBase64: ksBase64(ksUtf8(KS_LUA_AAD_PREFIX + kind))
+        });
+        var plain = new TextDecoder("utf-8", { fatal: true }).decode(ksBytes(decoded));
+        if (kind === "APPID") {
+            if (!/^[a-fA-F0-9]{64}$/.test(plain)) throw new Error();
+        } else {
+            if (!/^\d+$/.test(plain)) throw new Error();
+            var integer = plain.replace(/^0+/, "") || "0";
+            if (integer.length > 20 || (integer.length === 20 && integer > "18446744073709551615")) throw new Error();
+        }
+        return plain;
+    } catch (_) {
+        throw ksFault(ctx, "invalid_response", "KeySteam Lua 参数解密或校验失败，请重新下载", "KeySteam Lua parameter decryption or validation failed; download it again");
+    }
+}
+
+// Scan literals without evaluating Lua. Comments and non-argument strings must
+// never be rewritten, even when they contain a complete-looking encrypted call.
+function ksLuaTokens(content) {
+    var tokens = [], at = 0;
+    while (at < content.length) {
+        var start = at, ch = content[at];
+        if (/\s/.test(ch)) { at++; continue; }
+        var comment = content.slice(at, at + 2) === "--";
+        if (comment) at += 2;
+        var long = /^\[(=*)\[/.exec(content.slice(at));
+        if (long) {
+            var end = content.indexOf("]" + long[1] + "]", at + long[0].length);
+            at = end < 0 ? content.length : end + long[0].length;
+            if (!comment) tokens.push({ type: "string", start: start, end: at, raw: content.slice(start, at) });
+            continue;
+        }
+        if (comment) {
+            while (at < content.length && content[at] !== "\r" && content[at] !== "\n") at++;
+            continue;
+        }
+        if (ch === '"' || ch === "'") {
+            at++;
+            while (at < content.length) {
+                if (content[at] === "\\") { at += 2; continue; }
+                if (content[at++] === ch) break;
+            }
+            tokens.push({ type: "string", start: start, end: at, raw: content.slice(start, at) });
+            continue;
+        }
+        var word = /^(?:[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+)/.exec(content.slice(at));
+        at += word ? word[0].length : 1;
+        tokens.push({ type: "code", start: start, end: at, raw: content.slice(start, at) });
+    }
+    return tokens;
+}
+
+function ksLuaString(raw) {
+    var long = /^\[(=*)\[/.exec(raw);
+    if (long) return raw.slice(long[0].length, -long[0].length).replace(/^(?:\r\n|\n|\r)/, "");
+    return raw.slice(1, -1).replace(/\\(x[0-9a-fA-F]{2}|[0-9]{1,3}|z\s*|\r\n|[\s\S])/g, function (_, escaped) {
+        if (escaped[0] === "x") return String.fromCharCode(parseInt(escaped.slice(1), 16));
+        if (/^[0-9]/.test(escaped)) return String.fromCharCode(parseInt(escaped, 10));
+        if (escaped[0] === "z") return "";
+        var escapes = { a: "\x07", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\r\n": "\n", "\r": "\n" };
+        return Object.prototype.hasOwnProperty.call(escapes, escaped) ? escapes[escaped] : escaped;
+    });
+}
+
+async function ksNormalizeLua(ctx, content) {
+    if (content.indexOf("shiki") < 0 && content.indexOf("\\") < 0) return content;
+    var tokens = ksLuaTokens(content), replacements = [];
+    for (var i = 0; i < tokens.length; i++) {
+        var name = tokens[i].raw.toLowerCase();
+        if (tokens[i].type !== "code" || (name !== "addappid" && name !== "addtoken")) continue;
+        if (i > 0 && /^(?:\.|:|function)$/.test(tokens[i - 1].raw)) continue;
+        var depot = name === "addappid", argument = i + (depot ? 6 : 4);
+        if (!tokens[argument] || tokens[i + 1].raw !== "(" || !/^\d+$/.test(tokens[i + 2].raw) || tokens[i + 3].raw !== ",") continue;
+        if (depot && (!/^\d+$/.test(tokens[i + 4].raw) || tokens[i + 5].raw !== ",")) continue;
+        var token = tokens[argument];
+        if (token.type !== "string") continue;
+        var value = ksLuaString(token.raw);
+        if (!value.startsWith("shiki~")) continue;
+        if (!tokens[argument + 1] || !/^[),]$/.test(tokens[argument + 1].raw)) {
+            throw ksFault(ctx, "invalid_response", "KeySteam Lua 加密参数格式无效", "KeySteam Lua encrypted parameter has an invalid format");
+        }
+        var plain = await ksLuaValue(ctx, value, depot ? "APPID" : "TOKEN");
+        var quote = token.raw[0] === "'" ? "'" : '"';
+        replacements.push({ start: token.start, end: token.end, value: quote + plain + quote });
+    }
+    // Do not return partially converted content when any authentication fails.
+    for (var r = replacements.length - 1; r >= 0; r--) {
+        var replacement = replacements[r];
+        content = content.slice(0, replacement.start) + replacement.value + content.slice(replacement.end);
+    }
+    return content;
 }
 
 async function download(ctx) {
@@ -269,10 +378,34 @@ async function download(ctx) {
         if (!content.trim() || !/\baddappid\s*\(/.test(content)) {
             throw ksFault(ctx, "invalid_response", "KeySteam 返回的内容不是有效 Lua", "KeySteam returned invalid Lua content");
         }
+        content = await ksNormalizeLua(ctx, content);
         return { filename: appid + ".lua", capability: "lua", content: content, encoding: "text", contentType: "text/plain; charset=utf-8" };
     } catch (error) {
         var failure = ksFailure(error);
         if (error.errorKind === "invalid_key") failure.session = { machineId: await ksMachineId(ctx) };
         return failure;
+    }
+}
+
+// Local conversion reuses the source codec without authorization or HTTP.
+async function convert(ctx) {
+    try {
+        var content = ctx.input && ctx.input.content;
+        if (typeof content !== "string" || !content.trim() || content.indexOf("\u0000") >= 0) {
+            throw ksFault(ctx, "invalid_content", "请选择包含 Lua 指令的 KS 或 Lua 文本文件", "Choose a KS or Lua text file containing Lua declarations");
+        }
+        var tokens = ksLuaTokens(content), hasAppId = false;
+        for (var i = 0; i + 3 < tokens.length; i++) {
+            if (tokens[i].type === "code" && tokens[i].raw.toLowerCase() === "addappid" &&
+                (i === 0 || !/^(?:\.|:|function)$/.test(tokens[i - 1].raw)) &&
+                tokens[i + 1].raw === "(" && /^\d+$/.test(tokens[i + 2].raw) && /^[),]$/.test(tokens[i + 3].raw)) {
+                hasAppId = true;
+                break;
+            }
+        }
+        if (!hasAppId) throw ksFault(ctx, "invalid_content", "文件中没有可转换的 Lua 指令", "The file contains no convertible Lua declarations");
+        return { content: await ksNormalizeLua(ctx, content) };
+    } catch (error) {
+        return ksFailure(error);
     }
 }

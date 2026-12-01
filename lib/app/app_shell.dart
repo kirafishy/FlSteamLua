@@ -632,7 +632,6 @@ class _AppShellState extends State<AppShell> {
     String? initialLuaSourceId,
     bool resolveStoreDetails = true,
   }) async {
-    StoreGameDetails? details;
     if (resolveStoreDetails) {
       late final StoreGameDetails resolvedDetails;
       try {
@@ -641,7 +640,6 @@ class _AppShellState extends State<AppShell> {
         if (mounted) ui.showAppError(context, error);
         return;
       }
-      details = resolvedDetails;
       if (!mounted) return;
       if (resolvedDetails.isDlc) {
         final parent = resolvedDetails.parentGame;
@@ -668,12 +666,6 @@ class _AppShellState extends State<AppShell> {
       appId: game.appId,
       gameName: game.name,
       initialLuaSourceId: initialLuaSourceId,
-      dlcOptions: [
-        for (final id in details?.dlcIds ?? const <int>[])
-          ContentImportDlcOption(appId: id, name: 'DLC $id'),
-      ],
-      storeDlcIdsKnown: details != null,
-      store: services.store,
     );
     if (result != null &&
         result.written.isNotEmpty &&

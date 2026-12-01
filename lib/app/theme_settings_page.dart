@@ -196,6 +196,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             colorScheme: preview.colorScheme,
             floatingBar: floating,
             liquidGlass: liquidGlass,
+            sidebarBlur: settings.sidebarBlur,
             tabAnimation: settings.tabAnimation == 'slide'
                 ? ui.MiniTabAnimation.slide
                 : ui.MiniTabAnimation.fade,
@@ -751,11 +752,13 @@ class _ThemeLivePreview extends StatefulWidget {
     required this.colorScheme,
     required this.floatingBar,
     required this.liquidGlass,
+    required this.sidebarBlur,
     required this.tabAnimation,
   });
   final ColorScheme colorScheme;
   final bool floatingBar;
   final bool liquidGlass;
+  final bool sidebarBlur;
   final ui.MiniTabAnimation tabAnimation;
   @override
   State<_ThemeLivePreview> createState() => _ThemeLivePreviewState();
@@ -763,7 +766,7 @@ class _ThemeLivePreview extends StatefulWidget {
 
 class _ThemeLivePreviewState extends State<_ThemeLivePreview>
     with SingleTickerProviderStateMixin {
-  static const double _phoneWidth = 168;
+  static const double _desktopWidth = 560;
   static const _duration = Duration(milliseconds: 300);
   late final AnimationController _slide = AnimationController(
     vsync: this,
@@ -813,21 +816,21 @@ class _ThemeLivePreviewState extends State<_ThemeLivePreview>
 
   @override
   Widget build(BuildContext context) {
-    final corner = ui.AppCorner.fit(_phoneWidth);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(vertical: 24),
+      padding: const EdgeInsets.all(24),
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: context.raisedSurfaceLevel.colorOf(context.colorScheme),
         shape: ui.AppShape.xxl,
       ),
-      child: SizedBox(
-        width: _phoneWidth,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _desktopWidth),
         child: AspectRatio(
-          aspectRatio: 9 / 17,
+          key: const ValueKey('theme-preview-desktop'),
+          aspectRatio: ui.MiniScreen.aspectRatio,
           child: ClipRSuperellipse(
-            borderRadius: ui.AppRadius.all(corner),
+            borderRadius: ui.AppRadius.sm,
             child: TweenAnimationBuilder<ColorScheme>(
               tween: _SchemeTween(end: widget.colorScheme),
               duration: context.motionDuration(_duration),
@@ -840,6 +843,7 @@ class _ThemeLivePreviewState extends State<_ThemeLivePreview>
                     colorScheme: colorScheme,
                     floatingBar: widget.floatingBar,
                     liquidGlass: widget.liquidGlass,
+                    sidebarBlur: widget.sidebarBlur,
                     selected: _selected,
                     previous: _previous,
                     progress: _previous == null ? 1 : _slideCurve.value,
@@ -1171,13 +1175,13 @@ class _CustomColorPreview extends StatelessWidget {
               ExcludeSemantics(
                 child: SizedBox(
                   width: 72,
-                  height: 96,
+                  height: 45,
                   child: ClipRRect(
-                    borderRadius: ui.AppRadius.md,
+                    borderRadius: ui.AppRadius.sm,
                     child: FittedBox(
                       child: SizedBox(
-                        width: 96,
-                        height: 128,
+                        width: 640,
+                        height: 400,
                         child: ui.MiniScreen(
                           colorScheme: ui.seededColorScheme(
                             seedColor: color,

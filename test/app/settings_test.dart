@@ -20,6 +20,7 @@ import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -112,6 +113,7 @@ void main() {
 
   tearDown(() async {
     if (services is _UpdateServices) await services.preferences.shutdown();
+    await services.applicationLog.close();
     services.dispose();
     await directory.delete(recursive: true);
   });
@@ -524,6 +526,48 @@ void main() {
     }
   });
 
+  testWidgets('theme preview uses desktop proportions and left navigation', (
+    tester,
+  ) async {
+    await renderTheme(tester);
+    final desktop = find.byKey(const ValueKey('theme-preview-desktop'));
+    final bounds = tester.getRect(desktop);
+    expect(bounds.width / bounds.height, closeTo(16 / 10, .001));
+    expect(bounds.width, lessThanOrEqualTo(560));
+
+    final dashboard = find.byKey(const ValueKey('theme-preview-destination-0'));
+    final library = find.byKey(const ValueKey('theme-preview-destination-1'));
+    final cloud = find.byKey(const ValueKey('theme-preview-destination-2'));
+    expect(tester.getCenter(library).dx, tester.getCenter(dashboard).dx);
+    expect(tester.getCenter(cloud).dx, tester.getCenter(dashboard).dx);
+    expect(
+      tester.getCenter(library).dy,
+      greaterThan(tester.getCenter(dashboard).dy),
+    );
+    expect(
+      tester.getCenter(cloud).dy,
+      greaterThan(tester.getCenter(library).dy),
+    );
+    expect(
+      tester.getCenter(library).dx,
+      lessThan(bounds.left + bounds.width / 4),
+    );
+    await tester.tap(library);
+    await tester.pumpAndSettle();
+    final interactiveScreen = tester.widget<ui.MiniScreen>(
+      find.descendant(of: desktop, matching: find.byType(ui.MiniScreen)),
+    );
+    expect(interactiveScreen.selected, 1);
+    expect(interactiveScreen.previous, isNull);
+
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+    await tester.pumpAndSettle();
+    final narrow = tester.getRect(desktop);
+    expect(narrow.width / narrow.height, closeTo(16 / 10, .001));
+    expect(narrow.width, lessThan(bounds.width));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('theme editors use FlClash sheets instead of native dialogs', (
     tester,
   ) async {
@@ -625,6 +669,8 @@ void main() {
   testWidgets('About keeps a fixed repository with a selectable update host', (
     tester,
   ) async {
+    // Create the platform asset future in the real async zone.
+    await tester.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
     await render(tester);
     await reveal(tester, find.byKey(const ValueKey('about-settings')));
     await tester.tap(find.byKey(const ValueKey('about-settings')));
@@ -644,7 +690,13 @@ void main() {
     expect(find.byKey(const ValueKey('app-changelog')), findsNothing);
     expect(services.settings.releaseRepository, appGiteeRepository);
     expect(find.byKey(const ValueKey('app-update-source')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('view-changelog-history')));
+    // Settle the asset future after About has subscribed to it. pumpAndSettle
+    // only drains fake frame time, not the platform asset callback's zone.
+    await tester.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
+    await tester.pump();
+    final history = find.byKey(const ValueKey('view-changelog-history'));
+    expect(tester.widget<ui.ListItem<void>>(history).onTap, isNotNull);
+    await tester.tap(history);
     await tester.pumpAndSettle();
     expect(find.byType(ChangelogHistorySheet), findsOneWidget);
   });

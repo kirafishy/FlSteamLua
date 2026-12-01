@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/tools/steam_extraction_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
+import 'package:fl_steam_lua/features/tools/conversion_page.dart';
 import 'package:fl_steam_lua/features/tools/shortcut_icon_page.dart';
 import 'package:fl_steam_lua/features/tools/custom_status_sheet.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
@@ -85,6 +86,21 @@ void main() {
       expect(find.text('Authorization'), findsOneWidget);
       expect(find.text('Denuvo authorization'), findsOneWidget);
       expect(find.text('Denuvo ticket extraction'), findsOneWidget);
+      expect(find.text('KS to Lua'), findsOneWidget);
+      expect(find.text(localizationsFor('en').convertAFolder), findsNothing);
+      expect(
+        find.text(
+          localizationsFor(
+            'en',
+          ).convertLuaVdfAndAcfFilesToASeparateOutputFolder,
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('KS to Lua'));
+      await tester.pumpAndSettle();
+      expect(find.byType(KsLuaConverterPage), findsOneWidget);
+      Navigator.of(tester.element(find.byType(KsLuaConverterPage))).pop();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Custom status'));
       await tester.tap(find.text('Custom status'));
       await tester.pumpAndSettle();

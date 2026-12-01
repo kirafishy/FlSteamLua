@@ -4,6 +4,10 @@ import 'package:flutter/services.dart';
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
+import '../content_sources/lua_import_summary.dart';
+import '../content_sources/lua_structure_page.dart';
+import '../editor/editor_development_guide.dart';
+import '../steam_protocol/steam_dlc_catalog.dart';
 import 'library_service.dart';
 import 'file_recovery_sheet.dart';
 import 'manifest_validation_feedback.dart';
@@ -15,19 +19,20 @@ class LuaEditorPage extends StatefulWidget {
     required this.library,
     required this.game,
     this.tasks,
+    this.catalogService,
   });
 
   final LibraryService library;
   final GameEntry game;
   final TaskCenter? tasks;
+  final SteamDlcCatalogService? catalogService;
 
   @override
   State<LuaEditorPage> createState() => _LuaEditorPageState();
 }
 
 class _LuaEditorPageState extends State<LuaEditorPage> {
-  final _editor = TextEditingController();
-  final _focus = FocusNode();
+  final _editor = ui.CodeEditorController();
   String _saved = '';
   String? _error;
   bool _loading = true;
@@ -149,11 +154,8 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
     final selection = _editor.selection;
     final start = selection.isValid ? selection.start : _editor.text.length;
     final end = selection.isValid ? selection.end : start;
-    _editor.value = TextEditingValue(
-      text: _editor.text.replaceRange(start, end, text),
-      selection: TextSelection.collapsed(offset: start + text.length),
-    );
-    _focus.requestFocus();
+    _editor.replaceRange(start, end, text);
+    _editor.requestFocus();
   }
 
   void _setPins(bool enabled) {
@@ -169,7 +171,7 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
         return '${match[1]}${enabled ? '' : '-- '}${match[3]}';
       },
     );
-    _editor.text = text;
+    _editor.replaceRange(0, _editor.text.length, text);
     ui.showAppFeedback(
       context,
       context.l10n.manifestPinsSaveToApply(
@@ -179,16 +181,26 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
     );
   }
 
+  Future<void> _inspect() => showLuaStructureSheet(
+    context,
+    summary: LuaImportSummary.parse(
+      source: _editor.text,
+      targetAppId: widget.game.appId,
+      storeDlcIds: const [],
+    ),
+    catalogService: widget.catalogService,
+  );
+
   @override
   void dispose() {
     _editor.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: (!_dirty && !_saving) || _allowPop,
+    // Like FlClash's editor, keep drag-back disabled during text selection.
+    canPop: _allowPop,
     onPopInvokedWithResult: (didPop, result) {
       if (!didPop) _close();
     },
@@ -202,6 +214,18 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
             '${context.l10n.editLua} · ${widget.game.name}${_dirty ? ' *' : ''}',
         backAction: _close,
         actions: [
+          ui.DashboardIconButton(
+            key: const ValueKey('lua-editor-inspect'),
+            tooltip: context.l10n.contentImportLuaStructure,
+            glyph: ui.AppGlyphs.info,
+            onPressed: _loading || _saving || !_loaded ? null : _inspect,
+          ),
+          ui.DashboardIconButton(
+            key: const ValueKey('lua-editor-search'),
+            tooltip: context.l10n.search,
+            glyph: ui.AppGlyphs.search,
+            onPressed: _loading || _saving || !_loaded ? null : _editor.search,
+          ),
           ui.DashboardIconButton(
             key: const ValueKey('lua-editor-backups'),
             glyph: ui.AppGlyphs.undo,
@@ -223,9 +247,23 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
             ),
             popupBuilder: (_) => ui.CommonPopupMenu(
               items: [
+                ..._editor.menuItems(
+                  context,
+                  enabled: !_loading && !_saving && _loaded,
+                ),
+                ui.CommonPopupMenuItem(
+                  glyph: ui.AppGlyphs.info,
+                  label: context.l10n.editorDevelopmentGuide,
+                  section: const ui.CommonPopupMenuSection(),
+                  onPressed: () => showEditorDevelopmentGuide(
+                    context,
+                    kind: EditorGuideKind.lua,
+                  ),
+                ),
                 ui.CommonPopupMenuItem(
                   glyph: ui.AppGlyphs.code,
                   label: 'addappid(AppID)',
+                  section: const ui.CommonPopupMenuSection(),
                   onPressed: _loading || _saving
                       ? null
                       : () => _insert('addappid(${widget.game.appId})\n'),
@@ -282,75 +320,68 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
           ),
           icon: const ui.GlyphIcon(ui.AppGlyphs.check, size: 20),
         ),
-        body: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            24,
-            ui.pageContentTopInset,
-            24,
-            24,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SelectableText(
-                'AppID ${widget.game.appId} · ${widget.game.luaPath}',
-              ),
-              const SizedBox(height: 16),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ui.CommonCard(
-                    isError: true,
-                    inert: true,
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
-                      children: [
-                        Expanded(child: SelectableText(_error!)),
-                        TextButton(
-                          onPressed: _load,
-                          child: Text(context.l10n.reload),
-                        ),
-                      ],
-                    ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageContentTopInset,
+                  16,
+                  8,
+                ),
+                child: ui.CommonCard(
+                  isError: true,
+                  inert: true,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Expanded(child: SelectableText(_error!)),
+                      TextButton(
+                        onPressed: _saving ? null : _load,
+                        child: Text(context.l10n.reload),
+                      ),
+                    ],
                   ),
                 ),
-              Expanded(
-                child: _loading
-                    ? const Center(child: ui.CommonCircleLoading.page())
-                    : ui.FilledInputTheme(
-                        borderRadius: ui.AppRadius.lg,
-                        child: TextField(
-                          key: const Key('lua-editor-content'),
-                          controller: _editor,
-                          focusNode: _focus,
-                          expands: true,
-                          minLines: null,
-                          maxLines: null,
-                          textAlignVertical: TextAlignVertical.top,
-                          readOnly: _saving,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          style: const TextStyle(
-                            fontFamily: 'Consolas',
-                            fontSize: 13,
-                            height: 1.6,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: '-- Lua',
-                            contentPadding: EdgeInsets.all(16),
-                          ),
-                        ),
-                      ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                context.l10n.ctrlSToSaveOriginalBackedUpBeforeSavingLines(
-                  (_editor.text.split('\n').length).toString(),
-                ),
-                style: Theme.of(context).textTheme.bodySmall,
+            Expanded(
+              child: _loading
+                  ? const Center(child: ui.CommonCircleLoading.page())
+                  : ui.CommonCodeEditor(
+                      key: const ValueKey('lua-editor-content'),
+                      controller: _editor,
+                      language: ui.CodeEditorLanguage.lua,
+                      readOnly: _saving || !_loaded,
+                      topInset: _error == null ? ui.pageContentTopInset : 8,
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'AppID ${widget.game.appId} · ${widget.game.luaPath}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.AppTextStyle.caption1.of(context),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(
+                    context.l10n.editorStatus(
+                      _editor.line,
+                      _editor.column,
+                      _editor.lineCount,
+                    ),
+                    style: ui.AppTextStyle.caption1.of(context),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),

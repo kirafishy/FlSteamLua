@@ -1,6 +1,7 @@
 // Adapted from FlClash at 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
-// Changed: Flutter Material imports and explicit reduced-motion setting.
+// Changed: Flutter Material imports, reduced motion and a pointer-origin reveal.
 // SPDX-License-Identifier: GPL-3.0-only
+import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
 
 import 'package:flutter/rendering.dart';
@@ -22,12 +23,24 @@ class ThemeCrossFade extends StatefulWidget {
   final bool reduceMotion;
   final Widget child;
 
+  /// Reveals the updated theme outward from a global pointer position.
+  /// Completes after the setting is saved and its visual transition finishes.
+  static Future<void> revealFrom(
+    BuildContext context, {
+    required Offset origin,
+    required Future<void> Function() change,
+  }) {
+    final state = context.findAncestorStateOfType<_ThemeCrossFadeState>();
+    return state == null ? change() : state._revealFrom(origin, change);
+  }
+
   @override
   State<ThemeCrossFade> createState() => _ThemeCrossFadeState();
 }
 
 class _ThemeCrossFadeState extends State<ThemeCrossFade>
     with SingleTickerProviderStateMixin {
+  static const _revealDuration = Duration(milliseconds: 450);
   late final _controller = AnimationController(
     vsync: this,
     duration: widget.duration,
@@ -36,6 +49,30 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   ThemeData? _theme;
   ui.Image? _snapshot;
   Size? _snapshotSize;
+  Offset? _pendingOrigin;
+  Offset? _origin;
+  TickerFuture? _transition;
+
+  Future<void> _revealFrom(
+    Offset origin,
+    Future<void> Function() change,
+  ) async {
+    _pendingOrigin = origin;
+    try {
+      await change();
+      // Settings are persisted asynchronously. Let their rebuild consume the
+      // origin before clearing an unchanged request or awaiting the animation.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      try {
+        await _transition?.orCancel;
+      } on TickerCanceled {
+        // A new theme, reduced motion or disposal replaces the current frame.
+      }
+    } finally {
+      _pendingOrigin = null;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -55,7 +92,7 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   @override
   void didUpdateWidget(covariant ThemeCrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _controller.duration = widget.duration;
+    _controller.duration = _origin == null ? widget.duration : _revealDuration;
     if (widget.reduceMotion && !oldWidget.reduceMotion) {
       _controller.stop();
       _drop();
@@ -63,6 +100,8 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   }
 
   void _capture() {
+    final origin = _pendingOrigin;
+    _pendingOrigin = null;
     if (reduceMotionOf(context, requested: widget.reduceMotion)) {
       return;
     }
@@ -84,7 +123,9 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     _snapshot?.dispose();
     _snapshot = image;
     _snapshotSize = fade.size;
-    _controller.forward(from: 0);
+    _origin = origin == null ? null : fade.globalToLocal(origin);
+    _controller.duration = _origin == null ? widget.duration : _revealDuration;
+    _transition = _controller.forward(from: 0);
   }
 
   void _handleStatus(AnimationStatus status) {
@@ -97,6 +138,7 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     _snapshot?.dispose();
     _snapshot = null;
     _snapshotSize = null;
+    _origin = null;
   }
 
   @override
@@ -112,6 +154,7 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
       key: _fadeKey,
       snapshot: _snapshot,
       snapshotSize: _snapshotSize,
+      origin: _origin,
       progress: _controller,
       child: RepaintBoundary(child: widget.child),
     );
@@ -123,17 +166,19 @@ class _ThemeCrossFadeLayer extends SingleChildRenderObjectWidget {
     super.key,
     required this.snapshot,
     required this.snapshotSize,
+    required this.origin,
     required this.progress,
     super.child,
   });
 
   final ui.Image? snapshot;
   final Size? snapshotSize;
+  final Offset? origin;
   final Animation<double> progress;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderThemeCrossFade(snapshot, snapshotSize, progress);
+      _RenderThemeCrossFade(snapshot, snapshotSize, origin, progress);
 
   @override
   void updateRenderObject(
@@ -143,12 +188,18 @@ class _ThemeCrossFadeLayer extends SingleChildRenderObjectWidget {
     renderObject
       ..snapshot = snapshot
       ..snapshotSize = snapshotSize
+      ..origin = origin
       ..progress = progress;
   }
 }
 
 class _RenderThemeCrossFade extends RenderProxyBox {
-  _RenderThemeCrossFade(this._snapshot, this._snapshotSize, this._progress);
+  _RenderThemeCrossFade(
+    this._snapshot,
+    this._snapshotSize,
+    this._origin,
+    this._progress,
+  );
 
   @override
   bool get isRepaintBoundary => true;
@@ -167,6 +218,14 @@ class _RenderThemeCrossFade extends RenderProxyBox {
 
   set snapshotSize(Size? value) {
     _snapshotSize = value;
+  }
+
+  Offset? _origin;
+
+  set origin(Offset? value) {
+    if (_origin == value) return;
+    _origin = value;
+    markNeedsPaint();
   }
 
   Animation<double> _progress;
@@ -216,6 +275,33 @@ class _RenderThemeCrossFade extends RenderProxyBox {
       return;
     }
     final rect = offset & size;
+    final origin = _origin;
+    if (origin != null) {
+      final dx = math.max(origin.dx.abs(), (size.width - origin.dx).abs());
+      final dy = math.max(origin.dy.abs(), (size.height - origin.dy).abs());
+      final radius =
+          math.sqrt(dx * dx + dy * dy) *
+          Curves.easeOutCubic.transform(_progress.value);
+      final outside = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(rect)
+        ..addOval(Rect.fromCircle(center: offset + origin, radius: radius));
+      // The new frame is already below. Replace only the area outside the
+      // growing circle with the old frame, including its original alpha.
+      context.canvas
+        ..save()
+        ..clipPath(outside)
+        ..drawImageRect(
+          image,
+          Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+          rect,
+          Paint()
+            ..blendMode = BlendMode.src
+            ..filterQuality = FilterQuality.low,
+        )
+        ..restore();
+      return;
+    }
     final fade = Color.fromRGBO(0, 0, 0, weight);
     // dstOut then plus mixes premultiplied pixels, so a translucent window
     // keeps its opacity through the fade where srcOver would raise it.

@@ -24,6 +24,7 @@ import 'goo.dart';
 import 'liquid_glass.dart';
 import 'elastic_press.dart' show ElasticPress, ElasticPressHandle;
 import 'text.dart';
+import 'scroll.dart';
 
 typedef PopupAnchorResolver = Rect? Function();
 
@@ -1988,7 +1989,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
       );
     }();
     return SizedBox(
-      width: _lazyWidthOf(context, items),
+      width: _lazyWidthOf(context, items) + CommonScrollBar.gutterOf(context),
       height: height,
       child: ListView.builder(
         controller: controller,
@@ -2076,7 +2077,9 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
               : 0,
           itemHeight: placed ? itemBox.size.height : 0,
           cardWidth: placed
-              ? itemBox.size.width + 2 * _cardInset
+              ? itemBox.size.width +
+                    2 * _cardInset +
+                    CommonScrollBar.gutterOf(itemContext)
               : _menuMinWidth,
         ),
       );
@@ -2812,7 +2815,7 @@ class _RenderPopupMenuCard extends RenderProxyBox {
       return;
     }
     _grow = value;
-    markNeedsPaint();
+    markNeedsLayout();
   }
 
   ({double top, double height})? _origin;
@@ -2821,7 +2824,7 @@ class _RenderPopupMenuCard extends RenderProxyBox {
       return;
     }
     _origin = value;
-    markNeedsPaint();
+    markNeedsLayout();
   }
 
   List<BoxShadow> _shadows;
@@ -2884,8 +2887,36 @@ class _RenderPopupMenuCard extends RenderProxyBox {
   @override
   bool get alwaysNeedsCompositing => _glass != null;
 
+  Size _layoutSize(Size contentSize, BoxConstraints constraints) {
+    final origin = _origin;
+    if (origin == null) return contentSize;
+    // The content keeps its full layout while the enclosing popup follows
+    // the unfolding surface, including when the screen edge moves it up.
+    return constraints.constrain(
+      Size(
+        contentSize.width,
+        math.max(
+          0,
+          lerpDouble(origin.top + origin.height, contentSize.height, _grow)!,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _layoutSize(super.computeDryLayout(constraints), constraints);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    size = _layoutSize(size, constraints);
+  }
+
+  Rect get _contentBounds => Offset.zero & (child?.size ?? size);
+
   Rect get _rect {
-    final bounds = Offset.zero & size;
+    final bounds = _contentBounds;
     final origin = _origin;
     if (origin == null) {
       return bounds;
@@ -2893,7 +2924,7 @@ class _RenderPopupMenuCard extends RenderProxyBox {
     final item = Rect.fromLTRB(
       _cardInset,
       origin.top,
-      size.width - _cardInset,
+      bounds.width - _cardInset,
       origin.top + origin.height,
     );
     return Rect.lerp(item, bounds, _grow)!;
@@ -2953,7 +2984,7 @@ class _RenderPopupMenuCard extends RenderProxyBox {
         shape: LiquidGlassCorners.circular(radius),
         style: glass,
         shadows: _shadows,
-        hold: (Offset.zero & size).shift(offset),
+        hold: _contentBounds.shift(offset),
         rim: _rim,
       );
       _rim?.paintLine(context.canvas, rect.shift(offset), radius);
@@ -2961,7 +2992,7 @@ class _RenderPopupMenuCard extends RenderProxyBox {
     _clip.layer = context.pushClipPath(
       needsCompositing,
       offset,
-      Offset.zero & size,
+      _contentBounds,
       shape,
       (context, offset) {
         context.paintChild(child, offset);

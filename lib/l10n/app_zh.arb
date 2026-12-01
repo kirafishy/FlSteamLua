@@ -17,9 +17,27 @@
   "shortcutIconMissing": "图标缺失",
   "shortcutIconInvalid": "图标无效",
   "shortcutIconSummary": "待修复 {count} 项 · 已跳过 {skipped} 项",
-  "@shortcutIconSummary": {"placeholders":{"count":{"type":"String"},"skipped":{"type":"String"}}},
+  "@shortcutIconSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "skipped": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutIconComplete": "已修复 {count} 项，失败 {failed} 项",
-  "@shortcutIconComplete": {"placeholders":{"count":{"type":"String"},"failed":{"type":"String"}}},
+  "@shortcutIconComplete": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutIconRefreshFailed": "图标已写入，但刷新系统图标缓存失败",
   "customStatusTitle": "自定义状态",
   "customStatusDescription": "在 Steam 好友列表显示自定义游戏状态",
@@ -70,9 +88,21 @@
   "captionStatusChecking": "正在检查组件",
   "captionStatusReadFailed": "组件状态读取失败",
   "captionKernelDetails": "内核：{status}",
-  "@captionKernelDetails": {"placeholders": {"status": {"type": "String"}}},
+  "@captionKernelDetails": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "captionCloudDetails": "云存档插件：{status}",
-  "@captionCloudDetails": {"placeholders": {"status": {"type": "String"}}},
+  "@captionCloudDetails": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "v38Configuration": "V38 补丁配置",
   "v38ConfigurationFile": "配置文件",
   "v38UseCurrentAccount": "一键写入当前 Steam 账号",
@@ -99,9 +129,39 @@
   "cloudCacheResetPathChanged": "运行目录已更改，请重新确认缓存重置。",
   "cloudCacheResetLinkedPath": "缓存路径包含链接，无法重置。",
   "cloudCacheResetStorageOverlap": "缓存目录与存储文件夹重叠，无法重置。",
-  "@cloudCleanupScanSummary": {"placeholders": {"games": {"type": "int"}, "affected": {"type": "int"}, "count": {"type": "int"}}},
-  "@cloudCleanupGameFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
-  "@cloudCleanupSuspectFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "@cloudCleanupScanSummary": {
+    "placeholders": {
+      "games": {
+        "type": "int"
+      },
+      "affected": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudCleanupGameFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupSuspectFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "@@locale": "zh",
   "languageName": "中文",
   "quickStartBrand": "FlSteamLua",
@@ -556,24 +616,40 @@
   "kernelBackupRetention": "备份保留数量",
   "kernelBackupKeepCount": "保留最近 {count} 份",
   "@kernelBackupKeepCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupRetentionDescription": "操作成功后清理超额备份。失败或中断操作的备份额外保留，需手动删除。",
   "kernelBackupRetentionSaved": "保留数量已保存，下次内核操作成功后清理超额备份。",
   "kernelBackupPrune": "清理超额备份",
   "kernelBackupPruneConfirmation": "保留最近 {count} 份普通备份，并删除更早的备份？受保护的恢复备份会继续保留。",
   "@kernelBackupPruneConfirmation": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupPruned": "已清理 {count} 份超额备份。",
   "@kernelBackupPruned": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupDeleteConfirmation": "永久删除这份备份？删除后将无法使用它恢复。",
   "kernelBackupProtected": "受保护的恢复备份",
   "kernelBackupCleanupFailed": "内核操作已完成，但旧备份清理失败：{error}",
   "@kernelBackupCleanupFailed": {
-    "placeholders": { "error": { "type": "String" } }
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
   },
   "aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling": "切换或卸载前会自动保存可恢复的快照。",
   "restoreKernelBackup": "恢复内核备份",
@@ -1122,7 +1198,9 @@
   "cloudPluginUpdateNotification": "云存档插件 {version} 可更新",
   "@cloudPluginUpdateNotification": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "everyHour": "每小时",
@@ -1342,7 +1420,7 @@
   "tools": "工具中心",
   "openToolsAsNeededOrStartFromAGameSDetailPage": "按需打开工具，游戏相关操作也可以从游戏详情进入。",
   "filesAndManifests": "文件与清单",
-  "convertLuaVdfAndAcfFilesToASeparateOutputFolder": "单个或多个 Lua、VDF、ACF 文件，转换到独立输出目录",
+  "convertLuaVdfAndAcfFilesToASeparateOutputFolder": "转换 Lua、VDF、ACF 文件或文件夹",
   "convertAFolder": "批量转换目录",
   "processAllSupportedFilesInAFolder": "处理目录中的全部可转换文件",
   "manifestMonitoring": "清单请求监听",
@@ -1407,8 +1485,12 @@
   "contentImportDlcSelectionSummary": "已选 {selected}/{total} 项",
   "@contentImportDlcSelectionSummary": {
     "placeholders": {
-      "selected": { "type": "int" },
-      "total": { "type": "int" }
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "contentImportLuaStructure": "Lua 结构",
@@ -1418,11 +1500,19 @@
   "contentImportLuaFile": "Lua 文件",
   "contentImportFilesCount": "{count} 个文件",
   "@contentImportFilesCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "contentImportAppIdLabel": "AppID {appId}",
   "@contentImportAppIdLabel": {
-    "placeholders": { "appId": { "type": "int" } }
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportTargetApp": "目标游戏",
   "contentImportDlcRecords": "DLC",
@@ -1432,7 +1522,11 @@
   "contentImportNoKeyValue": "未提供字面仓库密钥",
   "contentImportTokenRecordInfo": "AppID {appId} · 令牌内容已隐藏",
   "@contentImportTokenRecordInfo": {
-    "placeholders": { "appId": { "type": "int" } }
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportTokenRecords": "访问令牌记录",
   "contentImportManifestPins": "Lua 中的清单版本",
@@ -1443,7 +1537,11 @@
   "contentImportManifestCache": "清单缓存",
   "contentImportManifestBuildId": "Build ID {buildId}",
   "@contentImportManifestBuildId": {
-    "placeholders": { "buildId": { "type": "int" } }
+    "placeholders": {
+      "buildId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportManifestCacheNote": "Steam 的 depotcache 是客户端共享缓存。已存在同名文件只表示该缓存路径已有文件，缓存本身不会记录它最初属于哪个游戏。",
   "contentImportCacheMatches": "目标路径已有相同内容",
@@ -1452,14 +1550,20 @@
   "contentImportManifestIdentity": "Depot {depotId} · Manifest {manifestId}",
   "@contentImportManifestIdentity": {
     "placeholders": {
-      "depotId": { "type": "int" },
-      "manifestId": { "type": "String" }
+      "depotId": {
+        "type": "int"
+      },
+      "manifestId": {
+        "type": "String"
+      }
     }
   },
   "contentImportLuaCommandCount": "解析到 {count} 条支持的 Lua 指令",
   "@contentImportLuaCommandCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "luaContentSource": "Lua 内容源",
@@ -1541,13 +1645,17 @@
   "updateLatestVersion": "最新版本：{version}",
   "@updateLatestVersion": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "updateCurrentVersion": "已安装版本：{version}",
   "@updateCurrentVersion": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "downloadApplicationUpdate": "下载应用更新",
@@ -1568,6 +1676,8 @@
   "system": "系统",
   "light": "浅色",
   "dark": "深色",
+  "switchToLightTheme": "切换为浅色主题",
+  "switchToDarkTheme": "切换为深色主题",
   "displayLanguage": "显示语言",
   "appliesImmediatelyWithoutRestarting": "应用界面立即切换，无需重启。",
   "expandedSidebar": "展开侧边栏",
@@ -2006,10 +2116,54 @@
   "applicationFoldersFooter": "日志与备份都保存在应用数据目录中；打开目录不会修改其中内容。",
   "openLogsAndBackups": "打开日志与备份目录",
   "luaDlcCurrentTitle": "当前 Lua",
+  "luaDlcSteamCmdSource": "SteamCMD",
+  "luaDlcSharedDepot": "共用本体内容",
+  "luaDlcUnusedSeparateDepots": "未使用独立仓库：{ids}",
+  "@luaDlcUnusedSeparateDepots": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcSeparateDepotUnused": "独立仓库未使用",
+  "luaDlcDepotUnknown": "仓库待确认",
+  "luaDlcSeparateDepots": "独立仓库：{ids}",
+  "@luaDlcSeparateDepots": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcSeparateNeedsKeySource": "独立仓库：请选择带有对应密钥的内容源",
+  "luaDlcMissingDepotKeys": "缺少仓库密钥：{ids}",
+  "@luaDlcMissingDepotKeys": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcMissingKeyCount": "缺少 {count} 个密钥",
+  "@luaDlcMissingKeyCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contentImportDepotRecords": "仓库记录",
+  "contentImportSteamCmdComparison": "SteamCMD DLC 对照",
+  "contentImportSteamCmdMissingDlc": "SteamCMD 已列出，Lua 中未配置",
+  "contentImportSteamCmdDlcUnavailable": "SteamCMD 元数据暂不可用，DLC 与仓库分类尚未完成",
+  "contentImportNoSteamCmdMissingDlc": "SteamCMD 列出的 DLC 均已配置到 Lua",
   "luaDlcSourceLabel": "DLC 来源：{source}",
   "@luaDlcSourceLabel": {
     "placeholders": {
-      "source": { "type": "String" }
+      "source": {
+        "type": "String"
+      }
     }
   },
   "luaDlcNoFile": "此游戏在 Lua 库中没有 Lua 文件。",
@@ -2023,6 +2177,10 @@
   "luaDlcSupplementKeys": "补充密钥",
   "luaDlcKeyLookupComplete": "已完成查询，可用密钥已匹配到 DLC。",
   "luaDlcNoChanges": "没有需要保存的 DLC 变更。",
+  "luaDlcDraftUpdated": "DLC 修改尚未保存，点击保存后写入 Lua 文件。",
+  "luaDlcUnsavedTitle": "保存 DLC 修改？",
+  "luaDlcSaveAndLeave": "保存并退出",
+  "luaDlcSaveAndReload": "保存并重新加载",
   "managePatchesAndLicenses": "应用补丁并管理许可配置。",
   "kernelDownloadsAndNetwork": "内核、下载与网络",
   "conversionResults": "转换结果",
@@ -2734,22 +2892,40 @@
   "cloudStatsSummary": "{playtime} · {unlocked}/{total} 成就",
   "@cloudStatsSummary": {
     "placeholders": {
-      "playtime": { "type": "String" },
-      "unlocked": { "type": "int" },
-      "total": { "type": "int" }
+      "playtime": {
+        "type": "String"
+      },
+      "unlocked": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "cloudStatsRecentPlaytime": "近两周：{playtime}",
   "@cloudStatsRecentPlaytime": {
-    "placeholders": { "playtime": { "type": "String" } }
+    "placeholders": {
+      "playtime": {
+        "type": "String"
+      }
+    }
   },
   "cloudStatsAchievementsCount": "成就（{count}）",
   "@cloudStatsAchievementsCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "cloudStatsValuesCount": "统计（{count}）",
   "@cloudStatsValuesCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "cloudStatsEmptyHint": "此存储尚未找到 CloudRedirect 上传的时长、成就或统计记录。",
   "cloudStatsLoadFailed": "无法读取云端统计",
@@ -2770,13 +2946,46 @@
   "cloudMigrationNoSourceData": "来源存储中没有找到游戏数据",
   "cloudMigrationScanFailed": "无法扫描来源游戏",
   "cloudMigrationProgressCount": "已处理 {done} / {total} 个文件",
-  "@cloudMigrationProgressCount": { "placeholders": { "done": { "type": "int" }, "total": { "type": "int" } } },
+  "@cloudMigrationProgressCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "cloudMigrationTransfer": "已传输 {size} · {speed}/秒",
-  "@cloudMigrationTransfer": { "placeholders": { "size": { "type": "String" }, "speed": { "type": "String" } } },
+  "@cloudMigrationTransfer": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
   "cloudMigrationEta": "预计剩余 {seconds} 秒",
-  "@cloudMigrationEta": { "placeholders": { "seconds": { "type": "int" } } },
+  "@cloudMigrationEta": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "cloudMigrationPreviewSummary": "{count} 个文件 · {size}",
-  "@cloudMigrationPreviewSummary": { "placeholders": { "count": { "type": "int" }, "size": { "type": "String" } } },
+  "@cloudMigrationPreviewSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "cloudRemoteAccount": "账号",
   "cloudRemoteUnlockTime": "解锁时间",
   "cloudRemoteFailed": "失败",
@@ -2876,11 +3085,41 @@
       }
     }
   },
-  "@cloudCleanupSelectedCount": { "placeholders": { "count": { "type": "int" } } },
-  "@cloudCleanupBackupAt": { "placeholders": { "path": { "type": "String" } } },
-  "@cloudCleanupAccountLabel": { "placeholders": { "account": { "type": "String" } } },
-  "@cloudCleanupGameLabel": { "placeholders": { "appId": { "type": "int" } } },
-  "@cloudRemoteSelectionCount": { "placeholders": { "count": { "type": "int" } } },
+  "@cloudCleanupSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudCleanupBackupAt": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupAccountLabel": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupGameLabel": {
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudRemoteSelectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudParentalSettings": "家庭设置",
   "cloudUploadBuffer": "Google Drive 上传缓冲（MiB）",
   "cloudUploadBufferHint": "随当前 Google Drive 存储保存，可设置 24–64 MiB。启用此存储并重启 Steam 后生效，调高可能导致大型存档上传失败。",
@@ -2932,25 +3171,82 @@
   "luaDownloadCommandsUnavailable": "当前 Lua 没有有效的清单版本，无法生成下载指令。",
   "validateGameFiles": "验证游戏文件",
   "gameValidationConfirmation": "请求 Steam 验证 {gameName} 的游戏文件。Steam 会按当前生效的清单检查文件并下载所需内容，必要时也会下载共享运行库。验证与下载进度请在 Steam 中查看。",
-  "@gameValidationConfirmation": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationConfirmation": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationRequested": "已请求 Steam 验证 {gameName} 的游戏文件，请在 Steam 中查看进度。",
-  "@gameValidationRequested": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationRequested": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationExitFirst": "{gameName} 正在运行，请先退出游戏，再验证游戏文件。",
-  "@gameValidationExitFirst": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationExitFirst": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationNotInstalled": "未找到 {gameName} 的本地安装，无法验证游戏文件。",
-  "@gameValidationNotInstalled": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationNotInstalled": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationRequested": "{gameName} 的 Lua 已写入，已请求 Steam 按当前清单验证游戏文件。请在 Steam 中查看进度。",
-  "@luaValidationRequested": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationRequested": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationSkippedRunning": "{gameName} 的 Lua 已写入。游戏正在运行，请退出后在游戏右键菜单选择“验证游戏文件”。",
-  "@luaValidationSkippedRunning": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationSkippedRunning": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationSkippedKernelUnavailable": "{gameName} 的 Lua 已写入。内核未启用，未自动验证；启用内核后可在游戏右键菜单选择“验证游戏文件”。",
-  "@luaValidationSkippedKernelUnavailable": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationSkippedKernelUnavailable": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationFailed": "{gameName} 的 Lua 已写入，但未能请求 Steam 验证。可在游戏右键菜单选择“验证游戏文件”重试。",
-  "@luaValidationFailed": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationFailed": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "patchExecutableFiles": "可执行文件",
   "patchExecutableSelectionHint": "勾选使用补丁中的 EXE，取消勾选保留当前文件。",
   "patchExecutableSizes": "当前：{currentSize} · 补丁：{patchSize}",
-  "@patchExecutableSizes": {"placeholders":{"currentSize":{"type":"String"},"patchSize":{"type":"String"}}},
+  "@patchExecutableSizes": {
+    "placeholders": {
+      "currentSize": {
+        "type": "String"
+      },
+      "patchSize": {
+        "type": "String"
+      }
+    }
+  },
   "patchExecutableMissing": "无本地文件",
   "patchExecutablePreserved": "保留当前文件",
   "patchExecutableDeploy": "使用补丁文件",
@@ -2959,7 +3255,16 @@
   "patchManageFiles": "管理文件",
   "patchRepairInstall": "修复安装",
   "patchInstallSummary": "已写入 {written} 个文件，保留 {preserved} 个文件。",
-  "@patchInstallSummary": {"placeholders":{"written":{"type":"String"},"preserved":{"type":"String"}}},
+  "@patchInstallSummary": {
+    "placeholders": {
+      "written": {
+        "type": "String"
+      },
+      "preserved": {
+        "type": "String"
+      }
+    }
+  },
   "patchFileStatePatched": "与补丁一致",
   "patchFileStateOriginal": "与安装前一致",
   "patchFileStateModified": "外部修改",
@@ -2969,9 +3274,21 @@
   "patchRestoreFile": "恢复安装前状态",
   "patchReapplyFile": "重新应用补丁文件",
   "patchRestoreFileConfirmation": "恢复“{path}”安装前的内容；补丁新增文件将移除。如有下层补丁，将恢复其内容。后续重装会保留此选择。",
-  "@patchRestoreFileConfirmation": {"placeholders":{"path":{"type":"String"}}},
+  "@patchRestoreFileConfirmation": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "patchReapplyFileConfirmation": "使用已保存的补丁文件覆盖“{path}”当前内容，并取消对此文件的保留。",
-  "@patchReapplyFileConfirmation": {"placeholders":{"path":{"type":"String"}}},
+  "@patchReapplyFileConfirmation": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "patchFileChanged": "文件及安装记录已更新。",
   "patchNoManagedFiles": "没有可管理的文件",
   "patchFilesInspectFailed": "无法检查补丁文件",
@@ -2981,7 +3298,13 @@
   "sourceAuthorized": "已授权",
   "sourceAuthorizationRequired": "需要授权",
   "sourceAuthorizationExpiresAt": "有效期至 {time}",
-  "@sourceAuthorizationExpiresAt": {"placeholders":{"time":{"type":"String"}}},
+  "@sourceAuthorizationExpiresAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "sourceVerificationHint": "扫码获取验证码后，在下方输入。验证码过期后，请刷新链接并重新获取。",
   "sourceOpenVerification": "打开验证链接",
   "sourceVerificationCode": "验证码",
@@ -2994,7 +3317,13 @@
   "sourceBrowserAuthorizationHint": "在浏览器中登录并授权此内容源。完成后返回此处，应用会自动接收授权结果。",
   "sourceBrowserAuthorizationWaiting": "正在等待浏览器授权…",
   "sourceBrowserPortUnavailable": "本地授权端口 {port} 不可用，请关闭占用该端口的应用后重试。",
-  "@sourceBrowserPortUnavailable": {"placeholders":{"port":{"type":"int"}}},
+  "@sourceBrowserPortUnavailable": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "sourceBrowserOpenFailed": "无法打开浏览器，请检查默认浏览器设置后重试。",
   "sourceBrowserAuthorizationTimedOut": "浏览器授权已超时，请重试并在浏览器中完成登录。",
   "chooseLocalGame": "选择本地游戏",
@@ -3067,8 +3396,80 @@
   "manifestMonitorTargetMissing": "内容源没有返回仓库 {depotId} 的清单 {manifestId}。",
   "@manifestMonitorTargetMissing": {
     "placeholders": {
-      "depotId": { "type": "int" },
-      "manifestId": { "type": "String" }
+      "depotId": {
+        "type": "int"
+      },
+      "manifestId": {
+        "type": "String"
+      }
     }
-  }
+  },
+  "luaStructureMissingDlc": "未配置 DLC",
+  "luaStructureNoRecords": "无记录",
+  "editorDevelopmentGuide": "开发说明",
+  "editorRedo": "重做",
+  "editorFontSize": "字号",
+  "editorFontLarge": "大",
+  "editorFontExtraLarge": "特大",
+  "editorLineWrap": "自动换行",
+  "editorReplace": "替换",
+  "editorReplaceAll": "全部替换",
+  "editorPreviousMatch": "上一个匹配",
+  "editorNextMatch": "下一个匹配",
+  "editorMatchCase": "区分大小写",
+  "editorRegex": "正则表达式",
+  "editorStatus": "第 {line} 行，第 {column} 列 · 共 {lines} 行",
+  "@editorStatus": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      },
+      "column": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "ksLuaConversion": "KS 转 Lua",
+  "ksLuaConversionDescription": "将 KS 文件转为 Lua，支持文件和文件夹",
+  "conversionInput": "待转换文件",
+  "conversionAddFiles": "添加文件",
+  "conversionAddFolder": "添加文件夹",
+  "conversionDropFiles": "拖入文件或文件夹",
+  "conversionKsHint": "仅接收 .ks 文件，文件夹包含子目录。",
+  "conversionLuaVdfHint": "支持 .lua、.vdf、.acf，按文件类型自动转换。",
+  "conversionOpenOutput": "打开输出目录",
+  "conversionAutoAppId": "自动识别",
+  "conversionKeepManifests": "VDF 转 Lua 时保留清单版本",
+  "conversionPreserveSources": "保留源文件，不覆盖已有输出。",
+  "conversionOutputExists": "输出文件已存在，请更换目录或移走同名文件。",
+  "conversionSourceEqualsOutput": "输出位置与源文件相同，请选择其他目录。",
+  "conversionInvalidContent": "文件内容无法转换。",
+  "conversionDecryptFailed": "解密或校验失败，未生成输出文件。",
+  "conversionSaved": "已保存 · {path}",
+  "conversionSummary": "成功 {succeeded} 项 · 失败 {failed} 项",
+  "conversionChooseFolder": "选择目录",
+  "@conversionSaved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@conversionSummary": {
+    "placeholders": {
+      "succeeded": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "String"
+      }
+    }
+  },
+  "conversionDeleteKs": "删除原 KS 文件",
+  "conversionForceOverwrite": "强制覆盖",
+  "conversionSourceDeleteFailed": "Lua 已保存，但原 KS 文件未能删除。",
+  "libraryExternalLinks": "外部链接"
 }

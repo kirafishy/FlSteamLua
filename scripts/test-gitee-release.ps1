@@ -56,7 +56,7 @@ function Assert-Failure {
 }
 
 try {
-    New-Item -ItemType Directory -Path $checkout,(Join-Path $checkout 'scripts'),(Join-Path $checkout 'lib/core'),(Join-Path $checkout 'dist') | Out-Null
+    New-Item -ItemType Directory -Path $checkout,(Join-Path $checkout 'scripts'),(Join-Path $checkout 'lib/core'),(Join-Path $checkout 'third_party/editor/lib'),(Join-Path $checkout 'dist') | Out-Null
     foreach ($name in @('release-gitee.ps1', 'tag-release.ps1', 'get-release-notes.ps1', 'gitee-auth.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $checkout 'scripts')
     }
@@ -70,6 +70,7 @@ Add-Content -LiteralPath 'dist/published.log' -Value $Tag
     [IO.File]::WriteAllText((Join-Path $checkout 'pubspec.yaml'), "version: 1.2.3+4`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'lib/core/app_release.dart'), "const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.2.3');`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'CHANGELOG.md'), "## [1.2.3] - 2026-11-10`n`n- 测试发布`n")
+    [IO.File]::WriteAllText((Join-Path $checkout 'third_party/editor/lib/editor.dart'), "const editorVersion = 'fixture';`n")
     Invoke-FixtureGit init --bare $bare | Out-Null
     Push-Location -LiteralPath $checkout
     try {
@@ -109,6 +110,10 @@ Add-Content -LiteralPath 'dist/published.log' -Value $Tag
         Invoke-FixtureGit -Arguments @('--git-dir', $bare, 'tag', '-d', 'v1.2.3') | Out-Null
         Assert-Failure { & $entry -SkipBuild -Commit | Out-Null } 'Source archive differs*'
         if ((Invoke-FixtureGit rev-parse HEAD) -ne $head) { throw 'Stale source rejection created a commit.' }
+        Write-FixturePackages
+        [IO.File]::AppendAllText((Join-Path $checkout 'third_party/editor/lib/editor.dart'), '// newer bundled dependency' + "`n")
+        Assert-Failure { & $entry -SkipBuild -Commit | Out-Null } 'Source archive differs at third_party/*'
+        if ((Invoke-FixtureGit rev-parse HEAD) -ne $head) { throw 'Stale dependency rejection created a commit.' }
         Write-Output 'PASS: real Git commit/tag/atomic push/resume, dirty tree, package checksum and stale source boundaries; only a temporary local remote was written.'
     } finally { Pop-Location }
 } finally {

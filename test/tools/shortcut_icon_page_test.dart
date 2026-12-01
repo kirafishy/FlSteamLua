@@ -69,7 +69,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         MaterialApp(
-          theme: ui.buildAppTheme(),
+          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          scrollBehavior: const ui.BaseScrollBehavior(),
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -105,6 +106,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Game 10'), findsOneWidget);
       expect(find.text('Game 20'), findsOneWidget);
+      final scrollBar = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(ui.CommonScrollBar),
+      );
+      expect(scrollBar, findsOneWidget);
+      expect(
+        tester.getRect(scrollBar).right,
+        tester.getRect(find.byType(ui.CommonScaffold)).right,
+      );
       expect(icons.selected, isEmpty);
       await tester.tap(find.byKey(const ValueKey('shortcut-icon-20-Game 20')));
       await tester.pumpAndSettle();

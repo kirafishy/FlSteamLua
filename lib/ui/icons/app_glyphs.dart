@@ -1360,6 +1360,10 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.line),
   ]);
 
+  static const moon = Glyph([
+    GlyphPath('M20.9 13.1A9 9 0 0 1 10.9 3.1A9 9 0 1 0 20.9 13.1Z'),
+  ]);
+
   static const pureBlack = Glyph([
     GlyphBox(3, 3.5, 21, 16.5, 2.5),
     GlyphPath(

@@ -3392,7 +3392,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get convertLuaVdfAndAcfFilesToASeparateOutputFolder =>
-      '单个或多个 Lua、VDF、ACF 文件，转换到独立输出目录';
+      '转换 Lua、VDF、ACF 文件或文件夹';
 
   @override
   String get convertAFolder => '批量转换目录';
@@ -3984,6 +3984,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dark => '深色';
+
+  @override
+  String get switchToLightTheme => '切换为浅色主题';
+
+  @override
+  String get switchToDarkTheme => '切换为深色主题';
 
   @override
   String get displayLanguage => '显示语言';
@@ -5077,6 +5083,57 @@ class AppLocalizationsZh extends AppLocalizations {
   String get luaDlcCurrentTitle => '当前 Lua';
 
   @override
+  String get luaDlcSteamCmdSource => 'SteamCMD';
+
+  @override
+  String get luaDlcSharedDepot => '共用本体内容';
+
+  @override
+  String luaDlcUnusedSeparateDepots(String ids) {
+    return '未使用独立仓库：$ids';
+  }
+
+  @override
+  String get luaDlcSeparateDepotUnused => '独立仓库未使用';
+
+  @override
+  String get luaDlcDepotUnknown => '仓库待确认';
+
+  @override
+  String luaDlcSeparateDepots(String ids) {
+    return '独立仓库：$ids';
+  }
+
+  @override
+  String get luaDlcSeparateNeedsKeySource => '独立仓库：请选择带有对应密钥的内容源';
+
+  @override
+  String luaDlcMissingDepotKeys(String ids) {
+    return '缺少仓库密钥：$ids';
+  }
+
+  @override
+  String luaDlcMissingKeyCount(int count) {
+    return '缺少 $count 个密钥';
+  }
+
+  @override
+  String get contentImportDepotRecords => '仓库记录';
+
+  @override
+  String get contentImportSteamCmdComparison => 'SteamCMD DLC 对照';
+
+  @override
+  String get contentImportSteamCmdMissingDlc => 'SteamCMD 已列出，Lua 中未配置';
+
+  @override
+  String get contentImportSteamCmdDlcUnavailable =>
+      'SteamCMD 元数据暂不可用，DLC 与仓库分类尚未完成';
+
+  @override
+  String get contentImportNoSteamCmdMissingDlc => 'SteamCMD 列出的 DLC 均已配置到 Lua';
+
+  @override
   String luaDlcSourceLabel(String source) {
     return 'DLC 来源：$source';
   }
@@ -5113,6 +5170,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get luaDlcNoChanges => '没有需要保存的 DLC 变更。';
+
+  @override
+  String get luaDlcDraftUpdated => 'DLC 修改尚未保存，点击保存后写入 Lua 文件。';
+
+  @override
+  String get luaDlcUnsavedTitle => '保存 DLC 修改？';
+
+  @override
+  String get luaDlcSaveAndLeave => '保存并退出';
+
+  @override
+  String get luaDlcSaveAndReload => '保存并重新加载';
 
   @override
   String get managePatchesAndLicenses => '应用补丁并管理许可配置。';
@@ -7376,4 +7445,124 @@ class AppLocalizationsZh extends AppLocalizations {
   String manifestMonitorTargetMissing(int depotId, String manifestId) {
     return '内容源没有返回仓库 $depotId 的清单 $manifestId。';
   }
+
+  @override
+  String get luaStructureMissingDlc => '未配置 DLC';
+
+  @override
+  String get luaStructureNoRecords => '无记录';
+
+  @override
+  String get editorDevelopmentGuide => '开发说明';
+
+  @override
+  String get editorRedo => '重做';
+
+  @override
+  String get editorFontSize => '字号';
+
+  @override
+  String get editorFontLarge => '大';
+
+  @override
+  String get editorFontExtraLarge => '特大';
+
+  @override
+  String get editorLineWrap => '自动换行';
+
+  @override
+  String get editorReplace => '替换';
+
+  @override
+  String get editorReplaceAll => '全部替换';
+
+  @override
+  String get editorPreviousMatch => '上一个匹配';
+
+  @override
+  String get editorNextMatch => '下一个匹配';
+
+  @override
+  String get editorMatchCase => '区分大小写';
+
+  @override
+  String get editorRegex => '正则表达式';
+
+  @override
+  String editorStatus(int line, int column, int lines) {
+    return '第 $line 行，第 $column 列 · 共 $lines 行';
+  }
+
+  @override
+  String get ksLuaConversion => 'KS 转 Lua';
+
+  @override
+  String get ksLuaConversionDescription => '将 KS 文件转为 Lua，支持文件和文件夹';
+
+  @override
+  String get conversionInput => '待转换文件';
+
+  @override
+  String get conversionAddFiles => '添加文件';
+
+  @override
+  String get conversionAddFolder => '添加文件夹';
+
+  @override
+  String get conversionDropFiles => '拖入文件或文件夹';
+
+  @override
+  String get conversionKsHint => '仅接收 .ks 文件，文件夹包含子目录。';
+
+  @override
+  String get conversionLuaVdfHint => '支持 .lua、.vdf、.acf，按文件类型自动转换。';
+
+  @override
+  String get conversionOpenOutput => '打开输出目录';
+
+  @override
+  String get conversionAutoAppId => '自动识别';
+
+  @override
+  String get conversionKeepManifests => 'VDF 转 Lua 时保留清单版本';
+
+  @override
+  String get conversionPreserveSources => '保留源文件，不覆盖已有输出。';
+
+  @override
+  String get conversionOutputExists => '输出文件已存在，请更换目录或移走同名文件。';
+
+  @override
+  String get conversionSourceEqualsOutput => '输出位置与源文件相同，请选择其他目录。';
+
+  @override
+  String get conversionInvalidContent => '文件内容无法转换。';
+
+  @override
+  String get conversionDecryptFailed => '解密或校验失败，未生成输出文件。';
+
+  @override
+  String conversionSaved(String path) {
+    return '已保存 · $path';
+  }
+
+  @override
+  String conversionSummary(String succeeded, String failed) {
+    return '成功 $succeeded 项 · 失败 $failed 项';
+  }
+
+  @override
+  String get conversionChooseFolder => '选择目录';
+
+  @override
+  String get conversionDeleteKs => '删除原 KS 文件';
+
+  @override
+  String get conversionForceOverwrite => '强制覆盖';
+
+  @override
+  String get conversionSourceDeleteFailed => 'Lua 已保存，但原 KS 文件未能删除。';
+
+  @override
+  String get libraryExternalLinks => '外部链接';
 }

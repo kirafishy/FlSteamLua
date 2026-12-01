@@ -159,6 +159,7 @@ Future<void> _runManifestScript(Map<String, Object?> message) async {
       'download',
       'authorization',
       'authorize',
+      'convert',
     }.contains(function)) {
       throw ArgumentError('Unknown manifest entry point');
     }

@@ -102,7 +102,9 @@ void main() {
             locale: locale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            theme: ui.buildAppTheme(),
+            theme: ui.buildAppTheme().copyWith(
+              platform: TargetPlatform.windows,
+            ),
             builder: (context, child) => ui.StatusManager(child: child!),
             home: LogsPage(service: fixture.logs),
           ),
@@ -119,6 +121,33 @@ void main() {
   }
 
   Finder entriesView() => find.byKey(const ValueKey('log-entries'));
+
+  void expectTableAligned(WidgetTester tester) {
+    final header = tester.getRect(
+      find.descendant(
+        of: find.byType(ui.TableColumnResizer),
+        matching: find.byType(ui.TableCells),
+      ),
+    );
+    final firstRow = find.byType(ui.RecordTableRow).first;
+    final row = tester.getRect(
+      find.descendant(of: firstRow, matching: find.byType(ui.TableCells)),
+    );
+    expect(row.left, closeTo(header.left, .01));
+    expect(row.right, closeTo(header.right, .01));
+    final bar = tester.getRect(
+      find.ancestor(
+        of: entriesView(),
+        matching: find.byType(ui.CommonScrollBar),
+      ),
+    );
+    expect(
+      bar.right - row.right,
+      greaterThanOrEqualTo(
+        ui.CommonScrollBar.gutterOf(tester.element(firstRow)),
+      ),
+    );
+  }
 
   Future<void> toggleFilter(WidgetTester tester, String id) async {
     await tester.tap(find.byKey(ValueKey(id)));
@@ -142,6 +171,7 @@ void main() {
         tester.getTopLeft(find.byType(ui.TableColumnResizer)).dy,
         greaterThanOrEqualTo(ui.pageContentTopInset),
       );
+      expectTableAligned(tester);
 
       await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
       await tester.pumpAndSettle();
@@ -426,6 +456,7 @@ void main() {
           tester.view.physicalSize = const Size(900, 1000);
           await tester.pumpAndSettle();
           expect(find.byType(ui.RecordTableRow), findsWidgets);
+          expectTableAligned(tester);
           expect(overflow, findsOneWidget);
           expect(
             find.byKey(const ValueKey('log-source-application')),

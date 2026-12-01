@@ -67,6 +67,9 @@ class ManifestSourceService extends ChangeNotifier {
       'manifesthub2',
       'keysteam',
       'liushuile',
+      'trionine',
+      'steamtoolsapp',
+      'maniluahub',
     ]) {
       final script = await _loadAsset('assets/manifest_sources/$name.js');
       final definition = ManifestScriptParser.parse(script, builtIn: true);

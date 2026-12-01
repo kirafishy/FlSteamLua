@@ -7,6 +7,7 @@ import '../core/game_entry.dart';
 import '../core/task_center.dart';
 import '../features/content_sources/content_import_dialog.dart';
 import '../features/network/network_cover_image.dart';
+import '../features/steam_protocol/steam_dlc_catalog.dart';
 import '../features/store/store_screenshot.dart';
 import '../features/store/store_service.dart';
 import '../ui/ui.dart' as ui;
@@ -37,8 +38,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
   String? _dlcError;
   bool _loadingDetails = true;
   bool _loadingDlc = false;
-  final Map<int, StoreGame> _dlc = {};
-  final Set<int> _loadedDlc = {};
+  SteamDlcCatalog? _dlcCatalog;
+  bool _resolvedDlc = false;
+  SteamDlcCatalogService get _catalogService =>
+      SteamDlcCatalogService(keyCache: services.keyCache);
   Completer<void> _cancel = Completer<void>();
 
   AppServices get services => widget.services;
@@ -63,6 +66,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   void initState() {
     super.initState();
     _loadDetails();
+    unawaited(_loadDlcCatalog());
   }
 
   @override
@@ -74,9 +78,12 @@ class _GameDetailPageState extends State<GameDetailPage> {
       _cancel = Completer<void>();
       _details = null;
       _detailsError = null;
-      _dlc.clear();
-      _loadedDlc.clear();
+      _dlcCatalog = null;
+      _resolvedDlc = false;
+      _loadingDlc = false;
+      _dlcError = null;
       _loadDetails();
+      unawaited(_loadDlcCatalog());
     }
   }
 
@@ -113,29 +120,37 @@ class _GameDetailPageState extends State<GameDetailPage> {
     }
   }
 
-  Future<void> _loadDlc() async {
-    final details = _details;
-    if (details == null ||
-        _loadingDlc ||
-        details.dlcIds.every(_loadedDlc.contains)) {
-      return;
+  Future<void> _loadDlcCatalog() async {
+    final token = _cancel;
+    try {
+      final catalog = await _catalogService.load(widget.game.appId);
+      if (mounted && identical(token, _cancel)) {
+        setState(() => _dlcCatalog = catalog);
+      }
+    } catch (error) {
+      if (mounted && identical(token, _cancel)) {
+        setState(() => _dlcError = '$error');
+      }
     }
+  }
+
+  Future<void> _loadDlc() async {
+    final catalog = _dlcCatalog;
+    if (catalog == null || _loadingDlc || _resolvedDlc) return;
     final token = _cancel;
     setState(() {
       _loadingDlc = true;
       _dlcError = null;
     });
     try {
-      for (final id in details.dlcIds.where((id) => !_loadedDlc.contains(id))) {
-        final item = await services.store.details(id, cancelled: token.future);
-        if (!mounted || !identical(token, _cancel)) return;
-        setState(() {
-          _dlc[id] = item;
-          _loadedDlc.add(id);
-        });
-      }
-    } on StoreRequestCancelled {
-      return;
+      final resolved = await _catalogService.resolve(catalog);
+      if (!mounted || !identical(token, _cancel)) return;
+      setState(() {
+        _dlcCatalog = resolved;
+        _resolvedDlc = resolved.dlcs.values.every(
+          (info) => info.metadataResolved,
+        );
+      });
     } catch (error) {
       if (mounted && identical(token, _cancel)) {
         setState(() => _dlcError = '$error');
@@ -189,16 +204,6 @@ class _GameDetailPageState extends State<GameDetailPage> {
       tasks: services.tasks,
       appId: game.appId,
       gameName: game.name,
-      dlcOptions: [
-        for (final id in details.dlcIds)
-          ContentImportDlcOption(
-            appId: id,
-            name: _dlc[id]?.name ?? 'DLC $id',
-            imageUrl: _dlc[id]?.headerImage ?? '',
-          ),
-      ],
-      storeDlcIdsKnown: true,
-      store: services.store,
     );
     if (result != null && result.written.isNotEmpty) {
       await services.library.updateGameMetadata(
@@ -699,29 +704,39 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   ),
                 ),
               ],
-              if (_details!.dlcIds.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                ui.CollapsibleSection(
-                  key: const ValueKey('game-dlc-section'),
-                  label: 'DLC',
-                  itemCount: _details!.dlcIds.length,
-                  initiallyExpanded: false,
-                  loading: _loadingDlc,
-                  onExpandedChanged: (expanded) {
-                    if (expanded) _loadDlc();
-                  },
-                  itemBuilder: (context, index) {
-                    final id = _details!.dlcIds[index];
-                    return ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.dataUsage),
-                      title: Text(_dlc[id]?.name ?? 'DLC $id'),
-                      subtitle: Text('AppID $id'),
-                    );
-                  },
-                ),
-                if (_dlcError != null) ui.ListFooter(text: _dlcError!),
-              ],
             ],
+            if (_dlcCatalog?.dlcIds.isNotEmpty == true) ...[
+              const SizedBox(height: 24),
+              ui.CollapsibleSection(
+                key: const ValueKey('game-dlc-section'),
+                label: 'DLC',
+                itemCount: _dlcCatalog!.dlcIds.length,
+                initiallyExpanded: false,
+                loading: _loadingDlc,
+                onExpandedChanged: (expanded) {
+                  if (expanded) _loadDlc();
+                },
+                itemBuilder: (context, index) {
+                  final id = _dlcCatalog!.dlcIds[index];
+                  final name = _dlcCatalog!.dlcs[id]!.localizedName(
+                    Localizations.localeOf(context).languageCode,
+                  );
+                  return ui.DecorationListItem(
+                    leading: const ui.GlyphIcon(ui.AppGlyphs.dataUsage),
+                    title: Text(
+                      name.isEmpty
+                          ? context.l10n.contentImportAppIdLabel(id)
+                          : name,
+                    ),
+                    subtitle: Text('AppID $id'),
+                  );
+                },
+              ),
+            ],
+            if (_dlcError != null)
+              ui.ListFooter(
+                text: context.l10n.contentImportSteamCmdDlcUnavailable,
+              ),
           ],
         ),
       );

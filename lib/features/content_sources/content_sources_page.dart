@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/settings_store.dart';
@@ -10,6 +11,7 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../../ui/context.dart';
 import '../key_cache/key_cache_service.dart';
+import '../editor/editor_development_guide.dart';
 import '../manifests/manifest_source_service.dart';
 import '../manifests/manifest_script_parser.dart';
 import 'content_source_registry.dart';
@@ -500,180 +502,175 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           _ => 2,
         };
         final topPadding = ui.pageContentTopInset;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            _density == 'compact' ? 16 : 20,
-            0,
-            _density == 'compact' ? 16 : 20,
-            0,
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: ui.NullStatusSwitcher(
-                  isEmpty: sources.isEmpty,
-                  isSearching: _search.trim().isNotEmpty || _filter != 'all',
-                  nullStatus: ui.NullStatus(
-                    label: context.l10n.noContentSources,
-                    illustration: ui.NullStatusIllustration.data,
-                    action: FilledButton.icon(
-                      onPressed: _busy ? null : _edit,
-                      icon: const ui.GlyphIcon(
-                        ui.AppGlyphs.addCircle,
-                        size: 18,
-                      ),
-                      label: Text(context.l10n.addContentSource),
-                    ),
-                  ),
-                  searchStatus: ui.NullStatus(
-                    label: context.l10n.noSearchResults,
-                    illustration: ui.NullStatusIllustration.search,
-                  ),
-                  child: GridView.builder(
-                    padding: EdgeInsets.fromLTRB(0, topPadding, 0, 24),
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 500,
-                      mainAxisExtent: switch (_density) {
-                        'comfortable' => 148,
-                        'compact' => 110,
-                        _ => 130,
-                      },
-                      crossAxisSpacing: gap,
-                      mainAxisSpacing: gap,
-                    ),
-                    itemCount: sources.length,
-                    itemBuilder: (context, index) {
-                      final source = sources[index];
-                      final actions = _actions(source);
-                      final description = source.description.isNotEmpty
-                          ? source.description
-                          : source.kind == ContentSourceKind.subscription
-                          ? context.l10n.dynamicSubscriptionSource
-                          : '';
-                      return ui.ContextMenuRegion(
-                        menuItems: actions,
-                        child: ui.CommonCard(
-                          key: ValueKey('content-source-${source.id}'),
-                          padding: EdgeInsets.all(padding),
-                          radius: 18,
-                          enterActionsOnRight: true,
-                          onPressed: () => _edit(source),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: context.colorScheme.primaryContainer
-                                      .withValues(alpha: .42),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                alignment: Alignment.center,
-                                child: ui.GlyphIcon(switch (source.kind) {
-                                  ContentSourceKind.subscription =>
-                                    ui.AppGlyphs.key,
-                                  ContentSourceKind.script => ui.AppGlyphs.code,
-                                  ContentSourceKind.local =>
-                                    ui.AppGlyphs.resources,
-                                }, size: 20),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            source.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: ui.AppTextStyle.headline.of(
-                                              context,
-                                              emphasized: true,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _statusIcon(context, source),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Wrap(
-                                      spacing: 5,
-                                      runSpacing: 5,
-                                      children: [
-                                        ui.MetaChip(label: _kind(source.kind)),
-                                        for (final capability
-                                            in source.capabilities)
-                                          ui.MetaChip(
-                                            label: _capability(capability),
-                                          ),
-                                      ],
-                                    ),
-                                    if (description.isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 6),
-                                        child: Text(
-                                          description,
-                                          maxLines: descriptionLines,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: ui.AppTextStyle.caption1
-                                              .of(context)
-                                              .copyWith(
-                                                color: context
-                                                    .colorScheme
-                                                    .onSurfaceVariant
-                                                    .withValues(alpha: .72),
-                                              ),
-                                        ),
-                                      ),
-                                    const Spacer(),
-                                    Row(
-                                      children: [
-                                        ui.GlyphIcon(
-                                          ui.AppGlyphs.clock,
-                                          size: 13,
-                                          color: context
-                                              .colorScheme
-                                              .onSurfaceVariant
-                                              .withValues(alpha: .58),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Text(
-                                          source.lastUpdated == null
-                                              ? context.l10n.sourceNeverUpdated
-                                              : MaterialLocalizations.of(
-                                                  context,
-                                                ).formatMediumDate(
-                                                  source.lastUpdated!.toLocal(),
-                                                ),
-                                          style: ui.AppTextStyle.caption2
-                                              .of(context)
-                                              .copyWith(
-                                                color: context
-                                                    .colorScheme
-                                                    .onSurfaceVariant
-                                                    .withValues(alpha: .62),
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
+        final sidePadding = _density == 'compact' ? 16.0 : 20.0;
+        return Column(
+          children: [
+            Expanded(
+              child: ui.NullStatusSwitcher(
+                isEmpty: sources.isEmpty,
+                isSearching: _search.trim().isNotEmpty || _filter != 'all',
+                nullStatus: ui.NullStatus(
+                  label: context.l10n.noContentSources,
+                  illustration: ui.NullStatusIllustration.data,
+                  action: FilledButton.icon(
+                    onPressed: _busy ? null : _edit,
+                    icon: const ui.GlyphIcon(ui.AppGlyphs.addCircle, size: 18),
+                    label: Text(context.l10n.addContentSource),
                   ),
                 ),
+                searchStatus: ui.NullStatus(
+                  label: context.l10n.noSearchResults,
+                  illustration: ui.NullStatusIllustration.search,
+                ),
+                child: GridView.builder(
+                  padding: EdgeInsets.fromLTRB(
+                    sidePadding,
+                    topPadding,
+                    sidePadding,
+                    24,
+                  ),
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 500,
+                    mainAxisExtent: switch (_density) {
+                      'comfortable' => 148,
+                      'compact' => 110,
+                      _ => 130,
+                    },
+                    crossAxisSpacing: gap,
+                    mainAxisSpacing: gap,
+                  ),
+                  itemCount: sources.length,
+                  itemBuilder: (context, index) {
+                    final source = sources[index];
+                    final actions = _actions(source);
+                    final description = source.description.isNotEmpty
+                        ? source.description
+                        : source.kind == ContentSourceKind.subscription
+                        ? context.l10n.dynamicSubscriptionSource
+                        : '';
+                    return ui.ContextMenuRegion(
+                      menuItems: actions,
+                      child: ui.CommonCard(
+                        key: ValueKey('content-source-${source.id}'),
+                        padding: EdgeInsets.all(padding),
+                        radius: 18,
+                        enterActionsOnRight: true,
+                        onPressed: () => _edit(source),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: context.colorScheme.primaryContainer
+                                    .withValues(alpha: .42),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.center,
+                              child: ui.GlyphIcon(switch (source.kind) {
+                                ContentSourceKind.subscription =>
+                                  ui.AppGlyphs.key,
+                                ContentSourceKind.script => ui.AppGlyphs.code,
+                                ContentSourceKind.local =>
+                                  ui.AppGlyphs.resources,
+                              }, size: 20),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          source.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: ui.AppTextStyle.headline.of(
+                                            context,
+                                            emphasized: true,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _statusIcon(context, source),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 5,
+                                    runSpacing: 5,
+                                    children: [
+                                      ui.MetaChip(label: _kind(source.kind)),
+                                      for (final capability
+                                          in source.capabilities)
+                                        ui.MetaChip(
+                                          label: _capability(capability),
+                                        ),
+                                    ],
+                                  ),
+                                  if (description.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        description,
+                                        maxLines: descriptionLines,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: ui.AppTextStyle.caption1
+                                            .of(context)
+                                            .copyWith(
+                                              color: context
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                                  .withValues(alpha: .72),
+                                            ),
+                                      ),
+                                    ),
+                                  const Spacer(),
+                                  Row(
+                                    children: [
+                                      ui.GlyphIcon(
+                                        ui.AppGlyphs.clock,
+                                        size: 13,
+                                        color: context
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                            .withValues(alpha: .58),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        source.lastUpdated == null
+                                            ? context.l10n.sourceNeverUpdated
+                                            : MaterialLocalizations.of(
+                                                context,
+                                              ).formatMediumDate(
+                                                source.lastUpdated!.toLocal(),
+                                              ),
+                                        style: ui.AppTextStyle.caption2
+                                            .of(context)
+                                            .copyWith(
+                                              color: context
+                                                  .colorScheme
+                                                  .onSurfaceVariant
+                                                  .withValues(alpha: .62),
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         );
       },
     ),
@@ -739,15 +736,17 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
   }
 
   Future<void> _editDynamicScript() async {
-    final value = await Navigator.of(context).push<String>(
-      ui.buildAppPageRoute(
-        builder: (_) => DynamicSubscriptionScriptPage(
-          script: _dynamic.text.trim().isEmpty
-              ? _dynamicSubscriptionScriptExample
-              : _dynamic.text,
-        ),
-      ),
-    );
+    final value = await ui
+        .sheetNavigatorOf(context)
+        .push<String>(
+          ui.buildAppPageRoute(
+            builder: (_) => DynamicSubscriptionScriptPage(
+              script: _dynamic.text.trim().isEmpty
+                  ? _dynamicSubscriptionScriptExample
+                  : _dynamic.text,
+            ),
+          ),
+        );
     if (value == null || !mounted) return;
     setState(() {
       _dynamic.text = value;
@@ -833,9 +832,10 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
     children: [
       KeyedSubtree(
         key: _modeKey,
-        child: ui.generateSection(
-          title: context.l10n.addressSourceMode,
-          items: [
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ui.ListHeader(title: context.l10n.addressSourceMode),
             Padding(
               padding: const EdgeInsets.all(12),
               child: ui.SegmentedControl<KeySubscriptionAddressMode>(
@@ -854,27 +854,29 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
               ),
             ),
             if (_mode == KeySubscriptionAddressMode.script) ...[
-              ui.DecorationListItem(
-                key: const ValueKey('dynamic-subscription-script-edit'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
-                title: Text(context.l10n.dynamicSubscriptionSource),
-                subtitle: Text(
-                  _dynamic.text.trim().isEmpty
-                      ? context.l10n.dynamicSubscriptionScriptNotConfigured
-                      : context.l10n.dynamicSubscriptionScriptConfigured,
+              ui.generateGroup([
+                ui.DecorationListItem(
+                  key: const ValueKey('dynamic-subscription-script-edit'),
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+                  title: Text(context.l10n.dynamicSubscriptionSource),
+                  subtitle: Text(
+                    _dynamic.text.trim().isEmpty
+                        ? context.l10n.dynamicSubscriptionScriptNotConfigured
+                        : context.l10n.dynamicSubscriptionScriptConfigured,
+                  ),
+                  invalid: _dynamicInvalid,
+                  onPressed: _editDynamicScript,
+                  trailing: const ui.GlyphIcon(
+                    ui.AppGlyphs.chevronForward,
+                    size: 18,
+                  ),
                 ),
-                invalid: _dynamicInvalid,
-                onPressed: _editDynamicScript,
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
+              ]),
+              ui.ListFooter(
+                text: context.l10n.dynamicSubscriptionScriptDescription,
               ),
             ],
           ],
-          footer: _mode == KeySubscriptionAddressMode.script
-              ? context.l10n.dynamicSubscriptionScriptDescription
-              : null,
         ),
       ),
       ui.generateSection(
@@ -981,89 +983,143 @@ class DynamicSubscriptionScriptPage extends StatefulWidget {
 
 class _DynamicSubscriptionScriptPageState
     extends State<DynamicSubscriptionScriptPage> {
-  late final TextEditingController _editor;
-  late final FocusNode _focus;
-  bool _dirty = false;
+  late final ui.CodeEditorController _editor;
+  bool _allowPop = false;
+
+  bool get _dirty => _editor.text.trim() != widget.script.trim();
 
   @override
   void initState() {
     super.initState();
-    _editor = TextEditingController(text: widget.script);
-    _focus = FocusNode();
+    _editor = ui.CodeEditorController()
+      ..text = widget.script
+      ..addListener(_changed);
+  }
+
+  void _changed() {
+    setState(() {});
   }
 
   @override
   void dispose() {
     _editor.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
   void _save() {
-    Navigator.pop(context, _editor.text.trim());
+    if (_dirty) _finish(_editor.text.trim());
+  }
+
+  void _finish([String? result]) {
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.pop(context, result);
+    });
+  }
+
+  Future<void> _close() async {
+    if (_dirty) {
+      final discard = await ui.showFlDialog<bool>(
+        context: context,
+        builder: (context) => ui.CommonDialog(
+          title: context.l10n.discardUnsavedChanges,
+          destructive: true,
+          actions: [
+            ui.CommonDialogAction(
+              label: context.l10n.keepEditing,
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            ui.CommonDialogAction(
+              label: context.l10n.discard,
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ],
+          child: Text(context.l10n.theseScriptChangesHaveNotBeenSaved),
+        ),
+      );
+      if (discard != true || !mounted) return;
+    }
+    _finish();
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
-    title: context.l10n.dynamicSubscriptionSource,
-    actions: [
-      ui.DashboardIconButton(
-        key: const ValueKey('dynamic-subscription-script-save'),
-        glyph: ui.AppGlyphs.check,
-        tooltip: context.l10n.save,
-        onPressed: _dirty ? _save : null,
-      ),
-    ],
-    body: Padding(
-      padding: const EdgeInsets.fromLTRB(20, ui.pageContentTopInset, 20, 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            context.l10n.dynamicSubscriptionScriptDescription,
-            style: ui.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
+  Widget build(BuildContext context) => PopScope(
+    // Like FlClash's editor, keep drag-back disabled during text selection.
+    canPop: _allowPop,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop) _close();
+    },
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+      },
+      child: ui.CommonScaffold(
+        title: '${context.l10n.dynamicSubscriptionSource}${_dirty ? ' *' : ''}',
+        backAction: _close,
+        actions: [
+          ui.DashboardIconButton(
+            key: const ValueKey('dynamic-subscription-script-search'),
+            glyph: ui.AppGlyphs.search,
+            tooltip: context.l10n.search,
+            onPressed: _editor.search,
           ),
-          const SizedBox(height: 12),
-          Expanded(
-            child: ui.FilledInputTheme(
-              borderRadius: ui.AppRadius.lg,
-              child: TextField(
-                key: const ValueKey('dynamic-subscription-script-editor'),
-                controller: _editor,
-                focusNode: _focus,
-                expands: true,
-                minLines: null,
-                maxLines: null,
-                textAlignVertical: TextAlignVertical.top,
-                autocorrect: false,
-                enableSuggestions: false,
-                style: const TextStyle(
-                  fontFamily: 'Consolas',
-                  fontSize: 13,
-                  height: 1.6,
+          ui.CommonPopupBox(
+            key: const ValueKey('dynamic-subscription-script-tools'),
+            targetBuilder: (open) => ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.more,
+              tooltip: context.l10n.more,
+              onPressed: open,
+            ),
+            popupBuilder: (_) => ui.CommonPopupMenu(
+              items: [
+                ..._editor.menuItems(context, enabled: true),
+                ui.CommonPopupMenuItem(
+                  glyph: ui.AppGlyphs.info,
+                  label: context.l10n.editorDevelopmentGuide,
+                  section: const ui.CommonPopupMenuSection(),
+                  onPressed: () => showEditorDevelopmentGuide(
+                    context,
+                    kind: EditorGuideKind.subscriptionUrl,
+                  ),
                 ),
-                decoration: const InputDecoration(
-                  hintText: 'async function download(ctx) {}',
-                  contentPadding: EdgeInsets.all(16),
-                ),
-                onChanged: (_) {
-                  setState(() {
-                    _dirty = _editor.text.trim() != widget.script.trim();
-                  });
-                },
-              ),
+              ],
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            '${_editor.text.split('\n').length} lines',
-            style: ui.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: context.colorScheme.onSurfaceVariant),
-          ),
         ],
+        trailingAction: ui.DashboardIconButton(
+          key: const ValueKey('dynamic-subscription-script-save'),
+          glyph: ui.AppGlyphs.check,
+          tooltip: context.l10n.save,
+          onPressed: _dirty ? _save : null,
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ui.CommonCodeEditor(
+                key: const ValueKey('dynamic-subscription-script-editor'),
+                controller: _editor,
+                language: ui.CodeEditorLanguage.javaScript,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  context.l10n.editorStatus(
+                    _editor.line,
+                    _editor.column,
+                    _editor.lineCount,
+                  ),
+                  style: ui.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: context.colorScheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

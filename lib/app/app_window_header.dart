@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/settings_store.dart';
 import '../core/steam_client_status.dart';
 import '../features/cloud/cloud_models.dart';
 import '../features/kernel/kernel_models.dart';
@@ -87,6 +88,7 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
 
   @override
   Widget build(BuildContext context) => ui.WindowHeader(
+    actions: [ThemeModeButton(settings: widget.services.settings)],
     leading: KernelPluginStatusIndicator(
       kernel: widget.services.kernel.installed,
       cloud: widget.services.cloud.status,
@@ -97,6 +99,65 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
       steamStatus: widget.services.steamStatus,
     ),
   );
+}
+
+class ThemeModeButton extends StatefulWidget {
+  const ThemeModeButton({super.key, required this.settings});
+
+  final SettingsStore settings;
+
+  @override
+  State<ThemeModeButton> createState() => _ThemeModeButtonState();
+}
+
+class _ThemeModeButtonState extends State<ThemeModeButton> {
+  final _buttonKey = GlobalKey();
+  Offset? _pointerOrigin;
+  bool _switching = false;
+
+  Future<void> _toggle() async {
+    final box = _buttonKey.currentContext!.findRenderObject()! as RenderBox;
+    final origin =
+        _pointerOrigin ?? box.localToGlobal(box.size.center(Offset.zero));
+    _pointerOrigin = null;
+    final mode = Theme.of(context).brightness == Brightness.dark
+        ? 'light'
+        : 'dark';
+    setState(() => _switching = true);
+    try {
+      await ui.ThemeCrossFade.revealFrom(
+        context,
+        origin: origin,
+        change: () => widget.settings.set('theme', mode),
+      );
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Listener(
+      onPointerDown: (event) => _pointerOrigin = event.position,
+      onPointerUp: (_) => scheduleMicrotask(() => _pointerOrigin = null),
+      onPointerCancel: (_) => _pointerOrigin = null,
+      child: ui.WindowHeaderButton(
+        key: _buttonKey,
+        tooltip: dark
+            ? context.l10n.switchToLightTheme
+            : context.l10n.switchToDarkTheme,
+        onPressed: _switching ? null : _toggle,
+        icon: ui.GlyphIcon(
+          dark ? ui.AppGlyphs.sun : ui.AppGlyphs.moon,
+          key: const ValueKey('caption-theme-icon'),
+          size: 16,
+        ),
+      ),
+    );
+  }
 }
 
 class KernelPluginStatusIndicator extends StatelessWidget {

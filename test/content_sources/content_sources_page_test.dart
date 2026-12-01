@@ -8,14 +8,36 @@ import 'package:fl_steam_lua/features/content_sources/content_source_registry.da
 import 'package:fl_steam_lua/features/content_sources/content_sources_page.dart';
 import 'package:fl_steam_lua/features/content_sources/script_source_editor_page.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
+import 'package:fl_steam_lua/features/manifests/manifest_script_runner.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _FixtureRunner implements ManifestScriptRunner {
+  const _FixtureRunner();
+
+  @override
+  Future<Object?> invoke({
+    required String script,
+    required String function,
+    required Map<String, Object?> params,
+    required ManifestRequestHandler request,
+    required void Function(String) log,
+    Map<String, Object?> environment = const {},
+    TaskContext? task,
+  }) async {
+    if (function == 'authorization') {
+      return <String, dynamic>{'authorized': false};
+    }
+    throw UnsupportedError('Unexpected script invocation: $function');
+  }
+}
+
 class _FixtureManifests extends ManifestSourceService {
-  _FixtureManifests({required super.paths});
+  _FixtureManifests({required super.paths})
+    : super(runner: const _FixtureRunner());
   @override
   bool supportsTest(String sourceId) => sourceId != 'third';
 }
@@ -114,7 +136,8 @@ void main() {
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+        scrollBehavior: const ui.BaseScrollBehavior(),
         home: ContentSourcesPage(
           registry: registryOverride ?? registry,
           tasks: tasks,
@@ -144,6 +167,20 @@ void main() {
       expect(find.text('Manifest Two'), findsOneWidget);
       final grid = tester.widget<GridView>(find.byType(GridView));
       expect((grid.padding! as EdgeInsets).top, ui.pageContentTopInset);
+      final scrollBar = find.descendant(
+        of: find.byType(GridView),
+        matching: find.byType(ui.CommonScrollBar),
+      );
+      expect(scrollBar, findsOneWidget);
+      final rightCard = tester.getRect(
+        find.byKey(const ValueKey('content-source-script:third')),
+      );
+      expect(
+        tester.getRect(scrollBar).right - rightCard.right,
+        greaterThanOrEqualTo(
+          ui.CommonScrollBar.gutterOf(tester.element(scrollBar)),
+        ),
+      );
       expect(find.byType(ui.MetaChip), findsWidgets);
       expect(find.byType(ui.DashboardChip), findsNothing);
       expect(find.byType(TabBar), findsNothing);
@@ -161,10 +198,51 @@ void main() {
     },
   );
 
+  testWidgets('source scrollbar stays at the page edge across densities', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.binding.setSurfaceSize(const Size(900, 320));
+    await tester.pumpAndSettle();
+
+    for (final density in ['Standard', 'Comfortable', 'Compact']) {
+      await tester.tap(find.byTooltip('Layout'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(density));
+      await tester.pumpAndSettle();
+
+      final grid = find.byType(GridView);
+      final bar = find.descendant(
+        of: grid,
+        matching: find.byType(ui.CommonScrollBar),
+      );
+      expect(bar, findsOneWidget);
+      expect(
+        tester.getRect(bar).right,
+        tester.getRect(find.byType(ui.CommonScaffold)).right,
+        reason: '$density must not inset the scrollbar with the cards.',
+      );
+      final card = tester.getRect(
+        find.byKey(const ValueKey('content-source-script:second')),
+      );
+      expect(
+        tester.getRect(bar).right - card.right,
+        greaterThanOrEqualTo(ui.CommonScrollBar.gutterOf(tester.element(bar))),
+      );
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: grid, matching: find.byType(Scrollable)),
+      );
+      expect(scroll.position.maxScrollExtent, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
     'subscription editor returns explicit source configuration and has no global selection',
     (tester) async {
       KeyCacheSubscription? result;
+      await tester.binding.setSurfaceSize(const Size(1100, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('en'),
@@ -174,7 +252,7 @@ void main() {
             body: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  result = await ui.showFormSheet<KeyCacheSubscription>(
+                  result = await ui.showPagedFormSheet<KeyCacheSubscription>(
                     context: context,
                     builder: (_) => const SubscriptionSourceEditor(),
                   );
@@ -208,21 +286,54 @@ void main() {
       );
       tester.widget<ui.DecorationListItem>(editDynamic).onPressed!();
       await tester.pumpAndSettle();
-      await tester.enterText(
+      final dynamicEditor = tester.widget<ui.CommonCodeEditor>(
         find.byKey(const ValueKey('dynamic-subscription-script-editor')),
-        'async function download(ctx) { return { depotKeysUrl: "https://example.com/a", tokenKeysUrl: "https://example.com/b" }; }',
       );
+      expect(dynamicEditor.language, ui.CodeEditorLanguage.javaScript);
+      final editorSize = tester.getSize(
+        find.byKey(const ValueKey('dynamic-subscription-script-editor')),
+      );
+      expect(editorSize.width, 1100);
+      expect(editorSize.height, greaterThan(720));
+      final saveDynamic = find.byKey(
+        const ValueKey('dynamic-subscription-script-save'),
+      );
+      expect(
+        tester.widget<ui.DashboardIconButton>(saveDynamic).onPressed,
+        isNull,
+      );
+      dynamicEditor.controller.requestFocus();
       await tester.pump();
-      await tester.tap(
-        find.byKey(const ValueKey('dynamic-subscription-script-save')),
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      const dynamicScript =
+          'async function download(ctx) { return { depotKeysUrl: "https://example.com/a", tokenKeysUrl: "https://example.com/b" }; }';
+      tester.testTextInput.enterText(dynamicScript);
+      await tester.pump();
+      final editorScaffold = tester.widget<ui.CommonScaffold>(
+        find.descendant(
+          of: find.byType(DynamicSubscriptionScriptPage),
+          matching: find.byType(ui.CommonScaffold),
+        ),
       );
+      editorScaffold.backAction!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(dynamicEditor.controller.text, dynamicScript);
+      expect(find.byType(DynamicSubscriptionScriptPage), findsOneWidget);
+      await tester.tap(saveDynamic);
       await tester.pumpAndSettle();
+      expect(find.byType(DynamicSubscriptionScriptPage), findsNothing);
+      expect(find.byType(SubscriptionSourceEditor), findsOneWidget);
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(result?.name, 'My Keys');
       expect(result?.intervalHours, 24);
       expect(result?.enabled, isTrue);
-      expect(result?.dynamicScript, contains('function download'));
+      expect(result?.dynamicScript, dynamicScript);
       expect(result?.addressMode, KeySubscriptionAddressMode.script);
       expect(result?.depotKeysUrl, isEmpty);
       expect(result?.tokenKeysUrl, isEmpty);
@@ -319,9 +430,13 @@ void main() {
       );
       expect(tester.widget<IconButton>(save).onPressed, isNull);
 
-      await tester.enterText(
-        find.byType(TextField),
-        '${source.script}\n// changed',
+      final editor = tester.widget<ui.CommonCodeEditor>(
+        find.byKey(const ValueKey('script-editor-content')),
+      );
+      editor.controller.replaceRange(
+        editor.controller.text.length,
+        editor.controller.text.length,
+        '\n// changed',
       );
       await tester.pump();
       expect(tester.widget<IconButton>(save).onPressed, isNotNull);

@@ -27,6 +27,8 @@ class _Library extends LibraryService {
   final List<GameEntry> entries = [];
   String lua = '';
   String? saved;
+  int saves = 0;
+  bool failSave = false;
   LuaValidationResult validation = const LuaValidationResult(
     LuaValidationStatus.requested,
   );
@@ -39,6 +41,8 @@ class _Library extends LibraryService {
 
   @override
   Future<LuaValidationResult> saveLua(int appId, String content) async {
+    saves++;
+    if (failSave) throw const FileSystemException('Fixture save failure');
     saved = content;
     lua = content;
     return validation;
@@ -46,23 +50,13 @@ class _Library extends LibraryService {
 }
 
 class _Store extends StoreService {
-  StoreGameDetails? fixture;
-  Object? failure;
-  final Map<int, StoreGameDetails> detailsById = {};
-  final Map<int, String> typesById = {};
-  final Set<int> failedIds = {};
   final requestedIds = <int>[];
   final requestedTypeIds = <List<int>>[];
 
   @override
   Future<StoreGameDetails> details(int appId, {Future<void>? cancelled}) async {
     requestedIds.add(appId);
-    final error = failure;
-    if (error != null) throw error;
-    if (failedIds.contains(appId)) {
-      throw StoreException('Steam details are unavailable for $appId');
-    }
-    return detailsById[appId] ?? fixture!;
+    throw StateError('DLC metadata must not use the Store');
   }
 
   @override
@@ -70,9 +64,8 @@ class _Store extends StoreService {
     Iterable<int> appIds, {
     Future<void>? cancelled,
   }) async {
-    final ids = appIds.toList(growable: false);
-    requestedTypeIds.add(ids);
-    return {for (final id in ids) id: ?typesById[id]};
+    requestedTypeIds.add(appIds.toList());
+    throw StateError('DLC metadata must not use the Store');
   }
 }
 
@@ -145,12 +138,7 @@ void main() {
   final sameIdKey = _key('c');
 
   void officialDlcIds(List<int> ids) {
-    store.fixture = StoreGameDetails(
-      appId: game.appId,
-      name: game.name,
-      headerImage: '',
-      dlcIds: ids,
-    );
+    metadataById[100]!['extended'] = {'listofdlc': ids.join(',')};
   }
 
   Future<void> selectSource(String id, ContentSourceKind kind) async {
@@ -176,6 +164,38 @@ void main() {
           sourceId: id,
         ),
       ],
+    );
+  }
+
+  Future<LuaDlcSaveResult> addAndSave(
+    LuaDlcSnapshot snapshot,
+    Iterable<LuaDlcEntry> entries, {
+    bool manual = false,
+  }) async {
+    final changed = service.stageAdd(snapshot, entries, manual: manual);
+    final result = await service.saveDraft(snapshot);
+    return LuaDlcSaveResult(
+      snapshot: result.snapshot,
+      changed: changed,
+      validation: result.validation,
+    );
+  }
+
+  Future<LuaDlcSaveResult> addCandidatesAndSave(
+    LuaDlcSnapshot snapshot,
+    Iterable<LuaDlcCandidate> candidates, {
+    bool manual = false,
+  }) async {
+    final changed = service.stageAddCandidates(
+      snapshot,
+      candidates,
+      manual: manual,
+    );
+    final result = await service.saveDraft(snapshot);
+    return LuaDlcSaveResult(
+      snapshot: result.snapshot,
+      changed: changed,
+      validation: result.validation,
     );
   }
 
@@ -208,29 +228,36 @@ void main() {
     library = _Library(paths: paths, settings: settings)
       ..entries.add(game)
       ..lua = lua;
-    store = _Store()
-      ..fixture = const StoreGameDetails(
-        appId: 100,
-        name: 'Fixture game',
-        headerImage: '',
-        dlcIds: [200, 200],
-      );
+    store = _Store();
     metadataCalls = [];
     httpCalls = [];
     metadataById = {
       100: {
         'common': {'name': 'Fixture game'},
-        'extended': {'listofdlc': '200,201'},
+        'extended': {'listofdlc': '200,200'},
         'depots': {
-          '2101': {'dlcappid': '200'},
+          '2101': {
+            'dlcappid': '200',
+            'manifests': {
+              'public': {'gid': '1'},
+            },
+          },
         },
       },
       200: {
-        'common': {'name': 'Fixture DLC'},
-        'depots': {'2202': <String, dynamic>{}},
+        'common': {'name': 'Fixture DLC', 'type': 'DLC'},
+        'extended': {'dlcforappid': '100'},
+        'depots': {
+          '2202': {
+            'manifests': {
+              'public': {'gid': '1'},
+            },
+          },
+        },
       },
       201: {
-        'common': {'name': 'Second fixture DLC'},
+        'common': {'name': 'Second fixture DLC', 'type': 'DLC'},
+        'extended': {'dlcforappid': '100'},
         'depots': <String, dynamic>{},
       },
     };
@@ -247,7 +274,9 @@ void main() {
       unprotect: _unprotect,
       metadataLoader: (id, token) async {
         metadataCalls.add((id, token));
-        return SteamAppInfo.fromData(id, metadataById[id]!);
+        final data = metadataById[id];
+        if (data == null) throw const FormatException('Unavailable AppInfo');
+        return SteamAppInfo.fromData(id, data);
       },
       httpClient: MockClient((request) async {
         httpCalls.add(request.url);
@@ -287,7 +316,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('loads the official DLC list and classifies the current Lua', () async {
+  test('loads the SteamCMD DLC list and classifies the current Lua', () async {
     final snapshot = await service.load(game);
 
     expect(snapshot.officialDlcIds, [200]);
@@ -298,11 +327,45 @@ void main() {
   });
 
   test(
-    'does not convert an official lookup failure into an empty list',
+    'unused depot links keep the DLC and allow AppID-only draft additions',
     () async {
-      store.failure = const StoreException('Steam is offline');
+      metadataById[100]!['depots'] = {
+        '2101': {'dlcappid': '200'},
+      };
+      metadataById[200]!.remove('depots');
+      library.lua = 'addappid(100)\n';
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      final candidates = await service.candidates(snapshot);
 
-      await expectLater(service.load(game), throwsA(isA<StoreException>()));
+      expect(snapshot.officialDlcIds, [200]);
+      expect(snapshot.infoFor(200).depotKind, DlcDepotKind.shared);
+      expect(snapshot.dlcDepotIds[200] ?? const <int>{}, isEmpty);
+      expect(candidates.single.canAdd, isTrue);
+      expect(candidates.single.hasKey, isFalse);
+      expect(snapshot.missingDepotKeys(candidates.single.luaEntry), isEmpty);
+
+      final changed = service.stageAddCandidates(snapshot, candidates);
+
+      expect(changed, 1);
+      expect(snapshot.document.source, 'addappid(100)\naddappid(200)\n');
+      expect(snapshot.document.source, isNot(contains('2101')));
+      expect(
+        snapshot.missingDepotKeys(snapshot.document.entries.single),
+        isEmpty,
+      );
+      expect(snapshot.isDirty, isTrue);
+      expect(library.lua, 'addappid(100)\n');
+      expect(library.saves, 0);
+    },
+  );
+
+  test(
+    'does not convert a SteamCMD lookup failure into an empty list',
+    () async {
+      metadataById.remove(100);
+
+      await expectLater(service.load(game), throwsA(isA<FormatException>()));
     },
   );
 
@@ -338,44 +401,19 @@ void main() {
   test(
     'adds related off-list DLC and remembers its identity after reloading',
     () async {
-      store.detailsById[300] = const StoreGameDetails(
-        appId: 300,
-        name: 'Unlisted DLC',
-        headerImage: '',
-        type: 'dlc',
-        parentGame: StoreGame(
-          appId: 100,
-          name: 'Fixture game',
-          headerImage: '',
-        ),
-      );
-      store.typesById[300] = 'dlc';
-      store.detailsById[301] = const StoreGameDetails(
-        appId: 301,
-        name: 'Another game DLC',
-        headerImage: '',
-        type: 'dlc',
-        parentGame: StoreGame(
-          appId: 999,
-          name: 'Unrelated game',
-          headerImage: '',
-        ),
-      );
-      store.typesById[301] = 'dlc';
-      store.detailsById[302] = const StoreGameDetails(
-        appId: 302,
-        name: 'Ordinary app',
-        headerImage: '',
-        type: 'game',
-        parentGame: StoreGame(
-          appId: 100,
-          name: 'Fixture game',
-          headerImage: '',
-        ),
-      );
-      store.typesById[302] = 'game';
-      store.typesById[303] = 'dlc';
-      store.failedIds.add(303);
+      metadataById[300] = {
+        'common': {'name': 'Unlisted DLC', 'type': 'DLC'},
+        'extended': {'dlcforappid': '100'},
+        'depots': <String, dynamic>{},
+      };
+      metadataById[301] = {
+        'common': {'name': 'Other game DLC', 'type': 'DLC'},
+        'extended': {'dlcforappid': '999'},
+      };
+      metadataById[302] = {
+        'common': {'name': 'Ordinary app', 'type': 'Game'},
+        'extended': {'dlcforappid': '100'},
+      };
       await selectSource('script:fixture', ContentSourceKind.script);
       registry.payloads['script:fixture'] = ContentSourcePayload(
         artifacts: [
@@ -386,8 +424,7 @@ void main() {
               'addappid(300)\n'
               'addappid(301)\n'
               'addappid(302)\n'
-              // This depot-like ID passes the type lookup but its details are
-              // unavailable, so it must not become a DLC candidate.
+              // Unavailable AppInfo must not turn an unknown ID into a DLC.
               'addappid(303)\n',
             ),
             capability: ContentCapability.lua,
@@ -403,9 +440,13 @@ void main() {
       );
 
       expect(candidates.map((candidate) => candidate.appId), [300]);
-      expect(store.requestedTypeIds.first, [300, 301, 302, 303]);
-      expect(store.requestedIds, containsAll([100, 300, 301, 303]));
-      final added = await service.add(
+      expect(store.requestedTypeIds, isEmpty);
+      expect(store.requestedIds, isEmpty);
+      expect(
+        metadataCalls.map((call) => call.$1),
+        containsAll([100, 300, 301, 302, 303]),
+      );
+      final added = await addAndSave(
         snapshot,
         candidates.map((candidate) => candidate.luaEntry),
       );
@@ -421,7 +462,7 @@ void main() {
   );
 
   test(
-    'subscription candidates use official IDs and cached public associations only',
+    'subscription candidates use SteamCMD IDs and cached associations only',
     () async {
       await selectSource(
         'subscription:fixture',
@@ -437,10 +478,11 @@ void main() {
 
       expect(initial.map((candidate) => candidate.appId), [200]);
       expect(initial.single.key, isNull);
-      expect(initial.single.depotKeys, isEmpty);
-      expect(initial.single.hasKey, isFalse);
+      expect(initial.single.depotKeys, {2101: key});
+      expect(initial.single.hasKey, isTrue);
+      expect(initial.single.canAdd, isTrue);
       expect(initial.single.luaEntry.token, '456');
-      expect(metadataCalls, isEmpty);
+      expect(metadataCalls, [(100, null)]);
       expect(httpCalls, isEmpty);
       expect(registry.requestedDlcIds, isEmpty);
       expect(store.requestedIds, storeRequests);
@@ -499,9 +541,9 @@ void main() {
         '/depotkeys.json',
         '/tokens.json',
       ]);
-      expect(metadataCalls, isEmpty);
+      expect(metadataCalls, [(100, null)]);
       expect(registry.requestedDlcIds, isEmpty);
-      expect(store.requestedIds, [100]);
+      expect(store.requestedIds, isEmpty);
       expect(store.requestedTypeIds, isEmpty);
       expect(library.saved, isNull);
     },
@@ -569,7 +611,7 @@ void main() {
       );
       expect(httpCalls, isEmpty);
       expect(registry.requestedDlcIds, isEmpty);
-      expect(store.requestedIds, [100, 100]);
+      expect(store.requestedIds, isEmpty);
       expect(store.requestedTypeIds, isEmpty);
       expect(library.lua, lua);
       expect(library.saved, isNull);
@@ -578,8 +620,20 @@ void main() {
 
   test('only a verified same-ID depot becomes a direct DLC key', () async {
     metadataById[200] = {
-      'common': {'name': 'Fixture DLC'},
-      'depots': {'200': <String, dynamic>{}, '2202': <String, dynamic>{}},
+      'common': {'name': 'Fixture DLC', 'type': 'DLC'},
+      'extended': {'dlcforappid': '100'},
+      'depots': {
+        '200': {
+          'manifests': {
+            'public': {'gid': '1'},
+          },
+        },
+        '2202': {
+          'manifests': {
+            'public': {'gid': '1'},
+          },
+        },
+      },
     };
     await selectSource('subscription:fixture', ContentSourceKind.subscription);
     final snapshot = await service.load(game);
@@ -594,7 +648,7 @@ void main() {
     expect(candidate.depotKeys[2101], key);
     expect(candidate.depotKeys[2202], key);
 
-    final added = await service.add(snapshot, [candidate.luaEntry]);
+    final added = await addAndSave(snapshot, [candidate.luaEntry]);
     expect(added.changed, 1);
     expect(library.lua, contains('addappid(200, 1, "$sameIdKey")'));
     expect(library.lua, contains('addappid(2101, 1, "$key")'));
@@ -615,7 +669,7 @@ void main() {
         snapshot,
         sourceId: 'subscription:fixture',
       );
-      final added = await service.add(
+      final added = await addAndSave(
         snapshot,
         keyed.map((candidate) => candidate.luaEntry),
       );
@@ -629,14 +683,14 @@ void main() {
       expect(library.lua, contains('addtoken(200, "456")'));
       final keyedLua = library.lua;
       final official = await service.candidates(added.snapshot);
-      final protected = await service.add(
+      final protected = await addAndSave(
         added.snapshot,
         official.map((candidate) => candidate.luaEntry),
       );
 
       expect(protected.changed, 0);
       expect(library.lua, keyedLua);
-      final manual = await service.add(
+      final manual = await addAndSave(
         protected.snapshot,
         official.map((candidate) => candidate.luaEntry),
         manual: true,
@@ -664,7 +718,7 @@ void main() {
       sourceId: 'subscription:fixture',
     );
     expect(candidates.single.luaEntry.token, isNull);
-    final added = await service.add(
+    final added = await addAndSave(
       snapshot,
       candidates.map((candidate) => candidate.luaEntry),
       manual: true,
@@ -686,16 +740,15 @@ void main() {
         ContentSourceKind.subscription,
       );
       await service.candidates(snapshot, sourceId: 'subscription:fixture');
-      final added = await service.add(snapshot, const [
-        LuaDlcEntry(appId: 201),
-      ]);
+      final added = await addAndSave(snapshot, const [LuaDlcEntry(appId: 201)]);
 
       expect(added.changed, 1);
       expect(library.saved, contains('addappid(201)'));
       expect(added.validation.status, LuaValidationStatus.requested);
       expect(added.snapshot.source, library.saved);
 
-      final removed = await service.remove(added.snapshot, 200);
+      service.stageRemove(added.snapshot, 200);
+      final removed = await service.saveDraft(added.snapshot);
       expect(removed.changed, 1);
       expect(library.saved, isNot(contains('addappid(200)')));
     },
@@ -706,11 +759,138 @@ void main() {
     library.lua = '$lua-- changed externally\n';
 
     await expectLater(
-      service.add(snapshot, const [LuaDlcEntry(appId: 200)]),
+      addAndSave(snapshot, const [LuaDlcEntry(appId: 200)]),
       throwsA(equals(LuaDlcSaveException.sourceChanged)),
     );
     expect(library.saved, isNull);
   });
+
+  test(
+    'SteamCMD additions skip independent depots for manual and batch',
+    () async {
+      officialDlcIds([200, 201]);
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      final candidates = await service.candidates(snapshot);
+
+      expect(candidates.first.canAdd, isFalse);
+      expect(candidates.last.canAdd, isTrue);
+      expect(snapshot.missingDepotKeys(snapshot.document.entries.single), {
+        2101,
+        2202,
+      });
+      final refused = await addCandidatesAndSave(snapshot, [
+        candidates.first,
+      ], manual: true);
+      expect(refused.changed, 0);
+      expect(library.saved, isNull);
+
+      final added = await addCandidatesAndSave(snapshot, candidates);
+      expect(added.changed, 1);
+      expect(library.lua, contains('addappid(201)'));
+      expect(library.lua, isNot(contains('addappid(2101')));
+    },
+  );
+
+  test(
+    'subscription requires every associated Depot key, not its AppID key',
+    () async {
+      await selectSource(
+        'subscription:fixture',
+        ContentSourceKind.subscription,
+      );
+      await addSubscription(
+        'partial',
+        depotKeys: {'200': sameIdKey, '2101': key},
+        tokens: {'200': '456'},
+      );
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      final partial = await service.candidates(
+        snapshot,
+        sourceId: 'subscription:partial',
+      );
+
+      expect(partial.single.key, isNull);
+      expect(partial.single.hasKey, isTrue);
+      expect(partial.single.canAdd, isFalse);
+      expect((await addCandidatesAndSave(snapshot, partial)).changed, 0);
+      expect(
+        (await addCandidatesAndSave(snapshot, partial, manual: true)).changed,
+        0,
+      );
+      final complete = await service.candidates(
+        snapshot,
+        sourceId: 'subscription:fixture',
+      );
+      expect(complete.single.canAdd, isTrue);
+      final added = await addCandidatesAndSave(snapshot, complete);
+      expect(added.changed, 1);
+      expect(
+        added.snapshot.missingDepotKeys(added.snapshot.document.entries.single),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'main depot association permits a matching key even if child lookup fails',
+    () async {
+      metadataById.remove(200);
+      await selectSource(
+        'subscription:fixture',
+        ContentSourceKind.subscription,
+      );
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      final candidates = await service.candidates(
+        snapshot,
+        sourceId: 'subscription:fixture',
+      );
+
+      expect(snapshot.infoFor(200).depotKind, DlcDepotKind.separate);
+      expect(snapshot.infoFor(200).metadataResolved, isFalse);
+      expect(candidates.single.canAdd, isTrue);
+      final added = await addCandidatesAndSave(snapshot, candidates);
+      expect(added.changed, 1);
+      expect(library.lua, contains('addappid(2101, 1, "$key")'));
+    },
+  );
+
+  test(
+    'other Lua sources keep manual AppID-only additions for separate depots',
+    () async {
+      await selectSource('script:fixture', ContentSourceKind.script);
+      registry.payloads['script:fixture'] = ContentSourcePayload(
+        artifacts: [
+          ContentArtifact(
+            filename: '100.lua',
+            bytes: utf8.encode('addappid(100)\naddappid(200)\n'),
+            capability: ContentCapability.lua,
+            sourceId: 'script:fixture',
+          ),
+        ],
+      );
+      library.lua = 'addappid(100)\n';
+      final snapshot = await service.load(game);
+      final candidates = await service.candidates(
+        snapshot,
+        sourceId: 'script:fixture',
+      );
+
+      expect(candidates.single.canAdd, isTrue);
+      expect(candidates.single.hasKey, isFalse);
+      expect(
+        (await addCandidatesAndSave(
+          snapshot,
+          candidates,
+          manual: true,
+        )).changed,
+        1,
+      );
+      expect(library.lua, contains('addappid(200)'));
+    },
+  );
 
   test('games without a Lua file are readable but cannot be edited', () async {
     library.entries.clear();
@@ -720,8 +900,126 @@ void main() {
     expect(snapshot.source, isEmpty);
     expect(snapshot.officialDlcIds, [200]);
     await expectLater(
-      service.add(snapshot, const [LuaDlcEntry(appId: 200)]),
+      addAndSave(snapshot, const [LuaDlcEntry(appId: 200)]),
       throwsA(equals(LuaDlcSaveException.missingLua)),
     );
+  });
+
+  test(
+    'several draft edits cause no writes and save performs one write',
+    () async {
+      officialDlcIds([200, 201]);
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      final candidates = await service.candidates(snapshot);
+
+      expect(service.stageAddCandidates(snapshot, [candidates.last]), 1);
+      expect(service.stageRemove(snapshot, 200), 1);
+      expect(snapshot.source, lua);
+      expect(snapshot.document.source, contains('addappid(201)'));
+      expect(snapshot.document.source, isNot(contains('addappid(200)')));
+      expect(snapshot.isDirty, isTrue);
+      expect(library.lua, lua);
+      expect(library.saves, 0);
+
+      final saved = await service.saveDraft(snapshot);
+      expect(library.saves, 1);
+      expect(library.lua, snapshot.document.source);
+      expect(saved.validation.status, LuaValidationStatus.requested);
+      expect(saved.snapshot.isDirty, isFalse);
+      expect(saved.snapshot.source, library.lua);
+      await service.saveDraft(saved.snapshot);
+      expect(library.saves, 1);
+    },
+  );
+
+  test(
+    'metadata updates preserve unsaved Lua additions and removals',
+    () async {
+      officialDlcIds([200, 201]);
+      final snapshot = await service.load(game);
+      service.stageAdd(snapshot, const [LuaDlcEntry(appId: 201)]);
+      service.stageRemove(snapshot, 200);
+      final draft = snapshot.document.source;
+
+      await service.resolveMetadata(snapshot);
+
+      expect(snapshot.document.source, draft);
+      expect(snapshot.document.entries.map((entry) => entry.appId), [201]);
+      expect(snapshot.source, lua);
+      expect(snapshot.isDirty, isTrue);
+      expect(library.saves, 0);
+    },
+  );
+
+  test(
+    'refreshed depot associations replace old IDs without changing the draft',
+    () async {
+      final snapshot = await service.load(game);
+      await service.resolveMetadata(snapshot);
+      service.stageAdd(snapshot, [
+        LuaDlcEntry(appId: 200, depotKeys: {2101: key, 2202: key}),
+      ]);
+      final draft = snapshot.document.source;
+      metadataById[200]!['depots'] = {
+        '2501': {
+          'manifests': {
+            'public': {'gid': '1'},
+          },
+        },
+      };
+
+      await service.resolveMetadata(snapshot, forceRefresh: true);
+
+      expect(snapshot.dlcDepotIds[200], {2101, 2501});
+      expect(snapshot.missingDepotKeys(snapshot.document.entries.single), {
+        2501,
+      });
+      expect(snapshot.document.source, draft);
+      expect(snapshot.document.source, contains('addappid(2202, 1, "$key")'));
+      expect(snapshot.isDirty, isTrue);
+      expect(snapshot.source, lua);
+      expect(library.lua, lua);
+      expect(library.saves, 0);
+    },
+  );
+
+  test('external Lua changes reject draft save and retain the draft', () async {
+    final snapshot = await service.load(game);
+    service.stageRemove(snapshot, 200);
+    final draft = snapshot.document.source;
+    library.lua = '$lua-- external update\n';
+
+    await expectLater(
+      service.saveDraft(snapshot),
+      throwsA(equals(LuaDlcSaveException.sourceChanged)),
+    );
+
+    expect(snapshot.document.source, draft);
+    expect(snapshot.isDirty, isTrue);
+    expect(library.saves, 0);
+    expect(library.lua, '$lua-- external update\n');
+  });
+
+  test('failed save retains the draft and permits retry', () async {
+    final snapshot = await service.load(game);
+    service.stageRemove(snapshot, 200);
+    final draft = snapshot.document.source;
+    library.failSave = true;
+
+    await expectLater(
+      service.saveDraft(snapshot),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    expect(snapshot.document.source, draft);
+    expect(snapshot.source, lua);
+    expect(snapshot.isDirty, isTrue);
+    expect(library.lua, lua);
+    library.failSave = false;
+    final saved = await service.saveDraft(snapshot);
+    expect(saved.snapshot.isDirty, isFalse);
+    expect(library.lua, draft);
+    expect(library.saves, 2);
   });
 }

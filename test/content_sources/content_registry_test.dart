@@ -130,6 +130,33 @@ void main() {
     expect(registry.authorizationFor(source.id)!.authorized, isFalse);
   });
 
+  test('public web sources are registered with their actual capabilities', () {
+    final capabilities = <String, Set<ContentCapability>>{
+      'trionine': {ContentCapability.lua, ContentCapability.manifestFiles},
+      'steamtoolsapp': {ContentCapability.lua},
+      'maniluahub': {ContentCapability.lua},
+    };
+    for (final entry in capabilities.entries) {
+      final source = registry.source('script:${entry.key}');
+      expect(source.kind, ContentSourceKind.script);
+      expect(source.builtIn, isTrue);
+      expect(source.name, isNotEmpty);
+      expect(source.capabilities, entry.value);
+      expect(source.enabled, isTrue);
+      expect(source.configurationComplete, isTrue);
+      expect(registry.authorizationFor(source.id), isNull);
+      final definition = scripts.sources.singleWhere(
+        (value) => value.id == entry.key,
+      );
+      expect(definition.parameters.map((parameter) => parameter.key), [
+        'appid',
+      ]);
+    }
+    expect(registry.source('script:manifesthub2').capabilities, {
+      ContentCapability.manifestFiles,
+    });
+  });
+
   test(
     'source identity is namespaced and script enabled state persists',
     () async {

@@ -10,6 +10,7 @@ import '../core/game_entry.dart';
 import '../features/library/library_service.dart';
 import '../features/content_sources/content_import_dialog.dart';
 import '../features/library/lua_editor_page.dart';
+import '../features/steam_protocol/steam_dlc_catalog.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/library/game_card.dart';
 import '../features/patching/cw_authorization.dart';
@@ -532,8 +533,28 @@ class _LibraryPageState extends State<LibraryPage> {
           game.luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
           game.luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
         ),
+      if (game.hasLua && widget.onDestination != null)
+        _menuItem(
+          'lua_dlc_management',
+          game,
+          context.l10n.dlcAnalysis,
+          ui.AppGlyphs.addCircle,
+        ),
       if (game.hasLua)
-        _menuItem('export', game, context.l10n.exportLua, ui.AppGlyphs.export),
+        _menuItem(
+          'export',
+          game,
+          context.l10n.exportLua,
+          ui.AppGlyphs.export,
+          section: const ui.CommonPopupMenuSection(),
+        ),
+      if (widget.onDestination != null)
+        _menuItem(
+          'lua_extraction',
+          game,
+          context.l10n.luaExtraction,
+          ui.AppGlyphs.export,
+        ),
       if (game.hasLua)
         _menuItem(
           'lua-folder',
@@ -571,23 +592,24 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.unpinVersion,
           ui.AppGlyphs.lockOpen,
         ),
+      if (game.hasLua)
+        _menuItem(
+          'copy-download-commands',
+          game,
+          context.l10n.copyLuaDownloadCommands,
+          ui.AppGlyphs.copy,
+        ),
       if (game.isInstalled)
         _menuItem(
           'clear-manifests',
           game,
           context.l10n.clearDownloadedManifests,
           ui.AppGlyphs.delete,
+          section: const ui.CommonPopupMenuSection(),
         ),
     ];
     final gameToolActions = [
       if (widget.onDestination != null) ...[
-        if (game.hasLua)
-          _menuItem(
-            'lua_dlc_management',
-            game,
-            context.l10n.dlcAnalysis,
-            ui.AppGlyphs.addCircle,
-          ),
         _menuItem(
           'cloud',
           game,
@@ -608,35 +630,15 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         _menuItem('trainers', game, context.l10n.trainers, ui.AppGlyphs.tools),
       ],
-    ];
-    final moreActions = [
-      _menuItem('steamdb', game, context.l10n.openSteamDb, ui.AppGlyphs.dns),
-      _menuItem(
-        'ticket-registry',
-        game,
-        context.l10n.openTicketRegistry,
-        ui.AppGlyphs.key,
-      ),
-      _menuItem(
-        'steam-store',
-        game,
-        context.l10n.openSteamStore,
-        ui.AppGlyphs.openExternal,
-      ),
-      ui.CommonPopupMenuItem(
-        label: context.l10n.clearTicketAuthorization,
-        glyph: ui.AppGlyphs.delete,
-        danger: true,
-        onPressed: _clearingTickets
-            ? null
-            : () => _action('clear-ticket', game),
-      ),
       if (game.isInstalled)
         _menuItem(
           'game-folder',
           game,
           context.l10n.openGameFolder,
           ui.AppGlyphs.resources,
+          section: widget.onDestination == null
+              ? null
+              : const ui.CommonPopupMenuSection(),
         ),
       if (game.isInstalled)
         _menuItem(
@@ -645,31 +647,42 @@ class _LibraryPageState extends State<LibraryPage> {
           context.l10n.lanSendToLan,
           ui.AppGlyphs.send,
         ),
-      if (widget.onDestination != null) ...[
-        _menuItem(
-          'lua_extraction',
-          game,
-          context.l10n.luaExtraction,
-          ui.AppGlyphs.export,
-        ),
+    ];
+    final ticketActions = [
+      if (widget.onDestination != null)
         _menuItem(
           'denuvo_extraction',
           game,
           context.l10n.denuvoTicketExtraction,
           ui.AppGlyphs.key,
         ),
-      ],
-      _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
-      if (game.hasLua)
-        _menuItem(
-          'copy-download-commands',
-          game,
-          context.l10n.copyLuaDownloadCommands,
-          ui.AppGlyphs.copy,
-        ),
+      _menuItem(
+        'ticket-registry',
+        game,
+        context.l10n.openTicketRegistry,
+        ui.AppGlyphs.key,
+      ),
+      ui.CommonPopupMenuItem(
+        label: context.l10n.clearTicketAuthorization,
+        glyph: ui.AppGlyphs.delete,
+        section: const ui.CommonPopupMenuSection(),
+        danger: true,
+        onPressed: _clearingTickets
+            ? null
+            : () => _action('clear-ticket', game),
+      ),
+    ];
+    final linkActions = [
+      _menuItem('steamdb', game, context.l10n.openSteamDb, ui.AppGlyphs.dns),
+      _menuItem(
+        'steam-store',
+        game,
+        context.l10n.openSteamStore,
+        ui.AppGlyphs.openExternal,
+      ),
     ];
     return [
-      _menuItem('detail', game, context.l10n.gameDetails, ui.AppGlyphs.info),
+      _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
       _menuItem(
         'favorite',
         game,
@@ -694,18 +707,23 @@ class _LibraryPageState extends State<LibraryPage> {
           glyph: ui.AppGlyphs.tools,
           subItems: gameToolActions,
         ),
-      if (moreActions.isNotEmpty)
-        ui.CommonPopupMenuItem(
-          label: context.l10n.more,
-          glyph: ui.AppGlyphs.more,
-          subItems: moreActions,
-        ),
+      ui.CommonPopupMenuItem(
+        label: context.l10n.ticketTools,
+        glyph: ui.AppGlyphs.key,
+        subItems: ticketActions,
+      ),
+      ui.CommonPopupMenuItem(
+        label: context.l10n.libraryExternalLinks,
+        glyph: ui.AppGlyphs.openExternal,
+        subItems: linkActions,
+      ),
       if (game.hasLua)
         _menuItem(
           'delete',
           game,
           context.l10n.deleteLua,
           ui.AppGlyphs.delete,
+          section: const ui.CommonPopupMenuSection(),
           danger: true,
         ),
     ];
@@ -713,15 +731,16 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Future<void> _action(String action, GameEntry game) async {
     final localeText = context.l10n;
-    if (action == 'detail') {
-      _openDetails(game);
-    } else if (action == 'edit') {
+    if (action == 'edit') {
       await Navigator.of(context).push(
         ui.buildAppPageRoute(
           builder: (_) => LuaEditorPage(
             library: _library,
             game: game,
             tasks: widget.services.tasks,
+            catalogService: SteamDlcCatalogService(
+              keyCache: widget.services.keyCache,
+            ),
           ),
         ),
       );
@@ -988,7 +1007,8 @@ class _LibraryPageState extends State<LibraryPage> {
             onPressed: open,
             icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
           ),
-          popupBuilder: (_) => ui.CommonPopupMenu(items: _menuItems(game)),
+          popupBuilder: (_) =>
+              ui.CommonPopupMenu(items: _menuItems(game), maxVisibleItems: 9),
         ),
       ],
     );
@@ -1001,6 +1021,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _card(GameEntry game) => ui.ContextMenuRegion(
     menuItems: _selectionMode ? const [] : _menuItems(game),
+    maxVisibleItems: 9,
     child: Stack(
       children: [
         Positioned.fill(
@@ -1046,6 +1067,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _listTile(GameEntry game) => ui.ContextMenuRegion(
     menuItems: _selectionMode ? const [] : _menuItems(game),
+    maxVisibleItems: 9,
     child: ui.CommonCard(
       child: ListTile(
         leading: Row(

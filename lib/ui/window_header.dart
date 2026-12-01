@@ -39,9 +39,10 @@ class WindowCaptionState {
 
 /// The FlClash desktop caption bar, backed by window_manager.
 class WindowHeader extends StatefulWidget {
-  const WindowHeader({super.key, this.leading});
+  const WindowHeader({super.key, this.leading, this.actions = const []});
 
   final Widget? leading;
+  final List<Widget> actions;
 
   @override
   State<WindowHeader> createState() => _WindowHeaderState();
@@ -148,6 +149,7 @@ class _WindowHeaderState extends State<WindowHeader> with WindowListener {
     return _WindowHeaderBar(
       state: _state,
       leading: widget.leading,
+      actions: widget.actions,
       onDragStart: _drag,
       onDoubleTap: _toggleMaximized,
       onPin: _togglePinned,
@@ -162,6 +164,7 @@ class _WindowHeaderBar extends StatelessWidget {
   const _WindowHeaderBar({
     required this.state,
     this.leading,
+    required this.actions,
     required this.onDragStart,
     required this.onDoubleTap,
     required this.onPin,
@@ -172,6 +175,7 @@ class _WindowHeaderBar extends StatelessWidget {
 
   final WindowCaptionState state;
   final Widget? leading;
+  final List<Widget> actions;
   final Future<void> Function() onDragStart;
   final Future<void> Function() onDoubleTap;
   final Future<void> Function() onPin;
@@ -195,9 +199,11 @@ class _WindowHeaderBar extends StatelessWidget {
                 onPanStart: (_) => unawaited(onDragStart()),
                 onDoubleTap: () => unawaited(onDoubleTap()),
                 child: Padding(
-                  padding: const EdgeInsets.only(
+                  padding: EdgeInsets.only(
                     left: 8,
-                    right: captionButtonWidth * 3 + windowHeaderHeight,
+                    right:
+                        captionButtonWidth * 3 +
+                        windowHeaderHeight * (1 + actions.length),
                   ),
                   child: Align(alignment: Alignment.centerLeft, child: leading),
                 ),
@@ -227,23 +233,15 @@ class _WindowHeaderBar extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AspectRatio(
-                      aspectRatio: 1,
-                      child: IconButton(
-                        tooltip: state.isPinned
-                            ? context.l10n.unpinWindow
-                            : context.l10n.pinWindow,
-                        style: const ButtonStyle(
-                          shape: WidgetStatePropertyAll(CircleBorder()),
-                          minimumSize: WidgetStatePropertyAll(Size.zero),
-                          maximumSize: WidgetStatePropertyAll(Size.infinite),
-                          iconSize: WidgetStatePropertyAll(_pinIconSize),
-                        ),
-                        onPressed: () => unawaited(onPin()),
-                        icon: AnimatedGlyph(
-                          glyph: AppGlyphs.pin,
-                          filled: state.isPinned,
-                        ),
+                    ...actions,
+                    WindowHeaderButton(
+                      tooltip: state.isPinned
+                          ? context.l10n.unpinWindow
+                          : context.l10n.pinWindow,
+                      onPressed: () => unawaited(onPin()),
+                      icon: AnimatedGlyph(
+                        glyph: AppGlyphs.pin,
+                        filled: state.isPinned,
                       ),
                     ),
                     IconButton(
@@ -298,4 +296,34 @@ class _WindowHeaderBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Compact caption action using the same presentation as the pin button.
+class WindowHeaderButton extends StatelessWidget {
+  const WindowHeaderButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final Widget icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 1,
+    child: IconButton(
+      tooltip: tooltip,
+      style: const ButtonStyle(
+        shape: WidgetStatePropertyAll(CircleBorder()),
+        minimumSize: WidgetStatePropertyAll(Size.zero),
+        maximumSize: WidgetStatePropertyAll(Size.infinite),
+        iconSize: WidgetStatePropertyAll(_pinIconSize),
+      ),
+      onPressed: onPressed,
+      icon: icon,
+    ),
+  );
 }

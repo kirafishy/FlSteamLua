@@ -425,6 +425,48 @@ async function download(ctx) {
   );
 
   test(
+    'explicit public metadata refresh updates cache and preserves it on failure',
+    () async {
+      var calls = 0;
+      var name = 'Original';
+      var fail = false;
+      final cache = service(
+        loader: (id, token) async {
+          calls++;
+          expect(token, isNull);
+          if (fail) throw const FormatException('Fixture unavailable');
+          return SteamAppInfo.fromData(id, {
+            'common': {'name': name},
+            'depots': <String, dynamic>{},
+          });
+        },
+      );
+      expect((await cache.loadPublicAppMetadata(10)).name, 'Original');
+      name = 'Updated';
+      expect((await cache.loadPublicAppMetadata(10)).name, 'Original');
+      expect(calls, 1);
+      expect(
+        (await cache.loadPublicAppMetadata(10, forceRefresh: true)).name,
+        'Updated',
+      );
+      expect(calls, 2);
+      cache.clearMemoryCache();
+      expect((await cache.loadPublicAppMetadata(10)).name, 'Updated');
+      expect(calls, 2);
+
+      fail = true;
+      await expectLater(
+        cache.loadPublicAppMetadata(10, forceRefresh: true),
+        throwsFormatException,
+      );
+      expect(calls, 3);
+      cache.clearMemoryCache();
+      expect((await cache.loadPublicAppMetadata(10)).name, 'Updated');
+      expect(calls, 3);
+    },
+  );
+
+  test(
     'offline generation only reads cached metadata and saving is explicit',
     () async {
       var metadataCalls = 0;

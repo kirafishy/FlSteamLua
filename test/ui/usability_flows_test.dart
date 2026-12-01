@@ -17,6 +17,7 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/lua_directories_page.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
+import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -27,6 +28,20 @@ class _Scripts extends ManifestSourceService {
   _Scripts({required super.paths});
   @override
   bool supportsTest(String sourceId) => true;
+}
+
+class _KeyCache extends KeyCacheService {
+  _KeyCache({required super.paths, required super.settings});
+
+  @override
+  Future<SteamAppInfo> loadPublicAppMetadata(
+    int appId, {
+    TaskContext? task,
+    bool forceRefresh = false,
+  }) async => SteamAppInfo.fromData(appId, {
+    'common': {'name': 'Fixture game', 'type': 'Game'},
+    'depots': <String, dynamic>{},
+  });
 }
 
 class _Registry extends ContentSourceRegistry {
@@ -167,7 +182,7 @@ void main() {
     settings = SettingsStore(paths);
     tasks = TaskCenter();
     scripts = _Scripts(paths: paths);
-    cache = KeyCacheService(paths: paths, settings: settings);
+    cache = _KeyCache(paths: paths, settings: settings);
     registry = _Registry(
       manifests: scripts,
       keyCache: cache,

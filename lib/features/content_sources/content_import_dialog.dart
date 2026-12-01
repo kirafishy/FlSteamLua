@@ -16,7 +16,8 @@ import 'content_resolver.dart';
 import 'content_source_registry.dart';
 import 'content_sources_page.dart';
 import 'lua_import_summary.dart';
-import '../store/store_service.dart';
+import 'lua_structure_page.dart';
+import '../steam_protocol/steam_dlc_catalog.dart';
 
 class ContentImportDlcOption {
   const ContentImportDlcOption({
@@ -30,21 +31,16 @@ class ContentImportDlcOption {
   final String imageUrl;
 }
 
-Future<void> showLuaStructureSheet(
-  BuildContext context, {
-  required LuaImportSummary summary,
-  required List<int> storeDlcIds,
-  List<ContentImportDlcOption> dlcOptions = const [],
-}) => ui.showPagedFormSheet<void>(
-  context: context,
-  builder: (_) => _LuaStructurePage(
-    store: null,
-    summary: summary,
-    storeDlcIdsKnown: true,
-    storeDlcIds: storeDlcIds,
-    dlcOptions: dlcOptions,
-  ),
-);
+ContentImportDlcOption _dlcOption(BuildContext context, SteamDlcInfo info) {
+  final name = info.localizedName(Localizations.localeOf(context).languageCode);
+  return ContentImportDlcOption(
+    appId: info.appId,
+    name: name.isEmpty
+        ? context.l10n.contentImportAppIdLabel(info.appId)
+        : name,
+    imageUrl: info.imageUrl,
+  );
+}
 
 Future<ContentImportResult?> showContentImportDialog(
   BuildContext context, {
@@ -55,9 +51,7 @@ Future<ContentImportResult?> showContentImportDialog(
   required int appId,
   required String gameName,
   String? initialLuaSourceId,
-  List<ContentImportDlcOption> dlcOptions = const [],
-  bool storeDlcIdsKnown = false,
-  StoreService? store,
+  SteamDlcCatalogService? catalogService,
 }) async {
   final result = await ui.showPagedFormSheet<ContentImportResult>(
     context: context,
@@ -69,9 +63,7 @@ Future<ContentImportResult?> showContentImportDialog(
       appId: appId,
       gameName: gameName,
       initialLuaSourceId: initialLuaSourceId,
-      dlcOptions: dlcOptions,
-      storeDlcIdsKnown: storeDlcIdsKnown,
-      store: store,
+      catalogService: catalogService,
     ),
   );
   if (result != null && result.written.isNotEmpty && context.mounted) {
@@ -113,9 +105,7 @@ class ContentImportDialog extends StatefulWidget {
     required this.appId,
     required this.gameName,
     this.initialLuaSourceId,
-    this.dlcOptions = const [],
-    this.storeDlcIdsKnown = false,
-    this.store,
+    this.catalogService,
   });
   final ContentSourceRegistry registry;
   final ContentResolver resolver;
@@ -124,9 +114,7 @@ class ContentImportDialog extends StatefulWidget {
   final int appId;
   final String gameName;
   final String? initialLuaSourceId;
-  final List<ContentImportDlcOption> dlcOptions;
-  final bool storeDlcIdsKnown;
-  final StoreService? store;
+  final SteamDlcCatalogService? catalogService;
 
   @override
   State<ContentImportDialog> createState() => _ContentImportDialogState();
@@ -142,12 +130,38 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
   bool _busy = true;
   String? _taskId;
   ContentImportPreview? _preview;
+  late final SteamDlcCatalogService _catalogService =
+      widget.catalogService ??
+      SteamDlcCatalogService(keyCache: widget.registry.keyCache);
+  SteamDlcCatalog? _catalog;
+  late final Future<SteamDlcCatalog?> _catalogFuture;
 
   @override
   void initState() {
     super.initState();
     _initialize();
+    _catalogFuture = _loadCatalog();
   }
+
+  Future<SteamDlcCatalog?> _loadCatalog() async {
+    try {
+      final catalog = await _catalogService.load(widget.appId);
+      if (!mounted) return catalog;
+      setState(() => _catalog = catalog);
+      final resolved = await _catalogService.resolve(catalog);
+      if (mounted) setState(() => _catalog = resolved);
+      return resolved;
+    } catch (_) {
+      // Preview and import still work while public metadata is unavailable.
+      // The structure page reports incomplete classification and allows retry.
+      return _catalog;
+    }
+  }
+
+  List<ContentImportDlcOption> get _dlcOptions => [
+    for (final id in _catalog?.dlcIds ?? const <int>[])
+      _dlcOption(context, _catalog!.dlcs[id]!),
+  ];
 
   bool _hasImportManifests(ContentSourceDefinition source) =>
       source.capabilities.contains(ContentCapability.manifestIds) ||
@@ -190,12 +204,12 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
               .firstOrNull ??
           (readySources.length == 1 ? readySources.single : null);
       final manifestSource =
-          rememberedLua != null && _hasImportManifests(rememberedLua)
-          ? rememberedLua.id
-          : _manifestSourcesFor(rememberedLua)
-                .where((source) => source.id == remembered?.manifestSourceId)
+          remembered != null && rememberedLua?.id == remembered.luaSourceId
+          ? _manifestSourcesFor(rememberedLua)
+                .where((source) => source.id == remembered.manifestSourceId)
                 .firstOrNull
-                ?.id;
+                ?.id
+          : null;
       if (!mounted) return;
       setState(() {
         _luaSource = rememberedLua?.id;
@@ -339,7 +353,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     return LuaImportSummary.parse(
       source: utf8.decode(lua.bytes),
       targetAppId: widget.appId,
-      storeDlcIds: widget.dlcOptions.map((option) => option.appId),
+      storeDlcIds: _catalog?.dlcIds ?? const [],
+      knownDepotIds: _catalog?.knownDepotIds ?? const [],
     );
   }
 
@@ -349,14 +364,12 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
   Future<void> _openLuaStructure(ContentImportPreview preview) async {
     final summary = _luaSummaryFor(preview);
     if (summary == null) return;
-    await _pushDetail(
-      (_) => _LuaStructurePage(
-        summary: summary,
-        storeDlcIdsKnown: widget.storeDlcIdsKnown,
-        storeDlcIds: widget.dlcOptions.map((option) => option.appId).toList(),
-        dlcOptions: widget.dlcOptions,
-        store: widget.store,
-      ),
+    await showLuaStructureSheet(
+      context,
+      summary: summary,
+      catalog: _catalog,
+      catalogFuture: _catalogFuture,
+      catalogService: _catalogService,
     );
   }
 
@@ -380,7 +393,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     final selected = await Navigator.of(context).push<Set<int>>(
       ui.PagedSheetRoute<Set<int>>(
         builder: (_) => _DlcSelectionPage(
-          options: widget.dlcOptions,
+          options: _dlcOptions,
+          catalogFuture: _catalogFuture,
           selected: _selectedDlcIds,
         ),
       ),
@@ -407,8 +421,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       final selectedLua = luaSources
           .where((s) => s.id == _luaSource)
           .firstOrNull;
-      final manifestLocked =
-          selectedLua != null && _hasImportManifests(selectedLua);
       final manifestSources = _manifestSourcesFor(selectedLua);
       final preview = _preview;
       final canSave =
@@ -487,17 +499,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 enabled: !_busy,
                 onChanged: (value) {
                   _changed(() {
+                    if (_luaSource != value) _manifestSource = null;
                     _luaSource = value;
-                    final source = luaSources.firstWhere(
-                      (source) => source.id == value,
-                    );
-                    if (_hasImportManifests(source)) {
-                      _manifestSource = source.id;
-                    } else if (!_manifestSourcesFor(
-                      source,
-                    ).any((source) => source.id == _manifestSource)) {
-                      _manifestSource = null;
-                    }
                   });
                   _rememberSelection();
                 },
@@ -507,7 +510,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 title: context.l10n.manifestContentSource,
                 value: _manifestSource ?? '',
                 options: [
-                  if (!manifestLocked) ('', context.l10n.noManifestSource),
+                  ('', context.l10n.noManifestSource),
                   for (final source in manifestSources)
                     (
                       source.id,
@@ -516,15 +519,13 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                           : context.l10n.sourceNeedsConfiguration(source.name),
                     ),
                 ],
-                enabled: !_busy && !manifestLocked,
-                onChanged: manifestLocked
-                    ? null
-                    : (value) {
-                        _changed(() {
-                          _manifestSource = value == '' ? null : value;
-                        });
-                        _rememberSelection();
-                      },
+                enabled: !_busy,
+                onChanged: (value) {
+                  _changed(() {
+                    _manifestSource = value == '' ? null : value;
+                  });
+                  _rememberSelection();
+                },
               ),
             ],
           ),
@@ -547,8 +548,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                             : null,
                       ),
               ),
-              if (!manifestLocked &&
-                  _manifestSource != null &&
+              if (_manifestSource != null &&
+                  _manifestSource != _luaSource &&
                   manifestSources.any(
                     (source) =>
                         source.id == _manifestSource &&
@@ -563,7 +564,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 ),
             ],
           ),
-          if (widget.dlcOptions.isNotEmpty &&
+          if (_dlcOptions.isNotEmpty &&
               selectedLua?.kind == ContentSourceKind.subscription)
             ui.generateSection(
               title: context.l10n.includeDlc,
@@ -575,7 +576,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                   subtitle: Text(
                     context.l10n.contentImportDlcSelectionSummary(
                       _selectedDlcIds.length,
-                      widget.dlcOptions.length,
+                      _dlcOptions.length,
                     ),
                   ),
                   trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
@@ -689,188 +690,6 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
   );
 }
 
-class _LuaStructurePage extends StatefulWidget {
-  const _LuaStructurePage({
-    required this.store,
-    required this.summary,
-    required this.storeDlcIdsKnown,
-    required this.storeDlcIds,
-    required this.dlcOptions,
-  });
-
-  final StoreService? store;
-  final LuaImportSummary summary;
-  final bool storeDlcIdsKnown;
-  final List<int> storeDlcIds;
-  final List<ContentImportDlcOption> dlcOptions;
-
-  @override
-  State<_LuaStructurePage> createState() => _LuaStructurePageState();
-}
-
-class _LuaStructurePageState extends State<_LuaStructurePage> {
-  late final Future<List<StoreGame>>? _storeDlcDetails = _loadStoreDlcDetails();
-
-  Future<List<StoreGame>>? _loadStoreDlcDetails() {
-    final store = widget.store;
-    if (store == null) return null;
-    final knownIds = widget.storeDlcIds.toSet();
-    final ids = widget.summary.dlcIds
-        .where(knownIds.contains)
-        .toList(growable: false);
-    if (ids.isEmpty) return null;
-    return store.detailsForIds(ids);
-  }
-
-  Widget _buildPage(BuildContext context, List<StoreGame> fetchedDlc) {
-    final comparison = compareLuaStoreDlc(
-      summary: widget.summary,
-      knownDlcIds: widget.storeDlcIds,
-    );
-    final detailsById = <int, ContentImportDlcOption>{
-      for (final option in widget.dlcOptions) option.appId: option,
-      for (final game in fetchedDlc)
-        game.appId: ContentImportDlcOption(
-          appId: game.appId,
-          name: game.name,
-          imageUrl: game.headerImage,
-        ),
-    };
-    final targetApps = widget.summary.apps.where(
-      (app) => app.role == LuaImportAppRole.target,
-    );
-    final dlcApps = widget.summary.apps.where(
-      (app) => app.role == LuaImportAppRole.dlc,
-    );
-    final otherApps = widget.summary.apps.where(
-      (app) => app.role == LuaImportAppRole.other,
-    );
-
-    Widget keyStatus(int appId) => ui.MetaChip(
-      label:
-          widget.summary.commands.any(
-            (command) =>
-                command.kind == LuaImportCommandKind.addAppId &&
-                command.appId == appId &&
-                command.value?.isNotEmpty == true,
-          )
-          ? context.l10n.contentImportKeyPresent
-          : context.l10n.contentImportKeyAbsent,
-    );
-
-    return ui.FormPage(
-      title: context.l10n.contentImportLuaStructure,
-      onBack: () => Navigator.of(context).pop(),
-      onSave: () => Navigator.of(context).pop(),
-      onCancel: () => Navigator.of(context).pop(),
-      showActions: false,
-      children: [
-        ui.generateSection(
-          title: context.l10n.contentImportTargetApp,
-          items: [
-            for (final app in targetApps)
-              ui.DecorationListItem(
-                key: ValueKey('lua-structure-target-${app.appId}'),
-                title: Text(context.l10n.contentImportAppIdLabel(app.appId)),
-                trailing: keyStatus(app.appId),
-              ),
-          ],
-        ),
-        ui.generateSection(
-          title: context.l10n.contentImportDlcRecords,
-          items: [
-            for (final app in dlcApps)
-              ui.DecorationListItem(
-                key: ValueKey('lua-structure-dlc-${app.appId}'),
-                leading: ui.AppImage(
-                  url: detailsById[app.appId]?.imageUrl ?? '',
-                  width: 40,
-                  height: 24,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                title: Text(
-                  detailsById[app.appId]?.name ??
-                      context.l10n.contentImportAppIdLabel(app.appId),
-                ),
-                subtitle: Text(context.l10n.contentImportAppIdLabel(app.appId)),
-                trailing: keyStatus(app.appId),
-              ),
-            if (dlcApps.isEmpty) ui.ListFooter(text: context.l10n.none),
-          ],
-        ),
-        ui.generateSection(
-          title: context.l10n.contentImportOtherAppRecords,
-          items: [
-            for (final app in otherApps)
-              ui.DecorationListItem(
-                key: ValueKey('lua-structure-other-${app.appId}'),
-                title: Text(context.l10n.contentImportAppIdLabel(app.appId)),
-                trailing: keyStatus(app.appId),
-              ),
-            if (otherApps.isEmpty) ui.ListFooter(text: context.l10n.none),
-          ],
-        ),
-        ui.generateSection(
-          title: context.l10n.contentImportTokenRecords,
-          items: [
-            for (final token in widget.summary.tokenRecords)
-              ui.FormRow(
-                title: context.l10n.contentImportTokenRecordInfo(token.appId),
-              ),
-            if (widget.summary.tokenRecords.isEmpty)
-              ui.ListFooter(text: context.l10n.none),
-          ],
-        ),
-        ui.generateSection(
-          title: context.l10n.contentImportManifestPins,
-          items: [
-            for (final pin in widget.summary.manifestPins)
-              ui.FormRow(
-                title: context.l10n.contentImportManifestIdentity(
-                  pin.appId,
-                  pin.value!,
-                ),
-                trailing: pin.buildId == null
-                    ? null
-                    : Text(
-                        context.l10n.contentImportManifestBuildId(pin.buildId!),
-                      ),
-              ),
-            if (widget.summary.manifestPins.isEmpty)
-              ui.ListFooter(text: context.l10n.none),
-          ],
-        ),
-        ui.generateSection(
-          title: context.l10n.contentImportStoreComparison,
-          items: [
-            if (!widget.storeDlcIdsKnown)
-              ui.ListFooter(text: context.l10n.contentImportStoreDlcUnavailable)
-            else if (comparison.missingStoreDlcIds.isEmpty)
-              ui.ListFooter(text: context.l10n.contentImportNoStoreMissingDlc)
-            else
-              for (final id in comparison.missingStoreDlcIds)
-                ui.FormRow(
-                  title: '$id',
-                  trailing: Text(context.l10n.contentImportStoreMissingDlc),
-                ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final details = _storeDlcDetails;
-    if (details == null) return _buildPage(context, const []);
-    return FutureBuilder<List<StoreGame>>(
-      future: details,
-      builder: (context, snapshot) =>
-          _buildPage(context, snapshot.data ?? const []),
-    );
-  }
-}
-
 class _LuaSourcePage extends StatelessWidget {
   const _LuaSourcePage({required this.source});
 
@@ -982,10 +801,15 @@ class _ImportFilesPage extends StatelessWidget {
 }
 
 class _DlcSelectionPage extends StatefulWidget {
-  const _DlcSelectionPage({required this.options, required this.selected});
+  const _DlcSelectionPage({
+    required this.options,
+    required this.selected,
+    required this.catalogFuture,
+  });
 
   final List<ContentImportDlcOption> options;
   final Set<int> selected;
+  final Future<SteamDlcCatalog?> catalogFuture;
 
   @override
   State<_DlcSelectionPage> createState() => _DlcSelectionPageState();
@@ -993,15 +817,32 @@ class _DlcSelectionPage extends StatefulWidget {
 
 class _DlcSelectionPageState extends State<_DlcSelectionPage> {
   late final Set<int> _selected = {...widget.selected};
+  late List<ContentImportDlcOption> _options = widget.options;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadOptions());
+  }
+
+  Future<void> _loadOptions() async {
+    final catalog = await widget.catalogFuture;
+    if (!mounted || catalog == null) return;
+    setState(() {
+      _options = [
+        for (final id in catalog.dlcIds) _dlcOption(context, catalog.dlcs[id]!),
+      ];
+    });
+  }
 
   bool get _allSelected =>
-      widget.options.isNotEmpty && _selected.length == widget.options.length;
+      _options.isNotEmpty && _selected.length == _options.length;
 
   void _toggleAll() => setState(() {
     if (_allSelected) {
       _selected.clear();
     } else {
-      _selected.addAll(widget.options.map((option) => option.appId));
+      _selected.addAll(_options.map((option) => option.appId));
     }
   });
 
@@ -1024,7 +865,7 @@ class _DlcSelectionPageState extends State<_DlcSelectionPage> {
               onChanged: (_) => _toggleAll(),
             ),
           ),
-          for (final option in widget.options)
+          for (final option in _options)
             ui.FormRow(
               title: option.name,
               onPressed: () => setState(() {

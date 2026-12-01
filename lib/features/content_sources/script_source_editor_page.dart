@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../editor/editor_development_guide.dart';
 import '../manifests/manifest_script_parser.dart';
 import '../manifests/manifest_source_service.dart';
 
@@ -24,8 +25,7 @@ class ScriptSourceEditorPage extends StatefulWidget {
 }
 
 class _ScriptSourceEditorPageState extends State<ScriptSourceEditorPage> {
-  final _editor = TextEditingController();
-  final _focus = FocusNode();
+  final _editor = ui.CodeEditorController();
   String _saved = '';
   String? _error;
   bool _loading = true;
@@ -130,13 +130,13 @@ class _ScriptSourceEditorPageState extends State<ScriptSourceEditorPage> {
   @override
   void dispose() {
     _editor.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: (!_dirty && !_saving) || _allowPop,
+    // Like FlClash's editor, keep drag-back disabled during text selection.
+    canPop: _allowPop,
     onPopInvokedWithResult: (didPop, result) {
       if (!didPop) _close();
     },
@@ -150,6 +150,12 @@ class _ScriptSourceEditorPageState extends State<ScriptSourceEditorPage> {
             '${context.l10n.editScript} · ${widget.title}${_dirty ? ' *' : ''}',
         backAction: _close,
         actions: [
+          ui.DashboardIconButton(
+            key: const ValueKey('script-editor-search'),
+            tooltip: context.l10n.search,
+            glyph: ui.AppGlyphs.search,
+            onPressed: _loading || _saving ? null : _editor.search,
+          ),
           ui.CommonPopupBox(
             key: const ValueKey('script-tools'),
             targetBuilder: (open) => IconButton(
@@ -165,9 +171,20 @@ class _ScriptSourceEditorPageState extends State<ScriptSourceEditorPage> {
             ),
             popupBuilder: (_) => ui.CommonPopupMenu(
               items: [
+                ..._editor.menuItems(context, enabled: !_loading && !_saving),
+                ui.CommonPopupMenuItem(
+                  glyph: ui.AppGlyphs.info,
+                  label: context.l10n.editorDevelopmentGuide,
+                  section: const ui.CommonPopupMenuSection(),
+                  onPressed: () => showEditorDevelopmentGuide(
+                    context,
+                    kind: EditorGuideKind.contentSource,
+                  ),
+                ),
                 ui.CommonPopupMenuItem(
                   glyph: ui.AppGlyphs.verified,
                   label: context.l10n.validateScript,
+                  section: const ui.CommonPopupMenuSection(),
                   onPressed: _loading ? null : _validate,
                 ),
               ],
@@ -186,70 +203,66 @@ class _ScriptSourceEditorPageState extends State<ScriptSourceEditorPage> {
           ),
           icon: const ui.GlyphIcon(ui.AppGlyphs.check, size: 20),
         ),
-        body: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            20,
-            ui.pageContentTopInset,
-            20,
-            20,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '${widget.sourceId}.js',
-                style: ui.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: context.colorScheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 12),
-              if (_error != null) ...[
-                ui.CommonCard(
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageContentTopInset,
+                  16,
+                  8,
+                ),
+                child: ui.CommonCard(
                   isError: true,
                   inert: true,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(_error!),
-                  ),
+                  padding: const EdgeInsets.all(14),
+                  child: SelectableText(_error!),
                 ),
-                const SizedBox(height: 10),
-              ],
-              Expanded(
-                child: _loading
-                    ? const Center(child: ui.CommonCircleLoading.page())
-                    : ui.FilledInputTheme(
-                        borderRadius: ui.AppRadius.lg,
-                        child: TextField(
-                          controller: _editor,
-                          focusNode: _focus,
-                          expands: true,
-                          minLines: null,
-                          maxLines: null,
-                          textAlignVertical: TextAlignVertical.top,
-                          readOnly: _saving,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          style: const TextStyle(
-                            fontFamily: 'Consolas',
-                            fontSize: 13,
-                            height: 1.6,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: '// JavaScript',
-                            contentPadding: EdgeInsets.all(16),
-                          ),
-                        ),
-                      ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                '${_editor.text.split('\n').length} lines · Ctrl+S',
-                style: ui.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: context.colorScheme.onSurfaceVariant),
+            Expanded(
+              child: _loading
+                  ? const Center(child: ui.CommonCircleLoading.page())
+                  : ui.CommonCodeEditor(
+                      key: const ValueKey('script-editor-content'),
+                      controller: _editor,
+                      language: ui.CodeEditorLanguage.javaScript,
+                      readOnly: _saving,
+                      topInset: _error == null ? ui.pageContentTopInset : 8,
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${widget.sourceId}.js',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ui.AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(
+                    context.l10n.editorStatus(
+                      _editor.line,
+                      _editor.column,
+                      _editor.lineCount,
+                    ),
+                    style: ui.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: context.colorScheme.onSurfaceVariant),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     ),

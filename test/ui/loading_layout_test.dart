@@ -51,8 +51,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final editor = find.byType(TextField);
-      await tester.enterText(editor, 'addappid(10)\naddappid(11)');
+      final editor = find.byType(ui.CommonCodeEditor);
+      final controller = tester.widget<ui.CommonCodeEditor>(editor).controller;
+      controller.replaceRange(
+        0,
+        controller.text.length,
+        'addappid(10)\naddappid(11)',
+      );
       await tester.pump();
       final before = tester.getRect(editor);
       await tester.tap(find.byKey(const ValueKey('lua-editor-save')));

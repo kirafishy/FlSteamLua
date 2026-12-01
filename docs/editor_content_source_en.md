@@ -1,0 +1,141 @@
+# JavaScript content-source development guide
+
+Content sources run in an isolated QuickJS environment and return Lua, depot manifests or manifest request codes through host APIs. Configuration and authorization are stored per source. Clicking a source opens its configuration; editing is a separate action. Scripts have no direct filesystem bridge.
+
+## A complete Lua source
+
+```javascript
+// @id example-lua
+// @name Example Lua source
+// @version 2.0.0
+// @description Download Lua from your own service
+// @author Example
+// @homepage https://example.org
+// @provides lua
+// @param baseUrl type=text label="Service URL" default="https://example.org" required=true
+// @param token type=password label="Access token" required=true
+
+async function download(ctx) {
+  const base = ctx.params.baseUrl.replace(/\/+$/, "");
+  const response = await ctx.http.get(base + "/lua/" + ctx.params.appid, {
+    headers: { Authorization: "Bearer " + ctx.params.token },
+    responseType: "text"
+  });
+  return {
+    filename: ctx.params.appid + ".lua",
+    encoding: "text",
+    content: response.text,
+    contentType: "text/plain",
+    capability: "lua"
+  };
+}
+
+async function test(ctx) {
+  const base = ctx.params.baseUrl.replace(/\/+$/, "");
+  const response = await ctx.http.get(base + "/status", {
+    headers: { Authorization: "Bearer " + ctx.params.token }
+  });
+  return { ok: response.ok, message: "Connected" };
+}
+```
+
+`example.org` is a placeholder. Replace it with your service and enter credentials in the source configuration. The example contains no real keys. After importing or saving the script, configure its parameters, then test and download. A source without `test` is not reported as connection-tested.
+
+## Metadata and parameters
+
+Metadata uses separate `// @...` comment lines. `@id` is required: 1–64 characters, starting with a letter or digit, followed by letters, digits, `_`, `.` or `-`. IDs are unique, and saving an existing source cannot change its ID. `@name` defaults to the ID and `@version` to `2.0.0`. Optional fields include `@description`, `@author` and `@homepage`.
+
+| Declaration | Purpose |
+| --- | --- |
+| `@provides lua` | Returns Lua |
+| `@provides manifest` | Returns manifest data; requires manifest types below |
+| `@provides lua,manifest` | Supplies both content categories |
+| `@manifest-types files` | Returns manifest files or archives containing them |
+| `@manifest-types ids` | Returns depot/manifest version bindings |
+| `@manifest-types codes` | Returns manifest request codes |
+
+Combine manifest types with commas. `@manifest-types` requires the `manifest` capability. Do not repeat the `@provides` or `@manifest-types` declaration. New scripts should declare capabilities explicitly.
+
+`@param` uses `name attribute=value...`; quote values containing spaces. Names start with a letter or underscore, contain only letters, digits and underscores, and must be unique. Attributes include `type`, `label`, `description` (or `desc`), `required=true` and `default`.
+
+| Parameter type | Value in `ctx.params` |
+| --- | --- |
+| `text` (default) | String |
+| `password` | String, encrypted using the current Windows user's DPAPI |
+| `number` (aliases `integer`, `int`) | Parsed number; empty becomes `null`. The aliases do not enforce integer values |
+| `boolean` (alias `bool`) | `true` for case-insensitive `true` or `1`; otherwise `false` |
+
+The download task supplies `appid`; it should not be a fixed target parameter that users must configure.
+
+## Entrypoints and context
+
+The download entrypoint is `async function download(ctx)`. Optional entrypoints are `test(ctx)`, authorization status `authorization(ctx)` and authorization submission `authorize(ctx)`. Return values must be JSON-serializable. Do not return `BigInt`, functions or circular objects.
+
+| Field or API | Contents |
+| --- | --- |
+| `ctx.params` | Parsed source settings, plus numeric `appid` during downloads |
+| `ctx.params.requestedCapabilities` | Requested capability names or `null`: `lua`, `manifestFiles`, `manifestIds`, `manifestRequestCodes` |
+| `ctx.params.manifestPins` | `[{depotId: number, manifestId: decimalString}]` |
+| `ctx.params.depotid`, `ctx.params.gid` | Numeric DepotID and decimal GID string for an exact manifest request |
+| `ctx.locale`, `ctx.now` | App language and invocation time in Unix milliseconds |
+| `ctx.session` | This source's persisted session object, or `{}` |
+| `ctx.input` | Authorization input such as `refresh`, `code` or `callback` |
+| `ctx.log(message)` | Appends task output; the host redacts known credentials |
+
+Keep large GIDs, request codes and tokens as decimal strings to retain precision. DepotIDs and AppIDs are numbers. Do not convert every ID into a JavaScript number. `TextEncoder`, `TextDecoder`, `atob`, `btoa` and `URL` are available. Use `ctx.http` for networking instead of Node.js, `require` or browser file APIs.
+
+## HTTP
+
+`await ctx.http.get(url, options)` and `await ctx.http.post(url, options)` use the host's HTTP/HTTPS client. For POST, put a string or JSON object in `options.body`. Set `contentType` explicitly when needed; otherwise it follows the body type.
+
+Options include string-valued `headers`, `responseType` (`text`, `json`, `base64`), `timeout` in seconds, `maxBytes` and `allowNonSuccess`. The default timeout is 60 seconds, configurable from 1–300 seconds. Responses are limited to 128 MiB. Non-2xx responses throw by default; set `allowNonSuccess: true` to handle HTTP status codes yourself.
+
+Responses contain `status`, `ok`, `url`, `headers`, `contentType` and `text`. JSON mode also supplies parsed `data`. Base64 mode supplies binary data in `base64` and an empty `text`.
+
+## Download results
+
+Return a single file object or `{artifacts: [...]}`. File fields are `filename`, nonempty `content`, `encoding` (`text` by default, or `base64`), and optional `contentType` and `capability`. Names must be basenames without directories or reserved device names. Supported extensions are `.lua`, `.bin`, `.manifest`, `.zip`, `.7z` and `.rar`. Each decoded file is limited to 128 MiB.
+
+An artifact's `capability` can be `lua` or `manifestFiles` to identify mixed results and archives. Use the following top-level fields for manifest IDs and request codes. A result must include at least one artifact, pin or request code.
+
+```javascript
+return {
+  manifestPins: [
+    { depotId: 100010, manifestId: "1234567890123456789" }
+  ],
+  manifestRequestCodes: [
+    { depotId: 100010, manifestId: "1234567890123456789", requestCode: "123456" }
+  ]
+};
+```
+
+These numbers illustrate field types only. Returned content must match the declared capabilities and requested target. Report failure as `{error: "Description", errorKind: "category", statusCode: 403}`; `statusCode` is optional. `test` returns `{ok, message, errorKind?, statusCode?}`. Keep credentials and private server response bodies out of error messages.
+
+## Sessions and authorization
+
+A top-level `session: {...}` returned by any entrypoint replaces this source's session. `session: null` clears it; omitting the field preserves it. Sessions are stored per source using Windows DPAPI, with a 64 KiB JSON limit.
+
+Implement both `authorization` and `authorize` to use the shared authorization form:
+
+1. When `ctx.input.refresh === false`, `authorization(ctx)` reads local state only and returns `{authorized, expiresAt?}` without network requests. This path restores status at startup.
+2. An explicit refresh returns an HTTPS `link`, optional `description` and ISO `publishedAt`. Set `inputType: "apiKey"` for a key field; otherwise the form accepts a verification code.
+3. `authorize(ctx)` reads `ctx.input.code`, verifies it with the service and returns `{authorized, expiresAt?, session?}`. Use the server's actual ISO expiry time instead of starting a new lifetime when a value is entered locally.
+
+Browser callback authorization may include `browser: {port, origin, callbackPath, probes}` in the refresh result. The host listens on IPv4 loopback and accepts one JSON POST from the exact HTTPS origin. `authorize` reads `ctx.input.callback` and must verify credentials with its service before reporting authorization. Completion, cancellation or timeout closes the receiver.
+
+Store passwords and tokens in encrypted sessions or password parameters. Do not embed them in scripts, logs or published examples.
+
+## Crypto helpers and runtime limits
+
+`ctx.crypto` offers asynchronous `randomHex`, `sha256`, `hmacSha256`, `verifyEd25519`, `encryptChaCha20Poly1305` and `decryptChaCha20Poly1305`.
+
+| API | Arguments and result |
+| --- | --- |
+| `randomHex(count)` | 1–64 bytes; returns hexadecimal text |
+| `sha256({data, encoding})` | `utf8`, `hex` or `base64` input; returns a hexadecimal digest |
+| `hmacSha256({keyHex, data, encoding})` | Hexadecimal key; returns a hexadecimal digest |
+| `verifyEd25519({publicKeyHex, message, signatureBase64})` | UTF-8 message; returns a boolean |
+| `encryptChaCha20Poly1305({keyHex, nonceHex, dataBase64, aadBase64})` | 32-byte key, 12-byte nonce; returns base64 ciphertext with an appended 16-byte tag |
+| `decryptChaCha20Poly1305(...)` | Same fields; `dataBase64` contains ciphertext and tag; returns base64 plaintext |
+
+The default outer invocation timeout is five minutes, the QuickJS execution limit is 5000 ms, and the heap limit is 256 MiB. Use asynchronous host requests. Avoid synchronous busy-waits, large computation loops and binary dumps in logs.

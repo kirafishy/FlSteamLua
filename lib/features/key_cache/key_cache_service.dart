@@ -88,6 +88,7 @@ class KeyCacheService extends ChangeNotifier {
   final List<KeyCacheSubscription> _subscriptions = [];
   final Map<String, KeyCacheData> _cacheMemory = {};
   final Map<int, SteamAppInfo> _publicMetadataMemory = {};
+  final Map<int, Future<SteamAppInfo>> _publicMetadataLoads = {};
   Future<void>? _loading;
   Future<void> _operations = Future.value();
   bool _disposed = false;
@@ -396,10 +397,29 @@ class KeyCacheService extends ChangeNotifier {
   Future<SteamAppInfo> loadPublicAppMetadata(
     int appId, {
     TaskContext? task,
+    bool forceRefresh = false,
   }) async {
     task?.checkCancelled();
-    final cached = await cachedPublicAppMetadata(appId);
-    if (cached != null) return cached;
+    if (!forceRefresh) {
+      final cached = await cachedPublicAppMetadata(appId);
+      task?.checkCancelled();
+      if (cached != null) return cached;
+    }
+    // Only actual network loads occupy this map. An explicit refresh may join
+    // an ongoing fetch, but never an ordinary read of an older cached record.
+    final metadata = await (_publicMetadataLoads[appId] ??=
+        _loadPublicAppMetadata(appId, task: task).whenComplete(() {
+          _publicMetadataLoads.remove(appId);
+        }));
+    task?.checkCancelled();
+    return metadata;
+  }
+
+  Future<SteamAppInfo> _loadPublicAppMetadata(
+    int appId, {
+    TaskContext? task,
+  }) async {
+    _validateId(appId);
     task?.checkCancelled();
     final metadata = await _fetchApp(appId, null, task);
     task?.checkCancelled();

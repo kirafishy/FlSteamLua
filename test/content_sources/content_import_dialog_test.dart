@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,13 +11,73 @@ import 'package:fl_steam_lua/features/content_sources/content_import_service.dar
 import 'package:fl_steam_lua/features/content_sources/content_resolver.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
 import 'package:fl_steam_lua/features/content_sources/content_sources_page.dart';
+import 'package:fl_steam_lua/features/content_sources/lua_structure_page.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
+import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _KeyCache extends KeyCacheService {
+  _KeyCache({required super.paths, required super.settings});
+
+  final metadata = <int, SteamAppInfo>{
+    440: SteamAppInfo.fromData(440, {
+      'common': {'name': 'Test game', 'type': 'Game'},
+      'extended': {'listofdlc': '441,442'},
+      'depots': {
+        '100': {
+          'manifests': {
+            'public': {'gid': '1'},
+          },
+        },
+        '441': {
+          'dlcappid': '441',
+          'manifests': {
+            'public': {'gid': '1'},
+          },
+        },
+      },
+    }),
+    441: SteamAppInfo.fromData(441, {
+      'common': {'name': 'Test DLC Alpha', 'type': 'DLC'},
+      'extended': {'dlcforappid': '440'},
+    }),
+    442: SteamAppInfo.fromData(442, {
+      'common': {'name': 'Second DLC', 'type': 'DLC'},
+      'extended': {'dlcforappid': '440'},
+    }),
+  };
+  final loaded = <int, SteamAppInfo>{};
+  final requests = <int>[];
+  Completer<SteamAppInfo>? pendingMain;
+  bool unavailable = false;
+
+  @override
+  Future<SteamAppInfo?> cachedPublicAppMetadata(int appId) async =>
+      loaded[appId];
+
+  @override
+  Future<SteamAppInfo> loadPublicAppMetadata(
+    int appId, {
+    TaskContext? task,
+    bool forceRefresh = false,
+  }) async {
+    final cached = loaded[appId];
+    if (cached != null && !forceRefresh) return cached;
+    requests.add(appId);
+    if (unavailable) {
+      throw const FormatException('Fixture metadata unavailable');
+    }
+    final value = appId == 440 && pendingMain != null
+        ? await pendingMain!.future
+        : metadata[appId];
+    if (value == null) throw const FormatException('Fixture unknown app');
+    return loaded[appId] = value;
+  }
+}
 
 class _Registry extends ContentSourceRegistry {
   _Registry(
@@ -44,10 +105,20 @@ class _Registry extends ContentSourceRegistry {
       capabilities: {ContentCapability.manifestFiles},
     ),
   ];
+  ContentImportSelection? _rememberedSelection;
+
   @override
   Future<void> initialize() async {}
   @override
   List<ContentSourceDefinition> get sources => definitions;
+
+  @override
+  ContentImportSelection? importSelection() => _rememberedSelection;
+
+  @override
+  Future<void> rememberImportSelection(ContentImportSelection selection) async {
+    _rememberedSelection = selection;
+  }
 }
 
 class _LocalResolver extends ContentResolver {
@@ -93,6 +164,7 @@ class _CapturingResolver extends ContentResolver {
   _CapturingResolver(super.registry);
 
   final plans = <ContentPlan>[];
+  String? source;
 
   @override
   Future<ContentBundle> resolve(
@@ -107,13 +179,16 @@ class _CapturingResolver extends ContentResolver {
       appId: appId,
       lua: ContentArtifact(
         filename: '$appId.lua',
-        bytes: utf8.encode('''
-addappid(440, 1, "key-440")
-addappid(441, 1, "key-441")
+        bytes: utf8.encode(
+          source ??
+              '''
+addappid(440, 1, "${'a' * 64}")
+addappid(441, 1, "${'b' * 64}")
 addappid(100)
 addtoken(440, "token-440")
 setManifestid(100, "123456789", 42)
-'''),
+''',
+        ),
         capability: ContentCapability.lua,
       ),
       manifestFiles: [
@@ -196,7 +271,7 @@ void main() {
   late Directory directory;
   late SettingsStore settings;
   late ManifestSourceService scripts;
-  late KeyCacheService keys;
+  late _KeyCache keys;
   late _Registry registry;
   late LibraryService library;
   late TaskCenter tasks;
@@ -205,7 +280,7 @@ void main() {
     final paths = AppPaths(directory.path);
     settings = SettingsStore(paths);
     scripts = ManifestSourceService(paths: paths);
-    keys = KeyCacheService(paths: paths, settings: settings);
+    keys = _KeyCache(paths: paths, settings: settings);
     registry = _Registry(scripts, keys, settings);
     library = LibraryService(paths: paths, settings: settings);
     tasks = TaskCenter();
@@ -223,6 +298,7 @@ void main() {
   Future<void> mount(
     WidgetTester tester, {
     ContentResolver? resolver,
+    ContentImportService? importer,
     String? initialLuaSourceId,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
@@ -238,7 +314,7 @@ void main() {
             child: ContentImportDialog(
               registry: registry,
               resolver: resolver ?? ContentResolver(registry),
-              importer: ContentImportService(library: library),
+              importer: importer ?? ContentImportService(library: library),
               tasks: tasks,
               appId: 440,
               gameName: 'Test game',
@@ -279,15 +355,6 @@ void main() {
                     appId: 440,
                     gameName: 'Test game',
                     initialLuaSourceId: 'subscription:lua',
-                    dlcOptions: const [
-                      ContentImportDlcOption(
-                        appId: 441,
-                        name: 'Test DLC Alpha',
-                        imageUrl: 'https://example.test/dlc-441.jpg',
-                      ),
-                      ContentImportDlcOption(appId: 442, name: 'Second DLC'),
-                    ],
-                    storeDlcIdsKnown: true,
                   ),
                 ),
                 child: const Text('Open public import'),
@@ -344,12 +411,45 @@ void main() {
         .toList();
     expect(fields.first.value, 'script:both');
     expect(fields.last.value, 'script:both');
-    expect(fields.last.enabled, isFalse);
-    expect(fields.last.onChanged, isNull);
+    expect(fields.last.enabled, isTrue);
+    expect(fields.last.onChanged, isNotNull);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('direct entry source overrides remembered import selection', (
+    tester,
+  ) async {
+    registry.definitions.add(
+      const ContentSourceDefinition(
+        id: 'script:other-lua',
+        name: 'Other Lua provider',
+        kind: ContentSourceKind.script,
+        capabilities: {ContentCapability.lua},
+      ),
+    );
+    await tester.runAsync(
+      () => registry.rememberImportSelection(
+        const ContentImportSelection(
+          luaSourceId: 'subscription:lua',
+          manifestSourceId: 'script:manifest',
+        ),
+      ),
+    );
+    await mount(tester, initialLuaSourceId: 'script:other-lua');
+
+    final lua = tester.widget<ui.FormRowSelect<String>>(
+      find.byKey(const ValueKey('content-import-lua-source')),
+    );
+    expect(lua.value, 'script:other-lua');
+    final manifest = tester.widget<ui.FormRowSelect<String>>(
+      find.byKey(const ValueKey('content-import-manifest-source')),
+    );
+    expect(manifest.value, '');
+    expect(manifest.options.map((item) => item.$1), ['', 'script:manifest']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('combined source can omit manifests in preview and remember it', (
     tester,
   ) async {
     await tester.runAsync(
@@ -360,17 +460,39 @@ void main() {
         ),
       ),
     );
-    await mount(tester, initialLuaSourceId: 'subscription:lua');
-
-    final lua = tester.widget<ui.FormRowSelect<String>>(
-      find.byKey(const ValueKey('content-import-lua-source')),
+    final resolver = _CapturingResolver(registry);
+    await mount(
+      tester,
+      resolver: resolver,
+      importer: _PreviewingImporter(library),
+      initialLuaSourceId: 'script:both',
     );
-    expect(lua.value, 'subscription:lua');
+    await tester.tap(
+      find.byKey(const ValueKey('content-import-manifest-source')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(localizationsFor('en').noManifestSource).last);
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+    await tester.pumpAndSettle();
+    expect(resolver.plans.single.luaSourceId, 'script:both');
+    expect(resolver.plans.single.manifestSourceId, isNull);
+    expect(tasks.tasks.single.status, TaskStatus.succeeded);
+    expect(registry.importSelection()!.manifestSourceId, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, initialLuaSourceId: 'script:both');
+    final manifest = tester.widget<ui.FormRowSelect<String>>(
+      find.byKey(const ValueKey('content-import-manifest-source')),
+    );
+    expect(manifest.value, '');
+    expect(manifest.enabled, isTrue);
+    expect(manifest.options.map((item) => item.$1), ['', 'script:both']);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'combined sources lock manifests and Lua-only sources allow only manifest-only providers',
+    'combined sources allow no manifests or same source while Lua-only keeps manifest-only providers',
     (tester) async {
       await mount(tester);
       final lua = find.byKey(const ValueKey('content-import-lua-source'));
@@ -384,14 +506,23 @@ void main() {
           )
           .toList();
       expect(fields.first.value, 'script:both');
-      expect(fields.last.value, 'script:both');
-      expect(fields.last.enabled, isFalse);
-      expect(fields.last.options.map((item) => item.$1), ['script:both']);
+      expect(fields.last.value, '');
+      expect(fields.last.enabled, isTrue);
+      expect(fields.last.options.map((item) => item.$1), ['', 'script:both']);
       await tester.tap(
         find.byKey(const ValueKey('content-import-manifest-source')),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      await tester.tap(find.text('Both provider').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ui.FormRowSelect<String>>(
+              find.byKey(const ValueKey('content-import-manifest-source')),
+            )
+            .value,
+        'script:both',
+      );
       await tester.tap(lua);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lua provider').last);
@@ -444,8 +575,8 @@ void main() {
       final field = tester.widget<ui.FormRowSelect<String>>(
         find.byKey(const ValueKey('content-import-manifest-source')),
       );
-      expect(field.value, luaSource == 'script:both' ? 'script:both' : '');
-      expect(field.enabled, luaSource != 'script:both');
+      expect(field.value, '');
+      expect(field.enabled, isTrue);
     });
   }
 
@@ -526,7 +657,13 @@ void main() {
         find.byKey(const ValueKey('content-import-lua-structure')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Steam Store DLC comparison'), findsOneWidget);
+      final analysis = find.byType(LuaStructurePage);
+      expect(analysis, findsOneWidget);
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      final analysisScroll = find.descendant(
+        of: find.byKey(const ValueKey('lua-structure-scroll')),
+        matching: find.byType(Scrollable),
+      );
       expect(
         find.byKey(const ValueKey('lua-structure-dlc-441')),
         findsOneWidget,
@@ -536,7 +673,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey('lua-structure-other-100')),
+        find.byKey(const ValueKey('lua-structure-depot-100')),
         findsOneWidget,
       );
       expect(find.text('Test DLC Alpha'), findsOneWidget);
@@ -544,16 +681,64 @@ void main() {
       expect(
         tester
             .widgetList<ui.AppImage>(find.byType(ui.AppImage))
-            .any((image) => image.url == 'https://example.test/dlc-441.jpg'),
+            .any((image) => image.url.contains('/441/header.jpg')),
         isTrue,
       );
-      expect(find.text('Key configured'), findsNWidgets(2));
-      expect(find.text('No key detected'), findsOneWidget);
-      expect(find.text('442'), findsOneWidget);
-      expect(find.text('AppID 440 · token value hidden'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('lua-structure-dlc-441')),
+          matching: find.text('Key included'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('lua-structure-depot-100')),
+          matching: find.text('AppID only'),
+        ),
+        findsOneWidget,
+      );
+      final missingDlc = find.byKey(
+        const ValueKey('lua-structure-missing-dlc-442'),
+      );
+      expect(missingDlc, findsOneWidget);
+      expect(find.text('Unconfigured DLC'), findsOneWidget);
+      expect(
+        find.descendant(of: missingDlc, matching: find.text('Second DLC')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<ui.AppImage>(
+              find.descendant(
+                of: missingDlc,
+                matching: find.byType(ui.AppImage),
+              ),
+            )
+            .url,
+        contains('/442/header.jpg'),
+      );
+      final tokenRecord = find.byWidgetPredicate(
+        (widget) =>
+            widget is ui.DecorationListItem &&
+            widget.title is Text &&
+            (widget.title as Text).data == 'AppID 440',
+      );
+      await tester.scrollUntilVisible(
+        tokenRecord,
+        200,
+        scrollable: analysisScroll,
+      );
+      expect(tokenRecord, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Depot 100 · Manifest 123456789'),
+        200,
+        scrollable: analysisScroll,
+      );
       expect(find.text('Depot 100 · Manifest 123456789'), findsOneWidget);
-      await tester.binding.handlePopRoute();
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
+      expect(find.byType(LuaStructurePage), findsNothing);
       expect(
         find.byKey(const ValueKey('content-import-lua-structure')),
         findsOneWidget,
@@ -581,6 +766,97 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('pending SteamCMD lookup does not block import preview', (
+    tester,
+  ) async {
+    keys.pendingMain = Completer<SteamAppInfo>();
+    final resolver = _CapturingResolver(registry);
+    await mountPublicDialog(
+      tester,
+      resolver: resolver,
+      importer: _PreviewingImporter(library),
+      onResult: (_) {},
+    );
+    expect(
+      find.byKey(const ValueKey('content-import-dlc-selection')),
+      findsNothing,
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+    await tester.pumpAndSettle();
+    expect(resolver.plans, hasLength(1));
+    expect(
+      tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+      isTrue,
+    );
+
+    keys.pendingMain!.complete(keys.metadata[440]!);
+    await tester.pumpAndSettle();
+    expect(find.text('0/2 selected'), findsOneWidget);
+    expect(resolver.plans, hasLength(1));
+    expect(keys.requests.where((id) => id == 440), hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('SteamCMD analysis marks a missing key on a separate depot', (
+    tester,
+  ) async {
+    final resolver = _CapturingResolver(registry)
+      ..source = 'addappid(440)\naddappid(441)\naddappid(100)\n';
+    await mountPublicDialog(
+      tester,
+      resolver: resolver,
+      importer: _PreviewingImporter(library),
+      onResult: (_) {},
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
+    await tester.pumpAndSettle();
+    final structure = find.byKey(
+      const ValueKey('content-import-lua-structure'),
+    );
+    await tester.scrollUntilVisible(
+      structure,
+      300,
+      scrollable: find.descendant(
+        of: find.byType(ui.FormPage),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await Scrollable.ensureVisible(
+      tester.element(structure),
+      alignment: .5,
+      duration: const Duration(milliseconds: 200),
+    );
+    await tester.pumpAndSettle();
+    expect(structure.hitTestable(), findsOneWidget);
+    await tester.tap(structure);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LuaStructurePage), findsOneWidget);
+    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    final dlc = find.byKey(const ValueKey('lua-structure-dlc-441'));
+    expect(dlc, findsOneWidget);
+    final context = tester.element(dlc);
+    expect(
+      find.descendant(
+        of: dlc,
+        matching: find.text(context.l10n.luaDlcMissingKeyCount(1)),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.byTooltip(context.l10n.luaDlcMissingDepotKeys('441')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('lua-structure-depot-100')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('lua-structure-other-100')), findsNothing);
+    expect(keys.requests, [440, 441, 442]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('content source management opens outside the form sheet', (
     tester,

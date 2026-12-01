@@ -216,4 +216,34 @@ addappid(1)
     expect(result.source, 'addappid(1); ; addappid(20)');
     expect(result.changed, 1);
   });
+
+  test(
+    'DLCs sharing an independent depot write its key once and retain it on removal',
+    () {
+      const depots = {
+        10: {110},
+        20: {110},
+      };
+      final result = parse('addappid(1)\n', depots: depots).merge([
+        LuaDlcEntry(appId: 10, depotKeys: {110: depotKey}),
+        LuaDlcEntry(appId: 20, depotKeys: {110: depotKey}),
+      ]);
+
+      expect(result.changed, 2);
+      expect(result.source, contains('addappid(110, 1, "$depotKey")'));
+      expect(RegExp(r'addappid\(110').allMatches(result.source), hasLength(1));
+      final configured = parse(result.source, depots: depots);
+      expect(
+        configured.entries.every((entry) => entry.depotKeys[110] == depotKey),
+        isTrue,
+      );
+      final removed = configured.remove(10);
+      expect(removed.source, contains('addappid(110, 1, "$depotKey")'));
+      expect(removed.source, contains('addappid(20)'));
+      final manual = configured.merge([
+        const LuaDlcEntry(appId: 10),
+      ], manual: true);
+      expect(manual.source, contains('addappid(110, 1, "$depotKey")'));
+    },
+  );
 }

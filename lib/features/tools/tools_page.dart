@@ -203,15 +203,13 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.resources,
-          title: context.l10n.convertAFolder,
-          subtitle: context.l10n.processAllSupportedFilesInAFolder,
+          glyph: ui.AppGlyphs.key,
+          title: context.l10n.ksLuaConversion,
+          subtitle: context.l10n.ksLuaConversionDescription,
           onPressed: () => _push(
-            ToolConverterPage(
+            KsLuaConverterPage(
               service: _controller.service,
               tasks: widget.tasks,
-              game: game,
-              initialFolderMode: true,
             ),
           ),
         ),
@@ -430,8 +428,6 @@ class _ToolsPageState extends State<ToolsPage> {
           ui.generateSection(
             title: context.l10n.filesAndManifests,
             items: [for (final entry in files) _ToolRow(entry: entry)],
-            footer:
-                context.l10n.convertLuaVdfAndAcfFilesToASeparateOutputFolder,
           ),
           if (authorization.isNotEmpty)
             ui.generateSection(

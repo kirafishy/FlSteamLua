@@ -31,6 +31,7 @@ const _luaContent = 'addappid(993090)\n-- fixture only\n';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late String source;
+  late Map<String, dynamic> innerVectors;
   final now = DateTime.parse(
     _publicConfig['server_time']! as String,
   ).millisecondsSinceEpoch;
@@ -50,6 +51,13 @@ void main() {
     source = await File(
       'assets/manifest_sources/keysteam.js',
     ).readAsString(encoding: utf8);
+    innerVectors =
+        jsonDecode(
+              await File(
+                'test/content_sources/fixtures/keysteam_inner_vectors.json',
+              ).readAsString(encoding: utf8),
+            )
+            as Map<String, dynamic>;
   });
 
   Future<Object?> invoke({
@@ -59,6 +67,7 @@ void main() {
     Map<String, Object?> input = const {},
     Map<String, Object?> session = const {},
     ManifestRequestHandler? request,
+    List<String>? logs,
   }) => const QuickJsManifestRunner().invoke(
     script: '$source\n$append',
     function: function,
@@ -74,8 +83,64 @@ void main() {
         (_) async {
           fail('This test must not make an HTTP request');
         },
-    log: (_) {},
+    log: (message) => logs?.add(message),
   );
+
+  // Only the signed URL lookup is stubbed: download(), KSL5, inner field
+  // decoding and the QuickJS-to-Dart cryptographic bridge all run normally.
+  Future<Map> downloadInnerVector(Map vector, {List<String>? logs}) async {
+    var requests = 0;
+    final result = await invoke(
+      function: 'download',
+      append: r'''
+        ksJson = async function(ctx, method, path, body) {
+          if (method !== 'POST' || path !== '/lua-urls' ||
+              body.app_ids.length !== 1 ||
+              body.app_ids[0] !== String(ctx.params.appid)) {
+            throw new Error('Unexpected fixture URL lookup');
+          }
+          return {urls: {[String(ctx.params.appid)]: ctx.params.fixtureUrl}};
+        };
+      ''',
+      params: {
+        'appid': innerVectors['appId'],
+        'fixtureUrl': innerVectors['downloadUrl'],
+      },
+      session: {
+        'ticket': 'synthetic-session-not-an-authorization-ticket',
+        'deviceSecret': List.filled(32, '42').join(),
+        'machineId': List.filled(16, '24').join(),
+        'expiresAt': '2099-01-01T00:00:00Z',
+      },
+      logs: logs,
+      request: (request) async {
+        requests++;
+        expect(request['method'], 'GET');
+        expect(request['url'], innerVectors['downloadUrl']);
+        expect((request['options'] as Map)['responseType'], 'base64');
+        return {'ok': true, 'status': 200, 'base64': vector['envelopeBase64']};
+      },
+    );
+    expect(requests, 1);
+    return result as Map;
+  }
+
+  Future<void> expectInnerFailure(Map vector) async {
+    final logs = <String>[];
+    final result = await downloadInnerVector(vector, logs: logs);
+    expect(result['errorKind'], 'invalid_response', reason: vector['name']);
+    expect(result.containsKey('content'), isFalse, reason: vector['name']);
+    expect(result.containsKey('filename'), isFalse, reason: vector['name']);
+    final visible = [...logs, '${result['error']}'].join('\n');
+    expect(visible, isNot(contains('shiki~')), reason: vector['name']);
+    for (final secret in innerVectors['syntheticSecrets'] as List) {
+      expect(
+        visible,
+        isNot(contains(secret as String)),
+        reason: vector['name'],
+      );
+    }
+  }
 
   test(
     'authorization status without refresh never requests the network',
@@ -230,5 +295,61 @@ void main() {
       ),
       throwsA(isA<ManifestSourceException>()),
     );
+  });
+
+  test(
+    'download opens both encryption layers and preserves surrounding Lua bytes',
+    () async {
+      final vector = innerVectors['mixed'] as Map;
+      final result = await downloadInnerVector(vector);
+      expect(result['filename'], '${innerVectors['appId']}.lua');
+      expect(result['capability'], 'lua');
+      expect(result['encoding'], 'text');
+      expect(result['contentType'], 'text/plain; charset=utf-8');
+      expect(result['content'], vector['expectedLua']);
+      expect((result['content'] as String).startsWith('\ufeff'), isTrue);
+      expect(result['content'], contains('18446744073709551615'));
+    },
+  );
+
+  test('download preserves ordinary Lua with no wrapped parameters', () async {
+    final vector = innerVectors['plain'] as Map;
+    final result = await downloadInnerVector(vector);
+    expect(result.containsKey('error'), isFalse);
+    expect(result['content'], vector['expectedLua']);
+  });
+
+  test(
+    'download rejects inner nonce ciphertext and tag tampering atomically',
+    () async {
+      for (final vector in innerVectors['tampered'] as List) {
+        await expectInnerFailure(vector as Map);
+      }
+    },
+  );
+
+  test(
+    'download rejects malformed inner envelopes without exposing data',
+    () async {
+      for (final vector in innerVectors['malformed'] as List) {
+        await expectInnerFailure(vector as Map);
+      }
+    },
+  );
+
+  test(
+    'download rejects authenticated but invalid key and token plaintext',
+    () async {
+      for (final vector in innerVectors['invalidPlaintext'] as List) {
+        await expectInnerFailure(vector as Map);
+      }
+    },
+  );
+
+  test('download binds field purpose but not numeric AppID', () async {
+    final reused = innerVectors['differentId'] as Map;
+    final result = await downloadInnerVector(reused);
+    expect(result['content'], reused['expectedLua']);
+    await expectInnerFailure(innerVectors['wrongPurpose'] as Map);
   });
 }

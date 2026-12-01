@@ -8,8 +8,11 @@ import 'package:fl_steam_lua/app/game_detail_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart';
+import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_screenshot.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -88,8 +91,10 @@ class _Store extends StoreService {
   bool fail = false;
   Completer<StoreGameDetails>? pending;
   final Map<int, StoreGameDetails> detailsById = {};
+  final requestedIds = <int>[];
   @override
   Future<StoreGameDetails> details(int appId, {Future<void>? cancelled}) async {
+    requestedIds.add(appId);
     if (fail) throw const StoreException('Fixture: offline');
     if (pending != null) return pending!.future;
     final fixture = detailsById[appId];
@@ -109,23 +114,62 @@ class _Store extends StoreService {
   }
 }
 
+class _KeyCache extends KeyCacheService {
+  _KeyCache(AppPaths paths, SettingsStore settings)
+    : super(paths: paths, settings: settings);
+
+  final requestedIds = <int>[];
+  final cache = <int, SteamAppInfo>{};
+
+  @override
+  Future<SteamAppInfo?> cachedPublicAppMetadata(int appId) async =>
+      cache[appId];
+
+  @override
+  Future<SteamAppInfo> loadPublicAppMetadata(
+    int appId, {
+    TaskContext? task,
+    bool forceRefresh = false,
+  }) async {
+    requestedIds.add(appId);
+    return cache.putIfAbsent(
+      appId,
+      () => SteamAppInfo.fromData(appId, {
+        'common': {
+          'name': appId == 440 ? 'Fixture Adventure' : 'SteamCMD DLC $appId',
+          'type': appId == 440 ? 'Game' : 'DLC',
+        },
+        'extended': appId == 440
+            ? {'listofdlc': '441,443'}
+            : {'dlcforappid': '440'},
+      }),
+    );
+  }
+}
+
 class _Services extends AppServices {
   _Services(super.paths, this.fakeStore)
-    : fakeLibrary = _Library(paths, SettingsStore(paths));
+    : fakeLibrary = _Library(paths, SettingsStore(paths)),
+      fakeKeys = _KeyCache(paths, SettingsStore(paths));
   final _Library fakeLibrary;
+  final _KeyCache fakeKeys;
   final _Store fakeStore;
   @override
   LibraryService get library => fakeLibrary;
   @override
   StoreService get store => fakeStore;
+  @override
+  KeyCacheService get keyCache => fakeKeys;
 
   @override
   void dispose() {
     final fixtureSettings = fakeLibrary.settings;
     super.library.dispose();
     super.store.dispose();
+    super.keyCache.dispose();
     super.dispose();
     fixtureSettings.dispose();
+    fakeKeys.settings.dispose();
   }
 }
 
@@ -485,6 +529,10 @@ void main() {
       find.descendant(of: section, matching: find.text('AppID 441')),
       findsOneWidget,
     );
+    expect(find.text('SteamCMD DLC 443'), findsOneWidget);
+    expect(find.text('AppID 442'), findsNothing);
+    expect(services.fakeKeys.requestedIds, containsAll([440, 441, 443]));
+    expect(services.fakeStore.requestedIds, [440]);
     expect(
       find.descendant(of: section, matching: find.byType(ui.CommonSwitch)),
       findsNothing,

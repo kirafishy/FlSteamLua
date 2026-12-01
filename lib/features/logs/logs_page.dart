@@ -445,6 +445,7 @@ class _LogsPageState extends State<LogsPage> {
                       key: ValueKey(_tableGeneration),
                       tableId: 'runtime-logs',
                       items: entries,
+                      contentEndInset: ui.CommonScrollBar.gutterOf(context),
                       columnsOf: _columns,
                       onSortChanged: (sort) {
                         _sorted = sort != null;

@@ -482,7 +482,6 @@ void main() {
     expect(
       labelsOf(contextItems),
       containsAll([
-        l10n.gameDetails,
         l10n.favorite,
         l10n.editLua,
         l10n.enableLua,
@@ -516,6 +515,7 @@ void main() {
     );
     expect(labelsOf(contextItems), isNot(contains(l10n.patchSettings)));
     expect(labelsOf(contextItems), isNot(contains(l10n.gamePatchDownload)));
+    expect(labelsOf(contextItems), isNot(contains(l10n.gameDetails)));
     final pinnedCard = find.byWidgetPredicate(
       (widget) => widget is GameCard && widget.game.appId == 10,
     );
@@ -530,16 +530,26 @@ void main() {
       labelsOf(pinnedMenu.menuItems!),
       isNot(contains(l10n.validateGameFiles)),
     );
-    expect(contextItems.length, lessThanOrEqualTo(7));
-    expect(
-      contextItems.map((item) => item.label),
-      containsAll([l10n.lua, l10n.manifests, l10n.gameTools, l10n.more]),
-    );
+    expect(contextItems.length, lessThanOrEqualTo(8));
+    expect(contextItems.map((item) => item.label), [
+      l10n.copyAppid,
+      l10n.favorite,
+      l10n.lua,
+      l10n.manifests,
+      l10n.gameTools,
+      l10n.ticketTools,
+      l10n.libraryExternalLinks,
+      l10n.deleteLua,
+    ]);
     final luaMenu = contextItems.singleWhere((item) => item.label == l10n.lua);
-    expect(
-      luaMenu.subItems.map((item) => item.label),
-      containsAll([l10n.editLua, l10n.exportLua, l10n.openLuaFolder]),
-    );
+    expect(luaMenu.subItems.map((item) => item.label), [
+      l10n.editLua,
+      l10n.enableLua,
+      l10n.dlcAnalysis,
+      l10n.exportLua,
+      l10n.luaExtraction,
+      l10n.openLuaFolder,
+    ]);
     final manifestMenu = contextItems.singleWhere(
       (item) => item.label == l10n.manifests,
     );
@@ -548,6 +558,7 @@ void main() {
       containsAll([
         l10n.pinLatestPublicVersion,
         l10n.pinInstalledVersion,
+        l10n.copyLuaDownloadCommands,
         l10n.clearDownloadedManifests,
       ]),
     );
@@ -560,10 +571,29 @@ void main() {
     );
     expect(
       contextItems.last.label,
-      'Delete Lua',
-      reason: 'Destructive actions stay visible at the top level.',
+      l10n.deleteLua,
+      reason:
+          'Delete stays at the end of the top-level menu, in its own section.',
     );
     expect(contextItems.last.danger, isTrue);
+    expect(contextItems.last.section, isNotNull);
+    final ticketMenu = contextItems.singleWhere(
+      (item) => item.label == l10n.ticketTools,
+    );
+    expect(ticketMenu.subItems.map((item) => item.label), [
+      l10n.denuvoTicketExtraction,
+      l10n.openTicketRegistry,
+      l10n.clearTicketAuthorization,
+    ]);
+    expect(ticketMenu.subItems.last.danger, isTrue);
+    expect(ticketMenu.subItems.last.section, isNotNull);
+    expect(
+      contextItems
+          .singleWhere((item) => item.label == l10n.libraryExternalLinks)
+          .subItems
+          .map((item) => item.label),
+      [l10n.openSteamDb, l10n.openSteamStore],
+    );
     final saveAction = contextManagement.subItems.singleWhere(
       (item) => item.label == 'Manage game saves',
     );
@@ -585,6 +615,17 @@ void main() {
     expect(
       menu.items.map((item) => item.label),
       contextItems.map((item) => item.label),
+    );
+    final menuScroll = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(ui.CommonPopupMenu),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      menuScroll.position.maxScrollExtent,
+      0,
+      reason: 'All primary actions fit without scrolling at the desktop size.',
     );
     final action = menu.items
         .singleWhere((item) => item.label == 'Game tools')
@@ -639,7 +680,13 @@ void main() {
         final origin = tester.getTopLeft(card) + const Offset(70, 60);
         await tester.tapAt(origin, buttons: kSecondaryMouseButton);
         await settle(tester);
-        await tester.tap(find.text(l10n.more));
+        await tester.tap(
+          find.text(
+            action.$2 == 'ticket-registry'
+                ? l10n.ticketTools
+                : l10n.libraryExternalLinks,
+          ),
+        );
         await settle(tester);
         await tester.tap(find.text(action.$1));
         await settle(tester);
@@ -652,7 +699,7 @@ void main() {
   });
 
   testWidgets(
-    'Lua More action copies depot commands and preserves clipboard without pins',
+    'Lua manifest action copies depot commands and preserves clipboard without pins',
     (tester) async {
       final l10n = lookupAppLocalizations(const Locale('en'));
       String? clipboardText;
@@ -680,7 +727,7 @@ void main() {
         },
       );
 
-      List<ui.CommonPopupMenuItem> moreItems(int appId) {
+      List<ui.CommonPopupMenuItem> manifestItems(int appId) {
         final card = find.byWidgetPredicate(
           (widget) => widget is GameCard && widget.game.appId == appId,
         );
@@ -692,28 +739,28 @@ void main() {
               ),
             )
             .menuItems!
-            .singleWhere((item) => item.label == l10n.more)
+            .singleWhere((item) => item.label == l10n.manifests)
             .subItems;
       }
 
       expect(
-        moreItems(20).map((item) => item.label),
+        manifestItems(20).map((item) => item.label),
         contains(l10n.copyLuaDownloadCommands),
       );
       expect(
-        moreItems(30).map((item) => item.label),
+        manifestItems(30).map((item) => item.label),
         isNot(contains(l10n.copyLuaDownloadCommands)),
       );
       await selectScope(tester, 'Lua library');
       expect(
-        moreItems(10).map((item) => item.label),
+        manifestItems(10).map((item) => item.label),
         contains(l10n.copyLuaDownloadCommands),
       );
 
       Future<String?> copyFromMenu(String name) async {
         await tester.tap(find.byTooltip(l10n.manage2(name)));
         await settle(tester);
-        await tester.tap(find.text(l10n.more));
+        await tester.tap(find.text(l10n.manifests));
         await settle(tester);
         expect(find.text(l10n.copyLuaDownloadCommands), findsOneWidget);
         late final Completer<String> feedback;

@@ -3,6 +3,60 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.23] - 2026-12-01
+
+### 中文
+
+#### 新增
+
+- 内置 ManifestHub（Trionine）、SteamToolsApp 和 ManiLuaHub 内容源；Trionine 支持 Lua 和清单文件，另两项提供 Lua，均无需 API Key。
+- 新增离线 KS 转 Lua，支持批量文件与文件夹转换，可选择覆盖同名输出及成功保存后删除原 KS 文件。
+- 编辑器内新增 Lua、内容源脚本和动态订阅脚本开发说明，包含格式、可用函数和示例。
+- 标题栏新增明暗主题快捷切换，切换动画从点击位置展开；主题预览采用桌面布局，展示侧栏模糊和页面切换效果。
+
+#### 改进
+
+- DLC 管理与 Lua 结构分析改用 SteamCMD 获取 DLC 和仓库信息，区分共用仓库、独立仓库及待确认项，识别没有启用内容的仓库。SteamCMD 来源中需要独立仓库密钥的 DLC 不可直接追加；密钥来源匹配所需 Depot 密钥后可追加，已配置但缺少密钥的项显示提示。
+- DLC 编辑改为草稿模式，由右上角保存按钮统一写入，离开未保存页面时提醒保存。批量追加继续保护已有密钥，允许带密钥条目升级仅含 AppID 的条目。
+- 入库预览和 Lua 编辑器共用结构分析页面，支持分析未保存的编辑内容；DLC 显示名称、封面和统一的密钥状态，缺失 DLC 排在已配置 DLC 后，空记录组置后。
+- Lua、内容源 JavaScript 和动态订阅脚本采用统一代码编辑器，提供语法高亮、行号、查找替换、正则搜索、撤销重做、字号与自动换行。动态订阅脚本支持 Ctrl+S 和未保存退出提醒。
+- 文件转换工具统一文件、文件夹和拖放队列，支持保留子目录、逐项结果、取消和打开输出目录；Lua/VDF 转换在后台执行，支持可选 AppID 和保留清单版本。
+- 同时提供 Lua 和清单的来源也可只导入 Lua，清单下载按需选择，切换 Lua 来源时清除原清单选择。
+- 重新整理游戏库菜单：复制 AppID 置顶，Lua 操作、游戏工具、票据与外部链接按功能分组，删除 Lua 独立保留，移除游戏详情菜单项，并增加一级菜单可见高度。
+
+#### 修复
+
+- 修复 KeySteam Lua 中 Depot 密钥和 token 加密参数的处理，保留注释和其他文本，校验失败时停止转换。
+- 修复编辑器选中文本时误触页面返回、搜索框获得焦点后不显示光标，以及搜索控件圆角和拖拽交互问题。
+- 修复二级菜单展开和收起时一级菜单位置突然跳动。
+- 统一滚动条与页面边缘及内容之间的间距，修复菜单箭头、勾选、内容源卡片被遮挡、重复滚动条，以及日志表头与内容列错位。
+
+### English
+
+#### Added
+
+- Added built-in ManifestHub (Trionine), SteamToolsApp and ManiLuaHub sources. Trionine provides Lua and manifest files; the other two provide Lua. None requires an API key.
+- Added offline KS-to-Lua conversion for files and folders, with optional output replacement and deletion of KS files after successful saves.
+- Added in-editor development guides for Lua, content-source scripts and dynamic subscription scripts, covering formats, available functions and examples.
+- Added a title-bar light/dark toggle with an animation expanding from the click position. Theme previews now use a desktop layout and show sidebar blur and page transitions.
+
+#### Improved
+
+- DLC management and Lua structure analysis now use SteamCMD DLC and depot metadata, distinguish shared, separate and unresolved depots, and identify depots without enabled content. DLC requiring separate depot keys cannot be added directly from SteamCMD; key sources enable them after matching the required depot keys. Existing entries missing keys are marked.
+- DLC changes remain drafts until saved from the toolbar, with a reminder before leaving. Bulk additions preserve existing keys and allow keyed entries to upgrade AppID-only entries.
+- Import previews and the Lua editor share a structure view, including analysis of unsaved edits. DLC entries show names, covers and consistent key status; missing DLC follows configured DLC, and empty groups appear last.
+- Unified the Lua, JavaScript source and dynamic subscription editors with syntax highlighting, line numbers, find/replace, regular expressions, undo/redo, font size and word wrap. Dynamic subscription scripts support Ctrl+S and unsaved-change prompts.
+- Unified file, folder and drag-and-drop conversion queues with subfolder preservation, per-file results, cancellation and output-folder access. Lua/VDF conversion runs in the background and supports an optional AppID and retained manifest versions.
+- Sources providing both Lua and manifests can import Lua alone. Manifest downloads are optional, and changing the Lua source clears the previous manifest selection.
+- Reorganized library menus: Copy AppID comes first; Lua actions, game tools, tickets and external links are grouped; Delete Lua remains separate. Removed the Game details menu item and increased the visible menu height.
+
+#### Fixed
+
+- Fixed encrypted depot-key and token parameters in KeySteam Lua while preserving comments and other text. Failed validation stops conversion.
+- Fixed accidental page navigation during editor text selection, missing search-field carets, and search-control corner and drag behavior.
+- Fixed abrupt parent-menu movement when submenus open or close.
+- Standardized scrollbar spacing from page edges and content. Fixed obscured menu arrows, checkmarks and source cards, duplicate scrollbars, and misaligned log headers and rows.
+
 ## [0.1.22] - 2026-12-01
 
 ### 中文

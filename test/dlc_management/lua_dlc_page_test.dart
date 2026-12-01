@@ -12,6 +12,7 @@ import 'package:fl_steam_lua/features/dlc_management/lua_dlc_service.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
+import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -24,12 +25,16 @@ class _Library extends LibraryService {
 
   final List<GameEntry> entries = [];
   String lua = '';
+  final saved = <String>[];
+  bool failSave = false;
   @override
   List<GameEntry> get games => List.unmodifiable(entries);
   @override
   Future<String> readLua(int appId) async => lua;
   @override
   Future<LuaValidationResult> saveLua(int appId, String content) async {
+    if (failSave) throw const FileSystemException('Fixture save failure');
+    saved.add(content);
     lua = content;
     return const LuaValidationResult(LuaValidationStatus.notNeeded);
   }
@@ -87,9 +92,86 @@ class _DlcService extends LuaDlcService {
 
   final requestedSources = <String?>[];
   final candidateSnapshots = <LuaDlcSnapshot>[];
+  LuaDlcSnapshot? latestSnapshot;
   final additions = <(List<LuaDlcEntry>, bool)>[];
   var supplementCalls = 0;
   Completer<void>? supplementGate;
+  Completer<void>? metadataGate;
+  Completer<void>? candidatesGate;
+  final metadataSnapshots = <LuaDlcSnapshot>[];
+  final loadRefreshes = <bool>[];
+  final metadataRefreshes = <bool>[];
+  final infos = <int, SteamDlcInfo>{
+    for (final (index, name) in ['A', 'B', 'C', 'D'].indexed)
+      200 + index: SteamDlcInfo(
+        appId: 200 + index,
+        name: 'Fixture DLC $name',
+        depotKind: DlcDepotKind.shared,
+        metadataResolved: true,
+      ),
+  };
+  List<LuaDlcCandidate>? sourceCandidates;
+
+  SteamDlcCatalog get catalog => SteamDlcCatalog(
+    main: const SteamAppInfo(
+      appId: 100,
+      name: 'Fixture game',
+      depots: [],
+      dlcAppIds: [200, 201, 202, 203],
+      data: {},
+    ),
+    dlcIds: infos.keys,
+    dlcs: infos,
+    baseDepotIds: const {101},
+  );
+
+  @override
+  Future<LuaDlcSnapshot> load(
+    GameEntry game, {
+    Future<void>? cancelled,
+    bool forceRefresh = false,
+  }) async {
+    loadRefreshes.add(forceRefresh);
+    final source = await library.readLua(game.appId);
+    final metadata = catalog;
+    return latestSnapshot = LuaDlcSnapshot(
+      game: game,
+      source: source,
+      officialDlcIds: metadata.dlcIds,
+      document: LuaDlcDocument.parse(
+        source: source,
+        targetAppId: game.appId,
+        knownDlcIds: metadata.dlcIds,
+        dlcDepotIds: metadata.dlcDepotIds,
+      ),
+      canEdit: true,
+      dlcDepotIds: metadata.dlcDepotIds,
+      catalog: metadata,
+    );
+  }
+
+  @override
+  Future<void> resolveMetadata(
+    LuaDlcSnapshot snapshot, {
+    Iterable<int>? ids,
+    TaskContext? task,
+    bool forceRefresh = false,
+  }) async {
+    metadataRefreshes.add(forceRefresh);
+    metadataSnapshots.add(snapshot);
+    await metadataGate?.future;
+    final metadata = catalog;
+    snapshot.catalog = metadata;
+    snapshot.dlcDepotIds
+      ..clear()
+      ..addAll(metadata.dlcDepotIds);
+    snapshot.document = LuaDlcDocument.parse(
+      source: snapshot.document.source,
+      targetAppId: snapshot.appId,
+      knownDlcIds: metadata.dlcIds,
+      dlcDepotIds: metadata.dlcDepotIds,
+    );
+  }
 
   @override
   Future<List<LuaDlcCandidate>> candidates(
@@ -99,11 +181,13 @@ class _DlcService extends LuaDlcService {
   }) async {
     requestedSources.add(sourceId);
     candidateSnapshots.add(snapshot);
-    return [
-      LuaDlcCandidate(
-        luaEntry: LuaDlcEntry(appId: 201, key: List.filled(64, 'a').join()),
-      ),
-    ];
+    await candidatesGate?.future;
+    return sourceCandidates ??
+        [
+          LuaDlcCandidate(
+            luaEntry: LuaDlcEntry(appId: 201, key: List.filled(64, 'a').join()),
+          ),
+        ];
   }
 
   @override
@@ -116,14 +200,43 @@ class _DlcService extends LuaDlcService {
   }
 
   @override
-  Future<LuaDlcSaveResult> add(
+  int stageAddCandidates(
     LuaDlcSnapshot snapshot,
-    Iterable<LuaDlcEntry> additions, {
+    Iterable<LuaDlcCandidate> candidates, {
     bool manual = false,
-  }) async {
-    this.additions.add((additions.toList(), manual));
-    return super.add(snapshot, this.additions.last.$1, manual: manual);
+  }) {
+    additions.add((
+      candidates
+          .where((candidate) => candidate.canAdd)
+          .map((candidate) => candidate.luaEntry)
+          .toList(),
+      manual,
+    ));
+    latestSnapshot = snapshot;
+    return super.stageAddCandidates(snapshot, candidates, manual: manual);
   }
+}
+
+class _Sources extends ContentSourceRegistry {
+  _Sources({
+    required super.manifests,
+    required super.keyCache,
+    required super.settings,
+  });
+
+  bool includeScript = false;
+
+  @override
+  List<ContentSourceDefinition> get sources => [
+    ...super.sources,
+    if (includeScript)
+      const ContentSourceDefinition(
+        id: 'script:fixture',
+        name: 'Lua source',
+        kind: ContentSourceKind.script,
+        capabilities: {ContentCapability.lua},
+      ),
+  ];
 }
 
 void main() {
@@ -134,7 +247,7 @@ void main() {
   late _Store store;
   late KeyCacheService keyCache;
   late ManifestSourceService manifests;
-  late ContentSourceRegistry sources;
+  late _Sources sources;
   late ContentResolver resolver;
   late _DlcService service;
   late TaskCenter tasks;
@@ -164,7 +277,7 @@ void main() {
       ),
     );
     manifests = ManifestSourceService(paths: paths, settings: settings);
-    sources = ContentSourceRegistry(
+    sources = _Sources(
       manifests: manifests,
       keyCache: keyCache,
       settings: settings,
@@ -193,6 +306,7 @@ void main() {
   Future<void> mount(
     WidgetTester tester, {
     Size size = const Size(1280, 900),
+    bool pushed = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -204,18 +318,36 @@ void main() {
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LuaDlcPage(
-          game: game,
-          library: library,
-          store: store,
-          sources: sources,
-          resolver: resolver,
-          tasks: tasks,
-          service: service,
+        home: Builder(
+          builder: (context) {
+            final page = LuaDlcPage(
+              game: game,
+              library: library,
+              store: store,
+              sources: sources,
+              resolver: resolver,
+              tasks: tasks,
+              service: service,
+            );
+            return pushed
+                ? Scaffold(
+                    body: ui.TonalButton(
+                      label: 'Open DLC',
+                      onPressed: () => Navigator.of(
+                        context,
+                      ).push(MaterialPageRoute<void>(builder: (_) => page)),
+                    ),
+                  )
+                : page;
+          },
         ),
       ),
     );
     await tester.pumpAndSettle();
+    if (pushed) {
+      await tester.tap(find.text('Open DLC'));
+      await tester.pumpAndSettle();
+    }
   }
 
   Finder candidate(int appId) =>
@@ -237,7 +369,7 @@ void main() {
   }
 
   testWidgets(
-    'shows official DLC beside current Lua and source switching adds manually',
+    'shows SteamCMD DLC beside current Lua and source switching adds manually',
     (tester) async {
       await mount(tester);
 
@@ -248,7 +380,7 @@ void main() {
         matching: find.byType(ui.TonalButton),
       );
       expect(sourceButton, findsOneWidget);
-      expect(find.text('Steam store'), findsNWidgets(2));
+      expect(find.text('SteamCMD'), findsNWidgets(2));
       expect(find.text('Fixture DLC A'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('lua-dlc-current-count')),
@@ -303,7 +435,7 @@ void main() {
       );
       expect(supplementButton, findsNothing);
       final initialDetails = List<int>.of(store.detailRequests);
-      expect(initialDetails, containsAll([100, 200, 201, 202, 203]));
+      expect(initialDetails, isEmpty);
       final sourceButton = find.descendant(
         of: find.byKey(const ValueKey('lua-dlc-source')),
         matching: find.byType(ui.TonalButton),
@@ -391,7 +523,7 @@ void main() {
   );
 
   testWidgets(
-    'finishing key supplementation after a source switch preserves official DLC',
+    'finishing key supplementation after a source switch preserves SteamCMD DLC',
     (tester) async {
       await mount(tester);
       final sourceButton = find.descendant(
@@ -414,7 +546,7 @@ void main() {
 
       await tester.tap(sourceButton);
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(find.text('Steam store').last);
+      await tester.tap(find.text('SteamCMD').last);
       // Popup actions run once the shared return animation has completed.
       // The lookup's progress bar keeps pumpAndSettle from becoming idle.
       await tester.pump();
@@ -431,7 +563,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expectCandidateOrder(tester, [200, 201, 202, 203]);
-      expect(find.text('Steam store'), findsNWidgets(2));
+      expect(find.text('SteamCMD'), findsNWidgets(2));
       expect(service.requestedSources, ['subscription:fixture']);
       expect(
         tester
@@ -488,7 +620,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expectCandidateOrder(tester, [202, 200, 201, 203]);
-    expect(library.lua, contains('addappid(200)'));
+    expect(service.latestSnapshot!.document.source, contains('addappid(200)'));
+    expect(library.saved, isEmpty);
     expect(
       tester.getSize(candidate(200)).height,
       closeTo(heightBeforeAdding, .01),
@@ -525,7 +658,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expectCandidateOrder(tester, [201, 202, 200, 203]);
-    expect(library.lua, isNot(contains('addappid(201)')));
+    expect(
+      service.latestSnapshot!.document.source,
+      isNot(contains('addappid(201)')),
+    );
+    expect(library.saved, isEmpty);
     expect(find.byKey(const ValueKey('lua-dlc-current-201')), findsNothing);
     expect(candidateAction(tester, 201).glyph, ui.AppGlyphs.add);
     expect(candidateAction(tester, 201).selected, isFalse);
@@ -548,6 +685,484 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'groups separate depots, disables their SteamCMD actions and marks missing keys',
+    (tester) async {
+      final key = List.filled(64, 'a').join();
+      library.lua = 'addappid(100)\naddappid(201)\naddappid(2101, 1, "$key")\n';
+      service.infos[201] = const SteamDlcInfo(
+        appId: 201,
+        name: 'Separate DLC',
+        depotKind: DlcDepotKind.separate,
+        depotIds: {2101, 2102},
+        metadataResolved: true,
+      );
+      service.infos[202] = const SteamDlcInfo(
+        appId: 202,
+        name: 'Other depot DLC',
+        depotKind: DlcDepotKind.separate,
+        depotIds: {2201},
+        metadataResolved: true,
+      );
+      service.infos[203] = const SteamDlcInfo(
+        appId: 203,
+        name: 'Unconfirmed DLC',
+      );
+      await mount(tester);
+
+      expect(find.text('Base-game content'), findsOneWidget);
+      expect(find.text('Separate depots: 2101, 2102'), findsOneWidget);
+      expect(find.text('Separate depots: 2201'), findsOneWidget);
+      expect(find.text('Depot not confirmed'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('lua-dlc-missing-keys-201')),
+        findsOneWidget,
+      );
+      expect(find.text('Missing keys: 1'), findsOneWidget);
+      for (final id in [201, 202, 203]) {
+        expect(candidateAction(tester, id).onPressed, isNull);
+        expect(
+          tester.widget<GestureDetector>(candidate(id)).onDoubleTap,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<Opacity>(
+                find.byKey(ValueKey('lua-dlc-opacity-candidate-$id')),
+              )
+              .opacity,
+          .38,
+        );
+      }
+      expect(candidateAction(tester, 200).onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-add-all')));
+      await tester.pumpAndSettle();
+      expect(service.additions.last.$1.map((item) => item.appId), [200]);
+      expect(library.lua, contains('addappid(2101, 1, "$key")'));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'key source adds only eligible candidates and clears the warning',
+    (tester) async {
+      final key = List.filled(64, 'a').join();
+      library.lua = 'addappid(100)\naddappid(201)\n';
+      for (final id in [201, 202]) {
+        service.infos[id] = SteamDlcInfo(
+          appId: id,
+          name: 'Separate DLC $id',
+          depotKind: DlcDepotKind.separate,
+          depotIds: {id + 1000},
+          metadataResolved: true,
+        );
+      }
+      service.sourceCandidates = [
+        LuaDlcCandidate(
+          luaEntry: LuaDlcEntry(appId: 201, depotKeys: {1201: key}),
+        ),
+        const LuaDlcCandidate(luaEntry: LuaDlcEntry(appId: 202), canAdd: false),
+      ];
+      await mount(tester);
+      expect(
+        find.byKey(const ValueKey('lua-dlc-missing-keys-201')),
+        findsOneWidget,
+      );
+      final sourceButton = find.descendant(
+        of: find.byKey(const ValueKey('lua-dlc-source')),
+        matching: find.byType(ui.TonalButton),
+      );
+      await tester.tap(sourceButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fixture source').last);
+      await tester.pumpAndSettle();
+
+      expect(candidateAction(tester, 201).onPressed, isNotNull);
+      expect(candidateAction(tester, 202).onPressed, isNull);
+      expect(candidateAction(tester, 202).tooltip, 'Missing keys: 1202');
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-add-all')));
+      await tester.pumpAndSettle();
+      expect(service.additions.last.$1.map((item) => item.appId), [201]);
+      expect(
+        service.latestSnapshot!.document.source,
+        contains('addappid(1201, 1, "$key")'),
+      );
+      expect(library.saved, isEmpty);
+      expect(
+        find.byKey(const ValueKey('lua-dlc-missing-keys-201')),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'unused separate depots remain addable and show a neutral Lua marker',
+    (tester) async {
+      service.infos[201] = const SteamDlcInfo(
+        appId: 201,
+        name: 'Unused depot DLC',
+        depotKind: DlcDepotKind.shared,
+        unusedDepotIds: {1708680},
+        metadataResolved: true,
+      );
+      await mount(tester);
+
+      expect(find.text('Unused separate depots: 1708680'), findsOneWidget);
+      expect(candidateAction(tester, 201).onPressed, isNotNull);
+      expect(
+        tester.widget<GestureDetector>(candidate(201)).onDoubleTap,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<Opacity>(
+              find.byKey(const ValueKey('lua-dlc-opacity-candidate-201')),
+            )
+            .opacity,
+        1,
+      );
+      candidateAction(tester, 201).onPressed!();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('lua-dlc-current-201')), findsOneWidget);
+      expect(
+        tester
+            .widget<ui.MetaChip>(
+              find.byKey(const ValueKey('lua-dlc-unused-depots-201')),
+            )
+            .label,
+        'Separate depot unused',
+      );
+      expect(
+        find.byKey(const ValueKey('lua-dlc-missing-keys-201')),
+        findsNothing,
+      );
+      expect(
+        service.latestSnapshot!.document.source,
+        contains('addappid(201)'),
+      );
+      expect(
+        service.latestSnapshot!.document.source,
+        isNot(contains('addappid(1708680')),
+      );
+      expect(library.saved, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Lua sources keep manual AppID-only additions for separate depots',
+    (tester) async {
+      sources.includeScript = true;
+      service.infos[201] = const SteamDlcInfo(
+        appId: 201,
+        name: 'Separate DLC',
+        depotKind: DlcDepotKind.separate,
+        depotIds: {2101},
+        metadataResolved: true,
+      );
+      service.sourceCandidates = const [
+        LuaDlcCandidate(luaEntry: LuaDlcEntry(appId: 201)),
+      ];
+      await mount(tester);
+      final sourceButton = find.descendant(
+        of: find.byKey(const ValueKey('lua-dlc-source')),
+        matching: find.byType(ui.TonalButton),
+      );
+      await tester.tap(sourceButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lua source').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Separate depots: 2101'), findsNothing);
+      expect(candidateAction(tester, 201).onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-add-201')));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(service.requestedSources, ['script:fixture']);
+      expect(service.additions.last.$2, isTrue);
+      expect(
+        service.latestSnapshot!.document.source,
+        contains('addappid(201)'),
+      );
+      expect(library.saved, isEmpty);
+      expect(
+        find.byKey(const ValueKey('lua-dlc-missing-keys-201')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'late SteamCMD metadata preserves the Lua draft and another selected source',
+    (tester) async {
+      service.infos[202] = const SteamDlcInfo(appId: 202, name: 'Pending DLC');
+      final metadata = Completer<void>();
+      service.metadataGate = metadata;
+      addTearDown(() {
+        if (!metadata.isCompleted) metadata.complete();
+      });
+      await mount(tester);
+      expect(candidateAction(tester, 202).onPressed, isNull);
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-add-200')));
+      await tester.pumpAndSettle();
+      final sourceButton = find.descendant(
+        of: find.byKey(const ValueKey('lua-dlc-source')),
+        matching: find.byType(ui.TonalButton),
+      );
+      await tester.tap(sourceButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fixture source').last);
+      await tester.pumpAndSettle();
+      service.infos[202] = const SteamDlcInfo(
+        appId: 202,
+        name: 'Resolved DLC',
+        depotKind: DlcDepotKind.shared,
+        metadataResolved: true,
+      );
+      metadata.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fixture source'), findsNWidgets(2));
+      expect(
+        service.metadataSnapshots.last.document.source,
+        contains('addappid(200)'),
+      );
+      expect(library.saved, isEmpty);
+      expect(find.byKey(const ValueKey('lua-dlc-current-200')), findsOneWidget);
+      expect(candidate(201), findsOneWidget);
+      expect(candidate(202), findsNothing);
+      expect(store.detailRequests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'blocks stale key candidates while newly discovered depots are matched',
+    (tester) async {
+      final key = List.filled(64, 'a').join();
+      library.lua = 'addappid(100)\naddappid(200)\n';
+      service.infos[201] = const SteamDlcInfo(
+        appId: 201,
+        name: 'Separate DLC',
+        depotKind: DlcDepotKind.separate,
+        depotIds: {2101},
+      );
+      service.sourceCandidates = [
+        LuaDlcCandidate(
+          luaEntry: LuaDlcEntry(appId: 201, depotKeys: {2101: key}),
+        ),
+      ];
+      final metadata = Completer<void>();
+      service.metadataGate = metadata;
+      final matching = Completer<void>();
+      addTearDown(() {
+        if (!metadata.isCompleted) metadata.complete();
+        if (!matching.isCompleted) matching.complete();
+      });
+      await mount(tester);
+      final sourceButton = find.descendant(
+        of: find.byKey(const ValueKey('lua-dlc-source')),
+        matching: find.byType(ui.TonalButton),
+      );
+      await tester.tap(sourceButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fixture source').last);
+      await tester.pumpAndSettle();
+      expect(candidateAction(tester, 201).onPressed, isNotNull);
+
+      service.candidatesGate = matching;
+      service.infos[201] = const SteamDlcInfo(
+        appId: 201,
+        name: 'Separate DLC',
+        depotKind: DlcDepotKind.separate,
+        depotIds: {2101, 2102},
+        metadataResolved: true,
+      );
+      metadata.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Separate depots: 2101, 2102'), findsOneWidget);
+      expect(candidateAction(tester, 201).onPressed, isNull);
+      expect(
+        tester.widget<GestureDetector>(candidate(201)).onDoubleTap,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<ui.TonalButton>(
+              find.byKey(const ValueKey('lua-dlc-add-all')),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<ui.DashboardIconButton>(
+              find.byKey(const ValueKey('lua-dlc-remove-200')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(service.additions, isEmpty);
+
+      service.sourceCandidates = [
+        LuaDlcCandidate(
+          luaEntry: LuaDlcEntry(appId: 201, depotKeys: {2101: key}),
+          canAdd: false,
+        ),
+      ];
+      matching.complete();
+      await tester.pumpAndSettle();
+      expect(candidateAction(tester, 201).onPressed, isNull);
+      expect(candidateAction(tester, 201).tooltip, 'Missing keys: 2102');
+      expect(service.additions, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('stages several edits and saves the Lua once from the app bar', (
+    tester,
+  ) async {
+    await mount(tester);
+    final save = find.byKey(const ValueKey('lua-dlc-save'));
+    expect(tester.widget<ui.TonalButton>(save).onPressed, isNull);
+    for (final id in [200, 201]) {
+      candidateAction(tester, id).onPressed!();
+      await tester.pumpAndSettle();
+    }
+    tester
+        .widget<ui.DashboardIconButton>(
+          find.byKey(const ValueKey('lua-dlc-remove-200')),
+        )
+        .onPressed!();
+    await tester.pumpAndSettle();
+
+    expect(library.saved, isEmpty);
+    expect(library.lua, 'addappid(100)\n');
+    expect(find.byKey(const ValueKey('lua-dlc-current-201')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lua-dlc-current-200')), findsNothing);
+    expect(tester.widget<ui.TonalButton>(save).onPressed, isNotNull);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(library.saved, hasLength(1));
+    expect(library.lua, contains('addappid(201)'));
+    expect(library.lua, isNot(contains('addappid(200)')));
+    expect(tester.widget<ui.TonalButton>(save).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final decision in ['keep-editing', 'discard', 'save-and-continue']) {
+    testWidgets('unsaved back navigation handles $decision', (tester) async {
+      await mount(tester, pushed: true);
+      candidateAction(tester, 200).onPressed!();
+      await tester.pumpAndSettle();
+      expect(library.saved, isEmpty);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      expect(find.text('Save DLC changes?'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('lua-dlc-$decision')));
+      await tester.pumpAndSettle();
+
+      if (decision == 'keep-editing') {
+        expect(find.byType(LuaDlcPage), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('lua-dlc-current-200')),
+          findsOneWidget,
+        );
+        expect(library.saved, isEmpty);
+      } else {
+        expect(find.byType(LuaDlcPage), findsNothing);
+        expect(library.saved, hasLength(decision == 'discard' ? 0 : 1));
+        expect(library.lua.contains('addappid(200)'), decision != 'discard');
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('failed save on exit keeps the draft and the page open', (
+    tester,
+  ) async {
+    library.failSave = true;
+    await mount(tester, pushed: true);
+    candidateAction(tester, 200).onPressed!();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('lua-dlc-save-and-continue')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LuaDlcPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('lua-dlc-current-200')), findsOneWidget);
+    expect(library.lua, 'addappid(100)\n');
+    expect(library.saved, isEmpty);
+    expect(
+      tester
+          .widget<ui.TonalButton>(find.byKey(const ValueKey('lua-dlc-save')))
+          .onPressed,
+      isNotNull,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'refresh asks about the draft and applies cancel discard and save',
+    (tester) async {
+      await mount(tester);
+      final refresh = find.byKey(const ValueKey('lua-dlc-refresh'));
+      candidateAction(tester, 200).onPressed!();
+      await tester.pumpAndSettle();
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      expect(find.text('Save and reload'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-keep-editing')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('lua-dlc-current-200')), findsOneWidget);
+      expect(library.saved, isEmpty);
+      expect(service.loadRefreshes, [false]);
+
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-discard')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('lua-dlc-current-200')), findsNothing);
+      expect(library.saved, isEmpty);
+      expect(service.loadRefreshes, [false, true]);
+      expect(service.metadataRefreshes.last, isTrue);
+
+      candidateAction(tester, 201).onPressed!();
+      await tester.pumpAndSettle();
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('lua-dlc-save-and-continue')));
+      await tester.pumpAndSettle();
+      expect(library.saved, hasLength(1));
+      expect(find.byKey(const ValueKey('lua-dlc-current-201')), findsOneWidget);
+      expect(service.loadRefreshes, [false, true, true]);
+      expect(service.metadataRefreshes.last, isTrue);
+      expect(
+        tester
+            .widget<ui.TonalButton>(find.byKey(const ValueKey('lua-dlc-save')))
+            .onPressed,
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'aligns independently scrolling panes with fades and outer bars',
@@ -588,7 +1203,7 @@ void main() {
               .getCenter(
                 find.descendant(
                   of: sourceHeader,
-                  matching: find.text('Steam store'),
+                  matching: find.text('SteamCMD'),
                 ),
               )
               .dy,
@@ -618,8 +1233,25 @@ void main() {
             ),
           ),
         );
-        expect(scrollBarRect.right - firstCard.right, greaterThanOrEqualTo(24));
-        expect(firstCard.top - currentViewport.top, closeTo(24, .01));
+        expect(
+          scrollBarRect.right - firstCard.right,
+          closeTo(
+            ui.CommonScrollBar.gutterOf(
+              tester.element(find.byKey(ValueKey('lua-dlc-$pane-scrollbar'))),
+            ),
+            .01,
+          ),
+          reason: 'The shared scrollbar reserves the gutter exactly once.',
+        );
+        if (pane == 'current') {
+          expect(firstCard.top - currentViewport.top, closeTo(24, .01));
+        } else {
+          expect(firstCard.top - sourceViewport.top, greaterThan(24));
+          final group = tester.getRect(
+            find.byKey(const ValueKey('lua-dlc-group-0-shared')),
+          );
+          expect(group.top - sourceViewport.top, closeTo(24, .01));
+        }
       }
 
       final currentController = tester
@@ -664,5 +1296,6 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 }

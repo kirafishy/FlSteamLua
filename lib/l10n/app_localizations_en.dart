@@ -3506,7 +3506,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get convertLuaVdfAndAcfFilesToASeparateOutputFolder =>
-      'Convert Lua, VDF and ACF files to a separate output folder';
+      'Convert Lua, VDF and ACF files or folders';
 
   @override
   String get convertAFolder => 'Convert a folder';
@@ -4120,6 +4120,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dark => 'Dark';
+
+  @override
+  String get switchToLightTheme => 'Switch to light theme';
+
+  @override
+  String get switchToDarkTheme => 'Switch to dark theme';
 
   @override
   String get displayLanguage => 'Display language';
@@ -5243,6 +5249,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get luaDlcCurrentTitle => 'Current Lua';
 
   @override
+  String get luaDlcSteamCmdSource => 'SteamCMD';
+
+  @override
+  String get luaDlcSharedDepot => 'Base-game content';
+
+  @override
+  String luaDlcUnusedSeparateDepots(String ids) {
+    return 'Unused separate depots: $ids';
+  }
+
+  @override
+  String get luaDlcSeparateDepotUnused => 'Separate depot unused';
+
+  @override
+  String get luaDlcDepotUnknown => 'Depot not confirmed';
+
+  @override
+  String luaDlcSeparateDepots(String ids) {
+    return 'Separate depots: $ids';
+  }
+
+  @override
+  String get luaDlcSeparateNeedsKeySource =>
+      'Separate depot: select a content source with matching keys';
+
+  @override
+  String luaDlcMissingDepotKeys(String ids) {
+    return 'Missing keys: $ids';
+  }
+
+  @override
+  String luaDlcMissingKeyCount(int count) {
+    return 'Missing keys: $count';
+  }
+
+  @override
+  String get contentImportDepotRecords => 'Depot records';
+
+  @override
+  String get contentImportSteamCmdComparison => 'SteamCMD DLC comparison';
+
+  @override
+  String get contentImportSteamCmdMissingDlc =>
+      'Listed by SteamCMD, absent from Lua';
+
+  @override
+  String get contentImportSteamCmdDlcUnavailable =>
+      'SteamCMD metadata is unavailable; DLC and depot classification is incomplete';
+
+  @override
+  String get contentImportNoSteamCmdMissingDlc =>
+      'All SteamCMD-listed DLCs are present in Lua';
+
+  @override
   String luaDlcSourceLabel(String source) {
     return 'DLC source: $source';
   }
@@ -5284,6 +5344,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get luaDlcNoChanges => 'There are no DLC changes to save.';
+
+  @override
+  String get luaDlcDraftUpdated =>
+      'DLC changes are pending. Select Save to write the Lua file.';
+
+  @override
+  String get luaDlcUnsavedTitle => 'Save DLC changes?';
+
+  @override
+  String get luaDlcSaveAndLeave => 'Save and leave';
+
+  @override
+  String get luaDlcSaveAndReload => 'Save and reload';
 
   @override
   String get managePatchesAndLicenses =>
@@ -7682,4 +7755,134 @@ class AppLocalizationsEn extends AppLocalizations {
   String manifestMonitorTargetMissing(int depotId, String manifestId) {
     return 'The source did not return manifest $manifestId for depot $depotId.';
   }
+
+  @override
+  String get luaStructureMissingDlc => 'Unconfigured DLC';
+
+  @override
+  String get luaStructureNoRecords => 'No records';
+
+  @override
+  String get editorDevelopmentGuide => 'Development guide';
+
+  @override
+  String get editorRedo => 'Redo';
+
+  @override
+  String get editorFontSize => 'Font size';
+
+  @override
+  String get editorFontLarge => 'Large';
+
+  @override
+  String get editorFontExtraLarge => 'Extra large';
+
+  @override
+  String get editorLineWrap => 'Line wrap';
+
+  @override
+  String get editorReplace => 'Replace';
+
+  @override
+  String get editorReplaceAll => 'Replace all';
+
+  @override
+  String get editorPreviousMatch => 'Previous match';
+
+  @override
+  String get editorNextMatch => 'Next match';
+
+  @override
+  String get editorMatchCase => 'Match case';
+
+  @override
+  String get editorRegex => 'Regular expression';
+
+  @override
+  String editorStatus(int line, int column, int lines) {
+    return 'Line $line, column $column · $lines lines';
+  }
+
+  @override
+  String get ksLuaConversion => 'KS to Lua';
+
+  @override
+  String get ksLuaConversionDescription =>
+      'Convert KS files to Lua, individually or by folder';
+
+  @override
+  String get conversionInput => 'Input files';
+
+  @override
+  String get conversionAddFiles => 'Add files';
+
+  @override
+  String get conversionAddFolder => 'Add folder';
+
+  @override
+  String get conversionDropFiles => 'Drop files or folders here';
+
+  @override
+  String get conversionKsHint =>
+      'Accepts only .ks files, including subfolders.';
+
+  @override
+  String get conversionLuaVdfHint =>
+      'Accepts .lua, .vdf and .acf. Conversion follows each file’s type.';
+
+  @override
+  String get conversionOpenOutput => 'Open output folder';
+
+  @override
+  String get conversionAutoAppId => 'Detect automatically';
+
+  @override
+  String get conversionKeepManifests =>
+      'Keep manifest versions when converting VDF to Lua';
+
+  @override
+  String get conversionPreserveSources =>
+      'Source files are kept. Existing output files are not overwritten.';
+
+  @override
+  String get conversionOutputExists =>
+      'The output file already exists. Choose another folder or move that file.';
+
+  @override
+  String get conversionSourceEqualsOutput =>
+      'The output would replace the source. Choose another folder.';
+
+  @override
+  String get conversionInvalidContent =>
+      'This file’s content cannot be converted.';
+
+  @override
+  String get conversionDecryptFailed =>
+      'Decryption or validation failed. No output file was created.';
+
+  @override
+  String conversionSaved(String path) {
+    return 'Saved · $path';
+  }
+
+  @override
+  String conversionSummary(String succeeded, String failed) {
+    return '$succeeded succeeded · $failed failed';
+  }
+
+  @override
+  String get conversionChooseFolder => 'Choose folder';
+
+  @override
+  String get conversionDeleteKs => 'Delete original KS files';
+
+  @override
+  String get conversionForceOverwrite => 'Force overwrite';
+
+  @override
+  String get conversionSourceDeleteFailed =>
+      'Lua was saved, but the original KS file could not be deleted.';
+
+  @override
+  String get libraryExternalLinks => 'External links';
 }

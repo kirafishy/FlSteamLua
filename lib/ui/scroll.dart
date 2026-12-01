@@ -25,6 +25,13 @@ const _scrubBandWidth = 48.0;
 const _scrubRates = [1.0, 0.5, 0.25, 0.125];
 
 class CommonScrollBar extends StatelessWidget {
+  /// Stable space for the desktop thumb at its widest, with a content gap.
+  /// Keeping it when scrolling stops avoids reflow as the thumb fades out.
+  static double gutterOf(BuildContext context) =>
+      isTouchPlatform(Theme.of(context).platform)
+      ? 0
+      : _crossAxisMargin + _activeThickness + 6;
+
   const CommonScrollBar({
     super.key,
     required this.child,
@@ -54,20 +61,26 @@ class CommonScrollBar extends StatelessWidget {
     controller: controller,
     thumbVisibility: thumbVisibility,
     onScrub: onScrub,
-    child: _hidesAmbientBar
-        ? ScrollConfiguration(
-            behavior: _OwnBarScrollBehavior(
-              ambient: ScrollConfiguration.of(context),
-              controller:
-                  controller ?? PrimaryScrollController.maybeOf(context),
-            ),
-            child: child,
-          )
-        : child,
+    child: Padding(
+      padding: EdgeInsetsDirectional.only(end: gutterOf(context)),
+      child: _hidesAmbientBar
+          ? ScrollConfiguration(
+              behavior: _OwnBarScrollBehavior(
+                ambient: ScrollConfiguration.of(context),
+                controller:
+                    controller ?? PrimaryScrollController.maybeOf(context),
+              ),
+              child: child,
+            )
+          : child,
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
+    if (_hidesAmbientBar && controller == null) {
+      return _OwnedScrollBar(configuration: this);
+    }
     final padding = this.padding + EdgeInsets.only(top: _barClearance(context));
     if (padding == EdgeInsets.zero) {
       return _buildScrollBar(context, child);
@@ -78,6 +91,43 @@ class CommonScrollBar extends StatelessWidget {
       child: _buildScrollBar(
         context,
         MediaQuery(data: mediaQuery, child: child),
+      ),
+    );
+  }
+}
+
+/// A desktop list does not inherit a primary controller by default. Bind both
+/// it and its explicit scrollbar to one controller instead of adding two bars.
+class _OwnedScrollBar extends StatefulWidget {
+  const _OwnedScrollBar({required this.configuration});
+
+  final CommonScrollBar configuration;
+
+  @override
+  State<_OwnedScrollBar> createState() => _OwnedScrollBarState();
+}
+
+class _OwnedScrollBarState extends State<_OwnedScrollBar> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final configuration = widget.configuration;
+    return PrimaryScrollController(
+      controller: _controller,
+      automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+      child: CommonScrollBar(
+        controller: _controller,
+        thumbVisibility: configuration.thumbVisibility,
+        padding: configuration.padding,
+        onScrub: configuration.onScrub,
+        child: configuration.child,
       ),
     );
   }

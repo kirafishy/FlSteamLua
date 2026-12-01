@@ -7,7 +7,7 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
-import '../content_sources/content_import_dialog.dart';
+import '../content_sources/lua_structure_page.dart';
 import '../content_sources/content_resolver.dart';
 import '../content_sources/content_source_registry.dart';
 import '../content_sources/lua_import_summary.dart';
@@ -15,6 +15,9 @@ import '../library/library_service.dart';
 import '../library/manifest_validation_feedback.dart';
 import '../store/store_service.dart';
 import 'lua_dlc_service.dart';
+import 'lua_dlc_status.dart';
+
+enum _DraftDecision { save, discard }
 
 class LuaDlcPage extends StatefulWidget {
   const LuaDlcPage({
@@ -42,7 +45,6 @@ class LuaDlcPage extends StatefulWidget {
 
 class _LuaDlcPageState extends State<LuaDlcPage> {
   static const _listFadeExtent = 24.0;
-  static const _scrollbarGutter = 24.0;
 
   late final LuaDlcService _service =
       widget.service ??
@@ -55,7 +57,6 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
   final _currentScroll = ScrollController();
   final _sourceScroll = ScrollController();
   final _cancelled = Completer<void>();
-  final Map<int, StoreGame> _metadata = {};
   final Set<int> _requestedMetadata = {};
   LuaDlcSnapshot? _snapshot;
   List<LuaDlcCandidate> _candidates = const [];
@@ -66,7 +67,14 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
   bool _loadingSource = false;
   bool _supplementingKeys = false;
   bool _saving = false;
+  bool _allowPop = false;
+  bool _confirmingDraft = false;
+
+  bool get _dirty =>
+      _snapshot != null && _snapshot!.document.source != _snapshot!.source;
   int _request = 0;
+  int _metadataRevision = 0;
+  int _metadataCandidateRefreshes = 0;
 
   @override
   void initState() {
@@ -105,14 +113,14 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
 
   String get _sourceName =>
       _sources.where((source) => source.id == _sourceId).firstOrNull?.name ??
-      context.l10n.steamStore;
+      context.l10n.luaDlcSteamCmdSource;
 
   bool get _isKeySource => _sources.any(
     (source) =>
         source.id == _sourceId && source.kind == ContentSourceKind.subscription,
   );
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() {
       _loading = true;
       _loadError = null;
@@ -121,17 +129,18 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       final snapshot = await _service.load(
         widget.game,
         cancelled: _cancelled.future,
+        forceRefresh: forceRefresh,
       );
       if (!mounted) return;
       setState(() => _snapshot = snapshot);
-      _requestedMetadata.removeWhere((id) => !_metadata.containsKey(id));
+      _requestedMetadata.clear();
+      await _loadCandidates(resolveMetadata: false);
       unawaited(
         _loadMetadata({
           ...snapshot.officialDlcIds,
           ...snapshot.document.entries.map((entry) => entry.appId),
-        }),
+        }, forceRefresh: forceRefresh),
       );
-      await _loadCandidates();
     } on StoreRequestCancelled {
       return;
     } catch (error) {
@@ -141,10 +150,11 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     }
   }
 
-  Future<void> _loadCandidates() async {
+  Future<void> _loadCandidates({bool resolveMetadata = true}) async {
     final snapshot = _snapshot;
     if (snapshot == null) return;
     final request = ++_request;
+    final metadataRevision = _metadataRevision;
     final sourceId = _sourceId;
     setState(() {
       _loadingSource = true;
@@ -152,7 +162,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       _candidates = const [];
     });
     try {
-      final candidates = sourceId == null
+      var candidates = sourceId == null
           ? snapshot.officialDlc
           : await widget.tasks.run(
               context.l10n.dlcAnalysis2('${widget.game.appId}'),
@@ -161,8 +171,14 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
               appId: widget.game.appId,
             );
       if (!mounted || request != _request) return;
+      if (metadataRevision != _metadataRevision && _isKeySource) {
+        candidates = await _service.candidates(snapshot, sourceId: sourceId);
+        if (!mounted || request != _request) return;
+      }
       setState(() => _candidates = candidates);
-      unawaited(_loadMetadata(candidates.map((item) => item.appId)));
+      if (resolveMetadata) {
+        unawaited(_loadMetadata(candidates.map((item) => item.appId)));
+      }
     } catch (error) {
       if (mounted && request == _request) {
         setState(() => _sourceError = error);
@@ -174,27 +190,52 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     }
   }
 
-  Future<void> _loadMetadata(Iterable<int> ids) async {
+  Future<void> _loadMetadata(
+    Iterable<int> ids, {
+    bool forceRefresh = false,
+  }) async {
     final pending = ids.where(_requestedMetadata.add).toList(growable: false);
-    for (var offset = 0; offset < pending.length; offset += 4) {
-      if (!mounted) return;
-      await Future.wait([
-        for (final id in pending.skip(offset).take(4))
-          () async {
-            try {
-              final detail = await widget.store.details(
-                id,
-                cancelled: _cancelled.future,
-              );
-              if (mounted) setState(() => _metadata[id] = detail);
-            } on StoreRequestCancelled {
-              return;
-            } on StoreException {
-              // The AppID stays usable when its individual Store page is
-              // unavailable. A missing title must not hide the DLC record.
-            }
-          }(),
-      ]);
+    if (pending.isEmpty) return;
+    try {
+      while (mounted) {
+        final snapshot = _snapshot!;
+        await _service.resolveMetadata(
+          snapshot,
+          ids: pending,
+          forceRefresh: forceRefresh,
+        );
+        forceRefresh = false;
+        if (!mounted) return;
+        // A save produces another snapshot while metadata is loading. Apply
+        // the now-cached associations to that Lua before exposing actions.
+        if (!identical(snapshot, _snapshot)) continue;
+        setState(() => _metadataRevision++);
+        await _refreshMetadataCandidates();
+        return;
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
+
+  Future<void> _refreshMetadataCandidates() async {
+    final request = _request;
+    final sourceId = _sourceId;
+    if (_loadingSource || (sourceId != null && !_isKeySource)) return;
+    setState(() => _metadataCandidateRefreshes++);
+    try {
+      while (mounted && request == _request) {
+        final snapshot = _snapshot!;
+        final candidates = sourceId == null
+            ? snapshot.officialDlc
+            : await _service.candidates(snapshot, sourceId: sourceId);
+        if (!mounted || request != _request) return;
+        if (!identical(snapshot, _snapshot)) continue;
+        setState(() => _candidates = candidates);
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => _metadataCandidateRefreshes--);
     }
   }
 
@@ -204,12 +245,21 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     final request = _request;
     bool isCurrentRequest() =>
         mounted && request == _request && sourceId == _sourceId;
+    var matchingKeys = false;
     setState(() => _supplementingKeys = true);
     try {
       await widget.tasks.run(context.l10n.luaDlcSupplementKeys, (task) async {
         await _service.supplementKeys(snapshot, task: task);
+        if (!isCurrentRequest()) return;
+        setState(() => _metadataCandidateRefreshes++);
+        matchingKeys = true;
         while (isCurrentRequest()) {
           final current = _snapshot!;
+          if (!identical(current, snapshot)) {
+            await _service.resolveMetadata(current, task: task);
+            if (!isCurrentRequest()) return;
+            if (!identical(current, _snapshot)) continue;
+          }
           final candidates = await _service.candidates(
             current,
             sourceId: sourceId,
@@ -232,57 +282,114 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     } catch (error) {
       if (mounted && isCurrentRequest()) ui.showAppError(context, error);
     } finally {
-      if (mounted) setState(() => _supplementingKeys = false);
-    }
-  }
-
-  Future<void> _add(
-    Iterable<LuaDlcEntry> entries, {
-    bool manual = false,
-  }) async {
-    final snapshot = _snapshot!;
-    setState(() => _saving = true);
-    try {
-      final result = await _service.add(snapshot, entries, manual: manual);
-      if (!mounted) return;
-      setState(() => _snapshot = result.snapshot);
-      if (result.changed == 0) {
-        ui.showAppFeedback(context, context.l10n.luaDlcNoChanges);
-      } else {
-        ui.showAppSuccess(
-          context,
-          context.l10n.addedDlcCount('${result.changed}'),
-        );
-        showLuaValidationFeedback(
-          context,
-          result.validation,
-          gameName: widget.game.name,
-        );
+      if (mounted) {
+        setState(() {
+          _supplementingKeys = false;
+          if (matchingKeys) _metadataCandidateRefreshes--;
+        });
       }
-    } catch (error) {
-      if (mounted) _showSaveError(error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
   }
 
-  Future<void> _remove(int appId) async {
+  void _add(Iterable<LuaDlcCandidate> candidates, {bool manual = false}) {
+    if (_metadataCandidateRefreshes != 0 || _saving) return;
+    final changed = _service.stageAddCandidates(
+      _snapshot!,
+      candidates,
+      manual: manual,
+    );
+    setState(() {});
+    ui.showAppFeedback(
+      context,
+      changed == 0
+          ? context.l10n.luaDlcNoChanges
+          : context.l10n.luaDlcDraftUpdated,
+    );
+  }
+
+  void _remove(int appId) {
+    if (_saving) return;
+    final changed = _service.stageRemove(_snapshot!, appId);
+    setState(() {});
+    if (changed != 0) {
+      ui.showAppFeedback(context, context.l10n.luaDlcDraftUpdated);
+    }
+  }
+
+  Future<bool> _save() async {
+    if (_saving || !_dirty) return !_dirty;
     setState(() => _saving = true);
     try {
-      final result = await _service.remove(_snapshot!, appId);
-      if (!mounted) return;
+      final result = await _service.saveDraft(_snapshot!);
+      if (!mounted) return false;
       setState(() => _snapshot = result.snapshot);
-      ui.showAppSuccess(context, context.l10n.removedDlcEntry('$appId'));
+      ui.showAppSuccess(context, context.l10n.luaSavedTheOriginalWasBackedUp);
       showLuaValidationFeedback(
         context,
         result.validation,
         gameName: widget.game.name,
       );
+      return true;
     } catch (error) {
       if (mounted) _showSaveError(error);
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<bool> _confirmDraft({required bool leaving}) async {
+    if (_saving || _confirmingDraft) return false;
+    if (!_dirty) return true;
+    _confirmingDraft = true;
+    try {
+      final l10n = context.l10n;
+      final choice = await ui.showFlDialog<_DraftDecision>(
+        context: context,
+        builder: (dialogContext) => ui.CommonDialog(
+          title: l10n.luaDlcUnsavedTitle,
+          actions: [
+            ui.CommonDialogAction(
+              key: const ValueKey('lua-dlc-keep-editing'),
+              label: l10n.cancel,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+            ui.CommonDialogAction(
+              key: const ValueKey('lua-dlc-discard'),
+              label: l10n.discard,
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_DraftDecision.discard),
+            ),
+            ui.CommonDialogAction(
+              key: const ValueKey('lua-dlc-save-and-continue'),
+              label: leaving
+                  ? l10n.luaDlcSaveAndLeave
+                  : l10n.luaDlcSaveAndReload,
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_DraftDecision.save),
+            ),
+          ],
+          child: Text(l10n.theseChangesHaveNotBeenSavedToTheLuaFile),
+        ),
+      );
+      if (!mounted || choice == null) return false;
+      return choice == _DraftDecision.discard || await _save();
+    } finally {
+      _confirmingDraft = false;
+    }
+  }
+
+  Future<void> _close() async {
+    if (!await _confirmDraft(leaving: true) || !mounted) return;
+    setState(() => _allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  Future<void> _reload() async {
+    if (!await _confirmDraft(leaving: false) || !mounted) return;
+    await _load(forceRefresh: true);
   }
 
   void _showSaveError(Object error) => ui.showAppError(context, switch (error) {
@@ -296,19 +403,12 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     return showLuaStructureSheet(
       context,
       summary: LuaImportSummary.parse(
-        source: snapshot.source,
+        source: snapshot.document.source,
         targetAppId: snapshot.appId,
         storeDlcIds: snapshot.officialDlcIds,
       ),
-      storeDlcIds: snapshot.officialDlcIds,
-      dlcOptions: [
-        for (final game in _metadata.values)
-          ContentImportDlcOption(
-            appId: game.appId,
-            name: game.name,
-            imageUrl: game.headerImage,
-          ),
-      ],
+      catalog: snapshot.catalog,
+      catalogService: SteamDlcCatalogService(keyCache: widget.sources.keyCache),
     );
   }
 
@@ -328,7 +428,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     popupBuilder: (_) => ui.CommonPopupMenu(
       items: [
         ui.CommonPopupMenuItem(
-          label: context.l10n.steamStore,
+          label: context.l10n.luaDlcSteamCmdSource,
           glyph: ui.AppGlyphs.appsList,
           checked: _sourceId == null,
           onPressed: () {
@@ -355,68 +455,89 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
-    return ui.CommonScaffold(
-      title: context.l10n.dlcAnalysis,
-      isLoading: _loading || _loadingSource || _supplementingKeys || _saving,
-      actions: [
-        _sourcePicker(),
-        if (_isKeySource)
+    return PopScope(
+      canPop: (!_dirty && !_saving) || _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_close());
+      },
+      child: ui.CommonScaffold(
+        title: '${context.l10n.dlcAnalysis}${_dirty ? ' *' : ''}',
+        backAction: _close,
+        trailingAction: ui.TonalButton(
+          key: const ValueKey('lua-dlc-save'),
+          glyph: ui.AppGlyphs.check,
+          label: context.l10n.save,
+          onPressed: _dirty && !_saving && !_loading ? () => _save() : null,
+        ),
+        isLoading: _loading || _loadingSource || _supplementingKeys || _saving,
+        actions: [
+          _sourcePicker(),
+          if (_isKeySource)
+            ui.DashboardIconButton(
+              key: const ValueKey('lua-dlc-supplement-keys'),
+              glyph: ui.AppGlyphs.key,
+              tooltip: context.l10n.luaDlcSupplementKeys,
+              onPressed:
+                  snapshot != null &&
+                      !_loading &&
+                      !_loadingSource &&
+                      !_supplementingKeys &&
+                      !_saving
+                  ? _supplementKeys
+                  : null,
+            ),
           ui.DashboardIconButton(
-            key: const ValueKey('lua-dlc-supplement-keys'),
-            glyph: ui.AppGlyphs.key,
-            tooltip: context.l10n.luaDlcSupplementKeys,
-            onPressed:
-                snapshot != null &&
-                    !_loading &&
-                    !_loadingSource &&
-                    !_supplementingKeys &&
-                    !_saving
-                ? _supplementKeys
+            key: const ValueKey('lua-dlc-inspect'),
+            glyph: ui.AppGlyphs.dataUsage,
+            tooltip: context.l10n.contentImportLuaStructure,
+            onPressed: snapshot?.canEdit == true && !_saving
+                ? _inspectLua
                 : null,
           ),
-        ui.DashboardIconButton(
-          key: const ValueKey('lua-dlc-inspect'),
-          glyph: ui.AppGlyphs.dataUsage,
-          tooltip: context.l10n.contentImportLuaStructure,
-          onPressed: snapshot?.canEdit == true && !_saving ? _inspectLua : null,
+          ui.DashboardIconButton(
+            key: const ValueKey('lua-dlc-refresh'),
+            glyph: ui.AppGlyphs.refresh,
+            tooltip: context.l10n.refresh,
+            onPressed:
+                _loading || _loadingSource || _supplementingKeys || _saving
+                ? null
+                : _reload,
+          ),
+        ],
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.pageContentTopInset,
+            16,
+            16,
+          ),
+          child: _loadError != null
+              ? _errorStatus(_loadError!, _reload)
+              : snapshot == null
+              ? const ui.CommonCircleLoading.page()
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final left = _pane(current: true);
+                    final right = _pane(current: false);
+                    return constraints.maxWidth >= 720
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: left),
+                              const SizedBox(width: 16),
+                              Expanded(child: right),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              Expanded(child: left),
+                              const SizedBox(height: 16),
+                              Expanded(child: right),
+                            ],
+                          );
+                  },
+                ),
         ),
-        ui.DashboardIconButton(
-          key: const ValueKey('lua-dlc-refresh'),
-          glyph: ui.AppGlyphs.refresh,
-          tooltip: context.l10n.refresh,
-          onPressed: _loading || _loadingSource || _supplementingKeys || _saving
-              ? null
-              : _load,
-        ),
-      ],
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 16),
-        child: _loadError != null
-            ? _errorStatus(_loadError!, _load)
-            : snapshot == null
-            ? const ui.CommonCircleLoading.page()
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  final left = _pane(current: true);
-                  final right = _pane(current: false);
-                  return constraints.maxWidth >= 720
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(child: left),
-                            const SizedBox(width: 16),
-                            Expanded(child: right),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            Expanded(child: left),
-                            const SizedBox(height: 16),
-                            Expanded(child: right),
-                          ],
-                        );
-                },
-              ),
       ),
     );
   }
@@ -432,7 +553,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     final configuredIds = snapshot.document.entries
         .map((entry) => entry.appId)
         .toSet();
-    final entries = current
+    var entries = current
         ? snapshot.document.entries
         : [
             for (final candidate in _candidates)
@@ -440,6 +561,24 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
             for (final candidate in _candidates)
               if (configuredIds.contains(candidate.appId)) candidate.luaEntry,
           ];
+    final candidateById = {for (final item in _candidates) item.appId: item};
+    final groupHeaders = <int, (String, int)>{};
+    if (!current && (_sourceId == null || _isKeySource)) {
+      final groups = <String, List<LuaDlcEntry>>{};
+      for (final entry in entries) {
+        groups.putIfAbsent(_depotGroupKey(entry), () => []).add(entry);
+      }
+      final orderedGroups = groups.entries.toList()
+        ..sort((first, second) => first.key.compareTo(second.key));
+      entries = [for (final group in orderedGroups) ...group.value];
+      for (final group in orderedGroups) {
+        groupHeaders[group.value.first.appId] = (
+          _depotGroupTitle(group.value.first),
+          group.value.length,
+        );
+      }
+    }
+    final addable = _candidates.where((candidate) => candidate.canAdd).toList();
     final scroll = current ? _currentScroll : _sourceScroll;
     final error = current ? null : _sourceError;
     final loading = !current && _loadingSource;
@@ -449,7 +588,12 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, _scrollbarGutter + 4, 0),
+          padding: EdgeInsets.fromLTRB(
+            4,
+            4,
+            ui.CommonScrollBar.gutterOf(context) + 4,
+            0,
+          ),
           child: ConstrainedBox(
             key: ValueKey('lua-dlc-$paneId-header'),
             constraints: BoxConstraints(
@@ -484,9 +628,10 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                     onPressed:
                         snapshot.canEdit &&
                             !_saving &&
+                            _metadataCandidateRefreshes == 0 &&
                             !loading &&
-                            entries.isNotEmpty
-                        ? () => _add(entries)
+                            addable.isNotEmpty
+                        ? () => _add(addable)
                         : null,
                   ),
                 ],
@@ -532,15 +677,32 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                             padding: const EdgeInsets.fromLTRB(
                               0,
                               _listFadeExtent,
-                              _scrollbarGutter,
+                              0,
                               _listFadeExtent,
                             ),
-                            itemBuilder: (context, entry) => _tile(
-                              entry,
-                              current: current,
-                              alreadyConfigured:
-                                  !current &&
-                                  configuredIds.contains(entry.appId),
+                            itemBuilder: (context, entry) => Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (groupHeaders[entry.appId]
+                                    case final header?)
+                                  ui.ListHeader(
+                                    key: ValueKey(
+                                      'lua-dlc-group-${_depotGroupKey(entry)}',
+                                    ),
+                                    title: header.$1,
+                                    trailing: ui.MetaChip(
+                                      label: '${header.$2}',
+                                    ),
+                                  ),
+                                _tile(
+                                  entry,
+                                  current: current,
+                                  candidate: candidateById[entry.appId],
+                                  alreadyConfigured:
+                                      !current &&
+                                      configuredIds.contains(entry.appId),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -553,96 +715,153 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     );
   }
 
+  String _depotGroupKey(LuaDlcEntry entry) {
+    final info = _snapshot!.infoFor(entry.appId);
+    return switch (info.depotKind) {
+      DlcDepotKind.shared when info.unusedDepotIds.isNotEmpty =>
+        '0-unused-${(info.unusedDepotIds.toList()..sort()).join(',')}',
+      DlcDepotKind.shared => '0-shared',
+      DlcDepotKind.separate =>
+        '1-${(info.depotIds.toList()..sort()).join(',')}',
+      DlcDepotKind.unknown => '2-unknown',
+    };
+  }
+
+  String _depotGroupTitle(LuaDlcEntry entry) {
+    final info = _snapshot!.infoFor(entry.appId);
+    return switch (info.depotKind) {
+      DlcDepotKind.shared when info.unusedDepotIds.isNotEmpty =>
+        context.l10n.luaDlcUnusedSeparateDepots(
+          (info.unusedDepotIds.toList()..sort()).join(', '),
+        ),
+      DlcDepotKind.shared => context.l10n.luaDlcSharedDepot,
+      DlcDepotKind.separate => context.l10n.luaDlcSeparateDepots(
+        (info.depotIds.toList()..sort()).join(', '),
+      ),
+      DlcDepotKind.unknown => context.l10n.luaDlcDepotUnknown,
+    };
+  }
+
   Widget _tile(
     LuaDlcEntry entry, {
     required bool current,
+    required LuaDlcCandidate? candidate,
     required bool alreadyConfigured,
   }) {
-    final metadata = _metadata[entry.appId];
-    final canEdit = _snapshot!.canEdit && !_saving && !_loadingSource;
+    final snapshot = _snapshot!;
+    final metadata = snapshot.infoFor(entry.appId);
+    final name = metadata.localizedName(
+      Localizations.localeOf(context).languageCode,
+    );
+    final disabled = !current && candidate?.canAdd != true;
+    final missingKeys = snapshot.missingDepotKeys(entry).toList()..sort();
+    final canEdit =
+        snapshot.canEdit &&
+        !_saving &&
+        !_loadingSource &&
+        !disabled &&
+        (current || _metadataCandidateRefreshes == 0);
     final action = canEdit
-        ? () => current ? _remove(entry.appId) : _add([entry], manual: true)
+        ? () =>
+              current ? _remove(entry.appId) : _add([candidate!], manual: true)
         : null;
+    final disabledReason = metadata.depotKind == DlcDepotKind.unknown
+        ? context.l10n.luaDlcDepotUnknown
+        : _sourceId == null
+        ? context.l10n.luaDlcSeparateNeedsKeySource
+        : context.l10n.luaDlcMissingDepotKeys(missingKeys.join(', '));
     return GestureDetector(
       key: ValueKey(
         'lua-dlc-${current ? 'current' : 'candidate'}-${entry.appId}',
       ),
       onDoubleTap: current ? null : action,
-      child: ui.CommonCard(
-        inert: true,
-        radius: 20,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              ui.AppImage(
-                url: metadata?.headerImage ?? '',
-                width: 88,
-                height: 52,
-                fit: BoxFit.cover,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      metadata?.name ??
-                          context.l10n.contentImportAppIdLabel(entry.appId),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: ui.AppTextStyle.subheadline.of(
-                        context,
-                        emphasized: true,
+      child: Opacity(
+        key: ValueKey(
+          'lua-dlc-opacity-${current ? 'current' : 'candidate'}-${entry.appId}',
+        ),
+        opacity: disabled ? .38 : 1,
+        child: ui.CommonCard(
+          inert: true,
+          radius: 20,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ui.AppImage(
+                  url: metadata.imageUrl,
+                  width: 88,
+                  height: 52,
+                  fit: BoxFit.cover,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name.isEmpty
+                            ? context.l10n.contentImportAppIdLabel(entry.appId)
+                            : name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ui.AppTextStyle.subheadline.of(
+                          context,
+                          emphasized: true,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          context.l10n.contentImportAppIdLabel(entry.appId),
-                          style: ui.AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(
-                                color: context.colorScheme.onSurfaceVariant,
-                              ),
-                        ),
-                        ui.MetaChip(
-                          label: entry.hasKey
-                              ? context.l10n.luaDlcHasKey
-                              : context.l10n.luaDlcAppIdOnly,
-                        ),
-                      ],
-                    ),
-                  ],
+                      const SizedBox(height: 5),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            context.l10n.contentImportAppIdLabel(entry.appId),
+                            style: ui.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                          LuaDlcStatus(
+                            appId: entry.appId,
+                            hasKey: entry.hasKey,
+                            info: metadata,
+                            missingKeys: missingKeys.toSet(),
+                            showDetails: current,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              ui.DashboardIconButton(
-                key: ValueKey(
-                  'lua-dlc-${current ? 'remove' : 'add'}-${entry.appId}',
+                const SizedBox(width: 8),
+                ui.DashboardIconButton(
+                  key: ValueKey(
+                    'lua-dlc-${current ? 'remove' : 'add'}-${entry.appId}',
+                  ),
+                  glyph: current
+                      ? ui.AppGlyphs.remove
+                      : alreadyConfigured
+                      ? ui.AppGlyphs.check
+                      : ui.AppGlyphs.add,
+                  tooltip: current
+                      ? context.l10n.removeDlc
+                      : disabled
+                      ? disabledReason
+                      : alreadyConfigured
+                      ? context.l10n.luaDlcApplySourceAgain
+                      : context.l10n.addToLua,
+                  selected: alreadyConfigured,
+                  selectedBackgroundColor: context.colorScheme.primaryContainer,
+                  selectedForegroundColor:
+                      context.colorScheme.onPrimaryContainer,
+                  onPressed: action,
                 ),
-                glyph: current
-                    ? ui.AppGlyphs.remove
-                    : alreadyConfigured
-                    ? ui.AppGlyphs.check
-                    : ui.AppGlyphs.add,
-                tooltip: current
-                    ? context.l10n.removeDlc
-                    : alreadyConfigured
-                    ? context.l10n.luaDlcApplySourceAgain
-                    : context.l10n.addToLua,
-                selected: alreadyConfigured,
-                selectedBackgroundColor: context.colorScheme.primaryContainer,
-                selectedForegroundColor: context.colorScheme.onPrimaryContainer,
-                onPressed: action,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

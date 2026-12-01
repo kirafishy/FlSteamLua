@@ -193,7 +193,10 @@ class LuaDlcDocument {
       }
 
       for (final depot in entry.depotKeys.entries) {
-        if (!relatedDepots.contains(depot.key)) continue;
+        if (!(_dlcDepotIds[entry.appId]?.contains(depot.key) ?? false) ||
+            depot.key == entry.appId) {
+          continue;
+        }
         upsert(depot.key, depot.value, entry.appId);
       }
     }

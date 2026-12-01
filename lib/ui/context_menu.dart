@@ -21,9 +21,15 @@ const _touchDevices = {
 /// otherwise leave covered.
 class ContextMenuRegion extends StatefulWidget {
   final List<CommonPopupMenuItem>? menuItems;
+  final int? maxVisibleItems;
   final Widget child;
 
-  const ContextMenuRegion({super.key, this.menuItems, required this.child});
+  const ContextMenuRegion({
+    super.key,
+    this.menuItems,
+    this.maxVisibleItems,
+    required this.child,
+  });
 
   @override
   State<ContextMenuRegion> createState() => _ContextMenuRegionState();
@@ -102,7 +108,10 @@ class _ContextMenuRegionState extends State<ContextMenuRegion> {
       elevated: ElevatedSurfaceTheme.isIn(context),
       anchorOf: () => point & Size.zero,
       avoid: avoid ? rowRect : null,
-      builder: (_) => CommonPopupMenu(items: items),
+      builder: (_) => CommonPopupMenu(
+        items: items,
+        maxVisibleItems: widget.maxVisibleItems,
+      ),
     );
     unawaited(
       navigator.push(menu).whenComplete(() {

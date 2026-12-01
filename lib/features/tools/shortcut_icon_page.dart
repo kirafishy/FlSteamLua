@@ -204,27 +204,30 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
         onPressed: _busy || _selected.isEmpty ? null : _repair,
       ),
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 24),
+        padding: const EdgeInsets.only(top: ui.pageContentTopInset, bottom: 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (scan != null) ...[
-              ui.generateGroup([
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
-                  title: Text(
-                    scan.directory,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    texts.shortcutIconSummary(
-                      '${available.length}',
-                      '${scan.skipped}',
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ui.generateGroup([
+                  ui.DecorationListItem(
+                    leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                    title: Text(
+                      scan.directory,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      texts.shortcutIconSummary(
+                        '${available.length}',
+                        '${scan.skipped}',
+                      ),
                     ),
                   ),
-                ),
-              ]),
+                ]),
+              ),
               const SizedBox(height: 16),
             ],
             Expanded(
@@ -250,6 +253,7 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                   illustration: ui.NullStatusIllustration.search,
                 ),
                 child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];

@@ -6,11 +6,12 @@ import '../content_sources/lua_import_summary.dart';
 import '../content_sources/content_resolver.dart';
 import '../content_sources/content_source_registry.dart';
 import '../library/library_service.dart';
-import '../steam_protocol/app_info.dart';
+import '../steam_protocol/steam_dlc_catalog.dart';
 import '../store/store_service.dart';
 import 'lua_dlc_document.dart';
 
 export 'lua_dlc_document.dart';
+export '../steam_protocol/steam_dlc_catalog.dart';
 
 enum LuaDlcSaveException implements Exception { missingLua, sourceChanged }
 
@@ -19,11 +20,13 @@ class LuaDlcCandidate {
     required this.luaEntry,
     this.name = '',
     this.headerImage = '',
+    this.canAdd = true,
   });
 
   final LuaDlcEntry luaEntry;
   final String name;
   final String headerImage;
+  final bool canAdd;
 
   int get appId => luaEntry.appId;
   String? get key => luaEntry.key;
@@ -40,6 +43,7 @@ class LuaDlcSnapshot {
     required this.canEdit,
     Map<int, Set<int>> dlcDepotIds = const {},
     Iterable<int> knownDlcIds = const [],
+    this.catalog,
   }) : officialDlcIds = List.unmodifiable(officialDlcIds),
        dlcDepotIds = {
          for (final entry in dlcDepotIds.entries)
@@ -53,13 +57,31 @@ class LuaDlcSnapshot {
   final bool canEdit;
   final Map<int, Set<int>> dlcDepotIds;
   final Set<int> _knownDlcIds;
+  SteamDlcCatalog? catalog;
   LuaDlcDocument document;
 
   int get appId => game.appId;
 
+  bool get isDirty => document.source != source;
+
+  SteamDlcInfo infoFor(int appId) =>
+      catalog?.dlcs[appId] ?? SteamDlcInfo(appId: appId);
+
+  Set<int> missingDepotKeys(LuaDlcEntry entry) => {
+    for (final id in dlcDepotIds[entry.appId] ?? const <int>{})
+      if (!entry.depotKeys.containsKey(id) &&
+          !(id == entry.appId && entry.key != null))
+        id,
+  };
+
   List<LuaDlcCandidate> get officialDlc => [
     for (final id in officialDlcIds)
-      LuaDlcCandidate(luaEntry: LuaDlcEntry(appId: id)),
+      LuaDlcCandidate(
+        luaEntry: LuaDlcEntry(appId: id),
+        name: infoFor(id).name,
+        headerImage: infoFor(id).imageUrl,
+        canAdd: infoFor(id).depotKind == DlcDepotKind.shared,
+      ),
   ];
 }
 
@@ -87,21 +109,23 @@ class LuaDlcService {
   final StoreService store;
   final ContentSourceRegistry sources;
   final ContentResolver resolver;
+  late final SteamDlcCatalogService _catalogs = SteamDlcCatalogService(
+    keyCache: sources.keyCache,
+  );
 
-  Future<LuaDlcSnapshot> load(GameEntry game, {Future<void>? cancelled}) async {
+  Future<LuaDlcSnapshot> load(
+    GameEntry game, {
+    Future<void>? cancelled,
+    bool forceRefresh = false,
+  }) async {
     final current = library.games
         .where((item) => item.appId == game.appId)
         .firstOrNull;
     final canEdit = current?.hasLua == true;
     final source = canEdit ? await library.readLua(game.appId) : '';
-    final details = await store.details(game.appId, cancelled: cancelled);
-    final ids = details.dlcIds.toSet().toList(growable: false);
-    final knownDlcIds = await _classifyLuaDlcIds(
-      targetAppId: game.appId,
-      source: source,
-      knownDlcIds: ids,
-      cancelled: cancelled,
-    );
+    var catalog = await _catalogs.load(game.appId, forceRefresh: forceRefresh);
+    catalog = await _classifyLuaDlcIds(catalog, source);
+    final ids = catalog.dlcIds;
     return LuaDlcSnapshot(
       game: current ?? game,
       source: source,
@@ -109,10 +133,13 @@ class LuaDlcService {
       document: LuaDlcDocument.parse(
         source: source,
         targetAppId: game.appId,
-        knownDlcIds: knownDlcIds,
+        knownDlcIds: ids,
+        dlcDepotIds: catalog.dlcDepotIds,
       ),
       canEdit: canEdit,
-      knownDlcIds: knownDlcIds,
+      knownDlcIds: ids,
+      dlcDepotIds: catalog.dlcDepotIds,
+      catalog: catalog,
     );
   }
 
@@ -139,22 +166,28 @@ class LuaDlcService {
     );
     task?.checkCancelled();
     final sourceLua = utf8.decode(bundle.lua!.bytes);
-    final knownDlcIds = await _classifyLuaDlcIds(
-      targetAppId: snapshot.appId,
-      source: sourceLua,
-      knownDlcIds: snapshot.officialDlcIds,
+    final catalog = await _classifyLuaDlcIds(
+      snapshot.catalog!,
+      sourceLua,
       task: task,
     );
+    _applyCatalog(snapshot, catalog);
+    final knownDlcIds = catalog.dlcIds;
     final sourceDocument = LuaDlcDocument.parse(
       source: sourceLua,
       targetAppId: snapshot.appId,
       knownDlcIds: knownDlcIds,
+      dlcDepotIds: snapshot.dlcDepotIds,
     );
 
     _registerDlcIds(snapshot, knownDlcIds);
     return [
       for (final entry in sourceDocument.entries)
-        LuaDlcCandidate(luaEntry: entry),
+        LuaDlcCandidate(
+          luaEntry: entry,
+          name: snapshot.infoFor(entry.appId).name,
+          headerImage: snapshot.infoFor(entry.appId).imageUrl,
+        ),
     ];
   }
 
@@ -170,33 +203,22 @@ class LuaDlcService {
     }
     task?.checkCancelled();
 
-    final depotIds = <int, Set<int>>{};
-    final officialIds = snapshot.officialDlcIds.toSet();
-    final main = await sources.keyCache.cachedPublicAppMetadata(snapshot.appId);
-    if (main != null) {
-      for (final depot in main.depots) {
-        final dlcId = depot.dlcAppId;
-        if (dlcId != null && officialIds.contains(dlcId)) {
-          depotIds.putIfAbsent(dlcId, () => {}).add(depot.depotId);
-        }
-      }
-    }
-    for (final dlcId in snapshot.officialDlcIds) {
-      task?.checkCancelled();
-      final detail = await sources.keyCache.cachedPublicAppMetadata(dlcId);
-      if (detail != null) _addDlcDepots(depotIds, detail);
-    }
-    task?.checkCancelled();
-    _registerDlcIds(snapshot, officialIds, dlcDepotIds: depotIds);
-
     final candidates = <LuaDlcCandidate>[];
     for (final dlcId in snapshot.officialDlcIds) {
+      final info = snapshot.infoFor(dlcId);
       final keys = <int, String>{
         for (final depotId in snapshot.dlcDepotIds[dlcId] ?? const <int>{})
           depotId: ?cache.depotKeys[depotId],
       };
       candidates.add(
         LuaDlcCandidate(
+          name: info.name,
+          headerImage: info.imageUrl,
+          canAdd: switch (info.depotKind) {
+            DlcDepotKind.shared => true,
+            DlcDepotKind.separate => info.depotIds.every(keys.containsKey),
+            DlcDepotKind.unknown => false,
+          },
           luaEntry: LuaDlcEntry(
             appId: dlcId,
             // An AppID is a key target only when public metadata identifies
@@ -215,11 +237,29 @@ class LuaDlcService {
     LuaDlcSnapshot snapshot, {
     TaskContext? task,
   }) async {
-    await sources.keyCache.loadPublicAppMetadata(snapshot.appId, task: task);
-    for (final dlcId in snapshot.officialDlcIds) {
-      task?.checkCancelled();
-      await sources.keyCache.loadPublicAppMetadata(dlcId, task: task);
-    }
+    await resolveMetadata(snapshot, task: task);
+  }
+
+  Future<void> resolveMetadata(
+    LuaDlcSnapshot snapshot, {
+    Iterable<int>? ids,
+    TaskContext? task,
+    bool forceRefresh = false,
+  }) async {
+    final catalog = await _catalogs.resolve(
+      snapshot.catalog!,
+      ids: ids,
+      task: task,
+      forceRefresh: forceRefresh,
+    );
+    _applyCatalog(snapshot, catalog);
+  }
+
+  void _applyCatalog(LuaDlcSnapshot snapshot, SteamDlcCatalog catalog) {
+    final merged = _catalogs.merge(snapshot.catalog!, catalog);
+    snapshot.catalog = merged;
+    snapshot.dlcDepotIds.clear();
+    _registerDlcIds(snapshot, merged.dlcIds, dlcDepotIds: merged.dlcDepotIds);
   }
 
   static void _registerDlcIds(
@@ -232,26 +272,47 @@ class LuaDlcService {
       snapshot.dlcDepotIds.putIfAbsent(entry.key, () => {}).addAll(entry.value);
     }
     snapshot.document = LuaDlcDocument.parse(
-      source: snapshot.source,
+      source: snapshot.document.source,
       targetAppId: snapshot.appId,
       knownDlcIds: snapshot._knownDlcIds,
       dlcDepotIds: snapshot.dlcDepotIds,
     );
   }
 
-  Future<LuaDlcSaveResult> add(
+  int stageAdd(
     LuaDlcSnapshot snapshot,
     Iterable<LuaDlcEntry> additions, {
     bool manual = false,
-  }) => _save(snapshot, snapshot.document.merge(additions, manual: manual));
+  }) => _stage(snapshot, snapshot.document.merge(additions, manual: manual));
 
-  Future<LuaDlcSaveResult> remove(LuaDlcSnapshot snapshot, int appId) =>
-      _save(snapshot, snapshot.document.remove(appId));
-
-  Future<LuaDlcSaveResult> _save(
+  int stageAddCandidates(
     LuaDlcSnapshot snapshot,
-    LuaDlcEdit edit,
-  ) async {
+    Iterable<LuaDlcCandidate> candidates, {
+    bool manual = false,
+  }) => stageAdd(
+    snapshot,
+    candidates
+        .where((candidate) => candidate.canAdd)
+        .map((candidate) => candidate.luaEntry),
+    manual: manual,
+  );
+
+  int stageRemove(LuaDlcSnapshot snapshot, int appId) =>
+      _stage(snapshot, snapshot.document.remove(appId));
+
+  int _stage(LuaDlcSnapshot snapshot, LuaDlcEdit edit) {
+    if (!snapshot.canEdit) throw LuaDlcSaveException.missingLua;
+    if (edit.changed == 0) return 0;
+    snapshot.document = LuaDlcDocument.parse(
+      source: edit.source,
+      targetAppId: snapshot.appId,
+      knownDlcIds: snapshot._knownDlcIds,
+      dlcDepotIds: snapshot.dlcDepotIds,
+    );
+    return edit.changed;
+  }
+
+  Future<LuaDlcSaveResult> saveDraft(LuaDlcSnapshot snapshot) async {
     final game = library.games
         .where((item) => item.appId == snapshot.appId)
         .firstOrNull;
@@ -261,21 +322,22 @@ class LuaDlcService {
     if (await library.readLua(snapshot.appId) != snapshot.source) {
       throw LuaDlcSaveException.sourceChanged;
     }
-    if (edit.changed == 0) {
+    if (!snapshot.isDirty) {
       return LuaDlcSaveResult(
         snapshot: snapshot,
         changed: 0,
         validation: const LuaValidationResult(LuaValidationStatus.notNeeded),
       );
     }
-    final validation = await library.saveLua(snapshot.appId, edit.source);
+    final draft = snapshot.document.source;
+    final validation = await library.saveLua(snapshot.appId, draft);
     return LuaDlcSaveResult(
       snapshot: LuaDlcSnapshot(
         game: game!,
-        source: edit.source,
+        source: draft,
         officialDlcIds: snapshot.officialDlcIds,
         document: LuaDlcDocument.parse(
-          source: edit.source,
+          source: draft,
           targetAppId: snapshot.appId,
           knownDlcIds: snapshot._knownDlcIds,
           dlcDepotIds: snapshot.dlcDepotIds,
@@ -283,53 +345,23 @@ class LuaDlcService {
         canEdit: true,
         dlcDepotIds: snapshot.dlcDepotIds,
         knownDlcIds: snapshot._knownDlcIds,
+        catalog: snapshot.catalog,
       ),
-      changed: edit.changed,
+      changed: 1,
       validation: validation,
     );
   }
 
-  static void _addDlcDepots(Map<int, Set<int>> mappings, SteamAppInfo detail) =>
-      mappings
-          .putIfAbsent(detail.appId, () => {})
-          .addAll(detail.depots.map((depot) => depot.depotId));
-
-  Future<Set<int>> _classifyLuaDlcIds({
-    required int targetAppId,
-    required String source,
-    required Iterable<int> knownDlcIds,
-    Future<void>? cancelled,
+  Future<SteamDlcCatalog> _classifyLuaDlcIds(
+    SteamDlcCatalog catalog,
+    String source, {
     TaskContext? task,
   }) async {
-    final known = knownDlcIds.toSet();
     final summary = LuaImportSummary.parse(
       source: source,
-      targetAppId: targetAppId,
-      storeDlcIds: known,
+      targetAppId: catalog.appId,
+      storeDlcIds: catalog.dlcIds,
     );
-    final candidates = summary.otherAppIds.toList(growable: false);
-    for (var offset = 0; offset < candidates.length; offset += 50) {
-      task?.checkCancelled();
-      final batch = candidates.skip(offset).take(50).toList(growable: false);
-      final Map<int, String> types;
-      try {
-        types = await store.typesForIds(batch, cancelled: cancelled);
-      } on StoreException {
-        continue;
-      }
-      for (final appId in batch) {
-        task?.checkCancelled();
-        if (types[appId]?.toLowerCase() != 'dlc') continue;
-        try {
-          final details = await store.details(appId, cancelled: cancelled);
-          if (details.isDlc && details.parentGame?.appId == targetAppId) {
-            known.add(appId);
-          }
-        } on StoreException {
-          continue;
-        }
-      }
-    }
-    return known;
+    return _catalogs.classify(catalog, summary.otherAppIds, task: task);
   }
 }

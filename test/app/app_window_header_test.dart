@@ -15,6 +15,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _ThemeSettings extends SettingsStore {
+  _ThemeSettings() : super(AppPaths('unused-theme-settings'));
+
+  String _mode = 'system';
+  final writes = <String>[];
+  Completer<void>? pendingWrite;
+
+  @override
+  String get theme => _mode;
+
+  @override
+  Future<void> set(String key, Object? value) async {
+    expect(key, 'theme');
+    final mode = value! as String;
+    writes.add(mode);
+    await pendingWrite?.future;
+    _mode = mode;
+    notifyListeners();
+  }
+}
+
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('window_manager');
@@ -55,6 +76,7 @@ void main() {
 
   tearDown(() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    binding.platformDispatcher.clearPlatformBrightnessTestValue();
   });
 
   Future<void> mount(
@@ -104,6 +126,108 @@ void main() {
         find.byKey(ValueKey('caption-$component-status-icon')),
       )
       .color;
+
+  Future<void> mountThemeButton(WidgetTester tester, _ThemeSettings settings) =>
+      tester.pumpWidget(
+        ListenableBuilder(
+          listenable: settings,
+          builder: (context, _) => MaterialApp(
+            theme: ui.buildAppTheme(),
+            darkTheme: ui.buildAppTheme(brightness: Brightness.dark),
+            themeMode: switch (settings.theme) {
+              'light' => ThemeMode.light,
+              'dark' => ThemeMode.dark,
+              _ => ThemeMode.system,
+            },
+            themeAnimationStyle: AnimationStyle.noAnimation,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ui.ThemeCrossFade(
+              reduceMotion: true,
+              child: Scaffold(
+                body: Column(
+                  children: [
+                    ui.WindowHeader(
+                      actions: [ThemeModeButton(settings: settings)],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('theme shortcut toggles effective brightness and saves once', (
+    tester,
+  ) async {
+    binding.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    final settings = _ThemeSettings();
+    addTearDown(settings.dispose);
+    await mountThemeButton(tester, settings);
+    await tester.pumpAndSettle();
+
+    final toggle = find.byType(ThemeModeButton);
+    final button = find.descendant(
+      of: toggle,
+      matching: find.byType(IconButton),
+    );
+    final pin = find.byTooltip('Pin window');
+    expect(tester.getRect(toggle).right, tester.getRect(pin).left);
+    expect(tester.getSize(toggle), const Size.square(ui.windowHeaderHeight));
+    expect(tester.widget<IconButton>(button).tooltip, 'Switch to light theme');
+    expect(
+      tester
+          .widget<ui.GlyphIcon>(
+            find.byKey(const ValueKey('caption-theme-icon')),
+          )
+          .glyph,
+      ui.AppGlyphs.sun,
+    );
+
+    settings.pendingWrite = Completer<void>();
+    calls.clear();
+    await tester.tapAt(tester.getTopLeft(toggle) + const Offset(9, 11));
+    await tester.pump();
+    expect(settings.writes, ['light']);
+    expect(tester.widget<IconButton>(button).onPressed, isNull);
+    expect(calls, isEmpty);
+    settings.pendingWrite!.complete();
+    await tester.pumpAndSettle();
+    expect(settings.theme, 'light');
+    expect(tester.widget<IconButton>(button).tooltip, 'Switch to dark theme');
+    expect(
+      tester
+          .widget<ui.GlyphIcon>(
+            find.byKey(const ValueKey('caption-theme-icon')),
+          )
+          .glyph,
+      ui.AppGlyphs.moon,
+    );
+
+    settings.pendingWrite = null;
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(settings.writes, ['light', 'dark']);
+    expect(settings.theme, 'dark');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('theme shortcut supports keyboard activation', (tester) async {
+    final settings = _ThemeSettings();
+    addTearDown(settings.dispose);
+    await mountThemeButton(tester, settings);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(settings.writes, ['dark']);
+    expect(settings.theme, 'dark');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'kernel and cloud independently report missing disabled and ready states',

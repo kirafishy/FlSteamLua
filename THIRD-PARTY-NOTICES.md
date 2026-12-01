@@ -57,6 +57,17 @@ official release of either upstream project.
   not shipped as a .NET executable or assembly. See the protocol implementation
   source and upstream record for the actual adapted protocol material.
 
+## CodeForge
+
+- Source: https://pub.dev/packages/code_forge/versions/9.10.0
+- Copyright (c) 2025 Athul A S.
+- License: MIT; the full notice is retained in `third_party/code_forge/LICENSE`
+  and included in Flutter's generated license registry.
+- Usage: the shared Lua, content-source and subscription-script code editor.
+- The vendored source, assets and package manifest are included in the source
+  archive. Local SDK and focus-animation changes are recorded in
+  `third_party/code_forge/PATCHES.md`.
+
 ## Markdown rendering
 
 - Source: https://github.com/foresightmobile/flutter_markdown_plus and https://github.com/dart-lang/markdown

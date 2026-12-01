@@ -17,9 +17,27 @@
   "shortcutIconMissing": "Missing icon",
   "shortcutIconInvalid": "Invalid icon",
   "shortcutIconSummary": "{count} to repair · {skipped} skipped",
-  "@shortcutIconSummary": {"placeholders":{"count":{"type":"String"},"skipped":{"type":"String"}}},
+  "@shortcutIconSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "skipped": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutIconComplete": "Repaired {count}; failed {failed}",
-  "@shortcutIconComplete": {"placeholders":{"count":{"type":"String"},"failed":{"type":"String"}}},
+  "@shortcutIconComplete": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "String"
+      }
+    }
+  },
   "shortcutIconRefreshFailed": "Icons were saved, but the system icon cache could not be refreshed",
   "customStatusTitle": "Custom status",
   "customStatusDescription": "Show a custom game status in the Steam friends list",
@@ -70,9 +88,21 @@
   "captionStatusChecking": "Checking components",
   "captionStatusReadFailed": "Component check failed",
   "captionKernelDetails": "Core: {status}",
-  "@captionKernelDetails": {"placeholders": {"status": {"type": "String"}}},
+  "@captionKernelDetails": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "captionCloudDetails": "Cloud-save plugin: {status}",
-  "@captionCloudDetails": {"placeholders": {"status": {"type": "String"}}},
+  "@captionCloudDetails": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "v38Configuration": "V38 configuration",
   "v38ConfigurationFile": "Configuration file",
   "v38UseCurrentAccount": "Write current Steam account",
@@ -99,9 +129,39 @@
   "cloudCacheResetPathChanged": "The runtime directory changed. Review the cache reset again.",
   "cloudCacheResetLinkedPath": "The cache path contains a link and cannot be reset.",
   "cloudCacheResetStorageOverlap": "The cache directory overlaps a storage folder and cannot be reset.",
-  "@cloudCleanupScanSummary": {"placeholders": {"games": {"type": "int"}, "affected": {"type": "int"}, "count": {"type": "int"}}},
-  "@cloudCleanupGameFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
-  "@cloudCleanupSuspectFiles": {"placeholders": {"count": {"type": "int"}, "size": {"type": "String"}}},
+  "@cloudCleanupScanSummary": {
+    "placeholders": {
+      "games": {
+        "type": "int"
+      },
+      "affected": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudCleanupGameFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupSuspectFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "@@locale": "en",
   "languageName": "English",
   "quickStartBrand": "FlSteamLua",
@@ -122,9 +182,24 @@
   "quickStartMoreAppearance": "More appearance settings",
   "quickStartNetworkHint": "Proxy and download mirrors",
   "quickStartSources": "{count} configured sources enabled",
-  "@quickStartSources": { "placeholders": { "count": { "type": "int" } } },
+  "@quickStartSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "quickStartStep": "{current} / {total}",
-  "@quickStartStep": { "placeholders": { "current": { "type": "int" }, "total": { "type": "int" } } },
+  "@quickStartStep": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@languageName": {
     "description": "The native name of this language, shown in the language picker."
   },
@@ -706,24 +781,40 @@
   "kernelBackupRetention": "Backup retention",
   "kernelBackupKeepCount": "Keep the latest {count} backups",
   "@kernelBackupKeepCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupRetentionDescription": "Old backups are removed after a successful kernel operation. Backups from failed or interrupted operations are kept separately until you delete them.",
   "kernelBackupRetentionSaved": "Retention saved. Excess backups will be removed after the next successful kernel operation.",
   "kernelBackupPrune": "Remove excess backups",
   "kernelBackupPruneConfirmation": "Keep the latest {count} ordinary backups and delete older ones? Protected backups will be kept.",
   "@kernelBackupPruneConfirmation": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupPruned": "Removed {count} excess backups.",
   "@kernelBackupPruned": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "kernelBackupDeleteConfirmation": "Delete this backup permanently? It will no longer be available for recovery.",
   "kernelBackupProtected": "Protected recovery backup",
   "kernelBackupCleanupFailed": "The kernel operation completed, but old backups could not be cleaned up: {error}",
   "@kernelBackupCleanupFailed": {
-    "placeholders": { "error": { "type": "String" } }
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
   },
   "aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling": "A recoverable snapshot is saved before switching or uninstalling.",
   "restoreKernelBackup": "Restore kernel backup",
@@ -777,14 +868,20 @@
   "scrapeSourceCapabilities": "{source} · {capabilities}",
   "@scrapeSourceCapabilities": {
     "placeholders": {
-      "source": {"type": "String"},
-      "capabilities": {"type": "String"}
+      "source": {
+        "type": "String"
+      },
+      "capabilities": {
+        "type": "String"
+      }
     }
   },
   "scrapeNameUnavailable": "{source} returned no game name",
   "@scrapeNameUnavailable": {
     "placeholders": {
-      "source": {"type": "String"}
+      "source": {
+        "type": "String"
+      }
     }
   },
   "githubDownloads": "GitHub downloads",
@@ -1307,7 +1404,9 @@
   "cloudPluginUpdateNotification": "Cloud save plugin {version} is available",
   "@cloudPluginUpdateNotification": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "everyHour": "Every hour",
@@ -1565,7 +1664,7 @@
   "tools": "Tools",
   "openToolsAsNeededOrStartFromAGameSDetailPage": "Open tools as needed, or start from a game’s detail page.",
   "filesAndManifests": "Files and manifests",
-  "convertLuaVdfAndAcfFilesToASeparateOutputFolder": "Convert Lua, VDF and ACF files to a separate output folder",
+  "convertLuaVdfAndAcfFilesToASeparateOutputFolder": "Convert Lua, VDF and ACF files or folders",
   "convertAFolder": "Convert a folder",
   "processAllSupportedFilesInAFolder": "Process all supported files in a folder",
   "manifestMonitoring": "Manifest request monitoring",
@@ -1630,8 +1729,12 @@
   "contentImportDlcSelectionSummary": "{selected}/{total} selected",
   "@contentImportDlcSelectionSummary": {
     "placeholders": {
-      "selected": { "type": "int" },
-      "total": { "type": "int" }
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "contentImportLuaStructure": "Lua structure",
@@ -1641,11 +1744,19 @@
   "contentImportLuaFile": "Lua file",
   "contentImportFilesCount": "{count} files",
   "@contentImportFilesCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "contentImportAppIdLabel": "AppID {appId}",
   "@contentImportAppIdLabel": {
-    "placeholders": { "appId": { "type": "int" } }
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportTargetApp": "Target game",
   "contentImportDlcRecords": "DLC",
@@ -1655,7 +1766,11 @@
   "contentImportNoKeyValue": "No literal depot key provided",
   "contentImportTokenRecordInfo": "AppID {appId} · token value hidden",
   "@contentImportTokenRecordInfo": {
-    "placeholders": { "appId": { "type": "int" } }
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportTokenRecords": "Access-token records",
   "contentImportManifestPins": "Manifest versions in Lua",
@@ -1666,7 +1781,11 @@
   "contentImportManifestCache": "Manifest cache",
   "contentImportManifestBuildId": "Build ID {buildId}",
   "@contentImportManifestBuildId": {
-    "placeholders": { "buildId": { "type": "int" } }
+    "placeholders": {
+      "buildId": {
+        "type": "int"
+      }
+    }
   },
   "contentImportManifestCacheNote": "Steam's depotcache is shared by the client. An existing filename only means that cache path already has a file; the cache does not record which game originally produced it.",
   "contentImportCacheMatches": "The target already has identical content",
@@ -1675,14 +1794,20 @@
   "contentImportManifestIdentity": "Depot {depotId} · Manifest {manifestId}",
   "@contentImportManifestIdentity": {
     "placeholders": {
-      "depotId": { "type": "int" },
-      "manifestId": { "type": "String" }
+      "depotId": {
+        "type": "int"
+      },
+      "manifestId": {
+        "type": "String"
+      }
     }
   },
   "contentImportLuaCommandCount": "{count} supported Lua commands parsed",
   "@contentImportLuaCommandCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "luaContentSource": "Lua content source",
@@ -1764,13 +1889,17 @@
   "updateLatestVersion": "Latest version: {version}",
   "@updateLatestVersion": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "updateCurrentVersion": "Installed version: {version}",
   "@updateCurrentVersion": {
     "placeholders": {
-      "version": { "type": "String" }
+      "version": {
+        "type": "String"
+      }
     }
   },
   "downloadApplicationUpdate": "Download application update",
@@ -1798,6 +1927,8 @@
   "system": "System",
   "light": "Light",
   "dark": "Dark",
+  "switchToLightTheme": "Switch to light theme",
+  "switchToDarkTheme": "Switch to dark theme",
   "displayLanguage": "Display language",
   "appliesImmediatelyWithoutRestarting": "Applies immediately without restarting.",
   "expandedSidebar": "Expanded sidebar",
@@ -2357,10 +2488,54 @@
   "applicationFoldersFooter": "Logs and backups stay inside the application data directory. Opening a folder does not modify its contents.",
   "openLogsAndBackups": "Open log and backup folders",
   "luaDlcCurrentTitle": "Current Lua",
+  "luaDlcSteamCmdSource": "SteamCMD",
+  "luaDlcSharedDepot": "Base-game content",
+  "luaDlcUnusedSeparateDepots": "Unused separate depots: {ids}",
+  "@luaDlcUnusedSeparateDepots": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcSeparateDepotUnused": "Separate depot unused",
+  "luaDlcDepotUnknown": "Depot not confirmed",
+  "luaDlcSeparateDepots": "Separate depots: {ids}",
+  "@luaDlcSeparateDepots": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcSeparateNeedsKeySource": "Separate depot: select a content source with matching keys",
+  "luaDlcMissingDepotKeys": "Missing keys: {ids}",
+  "@luaDlcMissingDepotKeys": {
+    "placeholders": {
+      "ids": {
+        "type": "String"
+      }
+    }
+  },
+  "luaDlcMissingKeyCount": "Missing keys: {count}",
+  "@luaDlcMissingKeyCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contentImportDepotRecords": "Depot records",
+  "contentImportSteamCmdComparison": "SteamCMD DLC comparison",
+  "contentImportSteamCmdMissingDlc": "Listed by SteamCMD, absent from Lua",
+  "contentImportSteamCmdDlcUnavailable": "SteamCMD metadata is unavailable; DLC and depot classification is incomplete",
+  "contentImportNoSteamCmdMissingDlc": "All SteamCMD-listed DLCs are present in Lua",
   "luaDlcSourceLabel": "DLC source: {source}",
   "@luaDlcSourceLabel": {
     "placeholders": {
-      "source": { "type": "String" }
+      "source": {
+        "type": "String"
+      }
     }
   },
   "luaDlcNoFile": "This game does not have a Lua file in the library.",
@@ -2374,6 +2549,10 @@
   "luaDlcSupplementKeys": "Find DLC keys",
   "luaDlcKeyLookupComplete": "Lookup complete. Available keys are matched to DLC.",
   "luaDlcNoChanges": "There are no DLC changes to save.",
+  "luaDlcDraftUpdated": "DLC changes are pending. Select Save to write the Lua file.",
+  "luaDlcUnsavedTitle": "Save DLC changes?",
+  "luaDlcSaveAndLeave": "Save and leave",
+  "luaDlcSaveAndReload": "Save and reload",
   "managePatchesAndLicenses": "Apply patches and manage license configuration.",
   "kernelDownloadsAndNetwork": "Kernel, downloads and network",
   "conversionResults": "Conversion results",
@@ -2972,13 +3151,17 @@
   "applicationUpdateAvailable": "FlSteamLua {version} is available",
   "@applicationUpdateAvailable": {
     "placeholders": {
-      "version": {"type": "String"}
+      "version": {
+        "type": "String"
+      }
     }
   },
   "kernelUpdateNotification": "Kernel {version} is available",
   "@kernelUpdateNotification": {
     "placeholders": {
-      "version": {"type": "String"}
+      "version": {
+        "type": "String"
+      }
     }
   },
   "viewChangelogHistory": "View changelog history",
@@ -3109,22 +3292,40 @@
   "cloudStatsSummary": "{playtime} · {unlocked}/{total} achievements",
   "@cloudStatsSummary": {
     "placeholders": {
-      "playtime": { "type": "String" },
-      "unlocked": { "type": "int" },
-      "total": { "type": "int" }
+      "playtime": {
+        "type": "String"
+      },
+      "unlocked": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "cloudStatsRecentPlaytime": "Last two weeks: {playtime}",
   "@cloudStatsRecentPlaytime": {
-    "placeholders": { "playtime": { "type": "String" } }
+    "placeholders": {
+      "playtime": {
+        "type": "String"
+      }
+    }
   },
   "cloudStatsAchievementsCount": "Achievements ({count})",
   "@cloudStatsAchievementsCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "cloudStatsValuesCount": "Statistics ({count})",
   "@cloudStatsValuesCount": {
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "cloudStatsEmptyHint": "This storage has no playtime, achievement or statistics records uploaded by CloudRedirect yet.",
   "cloudStatsLoadFailed": "Could not load cloud statistics",
@@ -3145,13 +3346,46 @@
   "cloudMigrationNoSourceData": "No game data found in the source storage",
   "cloudMigrationScanFailed": "Could not scan source games",
   "cloudMigrationProgressCount": "{done} / {total} files processed",
-  "@cloudMigrationProgressCount": { "placeholders": { "done": { "type": "int" }, "total": { "type": "int" } } },
+  "@cloudMigrationProgressCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "cloudMigrationTransfer": "Transferred {size} · {speed}/s",
-  "@cloudMigrationTransfer": { "placeholders": { "size": { "type": "String" }, "speed": { "type": "String" } } },
+  "@cloudMigrationTransfer": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
   "cloudMigrationEta": "About {seconds} seconds remaining",
-  "@cloudMigrationEta": { "placeholders": { "seconds": { "type": "int" } } },
+  "@cloudMigrationEta": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
   "cloudMigrationPreviewSummary": "{count} files · {size}",
-  "@cloudMigrationPreviewSummary": { "placeholders": { "count": { "type": "int" }, "size": { "type": "String" } } },
+  "@cloudMigrationPreviewSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "cloudRemoteAccount": "Account",
   "cloudRemoteUnlockTime": "Unlock time",
   "cloudRemoteFailed": "Failed",
@@ -3251,11 +3485,41 @@
       }
     }
   },
-  "@cloudCleanupSelectedCount": { "placeholders": { "count": { "type": "int" } } },
-  "@cloudCleanupBackupAt": { "placeholders": { "path": { "type": "String" } } },
-  "@cloudCleanupAccountLabel": { "placeholders": { "account": { "type": "String" } } },
-  "@cloudCleanupGameLabel": { "placeholders": { "appId": { "type": "int" } } },
-  "@cloudRemoteSelectionCount": { "placeholders": { "count": { "type": "int" } } },
+  "@cloudCleanupSelectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudCleanupBackupAt": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupAccountLabel": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "@cloudCleanupGameLabel": {
+    "placeholders": {
+      "appId": {
+        "type": "int"
+      }
+    }
+  },
+  "@cloudRemoteSelectionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "cloudParentalSettings": "Family settings",
   "cloudUploadBuffer": "Google Drive upload buffer (MiB)",
   "cloudUploadBufferHint": "Saved with this Google Drive storage, from 24 to 64 MiB. Applies after enabling this storage and restarting Steam. Increasing it can cause large save uploads to fail.",
@@ -3307,25 +3571,82 @@
   "luaDownloadCommandsUnavailable": "This Lua has no valid manifest versions to generate download commands.",
   "validateGameFiles": "Verify game files",
   "gameValidationConfirmation": "Ask Steam to verify the game files for {gameName}. Steam will check files against the currently active manifests and download the required content, including shared runtimes when needed. View verification and download progress in Steam.",
-  "@gameValidationConfirmation": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationConfirmation": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationRequested": "Game file verification requested for {gameName}. View progress in Steam.",
-  "@gameValidationRequested": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationRequested": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationExitFirst": "{gameName} is running. Exit the game before verifying its files.",
-  "@gameValidationExitFirst": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationExitFirst": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "gameValidationNotInstalled": "No local installation was found for {gameName}. Its game files cannot be verified.",
-  "@gameValidationNotInstalled": {"placeholders": {"gameName": {"type": "String"}}},
+  "@gameValidationNotInstalled": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationRequested": "Lua saved for {gameName}. Steam has been asked to verify game files against the current manifests. View progress in Steam.",
-  "@luaValidationRequested": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationRequested": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationSkippedRunning": "Lua saved for {gameName}. The game is running. After exiting, select Verify game files from its context menu.",
-  "@luaValidationSkippedRunning": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationSkippedRunning": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationSkippedKernelUnavailable": "Lua saved for {gameName}. Automatic verification was skipped because the kernel is not enabled. Enable the kernel, then select Verify game files from the game's context menu.",
-  "@luaValidationSkippedKernelUnavailable": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationSkippedKernelUnavailable": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "luaValidationFailed": "Lua saved for {gameName}, but the Steam verification request failed. Retry with Verify game files in its context menu.",
-  "@luaValidationFailed": {"placeholders": {"gameName": {"type": "String"}}},
+  "@luaValidationFailed": {
+    "placeholders": {
+      "gameName": {
+        "type": "String"
+      }
+    }
+  },
   "patchExecutableFiles": "Executable files",
   "patchExecutableSelectionHint": "Select an EXE to use the patch version; clear it to keep the current file.",
   "patchExecutableSizes": "Current: {currentSize} · Patch: {patchSize}",
-  "@patchExecutableSizes": {"placeholders":{"currentSize":{"type":"String"},"patchSize":{"type":"String"}}},
+  "@patchExecutableSizes": {
+    "placeholders": {
+      "currentSize": {
+        "type": "String"
+      },
+      "patchSize": {
+        "type": "String"
+      }
+    }
+  },
   "patchExecutableMissing": "No local file",
   "patchExecutablePreserved": "Keep current file",
   "patchExecutableDeploy": "Use patch file",
@@ -3334,7 +3655,16 @@
   "patchManageFiles": "Manage files",
   "patchRepairInstall": "Repair installation",
   "patchInstallSummary": "Wrote {written} files; kept {preserved} files.",
-  "@patchInstallSummary": {"placeholders":{"written":{"type":"String"},"preserved":{"type":"String"}}},
+  "@patchInstallSummary": {
+    "placeholders": {
+      "written": {
+        "type": "String"
+      },
+      "preserved": {
+        "type": "String"
+      }
+    }
+  },
   "patchFileStatePatched": "Matches patch",
   "patchFileStateOriginal": "Matches pre-install file",
   "patchFileStateModified": "Modified externally",
@@ -3344,9 +3674,21 @@
   "patchRestoreFile": "Restore pre-install state",
   "patchReapplyFile": "Reapply patch file",
   "patchRestoreFileConfirmation": "Restore the pre-install contents of “{path}”. A patch-added file will be removed; an underlying patch will be restored if present. Reinstallation will keep this choice.",
-  "@patchRestoreFileConfirmation": {"placeholders":{"path":{"type":"String"}}},
+  "@patchRestoreFileConfirmation": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "patchReapplyFileConfirmation": "Replace the current contents of “{path}” with the saved patch file and stop keeping this file unchanged.",
-  "@patchReapplyFileConfirmation": {"placeholders":{"path":{"type":"String"}}},
+  "@patchReapplyFileConfirmation": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "patchFileChanged": "The file and installation record were updated.",
   "patchNoManagedFiles": "No managed files",
   "patchFilesInspectFailed": "Could not inspect patch files",
@@ -3356,7 +3698,13 @@
   "sourceAuthorized": "Authorized",
   "sourceAuthorizationRequired": "Authorization required",
   "sourceAuthorizationExpiresAt": "Expires at {time}",
-  "@sourceAuthorizationExpiresAt": {"placeholders":{"time":{"type":"String"}}},
+  "@sourceAuthorizationExpiresAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "sourceVerificationHint": "Scan the code to get a verification code, then enter it below. If it expires, refresh the link and get a new code.",
   "sourceOpenVerification": "Open verification link",
   "sourceVerificationCode": "Verification code",
@@ -3369,7 +3717,13 @@
   "sourceBrowserAuthorizationHint": "Sign in and authorize this content source in your browser. Return here when finished; the result will be received automatically.",
   "sourceBrowserAuthorizationWaiting": "Waiting for browser authorization…",
   "sourceBrowserPortUnavailable": "Local authorization port {port} is unavailable. Close the app using this port, then try again.",
-  "@sourceBrowserPortUnavailable": {"placeholders":{"port":{"type":"int"}}},
+  "@sourceBrowserPortUnavailable": {
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
   "sourceBrowserOpenFailed": "Could not open the browser. Check your default browser and try again.",
   "sourceBrowserAuthorizationTimedOut": "Browser authorization timed out. Try again and complete sign-in in the browser.",
   "chooseLocalGame": "Choose a local game",
@@ -3442,8 +3796,80 @@
   "manifestMonitorTargetMissing": "The source did not return manifest {manifestId} for depot {depotId}.",
   "@manifestMonitorTargetMissing": {
     "placeholders": {
-      "depotId": { "type": "int" },
-      "manifestId": { "type": "String" }
+      "depotId": {
+        "type": "int"
+      },
+      "manifestId": {
+        "type": "String"
+      }
     }
-  }
+  },
+  "luaStructureMissingDlc": "Unconfigured DLC",
+  "luaStructureNoRecords": "No records",
+  "editorDevelopmentGuide": "Development guide",
+  "editorRedo": "Redo",
+  "editorFontSize": "Font size",
+  "editorFontLarge": "Large",
+  "editorFontExtraLarge": "Extra large",
+  "editorLineWrap": "Line wrap",
+  "editorReplace": "Replace",
+  "editorReplaceAll": "Replace all",
+  "editorPreviousMatch": "Previous match",
+  "editorNextMatch": "Next match",
+  "editorMatchCase": "Match case",
+  "editorRegex": "Regular expression",
+  "editorStatus": "Line {line}, column {column} · {lines} lines",
+  "@editorStatus": {
+    "placeholders": {
+      "line": {
+        "type": "int"
+      },
+      "column": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "ksLuaConversion": "KS to Lua",
+  "ksLuaConversionDescription": "Convert KS files to Lua, individually or by folder",
+  "conversionInput": "Input files",
+  "conversionAddFiles": "Add files",
+  "conversionAddFolder": "Add folder",
+  "conversionDropFiles": "Drop files or folders here",
+  "conversionKsHint": "Accepts only .ks files, including subfolders.",
+  "conversionLuaVdfHint": "Accepts .lua, .vdf and .acf. Conversion follows each file’s type.",
+  "conversionOpenOutput": "Open output folder",
+  "conversionAutoAppId": "Detect automatically",
+  "conversionKeepManifests": "Keep manifest versions when converting VDF to Lua",
+  "conversionPreserveSources": "Source files are kept. Existing output files are not overwritten.",
+  "conversionOutputExists": "The output file already exists. Choose another folder or move that file.",
+  "conversionSourceEqualsOutput": "The output would replace the source. Choose another folder.",
+  "conversionInvalidContent": "This file’s content cannot be converted.",
+  "conversionDecryptFailed": "Decryption or validation failed. No output file was created.",
+  "conversionSaved": "Saved · {path}",
+  "conversionSummary": "{succeeded} succeeded · {failed} failed",
+  "conversionChooseFolder": "Choose folder",
+  "@conversionSaved": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "@conversionSummary": {
+    "placeholders": {
+      "succeeded": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "String"
+      }
+    }
+  },
+  "conversionDeleteKs": "Delete original KS files",
+  "conversionForceOverwrite": "Force overwrite",
+  "conversionSourceDeleteFailed": "Lua was saved, but the original KS file could not be deleted.",
+  "libraryExternalLinks": "External links"
 }

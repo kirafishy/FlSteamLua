@@ -1,5 +1,6 @@
 import 'dart:async' show Completer;
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -59,6 +60,20 @@ Future<String> _loadScript(String path) => File(path).readAsString();
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(() {
+    if (Platform.environment['FLUTTER_QJS_NEXT_LIBRARY'] == null) {
+      for (final mode in ['Release', 'Debug', 'Profile']) {
+        final library = File(
+          'build/windows/x64/runner/$mode/flutter_qjs_next_plugin.dll',
+        );
+        if (library.existsSync()) {
+          DynamicLibrary.open(library.absolute.path);
+          break;
+        }
+      }
+    }
+  });
+
   test(
     'source parser reads metadata, quoted attributes and parameter defaults',
     () {
@@ -86,14 +101,27 @@ void main() {
     },
   );
 
-  test('all four bundled sources await host requests', () async {
-    for (final name in ['luatools', 'ryuu', 'hubcap', 'manifesthub2']) {
-      final script = await File(
-        'assets/manifest_sources/$name.js',
-      ).readAsString();
+  test('bundled sources have metadata and await host requests', () async {
+    final files = await Directory('assets/manifest_sources')
+        .list()
+        .where((entry) => entry is File && entry.path.endsWith('.js'))
+        .cast<File>()
+        .toList();
+    files.sort((left, right) => left.path.compareTo(right.path));
+    expect(files, isNotEmpty);
+    final ids = <String>{};
+    for (final file in files) {
+      final name = file.uri.pathSegments.last.replaceFirst(
+        RegExp(r'\.js$'),
+        '',
+      );
+      final script = await file.readAsString(encoding: utf8);
       final definition = ManifestScriptParser.parse(script, builtIn: true);
       expect(definition.id, name);
-      expect(definition.version, name == 'manifesthub2' ? '2.1.0' : '2.0.0');
+      expect(ids.add(definition.id), isTrue, reason: 'Duplicate built-in ID');
+      expect(definition.version, isNotEmpty);
+      expect(definition.name, isNotEmpty);
+      expect(definition.hasCapabilityDeclaration, isTrue);
       if (name == 'manifesthub2') {
         expect(definition.parameters.map((parameter) => parameter.key), [
           'appid',

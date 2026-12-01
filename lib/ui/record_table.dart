@@ -116,6 +116,7 @@ class RecordTableFrame<T> extends StatefulWidget {
     required this.tableId,
     required this.items,
     this.reverse = false,
+    this.contentEndInset = 0,
     required this.columnsOf,
     required this.builder,
     this.onSortChanged,
@@ -128,6 +129,9 @@ class RecordTableFrame<T> extends StatefulWidget {
 
   /// Whether the list shows [items] bottom up, its last item on top.
   final bool reverse;
+
+  /// Space reserved beside the scrolling rows, also excluded from the header.
+  final double contentEndInset;
   final List<RecordColumn<T>> Function(double width) columnsOf;
   final Widget Function(
     BuildContext context,
@@ -181,7 +185,10 @@ class _RecordTableFrameState<T> extends State<RecordTableFrame<T>> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final table = _tableOf(context, constraints.maxWidth);
+      final table = _tableOf(
+        context,
+        constraints.maxWidth - widget.contentEndInset,
+      );
       if (table == null) return widget.builder(context, null, widget.items);
       final items = _sorter.sort(
         widget.items,
@@ -192,20 +199,23 @@ class _RecordTableFrameState<T> extends State<RecordTableFrame<T>> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _RecordTableHeader(
-            table: table,
-            sort: _sort,
-            onSort: _sortBy,
-            onResize: (boundary, delta) => setState(() {
-              _columnWidths = resizedTableColumns(
-                table.layouts,
-                table.widths,
-                _columnWidths,
-                boundary,
-                delta,
-              );
-            }),
-            onReset: () => setState(() => _columnWidths = const {}),
+          Padding(
+            padding: EdgeInsetsDirectional.only(end: widget.contentEndInset),
+            child: _RecordTableHeader(
+              table: table,
+              sort: _sort,
+              onSort: _sortBy,
+              onResize: (boundary, delta) => setState(() {
+                _columnWidths = resizedTableColumns(
+                  table.layouts,
+                  table.widths,
+                  _columnWidths,
+                  boundary,
+                  delta,
+                );
+              }),
+              onReset: () => setState(() => _columnWidths = const {}),
+            ),
           ),
           Expanded(child: widget.builder(context, table, items)),
         ],

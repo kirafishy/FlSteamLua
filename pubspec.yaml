@@ -1,7 +1,7 @@
 name: fl_steam_lua
 description: "A Flutter desktop companion for Steam libraries, achievements and saves."
 publish_to: 'none'
-version: 0.1.22+23
+version: 0.1.23+24
 
 environment:
   sdk: ^3.12.2
@@ -41,6 +41,9 @@ dependencies:
   toml: ^0.18.0
   flutter_markdown_plus: ^1.0.12
   markdown: ^7.3.1
+  code_forge:
+    path: third_party/code_forge
+  re_highlight: ^0.0.3
 
 dev_dependencies:
   flutter_test:
@@ -57,6 +60,12 @@ flutter:
     - assets/branding/
     - assets/support/
     - CHANGELOG.md
+    - docs/editor_lua_zh.md
+    - docs/editor_lua_en.md
+    - docs/editor_content_source_zh.md
+    - docs/editor_content_source_en.md
+    - docs/editor_subscription_url_zh.md
+    - docs/editor_subscription_url_en.md
     - assets/fonts/JetBrainsMono-OFL.txt
     - assets/fonts/Twemoji-Mozilla-LICENSE.md
   shaders:
