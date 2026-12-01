@@ -609,9 +609,9 @@ class _DashboardContent {
 
   Widget build(double width) {
     final compact = width >= 600;
-    final start = compact ? 16.0 : 12.0;
-    final end = compact ? 24.0 : 12.0;
-    final available = math.max(0.0, width - start - end);
+    final horizontal = compact ? 16.0 : 12.0;
+    final edge = math.max(horizontal, ui.CommonScrollBar.gutterOf(context));
+    final available = math.max(0.0, width - edge * 2);
     final columns = available >= 960
         ? 4
         : available >= 620
@@ -625,11 +625,11 @@ class _DashboardContent {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsetsDirectional.fromSTEB(
-          start,
-          ui.pageContentTopInset,
-          end,
-          24,
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: horizontal,
+          top: ui.pageContentTopInset,
+          bottom: 24,
         ),
         child: AnimatedSize(
           duration: duration,

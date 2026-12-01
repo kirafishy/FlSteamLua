@@ -463,11 +463,11 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
       ),
     ],
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        24 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         _StatusCard(
@@ -585,11 +585,11 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         ),
       ],
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          24 + MediaQuery.paddingOf(context).bottom,
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           _StatusCard(
@@ -674,11 +674,11 @@ class ToolFoldersPage extends StatelessWidget {
   Widget build(BuildContext context) => ui.CommonScaffold(
     title: context.l10n.applicationFolders,
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        24 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         ui.generateSection(
@@ -756,11 +756,11 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
     title: context.l10n.downloadCover,
     isLoading: _busy,
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        24 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         ClipRRect(

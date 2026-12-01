@@ -305,15 +305,15 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
       ),
     ],
     body: Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        ui.pageContentTopInset,
-        20,
-        16 + context.bottomInset,
+      padding: EdgeInsets.only(
+        top: ui.pageContentTopInset,
+        bottom: 16 + context.bottomInset,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 680;
+          // Keep the same compact breakpoint as the padded workspace had.
+          final contentWidth = constraints.maxWidth - 40;
+          final compact = contentWidth < 680;
           final content = [
             if (_error case final error?)
               Padding(
@@ -347,6 +347,10 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
           // remains independently scrollable and keeps a useful minimum height.
           if (constraints.maxHeight < (compact ? 560 : 420)) {
             return SingleChildScrollView(
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 20,
+              ),
               child: SizedBox(
                 height: compact ? 660 : 540,
                 child: Column(
@@ -356,9 +360,12 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
               ),
             );
           }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: content,
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: content,
+            ),
           );
         },
       ),

@@ -3673,7 +3673,7 @@ abstract class AppLocalizations {
   /// No description provided for @offlinePatch.
   ///
   /// In en, this message translates to:
-  /// **'Offline patch (crack)'**
+  /// **'Local file patch'**
   String get offlinePatch;
 
   /// No description provided for @vbsPatch.

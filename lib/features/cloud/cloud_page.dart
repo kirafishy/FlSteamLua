@@ -387,7 +387,12 @@ class _CloudPageState extends State<CloudPage> {
         ],
       ],
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 24),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 24,
+        ),
         children: [
           ui.generateSection(
             items: [

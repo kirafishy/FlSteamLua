@@ -418,11 +418,11 @@ class _ToolsPageState extends State<ToolsPage> {
     return ui.CommonScaffold(
       title: context.l10n.tools,
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          24 + MediaQuery.paddingOf(context).bottom,
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(

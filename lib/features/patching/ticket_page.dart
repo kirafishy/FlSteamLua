@@ -524,11 +524,11 @@ class _TicketPageState extends State<TicketPage> {
           fit: StackFit.expand,
           children: [
             ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                ui.pageContentTopInset,
-                16,
-                28 + MediaQuery.paddingOf(context).bottom,
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 16,
+                top: ui.pageContentTopInset,
+                bottom: 28 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 if (ticket == null && _records.isEmpty)

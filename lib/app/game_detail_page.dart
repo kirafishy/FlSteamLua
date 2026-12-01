@@ -306,11 +306,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ),
         ],
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            28,
-            ui.pageContentTopInset,
-            28,
-            32,
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 28,
+            top: ui.pageContentTopInset,
+            bottom: 32,
           ),
           children: [
             ui.CommonCard(

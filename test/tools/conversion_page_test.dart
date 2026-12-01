@@ -124,8 +124,13 @@ void main() {
     return file;
   }
 
-  Future<void> mount(WidgetTester tester, Widget page) async {
-    tester.view.physicalSize = const Size(1120, 820);
+  Future<void> mount(
+    WidgetTester tester,
+    Widget page, {
+    Size viewport = const Size(1120, 820),
+    bool desktopScrollbars = false,
+  }) async {
+    tester.view.physicalSize = viewport;
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
       tester.view.resetPhysicalSize();
@@ -133,7 +138,12 @@ void main() {
     });
     await tester.pumpWidget(
       MaterialApp(
-        theme: ui.buildAppTheme(),
+        theme: desktopScrollbars
+            ? ui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
+            : ui.buildAppTheme(),
+        scrollBehavior: desktopScrollbars
+            ? const ui.BaseScrollBehavior()
+            : null,
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -145,6 +155,45 @@ void main() {
 
   Finder action(String name) => find.byKey(ValueKey('conversion-$name'));
   Finder row(String path) => find.byKey(ValueKey('conversion-file-$path'));
+
+  testWidgets('short conversion workspace keeps symmetric page-edge inset', (
+    tester,
+  ) async {
+    await mount(
+      tester,
+      ToolConverterPage(service: service, tasks: tasks),
+      viewport: const Size(1120, 500),
+      desktopScrollbars: true,
+    );
+
+    final pageRect = tester.getRect(find.byType(ui.CommonScaffold));
+    final cards = find.byType(ui.CommonCard).evaluate().toList();
+    expect(cards.length, greaterThanOrEqualTo(2));
+    final contentRect = cards
+        .map(
+          (element) => tester.getRect(
+            find.byElementPredicate((candidate) => candidate == element),
+          ),
+        )
+        .reduce((left, right) => left.expandToInclude(right));
+
+    expect(contentRect.left - pageRect.left, 24);
+    expect(pageRect.right - contentRect.right, 24);
+    expect(
+      find.byWidgetPredicate((widget) => widget is RawScrollbar),
+      findsNWidgets(2),
+      reason: 'The workspace and queue scroll independently.',
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(SingleChildScrollView),
+        matching: find.byWidgetPredicate((widget) => widget is RawScrollbar),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   Future<void> settleUntil(
     WidgetTester tester,

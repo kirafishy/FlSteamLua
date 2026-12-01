@@ -270,11 +270,11 @@ class _DataManagementPageState extends State<DataManagementPage> {
       ),
     ],
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        24 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         _storageOverview(context),

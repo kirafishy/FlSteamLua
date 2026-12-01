@@ -111,11 +111,11 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
           ),
         ],
         body: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            ui.pageContentTopInset,
-            16,
-            20 + MediaQuery.paddingOf(context).bottom,
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: ui.pageContentTopInset,
+            bottom: 20 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             ui.generateSection(

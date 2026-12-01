@@ -35,7 +35,7 @@ addappid(10)
 
 ### English
 
-[Release page](https://github.com/LoyDgIk/FlSteamLua/releases)
+[Release page](https://github.com/loydgik001/FlSteamLua/releases)
 ''',
               ),
             ),
@@ -84,9 +84,9 @@ addappid(10)
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: Scaffold(
             body: ui.ReleaseNotes(
-              data: '[Details](/LoyDgIk/FlSteamLua/releases)',
+              data: '[Details](/loydgik001/FlSteamLua/releases)',
               baseUrl: Uri.parse(
-                'https://github.com/LoyDgIk/FlSteamLua/releases/tag/v0.1.5',
+                'https://github.com/loydgik001/FlSteamLua/releases/tag/v0.1.5',
               ),
             ),
           ),
@@ -97,11 +97,11 @@ addappid(10)
       markdown.onTapLink!('unsafe', 'steam://install/10', '');
       await tester.pump();
       expect(calls, isEmpty);
-      markdown.onTapLink!('Details', '/LoyDgIk/FlSteamLua/releases', '');
+      markdown.onTapLink!('Details', '/loydgik001/FlSteamLua/releases', '');
       await tester.pump();
       expect(
         calls.single.arguments['url'],
-        'https://github.com/LoyDgIk/FlSteamLua/releases',
+        'https://github.com/loydgik001/FlSteamLua/releases',
       );
     },
   );

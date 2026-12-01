@@ -499,7 +499,11 @@ class _StorePageState extends State<StorePage>
       key: const PageStorageKey('store-grid'),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(16, 4 + topPadding, 16, 0),
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: 4 + topPadding,
+          ),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 600,

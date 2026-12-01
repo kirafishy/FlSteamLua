@@ -186,7 +186,9 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       title: context.l10n.theme,
       backgroundColor: ui.SurfaceLevel.page.colorOf(context.colorScheme),
       body: ListView(
-        padding: EdgeInsets.only(
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
           top: ui.pageContentTopInset,
           bottom: 32 + MediaQuery.paddingOf(context).bottom,
         ),

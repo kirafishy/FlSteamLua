@@ -229,7 +229,12 @@ class _OnlineFixViewState extends State<OnlineFixView> {
       controller: _scroll,
       child: ListView(
         controller: _scroll,
-        padding: EdgeInsets.fromLTRB(16, 12, 16, _feedPages > 1 ? 80 : 24),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: 12,
+          bottom: _feedPages > 1 ? 80 : 24,
+        ),
         children: [
           if (_error case final error?)
             ui.generateSection(

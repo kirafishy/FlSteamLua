@@ -1105,7 +1105,12 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _table(List<GameEntry> games, {required double topPadding}) =>
       SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: topPadding,
+          bottom: 24,
+        ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
@@ -1505,14 +1510,24 @@ class _LibraryPageState extends State<LibraryPage> {
         'table' => _table(games, topPadding: topPadding),
         'list' => ListView.separated(
           key: PageStorageKey('library-$_scope-list'),
-          padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: topPadding,
+            bottom: 24,
+          ),
           itemCount: games.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (_, index) => _listTile(games[index]),
         ),
         _ => GridView.builder(
           key: PageStorageKey('library-$_scope-grid'),
-          padding: EdgeInsets.fromLTRB(16, topPadding, 16, 24),
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: topPadding,
+            bottom: 24,
+          ),
           gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 560,
             mainAxisExtent: 148,

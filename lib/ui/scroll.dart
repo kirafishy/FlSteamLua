@@ -24,13 +24,57 @@ const _bottomInsetGap = 8.0;
 const _scrubBandWidth = 48.0;
 const _scrubRates = [1.0, 0.5, 0.25, 0.125];
 
+/// Overrides the desktop scrollbar geometry for a small, attached surface.
+/// Full pages keep the wider lane below; menus use the tighter FlClash lane.
+class ScrollbarMetricsScope extends InheritedWidget {
+  const ScrollbarMetricsScope({
+    super.key,
+    required this.crossAxisMargin,
+    required this.contentGap,
+    required super.child,
+  });
+
+  final double crossAxisMargin;
+  final double contentGap;
+
+  static ScrollbarMetricsScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ScrollbarMetricsScope>();
+
+  double gutterFor(TargetPlatform platform) => isTouchPlatform(platform)
+      ? 0
+      : crossAxisMargin + _activeThickness + contentGap;
+
+  @override
+  bool updateShouldNotify(ScrollbarMetricsScope oldWidget) =>
+      crossAxisMargin != oldWidget.crossAxisMargin ||
+      contentGap != oldWidget.contentGap;
+}
+
 class CommonScrollBar extends StatelessWidget {
   /// Stable space for the desktop thumb at its widest, with a content gap.
   /// Keeping it when scrolling stops avoids reflow as the thumb fades out.
-  static double gutterOf(BuildContext context) =>
-      isTouchPlatform(Theme.of(context).platform)
-      ? 0
-      : _crossAxisMargin + _activeThickness + 6;
+  static double gutterOf(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    final metrics = ScrollbarMetricsScope.maybeOf(context);
+    return metrics?.gutterFor(platform) ??
+        (isTouchPlatform(platform)
+            ? 0
+            : _crossAxisMargin + _activeThickness + 6);
+  }
+
+  /// Symmetric page inset after accounting for the desktop scrollbar lane.
+  /// The scroll view reserves the lane on its trailing side, so its own
+  /// trailing padding must shrink by the same amount.
+  static EdgeInsetsDirectional pageContentPadding(
+    BuildContext context, {
+    double horizontal = 16,
+    double top = 0,
+    double bottom = 0,
+  }) {
+    final gutter = gutterOf(context);
+    final edge = max(horizontal, gutter);
+    return EdgeInsetsDirectional.fromSTEB(edge, top, edge - gutter, bottom);
+  }
 
   const CommonScrollBar({
     super.key,
@@ -57,24 +101,28 @@ class CommonScrollBar extends StatelessWidget {
   final ValueChanged<double?>? onScrub;
   final bool _hidesAmbientBar;
 
-  Widget _buildScrollBar(BuildContext context, Widget child) => _AppScrollbar(
-    controller: controller,
-    thumbVisibility: thumbVisibility,
-    onScrub: onScrub,
-    child: Padding(
-      padding: EdgeInsetsDirectional.only(end: gutterOf(context)),
-      child: _hidesAmbientBar
-          ? ScrollConfiguration(
-              behavior: _OwnBarScrollBehavior(
-                ambient: ScrollConfiguration.of(context),
-                controller:
-                    controller ?? PrimaryScrollController.maybeOf(context),
-              ),
-              child: child,
-            )
-          : child,
-    ),
-  );
+  Widget _buildScrollBar(BuildContext context, Widget child) {
+    final metrics = ScrollbarMetricsScope.maybeOf(context);
+    return _AppScrollbar(
+      controller: controller,
+      thumbVisibility: thumbVisibility,
+      onScrub: onScrub,
+      crossAxisMargin: metrics?.crossAxisMargin ?? _crossAxisMargin,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(end: gutterOf(context)),
+        child: _hidesAmbientBar
+            ? ScrollConfiguration(
+                behavior: _OwnBarScrollBehavior(
+                  ambient: ScrollConfiguration.of(context),
+                  controller:
+                      controller ?? PrimaryScrollController.maybeOf(context),
+                ),
+                child: child,
+              )
+            : child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -206,12 +254,12 @@ class _AppScrollbar extends RawScrollbar {
     required super.child,
     super.controller,
     super.thumbVisibility,
+    super.crossAxisMargin = _crossAxisMargin,
     this.onScrub,
   }) : super(
          interactive: true,
          shape: AppShape.full,
          minThumbLength: _minThumbLength,
-         crossAxisMargin: _crossAxisMargin,
          fadeDuration: const Duration(milliseconds: 250),
          timeToFade: const Duration(milliseconds: 1200),
        );

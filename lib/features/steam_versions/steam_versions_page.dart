@@ -231,11 +231,11 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.pageContentTopInset,
-              16,
-              0,
+            padding: ui.CommonScrollBar.pageContentPadding(
+              context,
+              horizontal: 16,
+              top: ui.pageContentTopInset,
+              bottom: 0,
             ),
             sliver: SliverList.list(
               children: [
@@ -313,7 +313,12 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 16,
+                top: 0,
+                bottom: 24,
+              ),
               sliver: SliverList.list(
                 children: [
                   ui.AnimatedEntries(

@@ -321,7 +321,12 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
         for (final account in accounts) ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 16,
+                top: 12,
+                bottom: 12,
+              ),
               child: Row(
                 children: [
                   SteamAvatar(path: _accounts[account]?.avatarPath, size: 28),
@@ -339,7 +344,11 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: ui.CommonScrollBar.pageContentPadding(
+              context,
+              horizontal: 16,
+              bottom: 12,
+            ),
             sliver: _grid
                 ? SliverGrid.builder(
                     gridDelegate:
@@ -522,11 +531,11 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  ui.pageContentTopInset,
-                  16,
-                  12,
+                padding: ui.CommonScrollBar.pageContentPadding(
+                  context,
+                  horizontal: 16,
+                  top: ui.pageContentTopInset,
+                  bottom: 12,
                 ),
                 child: ui.CommonCard(
                   radius: 24,
@@ -595,7 +604,10 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: ui.CommonScrollBar.pageContentPadding(
+                  context,
+                  horizontal: 16,
+                ),
                 child: ui.SegmentedControl<int>(
                   segments: [
                     (
@@ -628,7 +640,12 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                  padding: ui.CommonScrollBar.pageContentPadding(
+                    context,
+                    horizontal: 16,
+                    top: 24,
+                    bottom: 24,
+                  ),
                   sliver: SliverList.builder(
                     itemCount: achievements.length,
                     itemBuilder: (_, index) {
@@ -683,7 +700,12 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+                padding: ui.CommonScrollBar.pageContentPadding(
+                  context,
+                  horizontal: 16,
+                  top: 24,
+                  bottom: 24,
+                ),
                 sliver: SliverList.builder(
                   itemCount: matchingValues.length,
                   itemBuilder: (_, index) => ui.ItemPositionProvider(

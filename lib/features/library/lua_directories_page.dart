@@ -164,7 +164,12 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
       ),
     ],
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 32),
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 32,
+      ),
       children: [
         ui.generateSection(
           title: context.l10n.coreLuaDirectory,

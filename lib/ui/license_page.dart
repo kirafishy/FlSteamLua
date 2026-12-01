@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'card.dart';
 import 'localization.dart';
 import 'loading.dart';
+import 'scroll.dart';
 import 'scaffold.dart';
 import 'typography.dart';
 
@@ -31,7 +32,12 @@ class _AppLicensePageState extends State<AppLicensePage> {
         }
         final entries = snapshot.data!;
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 88, 16, 24),
+          padding: CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: 88,
+            bottom: 24,
+          ),
           itemCount: entries.length,
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {

@@ -410,7 +410,12 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                 ? 2
                 : 1;
             return GridView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 16,
+                top: 8,
+                bottom: 16,
+              ),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
                 mainAxisExtent: 220,
@@ -582,7 +587,12 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
           ),
         )
       : ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: 12,
+            bottom: 24,
+          ),
           children: [
             ui.generateSection(
               title: context.l10n.myTrainers,
@@ -705,7 +715,12 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
           ),
         )
       : ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: 12,
+            bottom: 24,
+          ),
           children: [
             ui.generateSection(
               title: context.l10n.gameAndTrainerBindings,

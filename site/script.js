@@ -1,132 +1,121 @@
 (() => {
-  "use strict";
-
-  function bindTabs(tabSelector, panelSelector) {
-    const tabs = Array.from(document.querySelectorAll(tabSelector));
-    const panels = Array.from(document.querySelectorAll(panelSelector));
-    function select(tab, focus = false) {
-      tabs.forEach((item) => {
-        const active = item === tab;
-        item.setAttribute("aria-selected", String(active));
-        item.setAttribute("tabindex", active ? "0" : "-1");
-      });
-      panels.forEach((panel) => {
-        panel.hidden = panel.id !== tab.getAttribute("aria-controls");
-      });
-      if (focus) tab.focus();
-    }
-    tabs.forEach((tab, index) => {
-      tab.addEventListener("click", () => select(tab));
-      tab.addEventListener("keydown", (event) => {
-        let next = index;
-        if (event.key === "ArrowRight" || event.key === "ArrowDown")
-          next = (index + 1) % tabs.length;
-        else if (event.key === "ArrowLeft" || event.key === "ArrowUp")
-          next = (index - 1 + tabs.length) % tabs.length;
-        else if (event.key === "Home") next = 0;
-        else if (event.key === "End") next = tabs.length - 1;
-        else return;
-        event.preventDefault();
-        select(tabs[next], true);
-      });
-    });
-  }
-
-  bindTabs(".scene-tab", ".scene-panel");
-  bindTabs(".shot-tab", ".shot-panel");
-
-  const motionButton = document.querySelector(".motion-toggle");
-  const motionLabel = document.querySelector(".motion-label");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let paused = false;
-  let revealObserver;
+  const previewDetails = {
+    library: {
+      title: "Steam 游戏库",
+      caption: "游戏与常用入口，集中在库中。",
+      src: "./assets/screenshots/library.png",
+      alt: "FlSteamLua 游戏库的实际客户端截图。",
+      label: "游戏库",
+    },
+    sources: {
+      title: "内容来源",
+      caption: "按游戏选择内容来源，再进行导入。",
+      src: "./assets/screenshots/content-sources.png",
+      alt: "FlSteamLua 内容来源页的实际客户端截图。",
+      label: "内容来源",
+    },
+    tools: {
+      title: "工具中心",
+      caption: "文件转换与常用工具，各有清楚入口。",
+      src: "./assets/screenshots/tools.png",
+      alt: "FlSteamLua 工具中心的实际客户端截图。",
+      label: "工具中心",
+    },
+  };
 
-  function setMotion() {
-    const stopped = paused || reducedMotion.matches;
-    document.documentElement.classList.toggle("motion-paused", stopped);
-    motionButton.setAttribute("aria-pressed", String(paused));
-    motionButton.setAttribute(
-      "aria-label",
-      paused ? "开启页面动效" : "暂停页面动效",
-    );
-    motionLabel.textContent = paused ? "动效关" : "动效开";
-    if (stopped) {
-      document
-        .querySelectorAll(".reveal-ready")
-        .forEach((item) => item.classList.add("is-visible"));
-      revealObserver?.disconnect();
+  const previewTabs = [...document.querySelectorAll("[data-preview]")];
+  const previewImage = document.querySelector("#preview-image");
+  const previewPanel = document.querySelector("#preview-panel");
+  const previewOpen = document.querySelector("#preview-open");
+  const previewZoom = document.querySelector("#preview-zoom");
+  const previewTitle = document.querySelector("#preview-title");
+  const previewCaption = document.querySelector("#preview-caption-text");
+
+  const activatePreview = (tab, focus = false) => {
+    const details = previewDetails[tab.dataset.preview];
+    if (!details || !previewImage) return;
+
+    for (const item of previewTabs) {
+      const selected = item === tab;
+      item.setAttribute("aria-selected", String(selected));
+      item.tabIndex = selected ? 0 : -1;
     }
-  }
+    if (focus) tab.focus();
+    if (previewPanel) previewPanel.setAttribute("aria-labelledby", tab.id);
 
-  motionButton.addEventListener("click", () => {
-    paused = !paused;
-    setMotion();
-  });
-  reducedMotion.addEventListener("change", setMotion);
-  setMotion();
+    previewImage.classList.add("is-changing");
+    previewImage.src = details.src;
+    previewImage.alt = details.alt;
+    if (previewOpen) {
+      previewOpen.href = details.src;
+      previewOpen.setAttribute("aria-label", `放大查看${details.label}界面`);
+    }
+    if (previewZoom) {
+      previewZoom.href = details.src;
+      previewZoom.setAttribute("aria-label", `放大查看${details.label}截图`);
+    }
+    if (previewTitle) previewTitle.textContent = details.title;
+    if (previewCaption) previewCaption.textContent = details.caption;
 
-  const exhibition = document.querySelector("[data-live-shot]");
-  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
-  let exhibitionBounds;
-  let tiltFrame = 0;
-  let pointerX = 0;
-  let pointerY = 0;
-  function resetTilt() {
-    window.cancelAnimationFrame(tiltFrame);
-    tiltFrame = 0;
-    exhibition.style.removeProperty("--shot-x");
-    exhibition.style.removeProperty("--shot-y");
-  }
-  exhibition.addEventListener("pointerenter", () => {
-    exhibitionBounds = exhibition.getBoundingClientRect();
-  });
-  exhibition.addEventListener("pointermove", (event) => {
-    if (
-      paused ||
-      reducedMotion.matches ||
-      !finePointer.matches ||
-      !exhibitionBounds
-    )
-      return;
-    pointerX =
-      (event.clientX - exhibitionBounds.left) / exhibitionBounds.width - 0.5;
-    pointerY =
-      (event.clientY - exhibitionBounds.top) / exhibitionBounds.height - 0.5;
-    if (tiltFrame) return;
-    tiltFrame = window.requestAnimationFrame(() => {
-      exhibition.style.setProperty(
-        "--shot-x",
-        `${(-pointerY * 3).toFixed(2)}deg`,
-      );
-      exhibition.style.setProperty(
-        "--shot-y",
-        `${(pointerX * 4).toFixed(2)}deg`,
-      );
-      tiltFrame = 0;
+    const settle = () => previewImage.classList.remove("is-changing");
+    previewImage.addEventListener("load", settle, { once: true });
+    previewImage.addEventListener("error", settle, { once: true });
+    if (previewImage.complete) requestAnimationFrame(settle);
+  };
+
+  for (const tab of previewTabs) {
+    tab.addEventListener("click", () => activatePreview(tab));
+    tab.addEventListener("keydown", (event) => {
+      const index = previewTabs.indexOf(tab);
+      let nextIndex;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+        nextIndex = (index + 1) % previewTabs.length;
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        nextIndex = (index - 1 + previewTabs.length) % previewTabs.length;
+      } else if (event.key === "Home") {
+        nextIndex = 0;
+      } else if (event.key === "End") {
+        nextIndex = previewTabs.length - 1;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      activatePreview(previewTabs[nextIndex], true);
     });
-  });
-  exhibition.addEventListener("pointerleave", resetTilt);
-  exhibition.addEventListener("pointercancel", resetTilt);
+  }
+
+  const updateReadingProgress = () => {
+    const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+    const progress = scrollable > 0 ? (window.scrollY / scrollable) * 100 : 0;
+    document.documentElement.style.setProperty(
+      "--reading-progress",
+      `${Math.min(100, Math.max(0, progress))}%`,
+    );
+  };
+  window.addEventListener("scroll", updateReadingProgress, { passive: true });
+  window.addEventListener("resize", updateReadingProgress, { passive: true });
+  updateReadingProgress();
 
   if (!reducedMotion.matches && "IntersectionObserver" in window) {
-    revealObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
+    document.documentElement.classList.add("motion-ready");
+    const revealObserver = new IntersectionObserver(
+      (entries, observer) => {
+        for (const entry of entries) {
           if (entry.isIntersecting) {
             entry.target.classList.add("is-visible");
-            revealObserver.unobserve(entry.target);
+            observer.unobserve(entry.target);
           }
-        });
+        }
       },
-      { threshold: 0.12 },
+      { rootMargin: "0px 0px -48px 0px", threshold: 0.08 },
     );
-    document
-      .querySelectorAll(
-        ".intro h2, .intro-bottom, .section-heading, .feature-row, .source-body, .download-title",
-      )
-      .forEach((item) => {
-        item.classList.add("reveal-ready");
-        revealObserver.observe(item);
-      });
+
+    for (const element of document.querySelectorAll(
+      ".section-heading, .feature, .about-copy, .download-brand, .download > .button, .community-links article",
+    )) {
+      element.classList.add("reveal");
+      revealObserver.observe(element);
+    }
   }
 })();

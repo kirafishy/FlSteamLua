@@ -440,11 +440,11 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
         controller: _scroll,
         child: ListView(
           controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.pageContentTopInset,
-            16,
-            24,
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: ui.pageContentTopInset,
+            bottom: 24,
           ),
           children: [
             if (_scan != null)

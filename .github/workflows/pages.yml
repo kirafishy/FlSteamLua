@@ -27,7 +27,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Check website script
+      - name: Check website assets
+        run: >-
+          python -c "from pathlib import Path; root=Path('site'); required=['index.html', 'style.css', 'script.js', 'app-icon.png', 'assets/screenshots/library.png', 'assets/screenshots/content-sources.png', 'assets/screenshots/tools.png']; missing=[name for name in required if not (root/name).is_file()]; assert not missing, missing"
+      - name: Check website interactions
         run: node --check site/script.js
       - name: Configure Pages
         uses: actions/configure-pages@v6

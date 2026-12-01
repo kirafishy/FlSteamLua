@@ -5,6 +5,7 @@ import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/form_page.dart';
 import 'package:fl_steam_lua/ui/page_progress.dart';
+import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -112,6 +113,8 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+        scrollBehavior: const ui.BaseScrollBehavior(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -133,6 +136,19 @@ void main() {
       find.byKey(const ValueKey('store-card-image-1')),
     );
     final cardSize = tester.getSize(find.byKey(const ValueKey('store-card-1')));
+    final scrollbar = find.byWidgetPredicate(
+      (widget) => widget is RawScrollbar,
+    );
+    expect(scrollbar, findsOneWidget);
+    final scrollbarRect = tester.getRect(scrollbar);
+    final leftCardRect = tester.getRect(
+      find.byKey(const ValueKey('store-card-1')),
+    );
+    final rightCardRect = tester.getRect(
+      find.byKey(const ValueKey('store-card-100')),
+    );
+    expect(leftCardRect.left - scrollbarRect.left, 24);
+    expect(scrollbarRect.right - rightCardRect.right, 24);
     expect(imageSize.width, greaterThan(230));
     expect(imageSize.height, closeTo(cardSize.height, .01));
     expect(imageSize.width / cardSize.width, closeTo(.48, .01));

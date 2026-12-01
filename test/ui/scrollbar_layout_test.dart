@@ -159,4 +159,65 @@ void main() {
       );
     }
   }
+
+  for (final direction in TextDirection.values) {
+    testWidgets(
+      'page content padding balances scrollbar edge spacing $direction',
+      (tester) async {
+        final controller = ScrollController();
+        try {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ui.buildAppTheme().copyWith(
+                platform: TargetPlatform.windows,
+              ),
+              scrollBehavior: const ui.BaseScrollBehavior(),
+              home: Directionality(
+                textDirection: direction,
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 300,
+                    height: 220,
+                    child: Builder(
+                      builder: (context) => ui.CommonScrollBar(
+                        controller: controller,
+                        child: ListView(
+                          controller: controller,
+                          padding: ui.CommonScrollBar.pageContentPadding(
+                            context,
+                          ),
+                          children: const [
+                            SizedBox(
+                              key: ValueKey('page-content'),
+                              height: 800,
+                              child: ColoredBox(color: Colors.blue),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final barRect = tester.getRect(
+            find.byWidgetPredicate((widget) => widget is RawScrollbar),
+          );
+          final contentRect = tester.getRect(
+            find.byKey(const ValueKey('page-content')),
+          );
+          expect(contentRect.left - barRect.left, 24);
+          expect(barRect.right - contentRect.right, 24);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          controller.dispose();
+        }
+      },
+    );
+  }
 }

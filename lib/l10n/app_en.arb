@@ -967,7 +967,7 @@
   },
   "v38Patch": "V38 patch",
   "onlinePatch": "Online patch (fix)",
-  "offlinePatch": "Offline patch (crack)",
+  "offlinePatch": "Local file patch",
   "vbsPatch": "VBS patch",
   "vnsScript": "VNS script",
   "configurationScripts": "Configuration scripts",

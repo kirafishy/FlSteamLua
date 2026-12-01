@@ -25,6 +25,7 @@ import 'liquid_glass.dart';
 import 'elastic_press.dart' show ElasticPress, ElasticPressHandle;
 import 'text.dart';
 import 'scroll.dart';
+import 'scroll_behavior.dart';
 
 typedef PopupAnchorResolver = Rect? Function();
 
@@ -1988,12 +1989,18 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
         ),
       );
     }();
+    final endInset = isTouchPlatform(Theme.of(context).platform)
+        ? _cardInset
+        : 0.0;
     return SizedBox(
-      width: _lazyWidthOf(context, items) + CommonScrollBar.gutterOf(context),
+      width:
+          _lazyWidthOf(context, items) +
+          CommonScrollBar.gutterOf(context) +
+          endInset,
       height: height,
       child: ListView.builder(
         controller: controller,
-        padding: EdgeInsets.zero,
+        padding: EdgeInsetsDirectional.only(end: endInset),
         physics: const ClampingScrollPhysics(),
         itemExtent: extent,
         itemCount: items.length,
@@ -2067,6 +2074,9 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
         itemBox.hasSize &&
         stackBox.hasSize;
     const _PopupUnfoldNotification().dispatch(context);
+    final endInset = isTouchPlatform(Theme.of(itemContext).platform)
+        ? _cardInset
+        : 0.0;
     setState(() {
       _folding = false;
       _path.add(
@@ -2078,7 +2088,8 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
           itemHeight: placed ? itemBox.size.height : 0,
           cardWidth: placed
               ? itemBox.size.width +
-                    2 * _cardInset +
+                    _cardInset +
+                    endInset +
                     CommonScrollBar.gutterOf(itemContext)
               : _menuMinWidth,
         ),
@@ -2480,6 +2491,9 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
   }) {
     final receding = depth > 0;
     final step = receding ? null : level.step;
+    final endInset = isTouchPlatform(Theme.of(context).platform)
+        ? _cardInset
+        : 0.0;
     final colorScheme = context.colorScheme;
     final glass = LiquidGlassScope.of(context)
         ? LiquidGlassStyle.menu(colorScheme)
@@ -2561,17 +2575,24 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
               child: Material(
                 type: MaterialType.transparency,
                 child: Padding(
-                  padding: const EdgeInsets.all(_cardInset),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: _cardInset,
+                    top: _cardInset,
+                    bottom: _cardInset,
+                  ),
                   child: _buildsLazily(level)
                       ? _buildLazyContent(context, level)
                       : SingleChildScrollView(
                           physics: const ClampingScrollPhysics(),
-                          child: IntrinsicWidth(
-                            child: _buildContent(
-                              context,
-                              level,
-                              active: !receding,
-                              covered: covered,
+                          child: Padding(
+                            padding: EdgeInsetsDirectional.only(end: endInset),
+                            child: IntrinsicWidth(
+                              child: _buildContent(
+                                context,
+                                level,
+                                active: !receding,
+                                covered: covered,
+                              ),
                             ),
                           ),
                         ),
@@ -2601,38 +2622,44 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
         valueListenable: _platter ?? const AlwaysStoppedAnimation(false),
         builder: (_, platter, child) =>
             ElasticPress(enabled: !platter, pullPastEdges: true, child: child!),
-        child: RawGestureDetector(
-          key: _menuKey,
-          gestures: {
-            _RowPressRecognizer:
-                GestureRecognizerFactoryWithHandlers<_RowPressRecognizer>(
-                  () => _RowPressRecognizer(debugOwner: this),
-                  (recognizer) => recognizer
-                    ..onStart = _startPress
-                    ..onUpdate = _slidePress
-                    ..onEnd = _endPress
-                    ..onCancel = _cancelPress,
-                ),
-          },
-          child: Stack(
-            alignment: Alignment.topRight,
-            children: [
-              for (var index = 0; index <= topIndex; index++)
-                Padding(
-                  key: ValueKey(index),
-                  padding: EdgeInsets.only(top: levels[index].top),
-                  child: _buildLevel(
-                    context,
-                    levels[index],
-                    cardKey: _cardKeyAt(index),
-                    depth: topIndex - index,
-                    pivot: index < topIndex
-                        ? _path[index].itemTop - levels[index].top
-                        : 0,
-                    covered: index < topIndex ? _path[index].index : null,
-                  ),
-                ),
-            ],
+        child: ScrollbarMetricsScope(
+          crossAxisMargin: 0,
+          contentGap: 0,
+          child: Builder(
+            builder: (popupContext) => RawGestureDetector(
+              key: _menuKey,
+              gestures: {
+                _RowPressRecognizer:
+                    GestureRecognizerFactoryWithHandlers<_RowPressRecognizer>(
+                      () => _RowPressRecognizer(debugOwner: this),
+                      (recognizer) => recognizer
+                        ..onStart = _startPress
+                        ..onUpdate = _slidePress
+                        ..onEnd = _endPress
+                        ..onCancel = _cancelPress,
+                    ),
+              },
+              child: Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  for (var index = 0; index <= topIndex; index++)
+                    Padding(
+                      key: ValueKey(index),
+                      padding: EdgeInsets.only(top: levels[index].top),
+                      child: _buildLevel(
+                        popupContext,
+                        levels[index],
+                        cardKey: _cardKeyAt(index),
+                        depth: topIndex - index,
+                        pivot: index < topIndex
+                            ? _path[index].itemTop - levels[index].top
+                            : 0,
+                        covered: index < topIndex ? _path[index].index : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

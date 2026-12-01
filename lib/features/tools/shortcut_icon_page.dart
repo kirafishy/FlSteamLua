@@ -253,7 +253,10 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                   illustration: ui.NullStatusIllustration.search,
                 ),
                 child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: ui.CommonScrollBar.pageContentPadding(
+                    context,
+                    horizontal: 16,
+                  ),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
                     final item = items[index];

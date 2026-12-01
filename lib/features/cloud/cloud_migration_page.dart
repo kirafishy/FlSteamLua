@@ -804,11 +804,11 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                 controller: _scroll,
                 slivers: [
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      ui.pageContentTopInset,
-                      16,
-                      12,
+                    padding: ui.CommonScrollBar.pageContentPadding(
+                      context,
+                      horizontal: 16,
+                      top: ui.pageContentTopInset,
+                      bottom: 12,
                     ),
                     sliver: SliverToBoxAdapter(
                       child: Column(
@@ -880,7 +880,12 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                     for (final account in accounts) ...[
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                          padding: ui.CommonScrollBar.pageContentPadding(
+                            context,
+                            horizontal: 16,
+                            top: 12,
+                            bottom: 8,
+                          ),
                           child: Text(
                             '${context.l10n.cloudRemoteAccount} $account',
                             style: ui.AppTextStyle.subheadline.of(context),
@@ -888,7 +893,11 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                         ),
                       ),
                       SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        padding: ui.CommonScrollBar.pageContentPadding(
+                          context,
+                          horizontal: 16,
+                          bottom: 12,
+                        ),
                         sliver: SliverList.separated(
                           itemCount: visible
                               .where((game) => game.accountId == account)

@@ -1950,7 +1950,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onlinePatch => '联机补丁（fix）';
 
   @override
-  String get offlinePatch => '离线补丁（crack）';
+  String get offlinePatch => '本地文件补丁';
 
   @override
   String get vbsPatch => 'VBS 补丁';

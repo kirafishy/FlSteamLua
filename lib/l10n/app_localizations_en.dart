@@ -2013,7 +2013,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlinePatch => 'Online patch (fix)';
 
   @override
-  String get offlinePatch => 'Offline patch (crack)';
+  String get offlinePatch => 'Local file patch';
 
   @override
   String get vbsPatch => 'VBS patch';

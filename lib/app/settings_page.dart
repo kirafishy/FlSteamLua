@@ -132,11 +132,11 @@ class SettingsPage extends StatelessWidget {
     return ui.CommonScaffold(
       title: context.l10n.settings,
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          20 + MediaQuery.paddingOf(context).bottom,
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
@@ -341,11 +341,11 @@ class _GeneralSettingsPage extends StatelessWidget {
     builder: (context, _) => ui.CommonScaffold(
       title: context.l10n.general,
       body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.pageContentTopInset,
-          16,
-          20 + MediaQuery.paddingOf(context).bottom,
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
@@ -560,11 +560,11 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
       ),
     ],
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        20 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         ui.generateSection(
@@ -785,11 +785,11 @@ class _AboutPageState extends State<AboutPage> {
     title: context.l10n.aboutFlsteamlua,
     isLoading: _checking || preferences.isCheckingUpdate,
     body: ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        ui.pageContentTopInset,
-        16,
-        20 + MediaQuery.paddingOf(context).bottom,
+      padding: ui.CommonScrollBar.pageContentPadding(
+        context,
+        horizontal: 16,
+        top: ui.pageContentTopInset,
+        bottom: 20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         Padding(

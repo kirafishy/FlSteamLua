@@ -856,10 +856,11 @@ class _QuickStartPageState extends State<QuickStartPage>
                             controller: _scroll,
                             child: SingleChildScrollView(
                               controller: _scroll,
-                              padding: const EdgeInsets.only(
+                              padding: ui.CommonScrollBar.pageContentPadding(
+                                context,
+                                horizontal: 0,
                                 top: 8,
                                 bottom: 20,
-                                right: 12,
                               ),
                               child: AnimatedSwitcher(
                                 duration: reduceMotion

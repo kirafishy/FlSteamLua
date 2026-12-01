@@ -165,9 +165,13 @@ void main() {
   Widget app({
     int initialTab = 0,
     int tabRequest = 0,
+    bool desktopScrollbars = false,
     ValueChanged<String>? onFeedback,
   }) => MaterialApp(
-    theme: ui.buildAppTheme(),
+    theme: desktopScrollbars
+        ? ui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
+        : ui.buildAppTheme(),
+    scrollBehavior: desktopScrollbars ? const ui.BaseScrollBehavior() : null,
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -197,15 +201,21 @@ void main() {
 
   Future<void> mount(
     WidgetTester tester, {
+    double width = 1440,
     int initialTab = 0,
+    bool desktopScrollbars = false,
     ValueChanged<String>? onFeedback,
   }) async {
-    tester.view.physicalSize = const Size(1440, 1000);
+    tester.view.physicalSize = Size(width, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      app(initialTab: initialTab, onFeedback: onFeedback),
+      app(
+        initialTab: initialTab,
+        desktopScrollbars: desktopScrollbars,
+        onFeedback: onFeedback,
+      ),
     );
     await settle(tester);
   }
@@ -238,7 +248,10 @@ void main() {
       await mount(tester);
       expect(visibleIds(tester), {10, 20});
       final grid = tester.widget<GridView>(find.byType(GridView));
-      expect((grid.padding! as EdgeInsets).top, ui.pageContentTopInset);
+      expect(
+        grid.padding!.resolve(TextDirection.ltr).top,
+        ui.pageContentTopInset,
+      );
       expect(find.byTooltip('Set Lua library folder'), findsNothing);
       expect(
         find.ancestor(
@@ -261,6 +274,23 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('library scroll content compensates for scrollbar lane', (
+    tester,
+  ) async {
+    await mount(tester, desktopScrollbars: true);
+
+    final scrollbar = find.byWidgetPredicate(
+      (widget) => widget is RawScrollbar,
+    );
+    expect(scrollbar, findsOneWidget);
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    final padding = grid.padding!.resolve(TextDirection.ltr);
+    expect(padding.left, 24);
+    expect(padding.right, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('batch mode replaces normal appbar tools with batch actions', (
     tester,

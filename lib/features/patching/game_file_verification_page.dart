@@ -114,11 +114,11 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.pageContentTopInset,
-              16,
-              0,
+            padding: ui.CommonScrollBar.pageContentPadding(
+              context,
+              horizontal: 16,
+              top: ui.pageContentTopInset,
+              bottom: 0,
             ),
             sliver: SliverToBoxAdapter(
               child: Column(
@@ -226,7 +226,10 @@ class _GameFileVerificationPageState extends State<GameFileVerificationPage> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: ui.CommonScrollBar.pageContentPadding(
+                context,
+                horizontal: 16,
+              ),
               sliver: SliverList.builder(
                 itemCount: filtered.length,
                 itemBuilder: (context, index) => ui.ItemPositionProvider(

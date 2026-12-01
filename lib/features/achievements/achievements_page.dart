@@ -380,7 +380,12 @@ class _AchievementsPageState extends State<AchievementsPage> {
               : _gameGrid
               ? fadeList(
                   GridView.builder(
-                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
+                    padding: ui.CommonScrollBar.pageContentPadding(
+                      context,
+                      horizontal: 16,
+                      top: contentTopPadding,
+                      bottom: 24,
+                    ),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 280,
@@ -422,7 +427,12 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 )
               : fadeList(
                   ListView.separated(
-                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
+                    padding: ui.CommonScrollBar.pageContentPadding(
+                      context,
+                      horizontal: 16,
+                      top: contentTopPadding,
+                      bottom: 24,
+                    ),
                     itemCount: games.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
@@ -981,12 +991,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                       : ListView.builder(
                                           scrollCacheExtent:
                                               const ScrollCacheExtent.pixels(0),
-                                          padding: const EdgeInsets.fromLTRB(
-                                            16,
-                                            _listFadeExtent,
-                                            16,
-                                            24,
-                                          ),
+                                          padding:
+                                              ui.CommonScrollBar.pageContentPadding(
+                                                context,
+                                                horizontal: 16,
+                                                top: _listFadeExtent,
+                                                bottom: 24,
+                                              ),
                                           itemCount: achievements.length,
                                           itemBuilder: (context, index) {
                                             final item = achievements[index];
@@ -1021,12 +1032,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                               ui.NullStatusIllustration.data,
                                         )
                                       : ListView.builder(
-                                          padding: const EdgeInsets.fromLTRB(
-                                            16,
-                                            _listFadeExtent,
-                                            16,
-                                            24,
-                                          ),
+                                          padding:
+                                              ui.CommonScrollBar.pageContentPadding(
+                                                context,
+                                                horizontal: 16,
+                                                top: _listFadeExtent,
+                                                bottom: 24,
+                                              ),
                                           itemCount: stats.length,
                                           itemBuilder: (context, index) {
                                             final stat = stats[index];
@@ -1134,7 +1146,12 @@ class _AchievementLoadingSkeleton extends StatelessWidget {
       builder: (context, opacity, child) =>
           Opacity(opacity: opacity, child: child),
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: 24,
+          bottom: 24,
+        ),
         itemCount: 5,
         itemBuilder: (_, _) => Padding(
           padding: const EdgeInsets.only(bottom: 16),

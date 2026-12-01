@@ -768,7 +768,7 @@
   },
   "v38Patch": "V38 补丁",
   "onlinePatch": "联机补丁（fix）",
-  "offlinePatch": "离线补丁（crack）",
+  "offlinePatch": "本地文件补丁",
   "vbsPatch": "VBS 补丁",
   "vnsScript": "VNS 脚本",
   "configurationScripts": "配置脚本",

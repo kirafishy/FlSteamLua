@@ -47,6 +47,16 @@ void main() {
         final bar = find.byWidgetPredicate((widget) => widget is RawScrollbar);
         expect(bar, findsOneWidget);
         final barRect = tester.getRect(bar);
+        final cardRect = tester.getRect(find.byType(ui.PopupMenuCard));
+        expect(cardRect.right - barRect.right, closeTo(0, .01));
+        final painter = tester
+            .widgetList<CustomPaint>(
+              find.descendant(of: bar, matching: find.byType(CustomPaint)),
+            )
+            .map((paint) => paint.foregroundPainter)
+            .whereType<ScrollbarPainter>()
+            .single;
+        expect(painter.crossAxisMargin, 0);
         final trailingGlyphs = find.byWidgetPredicate(
           (widget) =>
               widget is ui.GlyphIcon &&
@@ -58,7 +68,7 @@ void main() {
           final rect = tester.getRect(
             find.byElementPredicate((element) => element == glyph),
           );
-          expect(barRect.right - rect.right, greaterThanOrEqualTo(24));
+          expect(barRect.right - rect.right, greaterThanOrEqualTo(18));
         }
         final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
         expect(scroll.position.maxScrollExtent, greaterThan(0));

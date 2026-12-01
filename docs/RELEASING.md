@@ -10,10 +10,11 @@ version:
 - `CHANGELOG.md`: `## [0.2.0] - YYYY-MM-DD`
 - Git tag: `v0.2.0`
 
-The build passes `APP_VERSION` into Flutter. The client uses the fixed
-`LoyDgIk/FlSteamLua` repository on Gitee by default. Settings → About allows
-switching to GitHub. Repository owners and paths are not user-configurable for
-application updates. Kernel repositories are configured separately.
+The build passes `APP_VERSION` into Flutter. The client checks the fixed Gitee
+repository `LoyDgIk/FlSteamLua` by default. Settings → About allows switching
+to `loydgik001/FlSteamLua` on GitHub. Repository owners and paths are not
+user-configurable for application updates. Kernel repositories are configured
+separately.
 
 ## Git remote
 
@@ -31,6 +32,10 @@ An existing GitHub remote may remain for fetching. To send an explicit
 ```powershell
 git remote set-url --push origin git@gitee.com:LoyDgIk/FlSteamLua.git
 ```
+
+The GitHub project repository is `https://github.com/loydgik001/FlSteamLua`.
+Keep Gitee release pushes directed to the `gitee` remote; GitHub updates can be
+pushed explicitly to a separate `github` remote.
 
 ## Local verification
 

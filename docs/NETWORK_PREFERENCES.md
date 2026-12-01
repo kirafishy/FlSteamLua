@@ -34,7 +34,7 @@ POST 和 GitHub API 均保持直连。镜像请求失败后回到原公开地址
 
 ## Gitee 更新与下载
 
-应用更新在“设置 → 关于 FlSteamLua → 应用更新来源”选择 Gitee 或 GitHub，默认 Gitee。两者都固定指向 `LoyDgIk/FlSteamLua`；切换来源会清除旧来源的更新结果。内核仓库在内核设置中单独选择。
+应用更新在“设置 → 关于 FlSteamLua → 应用更新来源”选择 Gitee 或 GitHub，默认 Gitee。Gitee 固定指向 `LoyDgIk/FlSteamLua`，GitHub 固定指向 `loydgik001/FlSteamLua`；切换来源会清除旧来源的更新结果。内核仓库在内核设置中单独选择。
 
 Gitee API、发行附件和 raw 文件不参与 GitHub 镜像重写，也不会在失败后自动切换到 GitHub。请求仍遵守操作系统的网络设置。Gitee 发行数据不包含附件大小时，应用更新依然必须通过同名 `.sha256` 附件校验后才能安装。
 

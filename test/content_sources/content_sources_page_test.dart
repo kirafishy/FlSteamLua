@@ -166,7 +166,10 @@ void main() {
       expect(find.text('Subscription One'), findsOneWidget);
       expect(find.text('Manifest Two'), findsOneWidget);
       final grid = tester.widget<GridView>(find.byType(GridView));
-      expect((grid.padding! as EdgeInsets).top, ui.pageContentTopInset);
+      expect(
+        grid.padding!.resolve(TextDirection.ltr).top,
+        ui.pageContentTopInset,
+      );
       final scrollBar = find.descendant(
         of: find.byType(GridView),
         matching: find.byType(ui.CommonScrollBar),
@@ -222,12 +225,21 @@ void main() {
         tester.getRect(find.byType(ui.CommonScaffold)).right,
         reason: '$density must not inset the scrollbar with the cards.',
       );
-      final card = tester.getRect(
+      final leftCard = tester.getRect(
+        find.byKey(const ValueKey('content-source-subscription:first')),
+      );
+      final rightCard = tester.getRect(
         find.byKey(const ValueKey('content-source-script:second')),
       );
       expect(
-        tester.getRect(bar).right - card.right,
-        greaterThanOrEqualTo(ui.CommonScrollBar.gutterOf(tester.element(bar))),
+        leftCard.left - tester.getRect(bar).left,
+        24,
+        reason: '$density left card edge should keep the page inset.',
+      );
+      expect(
+        tester.getRect(bar).right - rightCard.right,
+        24,
+        reason: '$density right card edge should match the left inset.',
       );
       final scroll = tester.state<ScrollableState>(
         find.descendant(of: grid, matching: find.byType(Scrollable)),

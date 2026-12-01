@@ -544,7 +544,12 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
           ),
       ],
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 28),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: ui.pageContentTopInset,
+          bottom: 28,
+        ),
         children: [
           ui.generateSection(
             title: localeText.kernelOverview,

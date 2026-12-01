@@ -523,11 +523,11 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                   illustration: ui.NullStatusIllustration.search,
                 ),
                 child: GridView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    sidePadding,
-                    topPadding,
-                    sidePadding,
-                    24,
+                  padding: ui.CommonScrollBar.pageContentPadding(
+                    context,
+                    horizontal: sidePadding,
+                    top: topPadding,
+                    bottom: 24,
                   ),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 500,

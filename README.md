@@ -1,72 +1,110 @@
+<div align="center">
+
+<img src="site/app-icon.png" alt="FlSteamLua" width="80" height="80" />
+
 # FlSteamLua
 
-[应用介绍](https://LoyDgIk.github.io/FlSteamLua/) · [Gitee 仓库](https://gitee.com/LoyDgIk/FlSteamLua) · [发行版本](https://gitee.com/LoyDgIk/FlSteamLua/releases)
+**Windows 桌面游戏库伴侣**<br />
+整理游戏、Lua 配置、存档与常用桌面工具。
 
-面向 Windows 10/11 x64 的 Steam 桌面工具，使用 Flutter 编写界面、Dart 实现业务，
-局域网传输由独立 Go 原生引擎执行。
-主导航为 **面板主页、库、商店、成就、云存档**。库内默认展示 Lua 库，第二个 Tab 为 Steam 游戏库。高级操作从游戏详情的“管理”、左下角“工具”和“设置”进入。
+[![Windows](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D4?style=flat-square&logo=windows11&logoColor=white)](https://www.microsoft.com/windows)
+[![Flutter](https://img.shields.io/badge/interface-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
+[![Dart](https://img.shields.io/badge/logic-Dart-0175C2?style=flat-square&logo=dart&logoColor=white)](https://dart.dev/)
+[![Pages](https://github.com/loydgik001/FlSteamLua/actions/workflows/pages.yml/badge.svg?branch=master)](https://github.com/loydgik001/FlSteamLua/actions/workflows/pages.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0-4051B5?style=flat-square)](LICENSE)
+[![Version](https://img.shields.io/badge/version-0.1.24-59636e?style=flat-square)](CHANGELOG.md)
 
-反馈与交流 QQ 群：**745268752**。应用内可从“设置 → 关于 FlSteamLua → 加入反馈群”复制群号；也可从关于页进入“支持作者”。
+[快速预览](#quick-preview) · [快速开始](#quick-start) · [更新记录](CHANGELOG.md) · [社区](#community) · [Star History](#star-history) · [支持项目](#support-project) · [许可证](#license) · [应用介绍](https://loydgik001.github.io/FlSteamLua/)
 
-## 功能
+</div>
 
-- 首次进入提供可跳过的快速开始引导，语言、外观与基础配置即时生效，设置中可再次打开；更新日志支持 Markdown，中文说明在前、英文在后。
-- 自动识别 Steam 安装路径，按 AppID 合并本机安装记录与 Lua，支持搜索、收藏、导入、启动和 Lua 启停。安装、Lua 配置和账号拥有状态相互独立。
-- Steam 商店搜索、分类、详情与 DLC；统一内容源管理订阅、JS 与本地导入，入库必选 Lua 来源、可选清单来源，预览后备份提交。购买及游戏本体安装交给 Steam。
-- 独立 Dart 工作进程和 Windows 原生接口处理成就、统计及授权票据，修改先预览再保存并读回确认。
-- 本地云存档重定向、备份和恢复，Google Drive、OneDrive、S3/R2、WebDAV 远端存储；WebDAV 支持 Basic、Digest、Bearer、NTLM、Negotiate。目录切换保留原存档。
-- QuickJS 内容源、显式 Lua/清单 ID/清单文件能力、Steam 登录与资料提取、独立订阅缓存和离线 Lua 生成、DLC 仓库分析。订阅没有全局激活状态，每次操作明确指定来源。
-- 内核包下载/导入/切换/备份恢复；Lua/VDF 转换、版本固定、修改器绑定、OnlineFix、通用补丁与 Goldberg 配置。
-- 全局任务、独立页面栈、明暗主题、ARB 国际化、键盘导航、托盘和单实例。已识别或绑定的游戏进程可从 Steam/快捷方式启动并触发修改器联动。
-- 局域网传输按需启动独立 `lan_transfer_engine.exe`，开启接收时随应用常驻。Go 负责设备发现、双向 TLS、manifest/chunk 计划、16 个在途块调度、内容校验、差量重建、断点恢复和安装；Dart 负责界面与用户确认。
+## 项目简介
 
-## 运行
+FlSteamLua 是面向 Windows 10/11 x64 的开源桌面应用。它把游戏库管理、Lua 文件、成就、云存档和常用工具放在同一套桌面界面中，方便按游戏查看和处理相关内容。
 
-需要 Flutter 3.44.4 / Dart 3.12.2、Go 1.25 或兼容工具链，以及 Visual Studio 2022 的 Desktop development with C++ 组件和 Windows SDK。
+> [!NOTE]
+> FlSteamLua 是独立社区项目，与 Valve / Steam 没有隶属关系。游戏购买、下载和安装由 Steam 处理；应用内功能会受游戏、账号和本机配置影响。
+
+<a id="quick-preview"></a>
+## 快速预览
+
+<p align="center">
+  <img src="site/assets/screenshots/library.png" alt="FlSteamLua 游戏库界面" width="960" />
+</p>
+
+## 主要功能
+
+- **游戏库**：查看 Lua 库与 Steam 游戏库，搜索、收藏、导入、整理并启动游戏。
+- **内容管理**：管理本地内容源与脚本；导入前可预览清单和文件变化。
+- **成就与存档**：查看和管理成就、统计值、存档备份与恢复，并连接常见远端存储。
+- **版本与文件工具**：查看客户端版本信息，使用文件转换、校验与常用游戏工具。
+- **局域网传输**：在同一网络的设备间传输已选择的游戏相关文件，支持校验和中断后继续。
+- **桌面体验**：中英文界面、明暗主题、键盘导航、托盘和任务状态展示。
+
+<a id="quick-start"></a>
+## 快速开始
+
+下载入口：[GitHub Releases](https://github.com/loydgik001/FlSteamLua/releases) · [Gitee Releases](https://gitee.com/LoyDgIk/FlSteamLua/releases)。Windows 安装包、ZIP 便携版、源码包和 SHA-256 校验文件会随版本发布到两个发行页。
+
+## 开发环境
+
+- Windows 10/11 x64
+- Flutter 3.44.4、Dart 3.12.2
+- Go 1.25
+- Visual Studio 2022 Desktop development with C++ 与 Windows SDK
 
 ```powershell
 flutter pub get
 flutter run -d windows
 ```
 
-
-
-应用数据保存在 `%LOCALAPPDATA%\FlSteamLua`。首次启动读取当前 Steam 安装、账户和游戏库，并显示快速开始引导；不迁移旧应用配置或历史记录。敏感缓存、会话和凭证使用当前 Windows 用户的 DPAPI 加密。
-
-成就和票据功能需要同目录下的 `steam_worker.exe`、`steam_bridge.dll`；局域网传输需要 `lan_transfer_engine.exe`，原生云存档同步使用 `cloud_sync_worker.exe`。发行脚本会构建并打包这些组件。开发时可先执行发行构建，或参照 `scripts/build-release.ps1` 的 Go、worker 与 native 构建命令。应用不调用原 WPF 程序，不需要 .NET 后台。
-
-## 检查与打包
+分析、测试与 Windows 打包：
 
 ```powershell
-flutter analyze
-flutter build windows --release
-$env:FLUTTER_QJS_NEXT_LIBRARY = (Resolve-Path 'build\windows\x64\runner\Release\flutter_qjs_next_plugin.dll').Path
+dart analyze --fatal-infos
 flutter test --no-pub --concurrency=1
+flutter build windows --release
+./scripts/build-release.ps1
 ```
 
-QuickJS 原生测试需要先构建 Windows 插件。全套测试串行运行，以免同时启动多个 Flutter 测试虚拟机占用过多内存。
+## 项目说明
 
-安装 Inno Setup 6 后执行：
+项目文档与更新记录： [功能说明](docs/FEATURES.md) · [架构概览](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)。
 
-```powershell
-.\scripts\build-release.ps1
-```
+<a id="community"></a>
+## 社区
 
-脚本执行分析、Release 构建、Flutter/Go 测试、Go 传输引擎、独立工作进程和原生桥构建，随后在 `dist` 生成 ZIP 解压版、安装包、对应源码压缩包和 SHA256 文件。安装包未进行代码签名。发布前应同时提供对应源码及许可文件。
+QQ 交流群：**745268752**。应用内也可从“设置 → 关于 FlSteamLua”查看反馈与支持入口。
 
-## 功能与边界
+友链：[linux.do](https://linux.do/) — 一个涵盖科技与生活领域的中文社区。
 
-功能入口和主要能力见 `docs/FEATURES.md`。隔离 HTTP、临时目录和组件测试不能替代真实 Steam 账号、游戏和云端验收。
+<a id="star-history"></a>
+## Star History
 
-- 离线 Lua 生成需要事先显式缓存应用的仓库元数据；生成步骤本身不联网。
-- 游戏进程以完整可执行文件路径匹配；不能读取的受保护进程不会猜测为运行。
-- Steamless 原解包器使用 CC BY-NC-ND 4.0，未移植或打包；通用补丁和 Goldberg 部署不等同于 SteamStub 脱壳。
+<a href="https://simrepo.dera.page/#loydgik001/FlSteamLua&amp;Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://simrepo.dera.page/svg?repos=loydgik001/FlSteamLua&amp;type=Date&amp;theme=dark">
+    <img src="https://simrepo.dera.page/svg?repos=loydgik001/FlSteamLua&amp;type=Date" alt="FlSteamLua 的 GitHub Star 增长趋势" width="560">
+  </picture>
+</a>
 
-## 开源许可与上游
+<a id="support-project"></a>
+## 支持项目
 
-FlSteamLua 使用 GPL-3.0。FlClash 界面组件及动效参考固定提交 `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`；功能依据本地 Fluent-Steam-Lua `aeec310a536506304bdd16420bbe1601595abad3` 和原工作区已有增强，以 Dart 重写。
+如果 FlSteamLua 对你有帮助，欢迎加入社区交流，或通过以下方式支持项目维护 ☕
 
-原项目目录保持独立。以后按功能差异移植上游更新，不直接合并 C# 文件。采用版本、组件映射和修改说明见 `docs/UPSTREAMS.md`；完整声明见 `THIRD-PARTY-NOTICES.md` 和 `assets/licenses`，应用内入口为“设置 → 关于 → 开源许可”。
+<p align="center">
+  <img src="assets/support/wechat.png" alt="微信支持二维码" width="138" />&nbsp;
+  <img src="assets/support/alipay.jpg" alt="支付宝支持二维码" width="138" />
+</p>
 
-## 友链
- - [linux.do](https://linux.do/)— 一个舒适的、涵盖所有科技和生活领域的中文社区。
+<a id="license"></a>
+## 许可证
+
+本项目基于 [GPL-3.0](LICENSE) 开源。上游来源及第三方许可见 [第三方声明](THIRD-PARTY-NOTICES.md)。
+
+## English
+
+FlSteamLua is an open-source Windows desktop companion for organizing a Steam game library and its related files, saves, achievements and tools. It supports Windows 10/11 x64. Steam handles game purchases, downloads and installation. Features depend on the game, account and local setup.
+
+Download links: [GitHub Releases](https://github.com/loydgik001/FlSteamLua/releases) · [Gitee Releases](https://gitee.com/LoyDgIk/FlSteamLua/releases). Windows installers, portable ZIPs, source archives and SHA-256 files are published on both release pages. Source and license notices are available in this repository.

@@ -893,7 +893,12 @@ class _PatchPageState extends State<_PatchPage> {
       controller: _scroll,
       child: ListView(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          top: 12,
+          bottom: 28,
+        ),
         children: [
           if (options.isNotEmpty)
             ui.generateSection(
@@ -1076,7 +1081,11 @@ class _PatchPageState extends State<_PatchPage> {
       controller: _scroll,
       child: ui.KeyedAnimatedList<({String key, Widget child})>(
         controller: _scroll,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+        padding: ui.CommonScrollBar.pageContentPadding(
+          context,
+          horizontal: 16,
+          bottom: 28,
+        ),
         items: rows,
         keyOf: (row) => row.key,
         itemBuilder: (_, row) => row.child,

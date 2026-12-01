@@ -248,7 +248,10 @@ void main() {
       await mount(tester);
       expect(find.byType(GridView), findsOneWidget);
       final grid = tester.widget<GridView>(find.byType(GridView));
-      expect((grid.padding! as EdgeInsets).top, ui.pageContentTopInset);
+      expect(
+        grid.padding!.resolve(TextDirection.ltr).top,
+        ui.pageContentTopInset,
+      );
       expect(gameCover(games.first.imageUrl), findsOneWidget);
       await tester.tap(find.byTooltip('List view'));
       await tester.pumpAndSettle();
@@ -276,7 +279,7 @@ void main() {
             )
             .first,
       );
-      expect((achievementList.padding! as EdgeInsets).top, 24);
+      expect(achievementList.padding!.resolve(TextDirection.ltr).top, 24);
       final save = tester.widget<ui.DashboardIconButton>(
         find.byKey(const ValueKey('achievement-save')),
       );
