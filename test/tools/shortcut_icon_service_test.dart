@@ -158,9 +158,12 @@ void main() {
         for (var i = 2; i < bytes.length; i += 2)
           data.getUint16(i, Endian.little),
       ]);
+      final canonicalSteamPath = await Directory(
+        steam.path,
+      ).resolveSymbolicLinks();
       expect(
         text,
-        '; custom\r\n[InternetShortcut]\r\nURL=steam://rungameid/440\r\nIconFile=${p.join(steam.path, 'steam', 'games', '$hash.ico')}\r\nIconIndex=0\r\nHotKey=0\r\n',
+        '; custom\r\n[InternetShortcut]\r\nURL=steam://rungameid/440\r\nIconFile=${p.join(canonicalSteamPath, 'steam', 'games', '$hash.ico')}\r\nIconIndex=0\r\nHotKey=0\r\n',
       );
       expect((await service.scan()).items.map((v) => v.path), [skipped.path]);
     },

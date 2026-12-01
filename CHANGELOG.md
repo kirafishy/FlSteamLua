@@ -3,6 +3,22 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.25] - 2026-12-02
+
+### 中文
+
+#### 修复
+
+- 修复 Windows 路径别名被误判为符号链接，导致云缓存重置和内核备份恢复失败的问题。
+- 增加路径别名与真实链接的回归覆盖，并修正快捷方式图标测试对规范路径的比较。
+
+### English
+
+#### Fixed
+
+- Fixed Windows path aliases being mistaken for symbolic links, which could block cloud cache resets and kernel backup recovery.
+- Added regression coverage for path aliases and real links, and corrected the shortcut icon test to compare canonical paths.
+
 ## [0.1.24] - 2026-12-02
 
 ### 中文

@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_paths.dart';
 import '../../core/directory_rename.dart';
 import '../../core/download_manager.dart';
+import '../../core/path_links.dart';
 import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';

@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
+import '../support/windows_test_paths.dart';
+
 void main() {
   late Directory temp, steam, dedicated;
   late SettingsStore settings;
@@ -34,9 +36,10 @@ void main() {
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('kernel-recovery-test-');
-    steam = await Directory(p.join(temp.path, 'Steam')).create();
-    dedicated = await Directory(p.join(temp.path, 'dedicated')).create();
-    paths = AppPaths(p.join(temp.path, 'app'));
+    final root = shortPathWhenAvailable(temp.path);
+    steam = await Directory(p.join(root, 'Steam')).create();
+    dedicated = await Directory(p.join(root, 'dedicated')).create();
+    paths = AppPaths(p.join(root, 'app'));
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('steamPath', steam.path);
@@ -63,6 +66,58 @@ void main() {
     expect(result.success, isTrue);
     return (await service.recoveryBackups()).single;
   }
+
+  test(
+    'Windows aliases permit backup discovery and recovery',
+    () async {
+      service.dispose();
+      settings.dispose();
+      steam = Directory(windowsPathAlias(steam.path));
+      dedicated = Directory(windowsPathAlias(dedicated.path));
+      paths = AppPaths(windowsPathAlias(paths.root));
+      settings = SettingsStore(paths);
+      await settings.set('steamPath', steam.path);
+      service = create();
+      await service.loadLocal();
+      final backup = await cleanResidual();
+
+      await service.restoreRecovery(await service.previewRecovery(backup));
+
+      expect(
+        await File(p.join(steam.path, 'midimap.dll')).readAsString(),
+        'original residual',
+      );
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test('a backup directory behind a link is rejected before writes', () async {
+    final target = await Directory(p.join(temp.path, 'backup-target')).create();
+    final linkedRoot = await Link(
+      p.join(temp.path, 'backup-link'),
+    ).create(target.path);
+    final installationRoot = p.join(linkedRoot.path, 'kernel-install-mode');
+    await write(
+      p.join(installationRoot, 'old', 'migration.json'),
+      jsonEncode({
+        'createdAt': DateTime.now().toIso8601String(),
+        'targetRoot': steam.path,
+        'items': ['midimap.dll'],
+      }),
+    );
+    paths.configureStorageLocations({'backups': linkedRoot.path});
+    service.dispose();
+    service = create();
+
+    await expectLater(
+      service.recoveryBackups(),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(
+      await File(p.join(installationRoot, 'old', 'migration.json')).exists(),
+      isTrue,
+    );
+  });
 
   test(
     'residual cleanup records recoverable target and supports undo after restarting service',

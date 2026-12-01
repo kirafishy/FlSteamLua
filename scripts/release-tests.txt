@@ -11,6 +11,7 @@ test/content_sources/content_registry_test.dart
 test/content_sources/content_resolver_test.dart
 test/core/app_changelog_test.dart
 test/core/core_test.dart
+test/core/path_links_test.dart
 test/desktop/folder_launcher_test.dart
 test/desktop/update_service_test.dart
 test/dlc_management/lua_dlc_service_test.dart

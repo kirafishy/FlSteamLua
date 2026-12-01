@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
+import '../support/windows_test_paths.dart';
+
 void main() {
   late Directory temp;
   late AppPaths paths;
@@ -42,17 +44,18 @@ void main() {
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('cloud-cache-reset-');
-    steam = p.join(temp.path, 'Steam 中文 space');
+    final root = shortPathWhenAvailable(temp.path);
+    steam = p.join(root, 'Steam 中文 space');
     core = steam;
-    repository = p.join(temp.path, 'Provider repository');
-    paths = AppPaths(p.join(temp.path, 'FlSteamLua'));
+    repository = p.join(root, 'Provider repository');
+    paths = AppPaths(p.join(root, 'FlSteamLua'));
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('steamPath', steam);
     await settings.set('language', 'en');
     running = false;
     config = await write(
-      p.join(temp.path, 'CloudRedirect config', 'config.json'),
+      p.join(root, 'CloudRedirect config', 'config.json'),
       jsonEncode({
         'provider': 'folder',
         'sync_path': repository,
@@ -171,6 +174,44 @@ void main() {
     }
     expect(await retained.readAsString(), 'dedicated pin config');
   });
+
+  test('Windows path aliases allow cache reset', () async {
+    final caches = await cacheFiles(steam);
+    final alias = windowsPathAlias(steam);
+    expect(alias, isNot(steam));
+    await settings.set('steamPath', alias);
+    core = alias;
+
+    await reset(await service.previewLocalCacheReset());
+
+    for (final file in caches) {
+      expect(await file.exists(), isFalse, reason: file.path);
+    }
+    expect(await config.exists(), isTrue);
+  }, skip: !Platform.isWindows);
+
+  test(
+    'a stored folder using another Windows alias blocks reset',
+    () async {
+      final caches = await cacheFiles(steam);
+      final alias = windowsPathAlias(steam);
+      await settings.set('steamPath', alias);
+      core = alias;
+      final plan = await service.previewLocalCacheReset();
+      await service.saveStorage(
+        name: 'Same folder through another alias',
+        kind: 'folder',
+        values: {'folder': p.join(steam, 'cloud_redirect', 'storage')},
+      );
+
+      await expectLater(reset(plan), throwsA(isA<FileSystemException>()));
+
+      for (final file in caches) {
+        expect(await file.exists(), isTrue, reason: file.path);
+      }
+    },
+    skip: !Platform.isWindows,
+  );
 
   test('running Steam rejects reset before changing any cache', () async {
     final caches = await cacheFiles(steam);

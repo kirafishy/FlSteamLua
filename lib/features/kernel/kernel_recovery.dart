@@ -362,10 +362,7 @@ extension KernelRecovery on KernelService {
         path,
       );
     }
-    if (!p.equals(
-      p.normalize(p.absolute(path)),
-      p.normalize(await Directory(path).resolveSymbolicLinks()),
-    )) {
+    if (await pathContainsLink(path)) {
       throw FileSystemException(
         localizationsFor(settings.language).kernelRecoveryInvalidBackup,
         path,

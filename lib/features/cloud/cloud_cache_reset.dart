@@ -47,10 +47,13 @@ extension CloudCacheReset on CloudService {
     }
     final directories = plan.directories;
     for (final directory in directories) {
-      if (!p.equals(await _resolveSavePath(directory), directory)) {
+      if (await pathContainsLink(directory)) {
         throw FileSystemException(_l10n.cloudCacheResetLinkedPath, directory);
       }
     }
+    final resolvedDirectories = [
+      for (final directory in directories) await _resolveSavePath(directory),
+    ];
     await loadProfiles();
     final config = await _readConfig();
     final folders = {
@@ -64,7 +67,7 @@ extension CloudCacheReset on CloudService {
         throw FormatException(_l10n.cloudFolderAbsolute);
       }
       final resolved = await _resolveSavePath(folder);
-      if (directories.any(
+      if (resolvedDirectories.any(
         (directory) =>
             p.equals(directory, resolved) ||
             p.isWithin(directory, resolved) ||
