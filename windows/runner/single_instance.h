@@ -2,6 +2,7 @@
 #define RUNNER_SINGLE_INSTANCE_H_
 
 #include <windows.h>
+#include <cstdint>
 
 inline constexpr wchar_t kInstanceProperty[] = L"FlSteamLua.MainWindow";
 inline constexpr wchar_t kInstanceMutex[] = L"Local\\FlSteamLua.Application";
@@ -20,20 +21,18 @@ inline BOOL CALLBACK FindInstanceWindow(HWND window, LPARAM result) {
   return TRUE;
 }
 
-inline void ActivateExistingInstance() {
+inline bool ActivateExistingInstance(uint32_t app_id) {
   HWND existing = nullptr;
   // The first process may still be constructing its native window.
   for (int attempt = 0; attempt < 30 && existing == nullptr; ++attempt) {
     EnumWindows(FindInstanceWindow, reinterpret_cast<LPARAM>(&existing));
     if (existing == nullptr) Sleep(100);
   }
-  if (existing == nullptr) return;
+  if (existing == nullptr) return false;
   DWORD process_id = 0;
   GetWindowThreadProcessId(existing, &process_id);
   AllowSetForegroundWindow(process_id);
-  DWORD_PTR ignored = 0;
-  SendMessageTimeoutW(existing, InstanceActivationMessage(), 0, 0,
-                      SMTO_ABORTIFHUNG, 2000, &ignored);
+  return PostMessageW(existing, InstanceActivationMessage(), app_id, 0) != 0;
 }
 
 class InstanceMutex {

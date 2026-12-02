@@ -56,7 +56,7 @@ function Assert-Failure {
 }
 
 try {
-    New-Item -ItemType Directory -Path $checkout,(Join-Path $checkout 'scripts'),(Join-Path $checkout 'lib/core'),(Join-Path $checkout 'third_party/editor/lib'),(Join-Path $checkout 'dist') | Out-Null
+    New-Item -ItemType Directory -Path $checkout,(Join-Path $checkout 'scripts'),(Join-Path $checkout 'lib/core'),(Join-Path $checkout 'extensions/steam-store'),(Join-Path $checkout 'third_party/editor/lib'),(Join-Path $checkout 'dist') | Out-Null
     foreach ($name in @('release-gitee.ps1', 'tag-release.ps1', 'get-release-notes.ps1', 'gitee-auth.ps1')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination (Join-Path $checkout 'scripts')
     }
@@ -70,6 +70,7 @@ Add-Content -LiteralPath 'dist/published.log' -Value $Tag
     [IO.File]::WriteAllText((Join-Path $checkout 'pubspec.yaml'), "version: 1.2.3+4`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'lib/core/app_release.dart'), "const appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.2.3');`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'CHANGELOG.md'), "## [1.2.3] - 2026-11-10`n`n- 测试发布`n")
+    [IO.File]::WriteAllText((Join-Path $checkout 'extensions/steam-store/manifest.json'), "{`"manifest_version`":3}`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'third_party/editor/lib/editor.dart'), "const editorVersion = 'fixture';`n")
     Invoke-FixtureGit init --bare $bare | Out-Null
     Push-Location -LiteralPath $checkout

@@ -186,11 +186,9 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
             .where((v) => v.path.toLowerCase().contains(_query))
             .toList();
         return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            16,
+          padding: const EdgeInsets.only(
+            top: ui.SideSheetScaffold.headerHeight + 16,
+            bottom: 16,
           ),
           child: ui.NullStatusSwitcher(
             isLoading: snapshot.connectionState == ConnectionState.waiting,
@@ -204,7 +202,7 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
             child: ui.CommonScrollBar(
               controller: null,
               child: ListView.builder(
-                padding: EdgeInsets.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: files.length,
                 itemBuilder: (_, i) => ui.DecorationListItem(
                   title: SelectableText(files[i].path),

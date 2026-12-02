@@ -42,11 +42,9 @@ class _CloudSaveDiagnosticsSheetState extends State<CloudSaveDiagnosticsSheet> {
     body: FutureBuilder<Map<String, String>>(
       future: _metadata,
       builder: (context, snapshot) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          24,
+        padding: const EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 24,
         ),
         child: ui.NullStatusSwitcher(
           isLoading: snapshot.connectionState == ConnectionState.waiting,
@@ -58,6 +56,7 @@ class _CloudSaveDiagnosticsSheetState extends State<CloudSaveDiagnosticsSheet> {
             description: snapshot.hasError ? '${snapshot.error}' : null,
           ),
           child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               ui.generateSection(
                 items: [

@@ -129,12 +129,12 @@ outside the filter. A game-group checkbox selects its displayed files together.
 
 Per-game cleanup matches exactly `st/<AppID>/`; game 12 does not match
 `st/123/`. Full cleanup includes all files enumerated for AppID 760, including
-screenshots and legacy names. The list reflects Steam's known inventory and does
-not establish a complete server inventory.
+screenshots and legacy names. The page reads the server inventory and the
+account's 64-bit shared quota directly.
 
-A delete marked **accepted** means the native `FileDelete` call returned true.
-Individual failures remain visible and can be selected again. Acceptance does
-not confirm permanent server deletion.
+A successful deletion requires a server response and a fresh inventory confirming
+that the file is absent. Individual failures remain visible and can be selected
+again. Every deletion carries the account that supplied the displayed inventory.
 
 ## 760 achievement and playtime storage
 
@@ -149,14 +149,12 @@ unlocks and per-device playtime contributions before publishing the account
 blob. Retrying the same device snapshot does not add its minutes again. This
 does not publish statistics to each game's official Steam statistics service.
 
-FlSteamLua records the actual Steam directory and its bundled helper's absolute
-path as `steam_path` and `steam760_helper_path` in the plugin configuration.
-The DLL invokes the helper from background work; the helper binds to AppID 760
-and checks the signed-in account before metadata I/O. Binary transfers use
-dedicated temporary files, so an account blob can exceed the JSON request size
-limit (up to 64 MiB per file). Uploads check the native write result and read
-back the complete bytes. Steam performs the subsequent server synchronization;
-a local readback is not cross-machine delivery verification.
+FlSteamLua records the actual Steam directory as `steam_path` in the plugin
+configuration. CloudRedirect owns its Steam connection and transfers within the
+DLL. Uploads request a server URL, transfer the bytes, and check the server's
+commit result. Metadata writes also download the server copy and compare its
+contents. Each operation checks the signed-in account. The bundled helper serves
+the manual 760 management page independently of core synchronization.
 
 Steam must be running, signed in, and Cloud enabled for account and AppID 760.
 Saving switches applies after Steam restarts. The cloud statistics browser uses

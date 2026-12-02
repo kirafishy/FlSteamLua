@@ -24,30 +24,34 @@ const _bottomInsetGap = 8.0;
 const _scrubBandWidth = 48.0;
 const _scrubRates = [1.0, 0.5, 0.25, 0.125];
 
-/// Overrides the desktop scrollbar geometry for a small, attached surface.
-/// Full pages keep the wider lane below; menus use the tighter FlClash lane.
+/// Desktop scrollbar geometry for menus, sheets and dialogs.
 class ScrollbarMetricsScope extends InheritedWidget {
   const ScrollbarMetricsScope({
     super.key,
     required this.crossAxisMargin,
-    required this.contentGap,
+    required double contentGap,
     required super.child,
-  });
+  }) : _desktopGutter = crossAxisMargin + _activeThickness + contentGap;
+
+  /// Sheets and dialogs already inset their content. The thumb fits within
+  /// that inset using FlClash's 2 px track margin.
+  const ScrollbarMetricsScope.sheet({super.key, required super.child})
+    : crossAxisMargin = 2,
+      _desktopGutter = 0;
 
   final double crossAxisMargin;
-  final double contentGap;
+  final double _desktopGutter;
 
   static ScrollbarMetricsScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ScrollbarMetricsScope>();
 
-  double gutterFor(TargetPlatform platform) => isTouchPlatform(platform)
-      ? 0
-      : crossAxisMargin + _activeThickness + contentGap;
+  double gutterFor(TargetPlatform platform) =>
+      isTouchPlatform(platform) ? 0 : _desktopGutter;
 
   @override
   bool updateShouldNotify(ScrollbarMetricsScope oldWidget) =>
       crossAxisMargin != oldWidget.crossAxisMargin ||
-      contentGap != oldWidget.contentGap;
+      _desktopGutter != oldWidget._desktopGutter;
 }
 
 class CommonScrollBar extends StatelessWidget {

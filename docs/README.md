@@ -15,6 +15,7 @@ logs are kept outside the repository and are not linked here.
 - [LAN transfer](LAN_TRANSFER.md)
 - [Network and download sources](NETWORK_PREFERENCES.md)
 - [Public website content sources](public_content_sources.md)
+- [Steam 商店导入按钮](STEAM_STORE_EXTENSION.md)
 - [WebDAV transport](WEBDAV_TRANSPORT.md)
 
 ## Development and release

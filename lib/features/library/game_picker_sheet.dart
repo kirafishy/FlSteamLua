@@ -59,11 +59,9 @@ class _GamePickerState extends State<_GamePicker> {
       title: widget.title ?? context.l10n.chooseAGame,
       searchState: _search,
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          24,
+        padding: const EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 24,
         ),
         child: ui.NullStatusSwitcher(
           isEmpty: games.isEmpty,
@@ -80,7 +78,7 @@ class _GamePickerState extends State<_GamePicker> {
             controller: _scroll,
             child: ListView.builder(
               controller: _scroll,
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: games.length,
               itemBuilder: (_, index) {
                 final game = games[index];

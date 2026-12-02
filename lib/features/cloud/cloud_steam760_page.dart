@@ -154,7 +154,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
         ui.showAppFeedback(context, context.l10n.operationCancelled);
       }
     } on _PartialDeletion {
-      // Individual native rejections remain visible in the result list.
+      // Individual cloud deletion failures remain visible in the result list.
     } catch (error) {
       if (mounted && !_leaving) setState(() => _error = '$error');
     } finally {
@@ -297,6 +297,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     required List<(String, String)> details,
     bool all = false,
   }) async {
+    final accountId = int.parse(_accountId!);
     if (_busy ||
         !await confirmCloudOperation(
           context,
@@ -311,19 +312,39 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
       return;
     }
     await _run(title, (task) async {
-      final result = await service.runSteam760(request, context: task);
+      final result = await service.runSteam760({
+        ...request,
+        'account_id': accountId,
+      }, context: task);
       task.checkCancelled();
       if (!mounted) return;
       final accepted = result['accepted'] as int? ?? 0;
       final failed = result['failed'] as int? ?? 0;
+      final outcomes = result['results'] as List? ?? const [];
+      final deleted = {
+        for (final item in outcomes)
+          if (item['accepted'] == true) item['name'] as String,
+      };
+      final deletedBytes = _files
+          .where((file) => deleted.contains(file.name))
+          .fold<int>(0, (sum, file) => sum + file.size);
+      final quota = _quota!;
       final summary = context.l10n.cloud760DeleteResult(accepted, failed);
       task.log(summary);
       setState(() {
         _deletion = result;
+        _files.removeWhere((file) => deleted.contains(file.name));
+        _quota = {
+          ...quota,
+          'available_bytes': ((quota['available_bytes'] as int) + deletedBytes)
+              .clamp(0, quota['total_bytes'] as int),
+        };
+        _checkedAt = DateTime.now();
+        _expanded.retainAll(_files.map((file) => file.gameAppId));
         _selected
           ..clear()
           ..addAll([
-            for (final item in result['results'] as List? ?? const [])
+            for (final item in outcomes)
               if (item['accepted'] != true) item['name'] as String,
           ]);
       });

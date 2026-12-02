@@ -1,0 +1,6 @@
+{
+  "extensionName": { "message": "FlSteamLua 商店按钮" },
+  "extensionDescription": { "message": "从 Steam 商店打开当前游戏的 FlSteamLua 导入预览。" },
+  "addToFlSteamLua": { "message": "添加到 FlSteamLua" },
+  "nativeHostUnavailable": { "message": "无法启动 FlSteamLua，请检查扩展和本机消息宿主安装。" }
+}

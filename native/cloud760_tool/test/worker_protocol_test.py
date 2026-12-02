@@ -57,7 +57,7 @@ def main() -> None:
                 # Exiting the probe releases a DLL even if it pins itself.
                 shutil.copyfile(source, dll)
 
-            request = '{"operation":"delete","files":["st/12/存档 1.sav"]}'
+            request = '{"operation":"delete","account_id":123,"files":["st/12/存档 1.sav"]}'
             request_file.write_text(request, encoding="utf-8")
             env = dict(os.environ, FL_CLOUD760_RELEASE_TRACE=str(release_trace))
             dll = plugin / Path(complete).name

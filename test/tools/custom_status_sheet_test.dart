@@ -129,7 +129,7 @@ void main() {
       expect(find.text('actual-fixture-account'), findsOneWidget);
       expect(service.connects, 1);
       expect(service.sends, 0);
-      await tester.tap(find.text('Start status'));
+      await tester.tap(find.text('Go online and show status'));
       await tester.pumpAndSettle();
       expect(service.active!.appId, 0);
       expect(service.active!.text, 'Fixture game text');

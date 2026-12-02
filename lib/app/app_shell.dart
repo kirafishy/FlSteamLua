@@ -44,6 +44,17 @@ import 'task_panel.dart';
 import 'widgets.dart';
 import '../ui/localization.dart';
 
+enum _ShellTab {
+  dashboard,
+  library,
+  store,
+  achievements,
+  cloud,
+  tools,
+  settings,
+  contentSources,
+}
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.services});
   final AppServices services;
@@ -52,9 +63,16 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  final _navigators = List.generate(8, (_) => GlobalKey<NavigatorState>());
-  final _pages = PageController();
-  final _activePage = ValueNotifier<int>(0);
+  static const _storeActivation = OptionalMethodChannel(
+    'flsteamlua/store_activation',
+  );
+  Future<void> _storeRequests = Future.value();
+  final _navigators = List.generate(
+    _ShellTab.values.length,
+    (_) => GlobalKey<NavigatorState>(),
+  );
+  late final PageController _pages;
+  late final ValueNotifier<int> _activePage;
   final _libraryRequests = ValueNotifier<int>(0);
   late final _pageNavigators = List.generate(
     _navigators.length,
@@ -72,7 +90,8 @@ class _AppShellState extends State<AppShell> {
       ),
     ),
   );
-  int _index = 0;
+  late int _index;
+  late bool _rememberLastTab;
   int _navigationDirection = 1;
   int _navigationNonce = 0;
   int _libraryTab = 0;
@@ -86,6 +105,13 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    _rememberLastTab = services.settings.rememberLastTab;
+    final initial = _rememberLastTab
+        ? _ShellTab.values.asNameMap()[services.settings.lastTab]
+        : null;
+    _index = (initial ?? _ShellTab.dashboard).index;
+    _pages = PageController(initialPage: _index);
+    _activePage = ValueNotifier(_index)..addListener(_saveActiveTab);
     _sidebarExpanded = services.settings.sidebarExpanded;
     _sidebarPersisted = _sidebarExpanded;
     services.settings.addListener(_settingsChanged);
@@ -96,7 +122,36 @@ class _AppShellState extends State<AppShell> {
       if (!mounted) return;
       _showStartupErrors();
       _updateStateChanged();
+      if (Platform.isWindows) {
+        _storeActivation.setMethodCallHandler((call) async {
+          if (call.method == 'pending') _handleStoreRequests();
+        });
+        _handleStoreRequests();
+      }
     });
+  }
+
+  void _handleStoreRequests() {
+    // Keep later clicks queued while the user is working through a preview.
+    _storeRequests = _storeRequests
+        .then((_) async {
+          while (mounted) {
+            final id = await _storeActivation.invokeMethod<int>('takePending');
+            if (id == null || !mounted) return;
+            final game = GameEntry(
+              appId: id,
+              name: context.l10n.appIdFallback('$id'),
+            );
+            await _addStoreGame(
+              game,
+              resolveStoreDetails: false,
+              useRootNavigator: true,
+            );
+          }
+        })
+        .catchError((Object error) {
+          if (mounted) ui.showAppError(context, error);
+        });
   }
 
   void _showStartupErrors() {
@@ -119,10 +174,24 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _settingsChanged() {
+    final remember = services.settings.rememberLastTab;
+    if (remember != _rememberLastTab) {
+      _rememberLastTab = remember;
+      if (remember) _saveActiveTab();
+    }
     final persisted = services.settings.sidebarExpanded;
     if (persisted == _sidebarPersisted) return;
     _sidebarPersisted = persisted;
     if (mounted) setState(() => _sidebarExpanded = persisted);
+  }
+
+  void _saveActiveTab() {
+    if (_rememberLastTab) {
+      final tab = _ShellTab.values[_activePage.value];
+      unawaited(
+        showAction(context, () => services.settings.saveLastTab(tab.name)),
+      );
+    }
   }
 
   void _lanTransferChanged() {
@@ -219,6 +288,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    if (Platform.isWindows) _storeActivation.setMethodCallHandler(null);
     services.settings.removeListener(_settingsChanged);
     services.lanTransfer.removeListener(_lanTransferChanged);
     services.preferences.removeListener(_updateStateChanged);
@@ -250,13 +320,16 @@ class _AppShellState extends State<AppShell> {
     _pages.jumpToPage(1);
   });
 
-  Future<void> _push(Widget page) async =>
-      _navigators[_index].currentState!.push(
-        ui.buildAppPageRoute(
-          builder: (_) => page,
-          reduceMotion: MediaQuery.disableAnimationsOf(context),
-        ),
-      );
+  Future<void> _push(Widget page, {bool useRootNavigator = false}) async =>
+      (useRootNavigator
+              ? Navigator.of(context, rootNavigator: true)
+              : _navigators[_index].currentState!)
+          .push(
+            ui.buildAppPageRoute(
+              builder: (_) => page,
+              reduceMotion: MediaQuery.disableAnimationsOf(context),
+            ),
+          );
 
   Widget _secondary(String title, Widget page) => Scaffold(body: page);
 
@@ -631,6 +704,7 @@ class _AppShellState extends State<AppShell> {
     GameEntry game, {
     String? initialLuaSourceId,
     bool resolveStoreDetails = true,
+    bool useRootNavigator = false,
   }) async {
     if (resolveStoreDetails) {
       late final StoreGameDetails resolvedDetails;
@@ -648,12 +722,19 @@ class _AppShellState extends State<AppShell> {
           return;
         }
         ui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
-        await _push(_detail(parent.toGameEntry()));
+        await _push(
+          _detail(parent.toGameEntry()),
+          useRootNavigator: useRootNavigator,
+        );
         return;
       }
+      game = resolvedDetails.toGameEntry();
     }
     if (services.settings.steamPath.isEmpty) {
-      await _steamFiles();
+      await _push(
+        SteamFilesPage(services: services),
+        useRootNavigator: useRootNavigator,
+      );
       if (!mounted || services.settings.steamPath.isEmpty) return;
     }
     if (!mounted) return;
@@ -684,8 +765,8 @@ class _AppShellState extends State<AppShell> {
     await _addStoreGame(selection.game, resolveStoreDetails: false);
   }
 
-  Widget _page(int index) => switch (index) {
-    0 => DashboardPage(
+  Widget _page(int index) => switch (_ShellTab.values[index]) {
+    _ShellTab.dashboard => DashboardPage(
       services: services,
       onNavigate: _select,
       detailBuilder: _detail,
@@ -694,7 +775,7 @@ class _AppShellState extends State<AppShell> {
       onLibraryTab: _openLibrary,
       onShowTasks: _showTasks,
     ),
-    1 => LibraryPage(
+    _ShellTab.library => LibraryPage(
       services: services,
       detailBuilder: _detail,
       onSettings: _steamFiles,
@@ -702,7 +783,7 @@ class _AppShellState extends State<AppShell> {
       initialTab: _libraryTab,
       tabRequest: _libraryTabRequest,
     ),
-    2 => StorePage(
+    _ShellTab.store => StorePage(
       service: services.store,
       language: services.settings.language,
       onOpenGame: (game) => _navigators[2].currentState?.push(
@@ -711,7 +792,7 @@ class _AppShellState extends State<AppShell> {
       onAddGame: _addStoreGame,
       onDirectEntry: _directContentEntry,
     ),
-    3 => AchievementsPage(
+    _ShellTab.achievements => AchievementsPage(
       service: services.achievements,
       library: services.library,
       steamRunningReader: services.library.isSteamRunning,
@@ -720,14 +801,14 @@ class _AppShellState extends State<AppShell> {
       settings: services.settings,
       language: services.settings.language,
     ),
-    4 => CloudPage(
+    _ShellTab.cloud => CloudPage(
       service: services.cloud,
       library: services.library,
       games: services.library.games,
       tasks: services.tasks,
       steamProcess: services.library.processActions,
     ),
-    5 => ToolsPage(
+    _ShellTab.tools => ToolsPage(
       appPaths: services.paths,
       settings: services.settings,
       tasks: services.tasks,
@@ -741,8 +822,8 @@ class _AppShellState extends State<AppShell> {
       logs: services.logs,
       onGameChanged: () => services.library.scan(),
     ),
-    6 => SettingsPage(services: services, onOpenPage: _push),
-    _ => ContentSourcesPage(
+    _ShellTab.settings => SettingsPage(services: services, onOpenPage: _push),
+    _ShellTab.contentSources => ContentSourcesPage(
       registry: services.contentSources,
       tasks: services.tasks,
       onImportLocal: () => importLibraryFiles(context, services),

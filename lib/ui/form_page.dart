@@ -146,62 +146,38 @@ class _FormHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        children: [
-          if (onBack != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-              child: IconButton(
-                tooltip: context.l10n.back,
-                onPressed: onBack,
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(_headerActionSize),
-                  fixedSize: const Size.square(_headerActionSize),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  backgroundColor: context.raisedSurfaceLevel.colorOf(
-                    context.colorScheme,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: NavigationToolbar(
+        leading: onBack == null
+            ? null
+            : Center(
+                widthFactor: 1,
+                child: _FormActionButton(
+                  action: FormPageAction(
+                    glyph: AppGlyphs.chevronBack,
+                    tooltip: context.l10n.back,
+                    onPressed: onBack,
                   ),
-                  foregroundColor: context.colorScheme.onSurfaceVariant,
-                  shape: AppShape.circle,
-                ),
-                icon: const GlyphIcon(AppGlyphs.chevronBack, size: 20),
-              ),
-            )
-          else if (actions.isNotEmpty)
-            const SizedBox(width: _headerActionSize + 16)
-          else
-            const SizedBox(width: 12),
-          Expanded(
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 56),
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyle.headline.of(context),
                 ),
               ),
-            ),
-          ),
-          if (actions.isNotEmpty)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final action in actions)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 4),
-                    child: _FormActionButton(action: action),
-                  ),
-              ],
-            )
-          else if (onBack != null || actions.isNotEmpty)
-            const SizedBox(width: _headerActionSize + 16)
-          else
-            const SizedBox(width: 12),
-        ],
+        middle: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: AppTextStyle.headline.of(context),
+        ),
+        trailing: actions.isEmpty
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  for (final action in actions)
+                    _FormActionButton(action: action),
+                ],
+              ),
+        middleSpacing: 8,
       ),
     );
   }

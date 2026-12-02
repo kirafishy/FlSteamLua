@@ -49,7 +49,6 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _cloudLoaded = false;
   bool _cloudBusy = false;
   var _editingPanels = false;
-  final _hiddenPanels = <String>{};
   final _scrollController = ScrollController();
 
   @override
@@ -112,16 +111,6 @@ class _DashboardPageState extends State<DashboardPage> {
 
   void _togglePanelEditing() {
     setState(() => _editingPanels = !_editingPanels);
-  }
-
-  void _setPanelVisible(String id, bool visible) {
-    setState(() {
-      if (visible) {
-        _hiddenPanels.remove(id);
-      } else {
-        _hiddenPanels.add(id);
-      }
-    });
   }
 
   Future<void> _refreshLibrary() => showAction(
@@ -281,11 +270,14 @@ class _DashboardPageState extends State<DashboardPage> {
                     !_cloudBusy &&
                     services.cloud.status.pluginInstalled,
                 editingPanels: _editingPanels,
-                hiddenPanels: _hiddenPanels,
+                hiddenPanels: services.settings.hiddenDashboardPanels,
                 onLibrary: _library,
                 onFeature: _feature,
                 onSettings: widget.onSettings,
-                onSetPanelVisible: _setPanelVisible,
+                onTogglePanel: (id) => showAction(
+                  context,
+                  () => services.settings.toggleDashboardPanel(id),
+                ),
                 onTasks: _tasks,
                 onGameAction: _gameAction,
                 onUpdateSources: _updateSources,
@@ -570,7 +562,7 @@ class _DashboardContent {
     required this.onLibrary,
     required this.onFeature,
     required this.onSettings,
-    required this.onSetPanelVisible,
+    required this.onTogglePanel,
     required this.onTasks,
     required this.onGameAction,
     required this.onUpdateSources,
@@ -600,7 +592,7 @@ class _DashboardContent {
   final void Function(int) onLibrary;
   final void Function(String) onFeature;
   final VoidCallback onSettings;
-  final void Function(String, bool) onSetPanelVisible;
+  final ValueChanged<String> onTogglePanel;
   final VoidCallback onTasks;
   final Future<void> Function(GameEntry) onGameAction;
   final Future<void> Function() onUpdateSources;
@@ -847,7 +839,7 @@ class _DashboardContent {
                       tooltip: hidden
                           ? context.l10n.showPanel
                           : context.l10n.hidePanel,
-                      onPressed: () => onSetPanelVisible(id, hidden),
+                      onPressed: () => onTogglePanel(id),
                     ),
                   ),
                 ),

@@ -181,12 +181,7 @@ extension CloudProfileOperations on CloudService {
       final init = File(p.join(configDirectory, 'host-provider.json'));
       await atomicWrite(
         init,
-        utf8.encode(
-          jsonEncode({
-            'steam_path': settings.steamPath,
-            'steam760_helper_path': _worker.helper,
-          }),
-        ),
+        utf8.encode(jsonEncode({'steam_path': settings.steamPath})),
       );
       return NativeProviderRemoteStore(
         provider: kind,

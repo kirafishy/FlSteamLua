@@ -51,6 +51,10 @@ set_target_properties(cloud760_tool PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:${BINARY_NAME}>")
 add_dependencies(${BINARY_NAME} cloud760_tool)
 
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../native/store_native_host"
+  "${CMAKE_CURRENT_BINARY_DIR}/store_native_host")
+add_dependencies(${BINARY_NAME} flsteamlua_native_host)
+
 add_executable(dedicated_steam_launcher WIN32
   "dedicated_steam_launcher.cpp"
   "dedicated_steam_launcher.rc"

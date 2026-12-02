@@ -342,6 +342,7 @@ class AppServices extends ChangeNotifier {
     await steam.stopCustomStatus();
     await achievements.close();
     logs.stop();
+    await settings.flush();
     await applicationLog.flush();
   }
 

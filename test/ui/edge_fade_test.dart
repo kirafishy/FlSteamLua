@@ -39,9 +39,15 @@ void main() {
           image.dispose();
         }
       });
-      int alphaAt(int y) => pixels!.getUint8((y * 80 + 40) * 4 + 3);
+      int alphaAt(int y, {int x = 40}) =>
+          pixels!.getUint8((y * 80 + x) * 4 + 3);
 
       expect(alphaAt(60), 255, reason: 'The viewport center remains opaque.');
+      if (side == FadeEdgeSide.right) {
+        expect(alphaAt(60, x: 0), 255);
+        expect(alphaAt(60, x: 67), inInclusiveRange(100, 155));
+        expect(alphaAt(60, x: 79), lessThan(20));
+      }
       if (side == FadeEdgeSide.top || side == FadeEdgeSide.both) {
         expect(alphaAt(0), lessThan(20));
         expect(alphaAt(12), inInclusiveRange(100, 155));

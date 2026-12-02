@@ -592,9 +592,36 @@ void main() {
     });
   }
 
-  testWidgets('hidden panels close their group gap and can be restored', (
+  testWidgets('panel visibility and group layout survive a restart', (
     tester,
   ) async {
+    Future<void> toggleLibrary() async {
+      await tester.runAsync(() async {
+        final saved = Completer<void>();
+        services.settings.addListener(saved.complete);
+        try {
+          await tester.tap(
+            find.byKey(const ValueKey('dashboard-panel-toggle-library')),
+          );
+          await saved.future.timeout(const Duration(seconds: 3));
+        } finally {
+          services.settings.removeListener(saved.complete);
+        }
+      });
+    }
+
+    Future<void> restartDashboard() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await services.shutdown();
+        services.dispose();
+        services = _Services(AppPaths(temp.path));
+        await services.settings.load();
+      });
+      await mount(tester);
+      await tester.pumpAndSettle();
+    }
+
     await mount(tester);
     final status = find.byKey(const ValueKey('dashboard-status'));
     final sources = find.byKey(const ValueKey('dashboard-content-sources'));
@@ -610,9 +637,7 @@ void main() {
     );
     expect(find.byTooltip('Done'), findsOneWidget);
 
-    await tester.tap(
-      find.byKey(const ValueKey('dashboard-panel-toggle-library')),
-    );
+    await toggleLibrary();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
@@ -627,14 +652,18 @@ void main() {
       tester.getRect(status).top,
       closeTo(tester.getRect(sources).top, .1),
     );
+    await restartDashboard();
+    expect(
+      find.byKey(const ValueKey('dashboard-library-overview')),
+      findsNothing,
+    );
     await tester.tap(find.byTooltip('Customize dashboard'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('dashboard-panel-toggle-library')),
-    );
+    await toggleLibrary();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.byTooltip('Done'));
     await tester.pumpAndSettle();
+    await restartDashboard();
     expect(
       find.byKey(const ValueKey('dashboard-library-overview')),
       findsOneWidget,

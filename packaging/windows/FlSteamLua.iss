@@ -17,6 +17,7 @@ DefaultDirName={localappdata}\Programs\FlSteamLua
 DefaultGroupName=FlSteamLua
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+ChangesAssociations=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
@@ -39,6 +40,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\flsteamlua"; ValueType: string; ValueData: "URL:FlSteamLua"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\flsteamlua"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\flsteamlua\shell\open\command"; ValueType: string; ValueData: """{app}\fl_steam_lua.exe"" ""%1"""
 
 [Icons]
 Name: "{group}\FlSteamLua"; Filename: "{app}\fl_steam_lua.exe"

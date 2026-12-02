@@ -114,7 +114,7 @@ std::string ExecuteFile(Storage& storage, const Request& request) {
         }
         result.objVal["size"] = Json::Number(static_cast<double>(bytes.size()));
         return finish();
-    } catch (const std::exception&) {
+    } catch (const std::filesystem::filesystem_error&) {
         return finish("payload_io_failed");
     }
 }
@@ -195,7 +195,7 @@ std::string ExecuteStorage(Storage& storage, const Request& request) {
         }
         result.objVal["size"] = Json::Number(static_cast<double>(bytes.size()));
         return finish();
-    } catch (const std::exception&) {
+    } catch (const std::filesystem::filesystem_error&) {
         return finish("payload_io_failed");
     }
 }

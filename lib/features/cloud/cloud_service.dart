@@ -211,7 +211,7 @@ class CloudService extends ChangeNotifier {
     final config = await _readConfig();
     config.addAll(values);
     config['steam_path'] = settings.steamPath;
-    config['steam760_helper_path'] = _worker.helper;
+    config.remove('steam760_helper_path');
     config['flsteamlua_changed_at'] = DateTime.now().toUtc().toIso8601String();
     final running = await _processReader();
     config['flsteamlua_changed_pid'] = running

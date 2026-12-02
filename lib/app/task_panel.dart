@@ -33,11 +33,9 @@ class TaskPanel extends StatelessWidget {
         ),
       ],
       body: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
         ),
         child: ui.NullStatusSwitcher(
           isEmpty: tasks.tasks.isEmpty,
@@ -47,7 +45,7 @@ class TaskPanel extends StatelessWidget {
             illustration: ui.NullStatusIllustration.data,
           ),
           child: ListView.separated(
-            padding: EdgeInsets.zero,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: tasks.tasks.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {

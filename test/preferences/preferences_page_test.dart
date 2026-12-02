@@ -147,6 +147,8 @@ void main() {
       );
       await changeSwitch(tester, 'auto-key-cache-update', true);
       await changeSwitch(tester, 'startup-switch', true);
+      expect(settings.rememberLastTab, isFalse);
+      await changeSwitch(tester, 'remember-last-tab', true);
       final loaded = SettingsStore(paths);
       await tester.runAsync(loaded.load);
       expect(loaded.get<bool>('autoLibraryRefresh', true), isFalse);
@@ -154,6 +156,7 @@ void main() {
       expect(loaded.get<bool>('autoCheckKernelUpdate', true), isFalse);
       expect(loaded.get<bool>('autoCheckCloudPluginUpdate', true), isFalse);
       expect(loaded.get<bool>('autoUpdateKeyCache', false), isTrue);
+      expect(loaded.rememberLastTab, isTrue);
       loaded.dispose();
       expect(controller.startupEnabled, isTrue);
       expect(

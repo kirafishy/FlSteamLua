@@ -78,10 +78,40 @@ install(TARGETS cloud_sync_worker RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 install(TARGETS cloud760_tool RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
+install(TARGETS flsteamlua_native_host RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native/cloud760_tool/LICENSE"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/data/licenses/cloud760_tool"
   COMPONENT Runtime)
 install(TARGETS dedicated_steam_launcher RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+  COMPONENT Runtime)
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../extensions/steam-store"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/extensions"
+  COMPONENT Runtime)
+set(STORE_EXTENSION_BUILD "${CMAKE_CURRENT_BINARY_DIR}/store-extension")
+get_directory_property(STORE_FLUTTER_ROOT
+  DIRECTORY "${FLUTTER_MANAGED_DIR}" DEFINITION FLUTTER_ROOT)
+file(GLOB_RECURSE STORE_EXTENSION_SOURCES CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/../extensions/steam-store/*")
+add_custom_command(
+  OUTPUT "${STORE_EXTENSION_BUILD}/steam-store.crx"
+    "${STORE_EXTENSION_BUILD}/steam-store.json"
+  COMMAND "${STORE_FLUTTER_ROOT}/bin/dart.bat"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/build_store_extension.dart"
+    "${STORE_EXTENSION_BUILD}"
+  DEPENDS ${STORE_EXTENSION_SOURCES}
+    "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/build_store_extension.dart"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/.."
+  VERBATIM)
+add_custom_target(store_extension_package ALL DEPENDS
+  "${STORE_EXTENSION_BUILD}/steam-store.crx"
+  "${STORE_EXTENSION_BUILD}/steam-store.json")
+install(FILES "${STORE_EXTENSION_BUILD}/steam-store.crx"
+  "${STORE_EXTENSION_BUILD}/steam-store.json"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/extensions"
+  COMPONENT Runtime)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../docs/STEAM_STORE_EXTENSION.md"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/extensions"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

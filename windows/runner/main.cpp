@@ -4,15 +4,17 @@
 
 #include "flutter_window.h"
 #include "single_instance.h"
+#include "store_activation.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   InstanceMutex instance_mutex;
   if (!instance_mutex.valid()) return EXIT_FAILURE;
+  auto command_line_arguments = GetCommandLineArguments();
+  const uint32_t app_id = StoreActivationAppId(command_line_arguments);
   if (instance_mutex.already_running()) {
-    ActivateExistingInstance();
-    return EXIT_SUCCESS;
+    return ActivateExistingInstance(app_id) ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
@@ -26,19 +28,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   flutter::DartProject project(L"data");
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
+  if (app_id == 0) {
+    project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+  }
 
-  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
-
-  FlutterWindow window(project);
+  FlutterWindow window(project, app_id);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 820);
   if (!window.Create(L"FlSteamLua", origin, size)) {
     ::CoUninitialize();
     return EXIT_FAILURE;
   }
-  SetPropW(window.GetHandle(), kInstanceProperty, reinterpret_cast<HANDLE>(1));
   window.SetQuitOnClose(true);
 
   ::MSG msg;
@@ -47,7 +47,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  RemovePropW(window.GetHandle(), kInstanceProperty);
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }

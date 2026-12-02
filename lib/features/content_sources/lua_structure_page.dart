@@ -251,7 +251,7 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
             padding: const EdgeInsets.fromLTRB(
               16,
               ui.pageContentTopInset + 8,
-              0,
+              16,
               24,
             ),
             child: Column(

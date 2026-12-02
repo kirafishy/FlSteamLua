@@ -176,6 +176,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) =>
                           _save(() => controller.setStartupEnabled(value)),
               ),
+              ui.ListItem.toggle(
+                key: const ValueKey('remember-last-tab'),
+                title: Text(context.l10n.rememberLastTab),
+                value: widget.settings.rememberLastTab,
+                onChanged: _saving
+                    ? null
+                    : (value) => _save(
+                        () => widget.settings.set('rememberLastTab', value),
+                      ),
+              ),
             ],
           ),
           if (_error != null) _errorCard(_error!),

@@ -3,7 +3,7 @@
 // @provides lua
 // @description 扫码获取验证码后授权一天；验证码有效期为 20 分钟。授权票据由本内容源独立保存。
 // @author FlSteamLua
-// @version 1.0.2
+// @version 1.0.3
 // @homepage https://key.steamofl.com
 // @param appid type=number label="AppID" required=true
 
@@ -244,19 +244,32 @@ async function ksContent(ctx, packed, url) {
 var KS_LUA_KEY = "655038a0a78d796f3f5e15e9cbe045e8031cc78dd70f5476ebd618c6212c2b90";
 var KS_LUA_AAD_PREFIX = "KSL4-KS|";
 
-async function ksLuaValue(ctx, value, kind) {
+// New envelopes bind both key derivation and authentication to purpose and ID.
+var KS_LUA_ROOT_V2 = "83bcab49465e439e16d4cc507d46e8ee267a51871a628ba2db14ad20f3b8e765";
+var KS_LUA_AAD_PREFIX_V2 = "KSL4-KS2|";
+
+async function ksLuaValue(ctx, value, kind, id) {
     try {
-        var encoded = value.slice(6);
+        var current = value.startsWith("shikii~");
+        if (!current && !value.startsWith("shiki~")) throw new Error();
+        var aad = KS_LUA_AAD_PREFIX + kind, key = KS_LUA_KEY;
+        if (current) {
+            var numericId = id.replace(/^0+/, "") || "0";
+            if (numericId.length > 10 || (numericId.length === 10 && numericId > "4294967295")) throw new Error();
+            aad = KS_LUA_AAD_PREFIX_V2 + kind + "|" + numericId;
+            key = await ctx.crypto.hmacSha256({ keyHex: KS_LUA_ROOT_V2, data: aad, encoding: "utf8" });
+        }
+        var encoded = value.slice(current ? 7 : 6);
         if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(encoded) ||
             encoded.replace(/=+$/, "").length % 4 === 1 ||
             (encoded.indexOf("=") >= 0 && encoded.length % 4 !== 0)) throw new Error();
         var packed = ksBytes(encoded);
         if (packed.length <= 28) throw new Error();
         var decoded = await ctx.crypto.decryptChaCha20Poly1305({
-            keyHex: KS_LUA_KEY,
+            keyHex: key,
             nonceHex: ksHex(packed.subarray(0, 12)),
             dataBase64: ksBase64(packed.subarray(12)),
-            aadBase64: ksBase64(ksUtf8(KS_LUA_AAD_PREFIX + kind))
+            aadBase64: ksBase64(ksUtf8(aad))
         });
         var plain = new TextDecoder("utf-8", { fatal: true }).decode(ksBytes(decoded));
         if (kind === "APPID") {
@@ -333,11 +346,11 @@ async function ksNormalizeLua(ctx, content) {
         var token = tokens[argument];
         if (token.type !== "string") continue;
         var value = ksLuaString(token.raw);
-        if (!value.startsWith("shiki~")) continue;
+        if (!/^shiki[^~]*~/.test(value)) continue;
         if (!tokens[argument + 1] || !/^[),]$/.test(tokens[argument + 1].raw)) {
             throw ksFault(ctx, "invalid_response", "KeySteam Lua 加密参数格式无效", "KeySteam Lua encrypted parameter has an invalid format");
         }
-        var plain = await ksLuaValue(ctx, value, depot ? "APPID" : "TOKEN");
+        var plain = await ksLuaValue(ctx, value, depot ? "APPID" : "TOKEN", tokens[i + 2].raw);
         var quote = token.raw[0] === "'" ? "'" : '"';
         replacements.push({ start: token.start, end: token.end, value: quote + plain + quote });
     }

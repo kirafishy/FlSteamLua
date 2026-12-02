@@ -8,6 +8,7 @@
 #include <charconv>
 #include <filesystem>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace Steam760Cleanup {
@@ -169,14 +170,14 @@ public:
             const bool transfer = parsed.operation != Operation::FileDelete;
             if (transfer != hasLocalFile ||
                 (transfer && !ValidPayloadPath(parsed.localFile))) return false;
-        } else if (hasPath || hasLocalFile || hasAccount || hasName) {
+        } else if (hasPath || hasLocalFile || hasName) {
             return false;
         } else if (operation == "list") {
             parsed.operation = Operation::List;
-            if (hasFiles) return false;
+            if (hasFiles || hasAccount) return false;
         } else if (operation == "quota") {
             parsed.operation = Operation::Quota;
-            if (hasFiles || hasGame) return false;
+            if (hasFiles || hasGame || hasAccount) return false;
         } else if (operation == "delete") {
             parsed.operation = Operation::DeleteFiles;
             if (hasGame || !hasFiles || parsed.files.empty()) {
@@ -194,6 +195,12 @@ public:
             if (hasGame || hasFiles) return false;
         } else {
             error = "invalid_operation";
+            return false;
+        }
+
+        if (parsed.operation >= Operation::DeleteFiles &&
+            parsed.operation <= Operation::ClearAll && !hasAccount) {
+            error = "invalid_account_id";
             return false;
         }
 
@@ -389,6 +396,9 @@ std::string Execute(Storage& storage, const Request& request) {
             ",\"app_enabled\":" + Bool(quota.appEnabled) + "}}";
     }
 
+    if (request.operation != Operation::List && storage.AccountId() != request.accountId)
+        return ErrorResult(request.operation, "account_mismatch");
+
     std::vector<std::string> names;
     if (request.operation == Operation::DeleteFiles) {
         names = request.files;
@@ -430,7 +440,13 @@ std::string Execute(Storage& storage, const Request& request) {
     std::string results = "[";
     bool first = true;
     for (const auto& name : names) {
-        const bool ok = storage.DeleteFile(name);
+        bool ok;
+        try {
+            ok = storage.DeleteFile(name);
+        } catch (const std::runtime_error&) {
+            // Preserve completed results when one remote deletion fails.
+            ok = false;
+        }
         if (ok) ++accepted;
         else ++failed;
         if (!first) results += ',';

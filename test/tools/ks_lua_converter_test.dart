@@ -45,7 +45,7 @@ void main() {
   KsLuaConverter converter() =>
       KsLuaConverter(assetLoader: (_) async => source);
 
-  Future<String> unwrapFixture(Map vector) async {
+  Future<String> unwrapFixture(Map vector, {String? downloadUrl}) async {
     return await const QuickJsManifestRunner().invoke(
           script: '''$source
         test = async function(ctx) {
@@ -55,7 +55,7 @@ void main() {
           function: 'test',
           params: {
             'envelope': vector['envelopeBase64'],
-            'url': vectors['downloadUrl'],
+            'url': downloadUrl ?? vectors['downloadUrl'],
           },
           request: (_) async =>
               throw StateError('No network in fixture conversion'),
@@ -95,6 +95,99 @@ void main() {
       expect((await input.readAsString()).contains('shiki~'), isTrue);
     },
   );
+
+  group('shikii local conversion', () {
+    late Map<String, dynamic> fixtures;
+
+    setUpAll(() async {
+      fixtures =
+          jsonDecode(
+                await File(
+                  'test/content_sources/fixtures/keysteam_shikii_vectors.json',
+                ).readAsString(encoding: utf8),
+              )
+              as Map<String, dynamic>;
+    });
+
+    Future<String> unwrap(Map vector) =>
+        unwrapFixture(vector, downloadUrl: fixtures['downloadUrl'] as String);
+
+    test('converts mixed formats through the bundled JS codec', () async {
+      final vector = fixtures['mixed'] as Map;
+      final content = await unwrap(vector);
+      final input = await write('new.ks', content);
+      final results = await converter().convertFiles([
+        ConversionInput(path: input.path, relativePath: 'new.ks'),
+      ], outputDirectory: p.join(temp.path, 'out'));
+
+      expect(results.single.succeeded, isTrue);
+      expect(
+        await File(results.single.output!).readAsBytes(),
+        utf8.encode(vector['expectedLua'] as String),
+      );
+      expect(await input.readAsBytes(), utf8.encode(content));
+    });
+
+    test(
+      'invalid bindings and envelopes preserve source and old output',
+      () async {
+        final invalid = [
+          ...fixtures['invalidBindings'] as List,
+          ...fixtures['invalid'] as List,
+        ];
+        for (var index = 0; index < invalid.length; index++) {
+          final vector = invalid[index] as Map;
+          final content = await unwrap(vector);
+          final input = await write('bad-$index.ks', content);
+          final output = await write('out/bad-$index.lua', 'existing Lua');
+          final results = await converter().convertFiles(
+            [ConversionInput(path: input.path, relativePath: 'bad-$index.ks')],
+            outputDirectory: p.join(temp.path, 'out'),
+            overwrite: true,
+            deleteSource: true,
+          );
+
+          expect(results.single.succeeded, isFalse, reason: vector['name']);
+          expect(results.single.output, isNull, reason: vector['name']);
+          expect(
+            results.single.errorCode,
+            'invalid_content',
+            reason: vector['name'],
+          );
+          expect(await input.readAsBytes(), utf8.encode(content));
+          expect(await output.readAsString(), 'existing Lua');
+          final error = results.single.error ?? '';
+          for (final prefix in ['shiki~', 'shikii~', 'shikiii~']) {
+            expect(error, isNot(contains(prefix)), reason: vector['name']);
+          }
+          for (final secret in fixtures['syntheticSecrets'] as List) {
+            expect(
+              error,
+              isNot(contains(secret as String)),
+              reason: vector['name'],
+            );
+          }
+        }
+      },
+    );
+
+    test(
+      'preserves unknown prefix examples outside target parameters',
+      () async {
+        final vector = fixtures['nonParameters'] as Map;
+        final input = await write('examples.ks', await unwrap(vector));
+        final results = await converter().convertFiles([
+          ConversionInput(path: input.path, relativePath: 'examples.ks'),
+        ], outputDirectory: p.join(temp.path, 'out'));
+
+        expect(results.single.succeeded, isTrue);
+        expect(
+          await File(results.single.output!).readAsBytes(),
+          utf8.encode(vector['expectedLua'] as String),
+        );
+      },
+    );
+  });
 
   test(
     'invalid local inputs fail per file and do not create partial output',

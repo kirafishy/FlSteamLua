@@ -67,6 +67,8 @@ try {
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-installer-processes.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-dedicated-launcher.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-cloud760-native.py', '--cmake', $cmakeCommand)
+        Invoke-Checked -Program 'python' -Arguments @('scripts/test-store-native-host.py', '--cmake', $cmakeCommand)
+        Invoke-Checked -Program 'node' -Arguments @('--test', 'test/extensions/steam_store_extension_test.js')
     }
     Invoke-Checked -Program 'flutter' -Arguments @('--suppress-analytics', 'pub', 'get')
     if (!$SkipChecks) {
@@ -162,7 +164,7 @@ try {
         (Join-Path $projectRoot 'packaging\windows\FlSteamLua.iss')
     )
     $sourceZip = Join-Path $outputDirectory "FlSteamLua-$version-source.zip"
-    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs native packaging scripts test third_party windows
+    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts test third_party windows
     $sourceFiles = @(
         $sourceFiles | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
     )

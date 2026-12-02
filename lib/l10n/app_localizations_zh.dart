@@ -95,7 +95,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customStatusMode => '状态类型';
 
   @override
-  String get customStatusStart => '开始显示';
+  String get customStatusStart => '上线并显示';
 
   @override
   String get customStatusUpdate => '更新状态';
@@ -104,7 +104,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customStatusStop => '停止显示';
 
   @override
-  String get customStatusActive => '正在显示';
+  String get customStatusActive => '状态已发送';
 
   @override
   String get customStatusInactive => '未显示';
@@ -125,7 +125,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get customStatusStopped => '已停止显示自定义状态';
 
   @override
-  String get customStatusHint => '关闭此面板后继续显示，退出软件时停止。草稿不会自动启用。';
+  String get customStatusHint =>
+      '开始后，FlSteamLua 会在 Steam 好友中上线。若想保持隐身，可以只保存草稿。关闭面板会保留状态，停止显示或退出软件会让此会话下线。';
 
   @override
   String get customStatusInvalidApp => '请输入有效的 AppID';
@@ -2801,6 +2802,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get launchFlsteamluaAtSignIn => '开机启动 FlSteamLua';
+
+  @override
+  String get rememberLastTab => '启动时恢复上次的标签页';
 
   @override
   String get readTheCurrentStateWithTheRefreshButton => '点击右上角刷新按钮读取当前状态。';
@@ -6875,7 +6879,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloud760FileDetails => '文件详情';
 
   @override
-  String get cloud760Persisted => '原生持久化标记';
+  String get cloud760Persisted => '已保存到云端';
 
   @override
   String get cloud760Yes => '是';
@@ -6898,26 +6902,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloud760InventoryHint =>
-      '这是 Steam 当前已知的 AppID 760 文件清单，所有游戏命名空间共用此配额。';
+      '文件清单与配额来自 Steam 云端，所有游戏命名空间共用 AppID 760 配额。';
 
   @override
-  String get cloud760DeleteWarning =>
-      '原生接口会提交这些删除请求。“接受”不表示已确认远端永久删除。请刷新清单检查 Steam 当前已知的文件。';
+  String get cloud760DeleteWarning => '这些文件将从 Steam 云端删除，请确认所选文件。此操作无法撤销。';
 
   @override
   String get cloud760ClearAllWarning =>
-      '将提交删除 Steam 当前已知的全部 AppID 760 文件，包括截图、旧格式文件和 st/<AppID>/ 以外的文件。此处无法撤销。';
+      '将删除 Steam 云端的全部 AppID 760 文件，包括截图、旧格式文件和 st/<AppID>/ 以外的文件。此操作无法撤销。';
 
   @override
-  String get cloud760Accepted => '接受';
+  String get cloud760Accepted => '已删除';
 
   @override
-  String get cloud760AcceptedHint =>
-      '“接受”仅表示原生 FileDelete 返回 true，尚未验证远端永久删除。继续操作前请刷新文件清单。';
+  String get cloud760AcceptedHint => '成功条目已由 Steam 云端确认删除。刷新清单可查看最新文件。';
 
   @override
   String cloud760DeleteResult(int accepted, int failed) {
-    return '接受 $accepted 项 · 失败 $failed 项';
+    return '已删除 $accepted 项 · 失败 $failed 项';
   }
 
   @override
@@ -7565,4 +7567,172 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get libraryExternalLinks => '外部链接';
+
+  @override
+  String get steamStoreIntegration => 'Steam 扩展';
+
+  @override
+  String get storeIntegrationEnable => '启用 Windows flsteamlua:// 链接';
+
+  @override
+  String get storeIntegrationEnableDescription =>
+      '为浏览器中的 flsteamlua:// 链接注册处理程序。';
+
+  @override
+  String get storeIntegrationExtensionFiles => '扩展文件';
+
+  @override
+  String get storeIntegrationFilesReady => '文件就绪';
+
+  @override
+  String get storeIntegrationFilesMissing => '文件缺失';
+
+  @override
+  String get storeIntegrationMissingHint => '请重新安装最新版 FlSteamLua。';
+
+  @override
+  String get storeIntegrationSetup => '在 Steam 中安装';
+
+  @override
+  String get storeIntegrationOpenSteam => '打开 Steam 商店';
+
+  @override
+  String get storeIntegrationNewTabHint =>
+      '在 Steam 商店右键游戏封面或链接，选择「在新选项卡中打开链接」。';
+
+  @override
+  String get storeIntegrationNewTabSummary => '右键游戏并在新标签页打开。';
+
+  @override
+  String get storeIntegrationCopyAddress => '复制扩展管理页地址';
+
+  @override
+  String get storeIntegrationAddressHint =>
+      '将 chrome://extensions/ 粘贴到 Steam 新标签页地址栏，启用或检查 FlSteamLua 扩展。';
+
+  @override
+  String get storeIntegrationAddressSummary => '复制地址后粘贴到 Steam 标签页。';
+
+  @override
+  String get storeIntegrationOpenFolder => '打开扩展文件夹';
+
+  @override
+  String get storeIntegrationLoadHint =>
+      '开启「开发者模式」，将 steam-store 文件夹拖入扩展页，或选择「加载已解压的扩展」。';
+
+  @override
+  String get storeIntegrationRefreshHint =>
+      'Steam 扩展启用后刷新游戏页，购买区上方会出现「添加到 FlSteamLua」。点击后由本机消息宿主打开导入预览。';
+
+  @override
+  String get storeIntegrationTest => '测试原生唤起 FlSteamLua';
+
+  @override
+  String get storeIntegrationTestHint => '测试本机宿主能否打开 Portal 2 导入预览。';
+
+  @override
+  String get storeIntegrationTestDetail =>
+      '本机测试只验证宿主和 FlSteamLua。Steam 是否支持 Native Messaging，需在 Steam 商店页实际点击扩展按钮验证。';
+
+  @override
+  String get storeIntegrationTestPassed => '原生宿主已成功唤起 FlSteamLua';
+
+  @override
+  String get storeIntegrationAddressCopied => '已复制扩展管理页地址';
+
+  @override
+  String get storeIntegrationOpenFailed => '无法打开指定的应用或文件夹。';
+
+  @override
+  String get storeIntegrationInstallSteam => '一键安装到 Steam';
+
+  @override
+  String get storeIntegrationUpdateSteam => '重新安装 / 更新 Steam 扩展';
+
+  @override
+  String get storeIntegrationSteamInstallHint =>
+      '安装签名扩展并登记本机消息宿主；随后到 Steam 扩展页启用。';
+
+  @override
+  String get storeIntegrationSteamInstallSummary => '登记扩展和本机消息宿主。';
+
+  @override
+  String get storeIntegrationSteamRegistered => '已登记';
+
+  @override
+  String get storeIntegrationNotRegistered => '未登记';
+
+  @override
+  String get storeIntegrationSteamEnableHint =>
+      '在 Steam 商店右键游戏并选择「在新选项卡中打开链接」。在地址栏输入 chrome://extensions/ 并启用 FlSteamLua，然后刷新游戏页。点击「添加到 FlSteamLua」会通过本机消息宿主打开导入预览。若扩展列表未更新，请完全退出并重启 Steam。更新已安装的扩展后，无需再次启用。';
+
+  @override
+  String get storeIntegrationGuide => 'Steam 扩展安装指南';
+
+  @override
+  String get storeIntegrationGuideStep1 => '1. 在新标签页打开游戏';
+
+  @override
+  String get storeIntegrationGuideStep2 => '2. 打开扩展程序页面';
+
+  @override
+  String get storeIntegrationGuideStep3 => '3. 启用 FlSteamLua 扩展';
+
+  @override
+  String get storeIntegrationUpdateDoesNotNeedReenable => '更新已安装的扩展后，无需再次启用。';
+
+  @override
+  String get storeIntegrationBrowserSetup => '安装到浏览器';
+
+  @override
+  String get storeIntegrationBrowser => '目标浏览器';
+
+  @override
+  String get storeIntegrationEdge => 'Microsoft Edge';
+
+  @override
+  String get storeIntegrationChrome => 'Google Chrome';
+
+  @override
+  String get storeIntegrationInstallBrowser => '准备并打开浏览器安装';
+
+  @override
+  String get storeIntegrationBrowserInstallHint =>
+      '开启开发者模式，选择「加载已解压的扩展」，粘贴已复制的目录并加载。完成后刷新 Steam 游戏页。';
+
+  @override
+  String get storeIntegrationBrowserInstallSummary => '准备扩展文件并打开管理页。';
+
+  @override
+  String get storeIntegrationBrowserPrepared => '文件已准备';
+
+  @override
+  String get storeIntegrationNotPrepared => '未准备';
+
+  @override
+  String get storeIntegrationBrowserMissing => '未找到所选浏览器，请先安装该浏览器。';
+
+  @override
+  String get storeIntegrationUninstall => '卸载管理';
+
+  @override
+  String get storeIntegrationUninstallSteam => '卸载 Steam 扩展';
+
+  @override
+  String get storeIntegrationUninstallSteamHint =>
+      '移除 Steam 扩展登记、本机消息宿主及部署文件。浏览器中手动加载的副本需在扩展管理页另行移除。';
+
+  @override
+  String get storeIntegrationUninstallBrowser => '在浏览器中卸载';
+
+  @override
+  String get storeIntegrationUninstallBrowserHint =>
+      '打开所选浏览器的扩展管理页并移除 FlSteamLua；多个配置文件需分别处理。';
+
+  @override
+  String get storeIntegrationRemoveBrowserFiles => '清理所选浏览器的扩展文件';
+
+  @override
+  String get storeIntegrationRemoveBrowserFilesHint =>
+      '先在浏览器中移除扩展，再清理本地文件。仍加载此目录的配置文件会显示扩展错误。';
 }

@@ -8,6 +8,7 @@ import 'filled_input_theme.dart';
 import 'package:fl_steam_lua/ui/liquid_glass.dart';
 import 'package:fl_steam_lua/ui/motion.dart';
 import 'elastic_press.dart';
+import 'scroll.dart';
 import 'package:fl_steam_lua/ui/shape.dart';
 import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:fl_steam_lua/ui/typography.dart';
@@ -359,6 +360,9 @@ class CommonDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final actions = this.actions ?? const <Widget>[];
     final contentInset = hasFields ? _actionInset : _textInset;
+    final contentPadding =
+        padding ??
+        EdgeInsets.fromLTRB(contentInset, hasFields ? 16 : 6, contentInset, 20);
     final glass = LiquidGlassScope.of(context);
     final colorScheme = context.colorScheme;
     final fill = glass ? glassFillOf(colorScheme) : null;
@@ -391,33 +395,29 @@ class CommonDialog extends StatelessWidget {
         _actionInset,
       ),
       titlePadding: const EdgeInsets.fromLTRB(_textInset, 21, _textInset, 0),
-      contentPadding:
-          padding ??
-          EdgeInsets.fromLTRB(
-            contentInset,
-            hasFields ? 16 : 6,
-            contentInset,
-            20,
-          ),
+      contentPadding: contentPadding.copyWith(left: 0, right: 0),
       content: Container(
         constraints: BoxConstraints(
           maxWidth: padding == null
-              ? _alertWidth - contentInset * 2
-              : _contentMaxWidth,
+              ? _alertWidth
+              : _contentMaxWidth + contentPadding.horizontal,
         ),
         width: double.infinity,
-        child: SingleChildScrollView(
-          child: hasFields
-              ? FilledInputTheme(
-                  fillColor: fill,
-                  borderRadius: AppRadius.all(_actionHeight / 2),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: _textInset - _actionInset - _fieldInputGap,
-                    vertical: 12,
-                  ),
-                  child: child ?? const SizedBox.shrink(),
-                )
-              : child,
+        child: ScrollbarMetricsScope.sheet(
+          child: SingleChildScrollView(
+            padding: contentPadding.copyWith(top: 0, bottom: 0),
+            child: hasFields
+                ? FilledInputTheme(
+                    fillColor: fill,
+                    borderRadius: AppRadius.all(_actionHeight / 2),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: _textInset - _actionInset - _fieldInputGap,
+                      vertical: 12,
+                    ),
+                    child: child ?? const SizedBox.shrink(),
+                  )
+                : child,
+          ),
         ),
       ),
     );

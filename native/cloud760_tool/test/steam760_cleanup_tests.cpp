@@ -11,6 +11,7 @@
 #include <fstream>
 #include <map>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -32,6 +33,7 @@ struct MockStorage final : Storage {
     std::vector<File> files;
     std::vector<std::string> attempts;
     std::unordered_set<std::string> rejected;
+    std::unordered_set<std::string> throwingDeletes;
     Quota quota{100000, 60000, true, true};
     bool listFails = false;
     bool quotaFails = false;
@@ -41,6 +43,7 @@ struct MockStorage final : Storage {
     bool writeFails = false;
     bool readFails = false;
     bool corruptRead = false;
+    int listCalls = 0;
 
     uint32_t AccountId() const override { return accountId; }
     bool FileExists(const std::string& name) override { return content.contains(name); }
@@ -63,12 +66,15 @@ struct MockStorage final : Storage {
     }
 
     bool List(std::vector<File>& out) override {
+        ++listCalls;
         out = files; // A failure may leave partial-looking output.
         return !listFails;
     }
 
     bool DeleteFile(const std::string& name) override {
         attempts.push_back(name);
+        if (throwingDeletes.contains(name))
+            throw std::runtime_error("cloud_request_timeout");
         if (rejected.contains(name)) return false;
         const auto it = std::find_if(files.begin(), files.end(),
             [&](const File& file) { return file.name == name; });
@@ -87,16 +93,36 @@ Request RequestFrom(std::string_view text) {
     return request;
 }
 
+void ManagerAccountBinding() {
+    for (const auto text : {
+            R"({"operation":"delete","account_id":123,"files":["st/12/slot.sav"]})",
+            R"({"operation":"clear-game","account_id":123,"game_app_id":12})",
+            R"({"operation":"clear-all","account_id":123})"}) {
+        MockStorage switched;
+        switched.accountId = 124;
+        switched.files = {{"st/12/slot.sav", 4, 1, true}};
+        switched.content["st/12/slot.sav"] = {1, 2, 3, 4};
+        const auto request = RequestFrom(text);
+        Check(request.accountId == 123, "manager mutation retains the expected account");
+        const auto result = Json::Parse(Execute(switched, request));
+        Check(!result["ok"].boolean() && result["error"].str() == "account_mismatch",
+              "manager mutation rejects an account switched after inventory refresh");
+        Check(switched.listCalls == 0 && switched.attempts.empty() &&
+              switched.files.size() == 1 && switched.content["st/12/slot.sav"].size() == 4,
+              "account mismatch prevents inventory and deletion calls");
+    }
+}
+
 void StrictRequests() {
     const auto request = RequestFrom(
-        R"({"operation":"delete","files":["st/12/存档 1.sav","\uD83D\uDE80"]})");
+        R"({"operation":"delete","account_id":123,"files":["st/12/存档 1.sav","\uD83D\uDE80"]})");
     Check(request.operation == Operation::DeleteFiles &&
           request.files == std::vector<std::string>{
               "st/12/存档 1.sav", "\xf0\x9f\x9a\x80"},
           "UTF-8 and paired Unicode escapes retain exact names");
 
     const auto escaped = RequestFrom(
-        R"({"operation":"delete","files":["a\b\f\n\r\t\\\"\/"]})");
+        R"({"operation":"delete","account_id":123,"files":["a\b\f\n\r\t\\\"\/"]})");
     Check(escaped.files[0] == std::string("a\b\f\n\r\t\\\"/"),
           "JSON escapes decode without legacy b/f corruption");
 
@@ -110,28 +136,37 @@ void StrictRequests() {
         R"({"operation":"list","operation":"clear-all"})",
         R"({"operation":"list","\u006fperation":"clear-all"})",
         R"({"operation":"list","unexpected":true})",
-        R"({"operation":"delete","files":[]})",
-        R"({"operation":"delete","files":[""]})",
-        R"({"operation":"delete","files":["a\u0000b"]})",
-        R"({"operation":"delete","files":["a",]})",
-        R"({"operation":"delete","files":[1]})",
-        R"({"operation":"delete","files":["a"],"files":["b"]})",
-        R"({"operation":"delete","files":["\uD800"]})",
-        R"({"operation":"delete","files":["\uDC00"]})",
-        R"({"operation":"delete","files":["\uD800\u1234"]})",
-        R"({"operation":"delete","files":["\q"]})",
-        R"({"operation":"delete","files":["\uZZZZ"]})",
-        R"({"operation":"clear-game"})",
-        R"({"operation":"clear-game","game_app_id":0})",
-        R"({"operation":"clear-game","game_app_id":760})",
-        R"({"operation":"clear-game","game_app_id":-1})",
-        R"({"operation":"clear-game","game_app_id":4294967296})",
-        R"({"operation":"clear-game","game_app_id":1.5})",
-        R"({"operation":"clear-game","game_app_id":1e2})",
-        R"({"operation":"clear-game","game_app_id":012})",
-        R"({"operation":"clear-game","game_app_id":"12"})",
+        R"({"operation":"list","account_id":123})",
+        R"({"operation":"quota","account_id":123})",
+        R"({"operation":"delete","files":["st/12/slot.sav"]})",
+        R"({"operation":"clear-game","game_app_id":12})",
+        R"({"operation":"clear-all"})",
+        R"({"operation":"delete","account_id":0,"files":["st/12/slot.sav"]})",
+        R"({"operation":"clear-game","account_id":"123","game_app_id":12})",
+        R"({"operation":"clear-all","account_id":4294967296})",
+        R"({"operation":"delete","account_id":123,"account_id":124,"files":["st/12/slot.sav"]})",
+        R"({"operation":"delete","account_id":123,"files":[]})",
+        R"({"operation":"delete","account_id":123,"files":[""]})",
+        R"({"operation":"delete","account_id":123,"files":["a\u0000b"]})",
+        R"({"operation":"delete","account_id":123,"files":["a",]})",
+        R"({"operation":"delete","account_id":123,"files":[1]})",
+        R"({"operation":"delete","account_id":123,"files":["a"],"files":["b"]})",
+        R"({"operation":"delete","account_id":123,"files":["\uD800"]})",
+        R"({"operation":"delete","account_id":123,"files":["\uDC00"]})",
+        R"({"operation":"delete","account_id":123,"files":["\uD800\u1234"]})",
+        R"({"operation":"delete","account_id":123,"files":["\q"]})",
+        R"({"operation":"delete","account_id":123,"files":["\uZZZZ"]})",
+        R"({"operation":"clear-game","account_id":123})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":0})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":760})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":-1})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":4294967296})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":1.5})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":1e2})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":012})",
+        R"({"operation":"clear-game","account_id":123,"game_app_id":"12"})",
         R"({"operation":"list","game_app_id":12,"game_app_id":13})",
-        R"({"operation":"clear-all","game_app_id":12})",
+        R"({"operation":"clear-all","account_id":123,"game_app_id":12})",
         R"({"operation":"quota","files":["a"]})",
         R"({"operation":"list","files":["a"]})",
         R"({"operation":"storage-write","path":"123/0/stats.json"})",
@@ -175,14 +210,14 @@ void StrictRequests() {
         R"({"operation":"file-delete","account_id":123,"name":"cr/123/0/stats.json"})",
         R"({"operation":"file-delete","account_id":123,"name":"screenshots/image.jpg"})",
         R"({"operation":"list","path":"123/0/"})",
-        R"({"operation":"delete","files":["a"],"game_app_id":12})",
-        std::string("{\"operation\":\"delete\",\"files\":[\"") +
+        R"({"operation":"delete","account_id":123,"files":["a"],"game_app_id":12})",
+        std::string("{\"operation\":\"delete\",\"account_id\":123,\"files\":[\"") +
             "\xc0\xaf" + "\"]}",
-        std::string("{\"operation\":\"delete\",\"files\":[\"") +
+        std::string("{\"operation\":\"delete\",\"account_id\":123,\"files\":[\"") +
             "\xed\xa0\x80" + "\"]}",
-        std::string("{\"operation\":\"delete\",\"files\":[\"") +
+        std::string("{\"operation\":\"delete\",\"account_id\":123,\"files\":[\"") +
             "\xf4\x90\x80\x80" + "\"]}",
-        std::string("{\"operation\":\"delete\",\"files\":[\"a") +
+        std::string("{\"operation\":\"delete\",\"account_id\":123,\"files\":[\"a") +
             '\0' + "b\"]}",
         std::string(MaxRequestBytes + 1, ' '),
     };
@@ -191,12 +226,14 @@ void StrictRequests() {
         Request unchanged;
         unchanged.operation = Operation::ClearGame;
         unchanged.gameAppId = 123;
+        unchanged.accountId = 456;
         unchanged.files = {"preserved"};
         std::string error;
         Check(!ParseRequest(text, unchanged, error), "invalid boundary request rejected");
         Check(!error.empty(), "invalid request has an error code");
         Check(unchanged.operation == Operation::ClearGame &&
-              unchanged.gameAppId == 123 && unchanged.files[0] == "preserved",
+              unchanged.gameAppId == 123 && unchanged.accountId == 456 &&
+              unchanged.files[0] == "preserved",
               "failed parsing is atomic");
     }
 
@@ -244,7 +281,7 @@ void ListingAndNamespaceIsolation() {
     Check(storage.attempts.empty(), "listing never deletes");
 
     const auto cleared = Json::Parse(Execute(storage, RequestFrom(
-        R"({"operation":"clear-game","game_app_id":12})")));
+        R"({"operation":"clear-game","account_id":123,"game_app_id":12})")));
     Check(cleared["ok"].boolean() && cleared["accepted"].integer() == 1 &&
           cleared["failed"].integer() == 0, "game clear reports accepted deletion");
     Check(storage.attempts == std::vector<std::string>{"st/12/存档 1.sav"} &&
@@ -256,7 +293,7 @@ void SnapshotAndPartialFailure() {
     MockStorage all;
     all.files = MixedInventory();
     const auto result = Json::Parse(Execute(all, RequestFrom(
-        R"({"operation":"clear-all"})")));
+        R"({"operation":"clear-all","account_id":123})")));
     Check(result["ok"].boolean() && result["accepted"].integer() == 6 &&
           all.files.empty() && all.attempts.size() == 6,
           "snapshot deletes all entries despite immediate index shifts");
@@ -269,7 +306,7 @@ void SnapshotAndPartialFailure() {
     };
     partial.rejected.insert("st/12/two.sav");
     const auto failed = Json::Parse(Execute(partial, RequestFrom(
-        R"({"operation":"clear-game","game_app_id":12})")));
+        R"({"operation":"clear-game","account_id":123,"game_app_id":12})")));
     Check(!failed["ok"].boolean() && failed["accepted"].integer() == 2 &&
           failed["failed"].integer() == 1 &&
           failed["error"].str() == "delete_failed",
@@ -283,10 +320,33 @@ void SnapshotAndPartialFailure() {
           partial.files[0].name == "st/12/two.sav",
           "later files still attempted after one rejection");
 
+    MockStorage interrupted;
+    interrupted.files = {
+        {"st/12/one.sav", 1, 1, true},
+        {"st/12/two.sav", 2, 2, true},
+        {"st/12/three.sav", 3, 3, true},
+    };
+    interrupted.throwingDeletes.insert("st/12/two.sav");
+    const auto interruptedResult = Json::Parse(Execute(interrupted, RequestFrom(
+        R"({"operation":"clear-game","account_id":123,"game_app_id":12})")));
+    Check(!interruptedResult["ok"].boolean() &&
+          interruptedResult["accepted"].integer() == 2 &&
+          interruptedResult["failed"].integer() == 1 &&
+          interruptedResult["error"].str() == "delete_failed",
+          "remote delete exceptions preserve completed batch counts");
+    Check(interruptedResult["results"].size() == 3 &&
+          interruptedResult["results"][size_t{0}]["accepted"].boolean() &&
+          !interruptedResult["results"][size_t{1}]["accepted"].boolean() &&
+          interruptedResult["results"][size_t{2}]["accepted"].boolean(),
+          "remote delete exceptions retain every individual result");
+    Check(interrupted.attempts.size() == 3 && interrupted.files.size() == 1 &&
+          interrupted.files[0].name == "st/12/two.sav",
+          "later files still attempted after a remote delete exception");
+
     MockStorage selected;
     selected.files = MixedInventory();
     const auto direct = Json::Parse(Execute(selected, RequestFrom(
-        R"({"operation":"delete","files":["st/12/存档 1.sav"]})")));
+        R"({"operation":"delete","account_id":123,"files":["st/12/存档 1.sav"]})")));
     Check(direct["ok"].boolean() &&
           selected.attempts == std::vector<std::string>{"st/12/存档 1.sav"},
           "selected deletion forwards exact full Unicode name");
@@ -299,7 +359,7 @@ void EmptyAndFailures() {
     Check(listed["ok"].boolean() && listed["files"].size() == 0,
           "successful empty inventory is explicit");
     const auto cleared = Json::Parse(Execute(empty, RequestFrom(
-        R"({"operation":"clear-all"})")));
+        R"({"operation":"clear-all","account_id":123})")));
     Check(cleared["ok"].boolean() && cleared["accepted"].integer() == 0 &&
           cleared["failed"].integer() == 0 && empty.attempts.empty(),
           "empty clear is successful without a delete call");
@@ -314,7 +374,7 @@ void EmptyAndFailures() {
           "list failure cannot become an authoritative empty inventory");
 
     const auto clearing = Json::Parse(Execute(unavailable, RequestFrom(
-        R"({"operation":"clear-all"})")));
+        R"({"operation":"clear-all","account_id":123})")));
     Check(!clearing["ok"].boolean() && unavailable.attempts.empty(),
           "failed snapshot never starts deletion");
 
@@ -527,6 +587,7 @@ void GenericFileStorage() {
 } // namespace
 
 int main() {
+    ManagerAccountBinding();
     StrictRequests();
     ListingAndNamespaceIsolation();
     SnapshotAndPartialFailure();

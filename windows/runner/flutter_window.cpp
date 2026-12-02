@@ -5,8 +5,11 @@
 #include "flutter/generated_plugin_registrant.h"
 #include "single_instance.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             uint32_t app_id)
+    : project_(project) {
+  if (app_id != 0) pending_imports_.push_back(app_id);
+}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -15,6 +18,8 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
+  // Receive launches while the Flutter engine and Dart UI are starting.
+  SetPropW(GetHandle(), kInstanceProperty, reinterpret_cast<HANDLE>(1));
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -26,6 +31,23 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  store_activation_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "flsteamlua/store_activation",
+          &flutter::StandardMethodCodec::GetInstance());
+  store_activation_->SetMethodCallHandler(
+      [this](const auto& call, auto result) {
+        if (call.method_name() != "takePending") {
+          result->NotImplemented();
+        } else if (pending_imports_.empty()) {
+          result->Success();
+        } else {
+          const int64_t app_id = pending_imports_.front();
+          pending_imports_.pop_front();
+          result->Success(flutter::EncodableValue(app_id));
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -41,6 +63,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (GetHandle()) RemovePropW(GetHandle(), kInstanceProperty);
+  store_activation_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -53,8 +77,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (message == InstanceActivationMessage()) {
+    if (lparam != 0 || wparam > UINT32_MAX) return 0;
     ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(hwnd);
+    if (wparam != 0) {
+      pending_imports_.push_back(static_cast<uint32_t>(wparam));
+      if (store_activation_) store_activation_->InvokeMethod("pending", nullptr);
+    }
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

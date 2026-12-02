@@ -3,6 +3,44 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.26] - 2026-12-03
+
+### 中文
+
+#### 新增
+
+- 新增 Steam 商店扩展接入与管理页，可从游戏商品页发送 AppID 并打开应用内导入预览；提供 Steam、Chrome 和 Edge 的部署准备与操作指引。
+- 新增记住上次打开页面和保存仪表盘面板显示设置。
+
+#### 改进
+
+- 改进 Cloud 760 云端管理，使用服务器文件清单和共享配额；上传后检查服务端提交结果，下载时校验内容，删除请求绑定当前账号并在服务器确认后更新列表和配额。
+- 调整多个窗口、表单、对话框、侧栏和滚动区域的布局与交互，提升不同窗口尺寸和显示缩放下的使用体验。
+- 优化 Steam 商店、局域网传输、游戏选择和 Lua 结构预览等页面的显示与交互。
+
+#### 修复
+
+- 修复商店封面在非整数显示缩放下的边缘渐隐问题。
+- 修复自定义 Steam 状态启停时的在线状态同步问题。
+
+### English
+
+#### Added
+
+- Added Steam Store extension integration and a management page to send an AppID from a game page to FlSteamLua and open an in-app import preview, with setup guidance for Steam, Chrome, and Edge.
+- Added options to reopen the last selected page and preserve dashboard panel visibility.
+
+#### Improved
+
+- Improved Cloud 760 management with server inventory and shared quota. Uploads check the server commit result, downloads verify file contents, and deletions are bound to the current account and reflected after server confirmation.
+- Refined layouts and interactions across windows, forms, dialogs, side sheets, and scrolling areas for different window sizes and display scales.
+- Improved display and interactions in the Steam Store, LAN transfer, game selection, and Lua structure preview.
+
+#### Fixed
+
+- Fixed the Steam Store cover fade at non-integer display scales.
+- Fixed online status synchronization when starting or stopping a custom Steam status.
+
 ## [0.1.25] - 2026-12-02
 
 ### 中文

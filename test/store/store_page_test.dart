@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as painting;
 
 import 'package:fl_steam_lua/features/store/store_page.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
@@ -7,6 +8,7 @@ import 'package:fl_steam_lua/ui/form_page.dart';
 import 'package:fl_steam_lua/ui/page_progress.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _PagedStoreService extends StoreService {
@@ -152,12 +154,6 @@ void main() {
     expect(imageSize.width, greaterThan(230));
     expect(imageSize.height, closeTo(cardSize.height, .01));
     expect(imageSize.width / cardSize.width, closeTo(.48, .01));
-    final fade = tester.widget<DecoratedBox>(
-      find.byKey(const ValueKey('store-card-image-fade-1')),
-    );
-    final gradient = (fade.decoration as BoxDecoration).gradient!;
-    expect(gradient.colors.first.a, 0);
-    expect(gradient.colors.last.a, 1);
     expect(find.byKey(const ValueKey('store-region-menu')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('store-direct-entry')));
     expect(directEntries, 1);
@@ -171,6 +167,71 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('store cover fades into the card at fractional display scale', (
+    tester,
+  ) async {
+    const scale = 1.25;
+    tester.view.devicePixelRatio = scale;
+    tester.view.physicalSize = const Size(1201, 801);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _PagedStoreService();
+    addTearDown(service.dispose);
+    final capture = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          colorScheme: const ColorScheme.light(
+            surfaceContainerHighest: Colors.black,
+            surfaceBright: Colors.white,
+          ),
+        ),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: RepaintBoundary(
+          key: capture,
+          child: StorePage(service: service, onOpenGame: (_) {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final cover = tester.getRect(
+      find.byKey(const ValueKey('store-card-image-1')),
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(capture),
+    );
+    final edge = boundary.globalToLocal(cover.centerRight).dx * scale;
+    expect((edge - edge.round()).abs(), greaterThan(.05));
+
+    // One scanline crosses only the solid placeholder, its fade, and the card.
+    final y = (boundary.globalToLocal(cover.topCenter).dy * scale + 22).round();
+    final samples = (await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: scale);
+      try {
+        final rgba = (await image.toByteData(
+          format: painting.ImageByteFormat.rawRgba,
+        ))!;
+        return [
+          for (var x = edge.floor() - 80; x <= edge.ceil() + 3; x++)
+            rgba.getUint8((y * image.width + x) * 4),
+        ];
+      } finally {
+        image.dispose();
+      }
+    }))!;
+    expect(samples.first, lessThan(8));
+    expect(samples.last, greaterThan(247));
+    expect(samples[samples.length ~/ 2], inInclusiveRange(55, 190));
+    for (var i = 1; i < samples.length; i++) {
+      expect(
+        samples[i] - samples[i - 1],
+        inInclusiveRange(-2, 10),
+        reason: 'Adjacent physical pixels at the cover edge: $samples',
+      );
+    }
   });
 
   testWidgets('failed store page can be retried from the banner', (

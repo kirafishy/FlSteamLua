@@ -101,7 +101,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customStatusMode => 'Status type';
 
   @override
-  String get customStatusStart => 'Start status';
+  String get customStatusStart => 'Go online and show status';
 
   @override
   String get customStatusUpdate => 'Update status';
@@ -110,7 +110,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get customStatusStop => 'Stop status';
 
   @override
-  String get customStatusActive => 'Active';
+  String get customStatusActive => 'Status sent';
 
   @override
   String get customStatusInactive => 'Inactive';
@@ -132,7 +132,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get customStatusHint =>
-      'Status stays active after this panel closes and stops when the app exits. Drafts are not started automatically.';
+      'Starting brings this session online in Steam Friends. To stay invisible, save a draft. Closing the panel keeps the status active. Stopping or quitting takes this session offline.';
 
   @override
   String get customStatusInvalidApp => 'Enter a valid AppID';
@@ -2900,6 +2900,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get launchFlsteamluaAtSignIn => 'Launch FlSteamLua at sign-in';
+
+  @override
+  String get rememberLastTab => 'Reopen the last tab on startup';
 
   @override
   String get readTheCurrentStateWithTheRefreshButton =>
@@ -7164,7 +7167,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloud760FileDetails => 'File details';
 
   @override
-  String get cloud760Persisted => 'Native persisted flag';
+  String get cloud760Persisted => 'Saved to the cloud';
 
   @override
   String get cloud760Yes => 'Yes';
@@ -7187,26 +7190,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloud760InventoryHint =>
-      'This is Steam’s currently known AppID 760 inventory. All game namespaces share the same quota.';
+      'Files and quota come from Steam Cloud. All game namespaces share the AppID 760 quota.';
 
   @override
   String get cloud760DeleteWarning =>
-      'The native API submits these deletion requests. Accepted does not confirm permanent removal from the remote server. Refresh the list to check Steam’s current inventory.';
+      'These files will be deleted from Steam Cloud. Check the selected files before continuing. This action cannot be undone.';
 
   @override
   String get cloud760ClearAllWarning =>
-      'Submit deletion requests for every file Steam currently knows under AppID 760, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone here.';
+      'Delete every AppID 760 file from Steam Cloud, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone.';
 
   @override
-  String get cloud760Accepted => 'Accepted';
+  String get cloud760Accepted => 'Deleted';
 
   @override
   String get cloud760AcceptedHint =>
-      'Accepted means the native FileDelete call returned true. Permanent remote deletion has not been verified; refresh the list before further actions.';
+      'Steam Cloud has confirmed deletion of successful entries. Refresh the list to see the latest files.';
 
   @override
   String cloud760DeleteResult(int accepted, int failed) {
-    return '$accepted accepted · $failed failed';
+    return '$accepted deleted · $failed failed';
   }
 
   @override
@@ -7885,4 +7888,185 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get libraryExternalLinks => 'External links';
+
+  @override
+  String get steamStoreIntegration => 'Steam extension';
+
+  @override
+  String get storeIntegrationEnable => 'Enable Windows flsteamlua:// links';
+
+  @override
+  String get storeIntegrationEnableDescription =>
+      'Register this app to handle flsteamlua:// links from browsers.';
+
+  @override
+  String get storeIntegrationExtensionFiles => 'Extension files';
+
+  @override
+  String get storeIntegrationFilesReady => 'Available';
+
+  @override
+  String get storeIntegrationFilesMissing => 'Missing';
+
+  @override
+  String get storeIntegrationMissingHint =>
+      'Reinstall the latest FlSteamLua package.';
+
+  @override
+  String get storeIntegrationSetup => 'Install in Steam';
+
+  @override
+  String get storeIntegrationOpenSteam => 'Open the Steam store';
+
+  @override
+  String get storeIntegrationNewTabHint =>
+      'In the Steam store, right-click a game cover or link and choose Open link in new tab.';
+
+  @override
+  String get storeIntegrationNewTabSummary =>
+      'Right-click a game and open it in a new tab.';
+
+  @override
+  String get storeIntegrationCopyAddress => 'Copy the extensions page address';
+
+  @override
+  String get storeIntegrationAddressHint =>
+      'Paste chrome://extensions/ into a Steam tab to enable or inspect the FlSteamLua extension.';
+
+  @override
+  String get storeIntegrationAddressSummary =>
+      'Copy this into a Steam tab\'s address bar.';
+
+  @override
+  String get storeIntegrationOpenFolder => 'Open the extension folder';
+
+  @override
+  String get storeIntegrationLoadHint =>
+      'Enable Developer mode, then drag the steam-store folder into the extensions page or select Load unpacked.';
+
+  @override
+  String get storeIntegrationRefreshHint =>
+      'After enabling the Steam extension, refresh the game page. Add to FlSteamLua appears above the purchase area and opens the import preview through the local host.';
+
+  @override
+  String get storeIntegrationTest => 'Test native opening of FlSteamLua';
+
+  @override
+  String get storeIntegrationTestHint =>
+      'Check whether the local host opens the Portal 2 import preview.';
+
+  @override
+  String get storeIntegrationTestDetail =>
+      'This checks the local host and FlSteamLua only. Verify Steam Native Messaging by clicking the extension button on a Steam store page.';
+
+  @override
+  String get storeIntegrationTestPassed =>
+      'The native host opened FlSteamLua successfully';
+
+  @override
+  String get storeIntegrationAddressCopied => 'Extensions page address copied';
+
+  @override
+  String get storeIntegrationOpenFailed =>
+      'Could not open the requested application or folder.';
+
+  @override
+  String get storeIntegrationInstallSteam => 'Install to Steam';
+
+  @override
+  String get storeIntegrationUpdateSteam =>
+      'Reinstall / update Steam extension';
+
+  @override
+  String get storeIntegrationSteamInstallHint =>
+      'Install the signed extension and register the local host, then enable the extension in Steam.';
+
+  @override
+  String get storeIntegrationSteamInstallSummary =>
+      'Register the extension and local host.';
+
+  @override
+  String get storeIntegrationSteamRegistered => 'Registered';
+
+  @override
+  String get storeIntegrationNotRegistered => 'Not registered';
+
+  @override
+  String get storeIntegrationSteamEnableHint =>
+      'In the Steam store, right-click a game and open its link in a new tab. Enter chrome://extensions/ in the address bar and enable FlSteamLua, then refresh the game page. Add to FlSteamLua opens the import preview through the local host. Fully exit and restart Steam if the extension list has not refreshed. Updates to an installed extension do not need to be enabled again.';
+
+  @override
+  String get storeIntegrationGuide => 'Steam extension setup guide';
+
+  @override
+  String get storeIntegrationGuideStep1 => '1. Open a game in a new tab';
+
+  @override
+  String get storeIntegrationGuideStep2 => '2. Open the extensions page';
+
+  @override
+  String get storeIntegrationGuideStep3 => '3. Enable the FlSteamLua extension';
+
+  @override
+  String get storeIntegrationUpdateDoesNotNeedReenable =>
+      'Updates to an installed extension do not need to be enabled again.';
+
+  @override
+  String get storeIntegrationBrowserSetup => 'Install to a browser';
+
+  @override
+  String get storeIntegrationBrowser => 'Target browser';
+
+  @override
+  String get storeIntegrationEdge => 'Microsoft Edge';
+
+  @override
+  String get storeIntegrationChrome => 'Google Chrome';
+
+  @override
+  String get storeIntegrationInstallBrowser =>
+      'Prepare and open browser installation';
+
+  @override
+  String get storeIntegrationBrowserInstallHint =>
+      'Turn on Developer mode, choose Load unpacked, paste the copied folder path and load it. Then refresh the Steam game page.';
+
+  @override
+  String get storeIntegrationBrowserInstallSummary =>
+      'Prepare the files and open the extension manager.';
+
+  @override
+  String get storeIntegrationBrowserPrepared => 'Files prepared';
+
+  @override
+  String get storeIntegrationNotPrepared => 'Not prepared';
+
+  @override
+  String get storeIntegrationBrowserMissing =>
+      'The selected browser was not found. Install it first.';
+
+  @override
+  String get storeIntegrationUninstall => 'Uninstall management';
+
+  @override
+  String get storeIntegrationUninstallSteam => 'Uninstall Steam extension';
+
+  @override
+  String get storeIntegrationUninstallSteamHint =>
+      'Remove the Steam extension registration, local host and deployed files. Remove any manually loaded browser copy in its extension manager.';
+
+  @override
+  String get storeIntegrationUninstallBrowser => 'Uninstall in browser';
+
+  @override
+  String get storeIntegrationUninstallBrowserHint =>
+      'Open the selected browser\'s extension manager and remove FlSteamLua. Repeat for each profile.';
+
+  @override
+  String get storeIntegrationRemoveBrowserFiles =>
+      'Clean up selected browser\'s extension files';
+
+  @override
+  String get storeIntegrationRemoveBrowserFilesHint =>
+      'Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error.';
 }

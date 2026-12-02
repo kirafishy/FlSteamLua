@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
 import '../../ui/context.dart';
-import '../../ui/surface.dart';
 import '../network/network_cover_image.dart';
 import 'store_service.dart';
 import '../../ui/localization.dart';
@@ -542,7 +541,6 @@ class _StorePageState extends State<StorePage>
           final imageWidth = (constraints.maxWidth * .48)
               .clamp(160.0, 300.0)
               .toDouble();
-          final cardSurface = context.surfaceLevel.colorOf(context.colorScheme);
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -550,44 +548,24 @@ class _StorePageState extends State<StorePage>
                 key: ValueKey('store-card-image-${game.appId}'),
                 width: imageWidth,
                 height: constraints.maxHeight,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    widget.service.settings == null
-                        ? ui.AppImage(
-                            url: game.headerImage,
-                            fit: BoxFit.cover,
-                            placeholderGlyph: ui.AppGlyphs.photos,
-                          )
-                        : NetworkCoverImage(
-                            settings: widget.service.settings!,
-                            appId: game.appId,
-                            url: game.headerImage,
-                            fit: BoxFit.cover,
-                            excludeFromSemantics: true,
-                            errorBuilder: (_, _, _) =>
-                                _storeImageFallback(context),
-                          ),
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      bottom: 0,
-                      width: 56,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          key: ValueKey('store-card-image-fade-${game.appId}'),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                cardSurface.withValues(alpha: 0),
-                                cardSurface,
-                              ],
-                            ),
-                          ),
+                child: ui.FadeEdge(
+                  side: ui.FadeEdgeSide.right,
+                  extent: 56,
+                  child: widget.service.settings == null
+                      ? ui.AppImage(
+                          url: game.headerImage,
+                          fit: BoxFit.cover,
+                          placeholderGlyph: ui.AppGlyphs.photos,
+                        )
+                      : NetworkCoverImage(
+                          settings: widget.service.settings!,
+                          appId: game.appId,
+                          url: game.headerImage,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) =>
+                              _storeImageFallback(context),
                         ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
               Expanded(

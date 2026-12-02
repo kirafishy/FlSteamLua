@@ -1,0 +1,6 @@
+{
+  "extensionName": { "message": "FlSteamLua for the Steam Store" },
+  "extensionDescription": { "message": "Open the current Steam game's import preview in FlSteamLua." },
+  "addToFlSteamLua": { "message": "Add to FlSteamLua" },
+  "nativeHostUnavailable": { "message": "Could not start FlSteamLua. Check the extension and native host installation." }
+}

@@ -88,7 +88,12 @@ void main() {
 
   // Only the signed URL lookup is stubbed: download(), KSL5, inner field
   // decoding and the QuickJS-to-Dart cryptographic bridge all run normally.
-  Future<Map> downloadInnerVector(Map vector, {List<String>? logs}) async {
+  Future<Map> downloadInnerVector(
+    Map vector, {
+    List<String>? logs,
+    Map<String, dynamic>? fixtureSet,
+  }) async {
+    final fixtures = fixtureSet ?? innerVectors;
     var requests = 0;
     final result = await invoke(
       function: 'download',
@@ -103,8 +108,8 @@ void main() {
         };
       ''',
       params: {
-        'appid': innerVectors['appId'],
-        'fixtureUrl': innerVectors['downloadUrl'],
+        'appid': fixtures['appId'],
+        'fixtureUrl': fixtures['downloadUrl'],
       },
       session: {
         'ticket': 'synthetic-session-not-an-authorization-ticket',
@@ -116,7 +121,7 @@ void main() {
       request: (request) async {
         requests++;
         expect(request['method'], 'GET');
-        expect(request['url'], innerVectors['downloadUrl']);
+        expect(request['url'], fixtures['downloadUrl']);
         expect((request['options'] as Map)['responseType'], 'base64');
         return {'ok': true, 'status': 200, 'base64': vector['envelopeBase64']};
       },
@@ -125,15 +130,25 @@ void main() {
     return result as Map;
   }
 
-  Future<void> expectInnerFailure(Map vector) async {
+  Future<void> expectInnerFailure(
+    Map vector, {
+    Map<String, dynamic>? fixtureSet,
+  }) async {
+    final fixtures = fixtureSet ?? innerVectors;
     final logs = <String>[];
-    final result = await downloadInnerVector(vector, logs: logs);
+    final result = await downloadInnerVector(
+      vector,
+      logs: logs,
+      fixtureSet: fixtures,
+    );
     expect(result['errorKind'], 'invalid_response', reason: vector['name']);
     expect(result.containsKey('content'), isFalse, reason: vector['name']);
     expect(result.containsKey('filename'), isFalse, reason: vector['name']);
     final visible = [...logs, '${result['error']}'].join('\n');
     expect(visible, isNot(contains('shiki~')), reason: vector['name']);
-    for (final secret in innerVectors['syntheticSecrets'] as List) {
+    expect(visible, isNot(contains('shikii~')), reason: vector['name']);
+    expect(visible, isNot(contains('shikiii~')), reason: vector['name']);
+    for (final secret in fixtures['syntheticSecrets'] as List) {
       expect(
         visible,
         isNot(contains(secret as String)),
@@ -351,5 +366,57 @@ void main() {
     final result = await downloadInnerVector(reused);
     expect(result['content'], reused['expectedLua']);
     await expectInnerFailure(innerVectors['wrongPurpose'] as Map);
+  });
+
+  group('shikii Lua parameters', () {
+    late Map<String, dynamic> fixtures;
+
+    setUpAll(() async {
+      fixtures =
+          jsonDecode(
+                await File(
+                  'test/content_sources/fixtures/keysteam_shikii_vectors.json',
+                ).readAsString(encoding: utf8),
+              )
+              as Map<String, dynamic>;
+    });
+
+    test('download decrypts new and old fields in the same Lua', () async {
+      final vector = fixtures['mixed'] as Map;
+      final result = await downloadInnerVector(vector, fixtureSet: fixtures);
+
+      expect(result['filename'], '${fixtures['appId']}.lua');
+      expect(result['capability'], 'lua');
+      expect(result['encoding'], 'text');
+      expect(result['content'], vector['expectedLua']);
+      expect((result['content'] as String).startsWith('\ufeff'), isTrue);
+      expect(result['content'], contains('18446744073709551615'));
+    });
+
+    test('download binds new fields to their numeric ID and purpose', () async {
+      for (final vector in fixtures['invalidBindings'] as List) {
+        await expectInnerFailure(vector as Map, fixtureSet: fixtures);
+      }
+    });
+
+    test(
+      'download rejects damaged and unknown parameters atomically',
+      () async {
+        for (final vector in fixtures['invalid'] as List) {
+          await expectInnerFailure(vector as Map, fixtureSet: fixtures);
+        }
+      },
+    );
+
+    test(
+      'unknown prefixes outside target parameters remain unchanged',
+      () async {
+        final vector = fixtures['nonParameters'] as Map;
+        final result = await downloadInnerVector(vector, fixtureSet: fixtures);
+
+        expect(result.containsKey('error'), isFalse);
+        expect(result['content'], vector['expectedLua']);
+      },
+    );
   });
 }

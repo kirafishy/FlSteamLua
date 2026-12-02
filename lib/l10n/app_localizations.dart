@@ -263,7 +263,7 @@ abstract class AppLocalizations {
   /// No description provided for @customStatusStart.
   ///
   /// In en, this message translates to:
-  /// **'Start status'**
+  /// **'Go online and show status'**
   String get customStatusStart;
 
   /// No description provided for @customStatusUpdate.
@@ -281,7 +281,7 @@ abstract class AppLocalizations {
   /// No description provided for @customStatusActive.
   ///
   /// In en, this message translates to:
-  /// **'Active'**
+  /// **'Status sent'**
   String get customStatusActive;
 
   /// No description provided for @customStatusInactive.
@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// No description provided for @customStatusHint.
   ///
   /// In en, this message translates to:
-  /// **'Status stays active after this panel closes and stops when the app exits. Drafts are not started automatically.'**
+  /// **'Starting brings this session online in Steam Friends. To stay invisible, save a draft. Closing the panel keeps the status active. Stopping or quitting takes this session offline.'**
   String get customStatusHint;
 
   /// No description provided for @customStatusInvalidApp.
@@ -5183,6 +5183,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Launch FlSteamLua at sign-in'**
   String get launchFlsteamluaAtSignIn;
+
+  /// No description provided for @rememberLastTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen the last tab on startup'**
+  String get rememberLastTab;
 
   /// No description provided for @readTheCurrentStateWithTheRefreshButton.
   ///
@@ -12770,7 +12776,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloud760Persisted.
   ///
   /// In en, this message translates to:
-  /// **'Native persisted flag'**
+  /// **'Saved to the cloud'**
   String get cloud760Persisted;
 
   /// No description provided for @cloud760Yes.
@@ -12806,37 +12812,37 @@ abstract class AppLocalizations {
   /// No description provided for @cloud760InventoryHint.
   ///
   /// In en, this message translates to:
-  /// **'This is Steam’s currently known AppID 760 inventory. All game namespaces share the same quota.'**
+  /// **'Files and quota come from Steam Cloud. All game namespaces share the AppID 760 quota.'**
   String get cloud760InventoryHint;
 
   /// No description provided for @cloud760DeleteWarning.
   ///
   /// In en, this message translates to:
-  /// **'The native API submits these deletion requests. Accepted does not confirm permanent removal from the remote server. Refresh the list to check Steam’s current inventory.'**
+  /// **'These files will be deleted from Steam Cloud. Check the selected files before continuing. This action cannot be undone.'**
   String get cloud760DeleteWarning;
 
   /// No description provided for @cloud760ClearAllWarning.
   ///
   /// In en, this message translates to:
-  /// **'Submit deletion requests for every file Steam currently knows under AppID 760, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone here.'**
+  /// **'Delete every AppID 760 file from Steam Cloud, including screenshots, legacy files and files outside st/<AppID>/. This action cannot be undone.'**
   String get cloud760ClearAllWarning;
 
   /// No description provided for @cloud760Accepted.
   ///
   /// In en, this message translates to:
-  /// **'Accepted'**
+  /// **'Deleted'**
   String get cloud760Accepted;
 
   /// No description provided for @cloud760AcceptedHint.
   ///
   /// In en, this message translates to:
-  /// **'Accepted means the native FileDelete call returned true. Permanent remote deletion has not been verified; refresh the list before further actions.'**
+  /// **'Steam Cloud has confirmed deletion of successful entries. Refresh the list to see the latest files.'**
   String get cloud760AcceptedHint;
 
   /// No description provided for @cloud760DeleteResult.
   ///
   /// In en, this message translates to:
-  /// **'{accepted} accepted · {failed} failed'**
+  /// **'{accepted} deleted · {failed} failed'**
   String cloud760DeleteResult(int accepted, int failed);
 
   /// No description provided for @cloud760DeletionResults.
@@ -14020,6 +14026,318 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'External links'**
   String get libraryExternalLinks;
+
+  /// No description provided for @steamStoreIntegration.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam extension'**
+  String get steamStoreIntegration;
+
+  /// No description provided for @storeIntegrationEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Windows flsteamlua:// links'**
+  String get storeIntegrationEnable;
+
+  /// No description provided for @storeIntegrationEnableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Register this app to handle flsteamlua:// links from browsers.'**
+  String get storeIntegrationEnableDescription;
+
+  /// No description provided for @storeIntegrationExtensionFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Extension files'**
+  String get storeIntegrationExtensionFiles;
+
+  /// No description provided for @storeIntegrationFilesReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get storeIntegrationFilesReady;
+
+  /// No description provided for @storeIntegrationFilesMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Missing'**
+  String get storeIntegrationFilesMissing;
+
+  /// No description provided for @storeIntegrationMissingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reinstall the latest FlSteamLua package.'**
+  String get storeIntegrationMissingHint;
+
+  /// No description provided for @storeIntegrationSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Install in Steam'**
+  String get storeIntegrationSetup;
+
+  /// No description provided for @storeIntegrationOpenSteam.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the Steam store'**
+  String get storeIntegrationOpenSteam;
+
+  /// No description provided for @storeIntegrationNewTabHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In the Steam store, right-click a game cover or link and choose Open link in new tab.'**
+  String get storeIntegrationNewTabHint;
+
+  /// No description provided for @storeIntegrationNewTabSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click a game and open it in a new tab.'**
+  String get storeIntegrationNewTabSummary;
+
+  /// No description provided for @storeIntegrationCopyAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the extensions page address'**
+  String get storeIntegrationCopyAddress;
+
+  /// No description provided for @storeIntegrationAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste chrome://extensions/ into a Steam tab to enable or inspect the FlSteamLua extension.'**
+  String get storeIntegrationAddressHint;
+
+  /// No description provided for @storeIntegrationAddressSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy this into a Steam tab\'s address bar.'**
+  String get storeIntegrationAddressSummary;
+
+  /// No description provided for @storeIntegrationOpenFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the extension folder'**
+  String get storeIntegrationOpenFolder;
+
+  /// No description provided for @storeIntegrationLoadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Developer mode, then drag the steam-store folder into the extensions page or select Load unpacked.'**
+  String get storeIntegrationLoadHint;
+
+  /// No description provided for @storeIntegrationRefreshHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After enabling the Steam extension, refresh the game page. Add to FlSteamLua appears above the purchase area and opens the import preview through the local host.'**
+  String get storeIntegrationRefreshHint;
+
+  /// No description provided for @storeIntegrationTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test native opening of FlSteamLua'**
+  String get storeIntegrationTest;
+
+  /// No description provided for @storeIntegrationTestHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check whether the local host opens the Portal 2 import preview.'**
+  String get storeIntegrationTestHint;
+
+  /// No description provided for @storeIntegrationTestDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'This checks the local host and FlSteamLua only. Verify Steam Native Messaging by clicking the extension button on a Steam store page.'**
+  String get storeIntegrationTestDetail;
+
+  /// No description provided for @storeIntegrationTestPassed.
+  ///
+  /// In en, this message translates to:
+  /// **'The native host opened FlSteamLua successfully'**
+  String get storeIntegrationTestPassed;
+
+  /// No description provided for @storeIntegrationAddressCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Extensions page address copied'**
+  String get storeIntegrationAddressCopied;
+
+  /// No description provided for @storeIntegrationOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the requested application or folder.'**
+  String get storeIntegrationOpenFailed;
+
+  /// No description provided for @storeIntegrationInstallSteam.
+  ///
+  /// In en, this message translates to:
+  /// **'Install to Steam'**
+  String get storeIntegrationInstallSteam;
+
+  /// No description provided for @storeIntegrationUpdateSteam.
+  ///
+  /// In en, this message translates to:
+  /// **'Reinstall / update Steam extension'**
+  String get storeIntegrationUpdateSteam;
+
+  /// No description provided for @storeIntegrationSteamInstallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the signed extension and register the local host, then enable the extension in Steam.'**
+  String get storeIntegrationSteamInstallHint;
+
+  /// No description provided for @storeIntegrationSteamInstallSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Register the extension and local host.'**
+  String get storeIntegrationSteamInstallSummary;
+
+  /// No description provided for @storeIntegrationSteamRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered'**
+  String get storeIntegrationSteamRegistered;
+
+  /// No description provided for @storeIntegrationNotRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not registered'**
+  String get storeIntegrationNotRegistered;
+
+  /// No description provided for @storeIntegrationSteamEnableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'In the Steam store, right-click a game and open its link in a new tab. Enter chrome://extensions/ in the address bar and enable FlSteamLua, then refresh the game page. Add to FlSteamLua opens the import preview through the local host. Fully exit and restart Steam if the extension list has not refreshed. Updates to an installed extension do not need to be enabled again.'**
+  String get storeIntegrationSteamEnableHint;
+
+  /// No description provided for @storeIntegrationGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam extension setup guide'**
+  String get storeIntegrationGuide;
+
+  /// No description provided for @storeIntegrationGuideStep1.
+  ///
+  /// In en, this message translates to:
+  /// **'1. Open a game in a new tab'**
+  String get storeIntegrationGuideStep1;
+
+  /// No description provided for @storeIntegrationGuideStep2.
+  ///
+  /// In en, this message translates to:
+  /// **'2. Open the extensions page'**
+  String get storeIntegrationGuideStep2;
+
+  /// No description provided for @storeIntegrationGuideStep3.
+  ///
+  /// In en, this message translates to:
+  /// **'3. Enable the FlSteamLua extension'**
+  String get storeIntegrationGuideStep3;
+
+  /// No description provided for @storeIntegrationUpdateDoesNotNeedReenable.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates to an installed extension do not need to be enabled again.'**
+  String get storeIntegrationUpdateDoesNotNeedReenable;
+
+  /// No description provided for @storeIntegrationBrowserSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Install to a browser'**
+  String get storeIntegrationBrowserSetup;
+
+  /// No description provided for @storeIntegrationBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Target browser'**
+  String get storeIntegrationBrowser;
+
+  /// No description provided for @storeIntegrationEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Microsoft Edge'**
+  String get storeIntegrationEdge;
+
+  /// No description provided for @storeIntegrationChrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Chrome'**
+  String get storeIntegrationChrome;
+
+  /// No description provided for @storeIntegrationInstallBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare and open browser installation'**
+  String get storeIntegrationInstallBrowser;
+
+  /// No description provided for @storeIntegrationBrowserInstallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Developer mode, choose Load unpacked, paste the copied folder path and load it. Then refresh the Steam game page.'**
+  String get storeIntegrationBrowserInstallHint;
+
+  /// No description provided for @storeIntegrationBrowserInstallSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare the files and open the extension manager.'**
+  String get storeIntegrationBrowserInstallSummary;
+
+  /// No description provided for @storeIntegrationBrowserPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Files prepared'**
+  String get storeIntegrationBrowserPrepared;
+
+  /// No description provided for @storeIntegrationNotPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'Not prepared'**
+  String get storeIntegrationNotPrepared;
+
+  /// No description provided for @storeIntegrationBrowserMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected browser was not found. Install it first.'**
+  String get storeIntegrationBrowserMissing;
+
+  /// No description provided for @storeIntegrationUninstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall management'**
+  String get storeIntegrationUninstall;
+
+  /// No description provided for @storeIntegrationUninstallSteam.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall Steam extension'**
+  String get storeIntegrationUninstallSteam;
+
+  /// No description provided for @storeIntegrationUninstallSteamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the Steam extension registration, local host and deployed files. Remove any manually loaded browser copy in its extension manager.'**
+  String get storeIntegrationUninstallSteamHint;
+
+  /// No description provided for @storeIntegrationUninstallBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Uninstall in browser'**
+  String get storeIntegrationUninstallBrowser;
+
+  /// No description provided for @storeIntegrationUninstallBrowserHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the selected browser\'s extension manager and remove FlSteamLua. Repeat for each profile.'**
+  String get storeIntegrationUninstallBrowserHint;
+
+  /// No description provided for @storeIntegrationRemoveBrowserFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean up selected browser\'s extension files'**
+  String get storeIntegrationRemoveBrowserFiles;
+
+  /// No description provided for @storeIntegrationRemoveBrowserFilesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error.'**
+  String get storeIntegrationRemoveBrowserFilesHint;
 }
 
 class _AppLocalizationsDelegate

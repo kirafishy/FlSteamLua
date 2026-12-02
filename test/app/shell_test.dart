@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
@@ -8,6 +9,9 @@ import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/release_repository.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart';
+import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
+import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
@@ -17,6 +21,61 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _ActivationStore extends StoreService {
+  final requested = <int>[];
+  int? failingAppId;
+
+  @override
+  Future<StoreGameDetails> details(int appId, {Future<void>? cancelled}) async {
+    requested.add(appId);
+    if (appId == failingAppId) {
+      throw const StoreException('Steam request timed out');
+    }
+    return StoreGameDetails(
+      appId: appId,
+      name: 'Fixture $appId',
+      headerImage: '',
+      type: appId == 404 ? 'dlc' : 'game',
+      parentGame: appId == 404
+          ? const StoreGame(appId: 101, name: 'Fixture 101', headerImage: '')
+          : null,
+    );
+  }
+}
+
+class _FixtureSources extends ContentSourceRegistry {
+  _FixtureSources({
+    required super.manifests,
+    required super.keyCache,
+    required super.settings,
+  });
+
+  @override
+  Future<void> initialize() async {}
+}
+
+class _ActivationServices extends AppServices {
+  _ActivationServices(super.paths);
+  final _store = _ActivationStore();
+  @override
+  _ActivationStore get store => _store;
+
+  @override
+  ContentSourceRegistry get contentSources => _sources;
+  late final _sources = _FixtureSources(
+    manifests: manifests,
+    keyCache: keyCache,
+    settings: settings,
+  );
+
+  @override
+  void dispose() {
+    super.store.dispose();
+    super.contentSources.dispose();
+    super.dispose();
+  }
+}
 
 void main() {
   late Directory root;
@@ -85,6 +144,135 @@ void main() {
     },
   );
 
+  testWidgets(
+    'store activation opens cold and queued previews in order',
+    (tester) async {
+      final app = await tester.runAsync(() async {
+        services.dispose();
+        final fixture = _ActivationServices(AppPaths(root.path));
+        services = fixture;
+        final steamDirectory = await Directory('${root.path}/Steam').create();
+        await fixture.settings.set('quickStartDismissed', true);
+        await fixture.settings.set('steamPath', steamDirectory.path);
+        for (final id in [101, 202, 303]) {
+          final cache = File(
+            fixture.paths.file('cache/steam-appinfo/$id.json'),
+          );
+          await cache.parent.create(recursive: true);
+          await cache.writeAsString('{"common":{"type":"game"}}');
+          await fixture.keyCache.cachedPublicAppMetadata(id);
+        }
+        return fixture;
+      });
+
+      const channel = MethodChannel('flsteamlua/store_activation');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final pending = Queue<int>.of([101]);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'takePending') throw MissingPluginException();
+        return pending.isEmpty ? null : pending.removeFirst();
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      Future<void> activate(int id) async {
+        pending.add(id);
+        await messenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('pending')),
+          null,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      void expectPreview(int id) {
+        final dialog = find.byType(ContentImportDialog);
+        expect(dialog, findsOneWidget);
+        expect(tester.widget<ContentImportDialog>(dialog).appId, id);
+        expect(find.text('AppID $id'), findsOneWidget);
+      }
+
+      Future<void> dismiss() async {
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+      }
+
+      await mount(tester);
+      expectPreview(101);
+      await dismiss();
+      expect(find.byType(ContentImportDialog), findsNothing);
+
+      await activate(202);
+      expectPreview(202);
+      await activate(303);
+      expectPreview(202);
+      expect(app!.store.requested, isEmpty);
+      await dismiss();
+      expectPreview(303);
+      await dismiss();
+      expect(app.store.requested, isEmpty);
+      expect(find.byType(ContentImportDialog), findsNothing);
+      expect(
+        Directory(app.settings.steamPath).listSync(recursive: true),
+        isEmpty,
+      );
+      expect(app.tasks.tasks, isEmpty);
+
+      await tester.tap(find.byTooltip('任务').hitTestable());
+      await tester.pumpAndSettle();
+      final taskContext = tester.element(find.byType(SideSheetScaffold));
+      final taskRoute = ModalRoute.of(taskContext)!;
+      expect(taskRoute.isCurrent, isTrue);
+      await activate(404);
+      final importDialog = find.byType(ContentImportDialog);
+      expect(importDialog, findsOneWidget);
+      expect(tester.widget<ContentImportDialog>(importDialog).appId, 404);
+      final importContext = tester.element(importDialog);
+      expect(ModalRoute.of(importContext)!.isCurrent, isTrue);
+      expect(taskContext.mounted, isTrue);
+      expect(taskRoute.isCurrent, isFalse);
+      await dismiss();
+      expect(taskRoute.isCurrent, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    skip: !Platform.isWindows,
+  );
+
+  testWidgets(
+    'cold store activation still opens import preview when Steam details time out',
+    (tester) async {
+      final app = await tester.runAsync(() async {
+        services.dispose();
+        final fixture = _ActivationServices(AppPaths(root.path));
+        services = fixture;
+        final steamDirectory = await Directory('${root.path}/Steam').create();
+        await fixture.settings.set('quickStartDismissed', true);
+        await fixture.settings.set('steamPath', steamDirectory.path);
+        fixture.store.failingAppId = 909;
+        return fixture;
+      });
+
+      const channel = MethodChannel('flsteamlua/store_activation');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final pending = Queue<int>.of([909]);
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'takePending') throw MissingPluginException();
+        return pending.isEmpty ? null : pending.removeFirst();
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await mount(tester);
+
+      final dialog = find.byType(ContentImportDialog);
+      expect(dialog, findsOneWidget);
+      expect(tester.widget<ContentImportDialog>(dialog).appId, 909);
+      expect(find.text('AppID 909'), findsOneWidget);
+      expect(find.text('Steam request timed out'), findsNothing);
+      expect(app!.store.requested, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    skip: !Platform.isWindows,
+  );
+
   testWidgets('five ordered primary destinations and real empty library', (
     tester,
   ) async {
@@ -136,6 +324,51 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 600));
     expect(services.tasks.runningCount, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('restores the saved tab only when enabled', (tester) async {
+    await tester.runAsync(() async {
+      await services.settings.set('rememberLastTab', true);
+      await services.settings.saveLastTab('unknown');
+    });
+    await mount(tester);
+    expect(find.byType(DashboardPage), findsOneWidget);
+    final sidebar = tester.widget<NavigationSidebar>(
+      find.byType(NavigationSidebar),
+    );
+    final store = sidebar.destinations.indexWhere((item) => item.label == '商店');
+    await tester.runAsync(() async {
+      sidebar.onSelected(store);
+      await services.settings.flush();
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    await tester.runAsync(() async {
+      await services.shutdown();
+      services.dispose();
+      services = AppServices(AppPaths(root.path));
+      await services.settings.load();
+    });
+    expect(services.settings.lastTab, 'store');
+    await mount(tester);
+    expect(
+      tester
+          .widget<NavigationSidebar>(find.byType(NavigationSidebar))
+          .selectedIndex,
+      store,
+    );
+    expect(
+      tester.widget<PageView>(find.byType(PageView).first).controller!.page,
+      store,
+    );
+
+    await tester.runAsync(
+      () => services.settings.set('rememberLastTab', false),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester);
+    expect(find.byType(DashboardPage), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -293,7 +526,10 @@ void main() {
       lessThan(tester.getTopLeft(account).dy),
     );
 
-    await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+      await services.settings.flush();
+    });
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 120));
     final middleWidth = tester.getSize(find.byType(NavigationSidebar)).width;

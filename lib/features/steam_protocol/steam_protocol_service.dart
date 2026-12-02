@@ -131,9 +131,7 @@ class SteamProtocolService extends ChangeNotifier {
           _account.isLoggedOn &&
           _account.isPlayingBlocked &&
           _account.isConnected) {
-        // Revoke our requested games list as well as its UI state, so an
-        // occupied playing slot becoming free cannot resume this broadcast.
-        _account.send(5410, ProtoWriter());
+        _withdrawCustomStatus();
       }
       _customStatus = null;
     }
@@ -150,8 +148,7 @@ class SteamProtocolService extends ChangeNotifier {
     return isLoggedOn;
   }
 
-  /// Publishes this CM session's games list without taking another session's
-  /// playing slot or changing the user's persona/online state.
+  /// Goes online for the broadcast in this session and publishes its games list.
   Future<void> setCustomStatus({
     required int appId,
     required String text,
@@ -177,15 +174,23 @@ class SteamProtocolService extends ChangeNotifier {
     final game = ProtoWriter()
       ..fixed64(2, gameId)
       ..string(7, display);
+    if (_customStatus == null) {
+      _account.send(716, ProtoWriter()..varint(1, 1)); // Online
+    }
     _account.send(5410, ProtoWriter()..message(1, game));
     _customStatus = SteamCustomStatus(appId: appId, text: display);
     _changed();
   }
 
+  void _withdrawCustomStatus() {
+    _account.send(5410, ProtoWriter());
+    _account.send(716, ProtoWriter()..varint(1, 0)); // Offline
+  }
+
   Future<void> stopCustomStatus() async {
     if (_customStatus == null) return;
     if (_account.isLoggedOn && _account.isConnected) {
-      _account.send(5410, ProtoWriter());
+      _withdrawCustomStatus();
     }
     _customStatus = null;
     _changed();

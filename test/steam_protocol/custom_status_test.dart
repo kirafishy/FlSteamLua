@@ -34,9 +34,11 @@ void main() {
       expect(fixture.packets, isEmpty);
       await fixture.service.restoreSession();
       expect(fixture.service.currentAccountName, 'fixture');
-      expect(fixture.statusPackets, isEmpty);
+      expect(fixture.presencePackets, isEmpty);
       await fixture.service.setCustomStatus(appId: 0, text: '  测试状态  ');
       await fixture.waitForStatuses(1);
+      expect(fixture.presencePackets.map((p) => p.messageType), [716, 5410]);
+      expect(ProtoReader(fixture.presencePackets.first.body).intValue(1), 1);
       var game = ProtoReader(
         fixture.statusPackets.first.body,
       ).messages(1).single;
@@ -53,12 +55,21 @@ void main() {
       await fixture.waitForStatuses(3);
       expect(ProtoReader(fixture.statusPackets.last.body).messages(1), isEmpty);
       expect(fixture.service.customStatus, isNull);
+      await fixture.waitForMessage(716, 2);
+      expect(fixture.presencePackets.map((p) => p.messageType), [
+        716,
+        5410,
+        5410,
+        5410,
+        716,
+      ]);
       expect(
-        fixture.packets.any(
-          (p) => p.messageType == 9601 || p.messageType == 716,
-        ),
-        isFalse,
+        ProtoReader(
+          fixture.presencePackets.last.body,
+        ).intValue(1, defaultValue: -1),
+        0,
       );
+      expect(fixture.packets.any((p) => p.messageType == 9601), isFalse);
     },
   );
 
@@ -81,11 +92,18 @@ void main() {
       await fixture.waitForStatuses(1);
       await fixture.playingState(blocked: true, appId: 20);
       expect(fixture.service.customStatus, isNull);
-      await fixture.waitForStatuses(2);
+      await fixture.waitForMessage(716, 2);
       expect(fixture.statusPackets.last.body, isEmpty);
+      expect(
+        ProtoReader(
+          fixture.presencePackets.last.body,
+        ).intValue(1, defaultValue: -1),
+        0,
+      );
       await fixture.playingState(blocked: false, appId: 0);
       expect(fixture.service.customStatus, isNull);
       expect(fixture.statusPackets, hasLength(2));
+      expect(fixture.presencePackets, hasLength(4));
       expect(fixture.packets.any((p) => p.messageType == 9601), isFalse);
     },
   );
@@ -134,7 +152,7 @@ void main() {
       fixture.service.setCustomStatus(appId: 0, text: '   '),
       throwsA(_failure('emptyText')),
     );
-    expect(fixture.statusPackets, isEmpty);
+    expect(fixture.presencePackets, isEmpty);
   });
 
   test(
@@ -205,6 +223,11 @@ class _StatusFixture {
   WebSocket? socket;
   final packets = <CmPacket>[];
   Completer<void>? _packetChanged;
+  List<CmPacket> get presencePackets => packets
+      .where(
+        (packet) => packet.messageType == 716 || packet.messageType == 5410,
+      )
+      .toList();
   List<CmPacket> get statusPackets =>
       packets.where((p) => p.messageType == 5410).toList();
 

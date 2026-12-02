@@ -372,6 +372,22 @@ class PreferencesController extends ChangeNotifier {
     });
   }
 
+  Future<File> downloadApplicationUpdate(ApplicationRelease release) async {
+    final service = _updateFactory(settings.releaseRepository);
+    try {
+      return await tasks.run(
+        localizationsFor(settings.language).downloadApplicationUpdate,
+        (task) => service.downloadRelease(
+          release,
+          paths.directory('downloads/updates'),
+          task: task,
+        ),
+      );
+    } finally {
+      service.dispose();
+    }
+  }
+
   Future<ApplicationRelease?> checkUpdates() {
     if (_stopping) return Future.value();
     if (_updateWork != null) return _updateWork!;

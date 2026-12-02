@@ -80,7 +80,14 @@ void main() {
   late CloudService service;
   var capabilities = const CloudPluginCapabilities();
 
-  Future<void> create({bool grouped = false}) async {
+  Future<void> create({
+    bool grouped = false,
+    int totalBytes = 1024,
+    int availableBytes = 896,
+    Map<String, dynamic>? deletionResult,
+    List<Map<String, dynamic>>? requests,
+    String Function()? signedInAccount,
+  }) async {
     temp = await Directory.systemTemp.createTemp('cloud760-ui-');
     final paths = AppPaths(p.join(temp.path, 'app'));
     await paths.initialize();
@@ -110,53 +117,63 @@ void main() {
             required steamPath,
             required request,
             context,
-          }) async => {
-            'app_id': 760,
-            'ok': true,
-            'inventory': 'steam_known_files',
-            'account_id': '123',
-            if (request['operation'] == 'list')
-              'files': [
-                {
-                  'name': 'st/440/slot.sav',
-                  'size': 128,
-                  'timestamp': 1,
-                  'persisted': true,
-                },
-                {
-                  'name': 'st/570/other.sav',
-                  'size': 64,
-                  'timestamp': 2,
-                  'persisted': true,
-                },
-                {
-                  'name': 'screenshots/image.jpg',
-                  'size': 32,
-                  'timestamp': 3,
-                  'persisted': true,
-                },
-                if (grouped) ...[
+          }) async {
+            requests?.add(Map<String, dynamic>.from(request));
+            final accountId = signedInAccount?.call() ?? '123';
+            if (request['operation'] != 'list' &&
+                request['operation'] != 'quota' &&
+                request['account_id'] != int.parse(accountId)) {
+              return {'app_id': 760, 'ok': false, 'error': 'account_mismatch'};
+            }
+            return {
+              'app_id': 760,
+              'ok': true,
+              'inventory': 'steam_known_files',
+              'account_id': accountId,
+              if (request['operation'] == 'list')
+                'files': [
                   {
-                    'name': 'st/440/second.sav',
-                    'size': 256,
-                    'timestamp': 4,
+                    'name': 'st/440/slot.sav',
+                    'size': 128,
+                    'timestamp': 1,
                     'persisted': true,
                   },
                   {
-                    'name': 'st/4400/separate.sav',
-                    'size': 16,
-                    'timestamp': 5,
+                    'name': 'st/570/other.sav',
+                    'size': 64,
+                    'timestamp': 2,
                     'persisted': true,
                   },
+                  {
+                    'name': 'screenshots/image.jpg',
+                    'size': 32,
+                    'timestamp': 3,
+                    'persisted': true,
+                  },
+                  if (grouped) ...[
+                    {
+                      'name': 'st/440/second.sav',
+                      'size': 256,
+                      'timestamp': 4,
+                      'persisted': true,
+                    },
+                    {
+                      'name': 'st/4400/separate.sav',
+                      'size': 16,
+                      'timestamp': 5,
+                      'persisted': true,
+                    },
+                  ],
                 ],
-              ],
-            if (request['operation'] == 'quota')
-              'quota': {
-                'total_bytes': 1024,
-                'available_bytes': 896,
-                'account_enabled': true,
-                'app_enabled': true,
-              },
+              if (request['operation'] == 'quota')
+                'quota': {
+                  'total_bytes': totalBytes,
+                  'available_bytes': availableBytes,
+                  'account_enabled': true,
+                  'app_enabled': true,
+                },
+              if (request['operation'] == 'delete') ...?deletionResult,
+            };
           },
     );
     await service.refresh(includeRemote: false);
@@ -262,7 +279,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     capabilities = const CloudPluginCapabilities(apiVersion: 2, steam760: true);
-    await tester.runAsync(() => create(grouped: true));
+    await tester.runAsync(
+      () => create(
+        grouped: true,
+        totalBytes: 20000000000,
+        availableBytes: 17500000000,
+      ),
+    );
     try {
       await tester.pumpWidget(
         _app(
@@ -324,8 +347,9 @@ void main() {
             .widget<ui.StorageUsageBar>(quotaBar)
             .segments
             .map((segment) => segment.bytes),
-        [128, 896],
+        [2500000000, 17500000000],
       );
+      expect(find.text('2.33 GB used / 18.6 GB'), findsOneWidget);
       expect(find.text('12.5%'), findsOneWidget);
       tester.view.physicalSize = const Size(600, 1000);
       await tester.pumpAndSettle();
@@ -422,6 +446,187 @@ void main() {
       await tester.runAsync(close);
     }
   });
+
+  testWidgets(
+    'confirmed cloud deletions update files and quota while failures stay selected',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      capabilities = const CloudPluginCapabilities(
+        apiVersion: 2,
+        steam760: true,
+      );
+      await tester.runAsync(
+        () => create(
+          availableBytes: 800,
+          deletionResult: {
+            'ok': false,
+            'accepted': 1,
+            'failed': 1,
+            'results': [
+              {'name': 'st/440/slot.sav', 'accepted': true},
+              {'name': 'st/570/other.sav', 'accepted': false},
+            ],
+          },
+        ),
+      );
+      try {
+        await tester.pumpWidget(_app(CloudSteam760Page(service: service)));
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('cloud760-refresh')));
+        });
+        await _flush(tester, service);
+        await tester.pumpAndSettle();
+        for (final appId in [440, 570]) {
+          await tester.tap(find.byKey(ValueKey('cloud760-select-game-$appId')));
+        }
+        await tester.tap(find.byKey(const ValueKey('cloud760-expand-570')));
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected / 3 visible files'), findsOneWidget);
+
+        await tester.tap(
+          find.byKey(const ValueKey('cloud760-delete-selected')),
+        );
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-confirm-operation')),
+          );
+        });
+        await _flush(tester, service);
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const ValueKey('cloud760-game-440')), findsNothing);
+        expect(find.text('other.sav'), findsOneWidget);
+        expect(find.text('1 selected / 2 visible files'), findsOneWidget);
+        expect(find.text('1 deleted · 1 failed'), findsOneWidget);
+        expect(
+          tester
+              .widget<ui.CommonCheckBox>(
+                find.byKey(const ValueKey('cloud760-select-st/570/other.sav')),
+              )
+              .value,
+          isTrue,
+        );
+        expect(
+          tester
+              .widget<ui.StorageUsageBar>(
+                find.byKey(const ValueKey('cloud760-quota-bar')),
+              )
+              .segments
+              .map((segment) => segment.bytes),
+          [96, 928],
+        );
+        expect(find.text('9.4%'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  for (final operation in ['delete', 'clear-game', 'clear-all']) {
+    testWidgets(
+      '$operation stays bound to the displayed account if Steam switches during confirmation',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        capabilities = const CloudPluginCapabilities(
+          apiVersion: 2,
+          steam760: true,
+        );
+        var signedInAccount = '123';
+        final requests = <Map<String, dynamic>>[];
+        await tester.runAsync(
+          () => create(
+            requests: requests,
+            signedInAccount: () => signedInAccount,
+          ),
+        );
+        try {
+          await tester.pumpWidget(_app(CloudSteam760Page(service: service)));
+          await tester.runAsync(() async {
+            await tester.tap(find.byKey(const ValueKey('cloud760-refresh')));
+          });
+          await _flush(tester, service);
+          await tester.pumpAndSettle();
+
+          if (operation == 'delete') {
+            await tester.tap(
+              find.byKey(const ValueKey('cloud760-select-game-440')),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const ValueKey('cloud760-delete-selected')),
+            );
+          } else {
+            await tester.tap(find.byKey(const ValueKey('cloud760-actions')));
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.text(
+                operation == 'clear-game'
+                    ? 'Clear one game'
+                    : 'Clear all 760 files',
+              ),
+            );
+            await tester.pumpAndSettle();
+            if (operation == 'clear-game') {
+              await tester.tap(
+                find.descendant(
+                  of: find.byType(ui.SideSheetScaffold),
+                  matching: find.text('AppID 440'),
+                ),
+              );
+            }
+          }
+          await tester.pumpAndSettle();
+          signedInAccount = '456';
+          await tester.runAsync(() async {
+            await tester.tap(
+              find.byKey(const ValueKey('cloud-confirm-operation')),
+            );
+          });
+          await _flush(tester, service);
+          await tester.pumpAndSettle();
+
+          final mutation = requests.singleWhere(
+            (request) => request['operation'] == operation,
+          );
+          expect(mutation['account_id'], 123);
+          expect(find.textContaining('account_mismatch'), findsOneWidget);
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ui.DecorationListItem &&
+                  widget.key == const ValueKey('cloud760-game-summary-440'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ui.DecorationListItem &&
+                  widget.key == const ValueKey('cloud760-game-summary-570'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('cloud760-deletion-results')),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(close);
+        }
+      },
+    );
+  }
 
   testWidgets('760 storage browsing opens only the selected game files', (
     tester,

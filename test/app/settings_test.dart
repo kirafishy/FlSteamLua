@@ -7,15 +7,18 @@ import 'package:fl_steam_lua/app/data_management_page.dart';
 import 'package:fl_steam_lua/app/kernel_installation_page.dart';
 import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/app/theme_settings_page.dart';
+import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/app_release.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
+import 'package:fl_steam_lua/features/store/steam_store_integration_page.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -27,37 +30,43 @@ import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 class _UpdateServices extends AppServices {
-  _UpdateServices(super.paths, {required String releaseVersion}) {
+  _UpdateServices(
+    super.paths, {
+    required String releaseVersion,
+    PreferencesUpdateFactory? updateFactory,
+  }) {
     _preferences = PreferencesController(
       paths: paths,
       settings: settings,
       library: library,
       tasks: tasks,
-      updateFactory: (repository) => UpdateService(
-        repository: repository,
-        closeClient: true,
-        client: MockClient((request) async {
-          requests++;
-          return http.Response(
-            jsonEncode([
-              {
-                'tag_name': releaseVersion,
-                'body': 'Application release notes',
-                'created_at': '2026-11-27T00:00:00Z',
-                'assets': [
+      updateFactory:
+          updateFactory ??
+          (repository) => UpdateService(
+            repository: repository,
+            closeClient: true,
+            client: MockClient((request) async {
+              requests++;
+              return http.Response(
+                jsonEncode([
                   {
-                    'name': 'FlSteamLua-windows-x64.zip',
-                    'size': 4,
-                    'browser_download_url':
-                        '$appGiteeRepository/releases/download/$releaseVersion/FlSteamLua-windows-x64.zip',
+                    'tag_name': releaseVersion,
+                    'body': 'Application release notes',
+                    'created_at': '2026-11-27T00:00:00Z',
+                    'assets': [
+                      {
+                        'name': 'FlSteamLua-windows-x64.zip',
+                        'size': 4,
+                        'browser_download_url':
+                            '$appGiteeRepository/releases/download/$releaseVersion/FlSteamLua-windows-x64.zip',
+                      },
+                    ],
                   },
-                ],
-              },
-            ]),
-            200,
-          );
-        }),
-      ),
+                ]),
+                200,
+              );
+            }),
+          ),
     );
   }
 
@@ -72,6 +81,19 @@ class _UpdateServices extends AppServices {
     super.preferences.dispose();
     super.dispose();
   }
+}
+
+class _PendingUpdate extends UpdateService {
+  _PendingUpdate(this.package) : super(repository: appGiteeRepository);
+
+  final Future<File> package;
+
+  @override
+  Future<File> downloadRelease(
+    ApplicationRelease release,
+    Directory directory, {
+    TaskContext? task,
+  }) => package;
 }
 
 class _ConsoleServices extends AppServices {
@@ -644,6 +666,33 @@ void main() {
     },
   );
 
+  testWidgets('settings opens the Steam store integration guide', (
+    tester,
+  ) async {
+    Widget? destination;
+    await tester.binding.setSurfaceSize(const Size(1000, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SettingsPage(
+          services: services,
+          onOpenPage: (page) => destination = page,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final entry = find.byKey(
+      const ValueKey('steam-store-integration-settings'),
+    );
+    await tester.ensureVisible(entry);
+    await tester.tap(entry);
+    expect(destination, isA<SteamStoreIntegrationPage>());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('settings leaves sidebar roots out and shares kernel services', (
     tester,
   ) async {
@@ -750,6 +799,103 @@ void main() {
     expect(find.byKey(const ValueKey('view-available-update')), findsNothing);
     expect((services as _UpdateServices).requests, 1);
   });
+
+  testWidgets(
+    'installer prompt survives leaving About and appears once above Tasks',
+    (tester) async {
+      final download = Completer<File>();
+      await tester.runAsync(() async {
+        services.dispose();
+        services = _UpdateServices(
+          services.paths,
+          releaseVersion: 'v99.0.0',
+          updateFactory: (_) => _PendingUpdate(download.future),
+        );
+      });
+      final release = ApplicationRelease(
+        version: 'v99.0.0',
+        notes: '',
+        url: Uri.parse('https://example.invalid/release'),
+        assets: [
+          ReleaseAsset(
+            name: 'FlSteamLua-windows-x64-setup.exe',
+            url: Uri.parse('https://example.invalid/setup.exe'),
+            size: 4,
+          ),
+        ],
+      );
+      final texts = localizationsFor('zh');
+      final aboutVisible = ValueNotifier(true);
+      addTearDown(aboutVisible.dispose);
+      final root = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: root,
+          locale: const Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (_, child) => ui.StatusManager(child: child!),
+          home: ValueListenableBuilder<bool>(
+            valueListenable: aboutVisible,
+            builder: (_, visible, _) => visible
+                ? Navigator(
+                    onGenerateRoute: (_) => MaterialPageRoute<void>(
+                      builder: (_) => AboutPage(services: services),
+                    ),
+                  )
+                : const Scaffold(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> showUpdate(BuildContext context) =>
+          showApplicationUpdateFlow(
+            context: context,
+            services: services,
+            release: release,
+          );
+      final about = tester.element(find.byType(AboutPage));
+      final flow = showUpdate(about);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('download-update-sheet')));
+      await tester.pumpAndSettle();
+      expect(services.tasks.runningCount, 1);
+      aboutVisible.value = false;
+      await tester.pumpAndSettle();
+      expect(about.mounted, isFalse);
+
+      final host = root.currentState!.overlay!.context;
+      unawaited(showUpdate(host));
+      unawaited(
+        ui.showModalSideSheet<void>(
+          context: host,
+          builder: (_) => TaskPanel(tasks: services.tasks),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ReleaseSheet), findsNothing);
+      expect(find.byType(TaskPanel), findsOneWidget);
+      final package = File(p.join(directory.path, release.windowsAsset!.name));
+      download.complete(package);
+      await tester.pumpAndSettle();
+      final prompt = tester.element(find.byType(ui.CommonDialog));
+      expect(ModalRoute.of(prompt)!.navigator, same(root.currentState));
+      expect(ModalRoute.of(prompt)!.isCurrent, isTrue);
+      expect(find.text(texts.installUpdateNow).hitTestable(), findsOneWidget);
+      await tester.tap(find.text(texts.later));
+      await tester.pumpAndSettle();
+      await flow;
+      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(
+        ModalRoute.of(tester.element(find.byType(TaskPanel)))!.isCurrent,
+        isTrue,
+      );
+      expect(find.text(texts.updateDownloaded(package.path)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    skip: !Platform.isWindows,
+  );
 
   testWidgets('update failure stays outside the rounded settings group', (
     tester,

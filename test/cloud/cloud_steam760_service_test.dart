@@ -58,7 +58,7 @@ class _ObservedWorker extends CloudWorker {
     final configuration =
         jsonDecode(await File(initPath).readAsString()) as Map;
     expect(configuration['steam_path'], isA<String>());
-    expect(configuration['steam760_helper_path'], helper);
+    expect(configuration.containsKey('steam760_helper_path'), isFalse);
     final result = <String, dynamic>{
       'success': true,
       'provider': provider,
@@ -191,8 +191,8 @@ void main() {
               'ok': true,
               'app_id': 760,
               'quota': {
-                'total_bytes': 100,
-                'available_bytes': 70,
+                'total_bytes': 20000000000,
+                'available_bytes': 17500000000,
                 'account_enabled': true,
                 'app_enabled': true,
               },
@@ -257,14 +257,17 @@ void main() {
   );
 
   test(
-    'read-only inventory, quota and partial deletion preserve actual outcomes',
+    'inventory, 64-bit server quota and partial deletion preserve outcomes',
     () async {
       final files = await service.listSteam760();
       expect(files.map((v) => v.gameAppId), [12, 123, null, null]);
       expect(files.first.name, 'st/12/存档 1.sav');
-      expect((await service.quotaSteam760())['available_bytes'], 70);
+      final quota = await service.quotaSteam760();
+      expect(quota['total_bytes'], 20000000000);
+      expect(quota['available_bytes'], 17500000000);
       final deletion = await service.runSteam760({
         'operation': 'clear-game',
+        'account_id': 123,
         'game_app_id': 12,
       });
       expect(deletion['ok'], false);
@@ -400,7 +403,7 @@ void main() {
   });
 
   test(
-    '760 metadata settings persist the explicit host helper and Steam paths',
+    '760 core settings use Steam directly without a helper dependency',
     () async {
       await service.configureProvider('steam760', {});
       await service.setMetadataSync(achievements: true, playtime: true);
@@ -413,7 +416,7 @@ void main() {
       expect(config['sync_achievements'], true);
       expect(config['sync_playtime'], true);
       expect(config['steam_path'], settings.steamPath);
-      expect(config['steam760_helper_path'], worker.helper);
+      expect(config.containsKey('steam760_helper_path'), isFalse);
       expect(service.status.syncAchievements, true);
       expect(service.status.syncPlaytime, true);
     },

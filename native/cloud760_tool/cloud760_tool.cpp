@@ -5,11 +5,13 @@
 #include <Windows.h>
 
 #include "steam760_cleanup.h"
+#include "steam760_remote.h"
 #include "json.h"
 
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -120,11 +122,16 @@ public:
             "STEAMREMOTESTORAGE_INTERFACE_VERSION016");
         if (!remote_)
             throw SteamError("steam_remote_storage_unavailable");
+        void* messages = Invoke<void*>(client_, 12, user_, pipe_,
+            "STEAMUNIFIEDMESSAGES_INTERFACE_VERSION001");
+        if (!messages)
+            throw SteamError("steam_unified_messages_unavailable");
+        files_ = std::make_unique<Cleanup::RemoteFiles>(messages);
     }
 
     bool GetQuota(Cleanup::Quota& out) override {
         Cleanup::Quota quota{};
-        if (!Invoke<bool>(remote_, 20, &quota.total, &quota.available))
+        if (!files_->GetQuota(quota))
             return false;
         quota.accountEnabled = Invoke<bool>(remote_, 21);
         quota.appEnabled = Invoke<bool>(remote_, 22);
@@ -133,53 +140,25 @@ public:
     }
 
     bool List(std::vector<Cleanup::File>& out) override {
-        const int32_t count = Invoke<int32_t>(remote_, 18);
-        if (count < 0)
-            return false;
-
-        std::vector<Cleanup::File> files;
-        files.reserve(static_cast<size_t>(count));
-        for (int32_t index = 0; index < count; ++index) {
-            int32_t size = 0;
-            const char* nativeName = Invoke<const char*>(remote_, 19, index, &size);
-            if (!nativeName || size < 0)
-                return false;
-
-            // Copy the borrowed filename before calling any other Steam API.
-            Cleanup::File file{};
-            file.name = nativeName;
-            file.size = static_cast<uint64_t>(size);
-            file.timestamp = Invoke<int64_t>(remote_, 16, file.name.c_str());
-            file.persisted = Invoke<bool>(remote_, 14, file.name.c_str());
-            files.push_back(std::move(file));
-        }
-        out = std::move(files);
-        return true;
+        return files_->List(out);
     }
 
     bool DeleteFile(const std::string& name) override {
-        return Invoke<bool>(remote_, 6, name.c_str());
+        return files_->Delete(name);
     }
 
     uint32_t AccountId() const override { return accountId_; }
 
     bool FileExists(const std::string& name) override {
-        return Invoke<bool>(remote_, 13, name.c_str());
+        return files_->Exists(name);
     }
 
     bool ReadFile(const std::string& name, std::vector<uint8_t>& out) override {
-        const auto size = Invoke<int32_t>(remote_, 15, name.c_str());
-        if (size < 0 || static_cast<size_t>(size) > Cleanup::MaxStorageBytes) return false;
-        std::vector<uint8_t> bytes(static_cast<size_t>(size));
-        if (size && Invoke<int32_t>(remote_, 1, name.c_str(), bytes.data(), size) != size) return false;
-        out = std::move(bytes);
-        return true;
+        return files_->Read(name, out);
     }
 
     bool WriteFile(const std::string& name, const std::vector<uint8_t>& data) override {
-        const uint8_t empty = 0;
-        return Invoke<bool>(remote_, 0, name.c_str(), data.empty() ? &empty : data.data(),
-                             static_cast<int32_t>(data.size()));
+        return files_->Write(name, data);
     }
 
 private:
@@ -189,6 +168,7 @@ private:
     int32_t pipe_ = 0;
     int32_t user_ = 0;
     uint32_t accountId_ = 0;
+    std::unique_ptr<Cleanup::RemoteFiles> files_;
 };
 
 struct Options {
@@ -330,6 +310,8 @@ int wmain(int argc, wchar_t** argv) {
         return WriteResult(output, result) ? 0 : 3;
     } catch (const SteamError& error) {
         std::fprintf(stderr, "cloud760_tool: %s\n", error.what());
+        return WriteResult(output, Failure(error.what())) ? 0 : 3;
+    } catch (const std::runtime_error& error) {
         return WriteResult(output, Failure(error.what())) ? 0 : 3;
     } catch (const std::exception&) {
         std::fputs("cloud760_tool: operation_failed\n", stderr);

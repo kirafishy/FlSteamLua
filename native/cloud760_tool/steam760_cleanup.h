@@ -51,6 +51,7 @@ struct Request {
     uint32_t gameAppId = 0;
     std::string path;
     std::string localFile;
+    // Expected account for file operations and manager deletion requests.
     uint32_t accountId = 0;
     std::string name;
 };
@@ -66,9 +67,10 @@ inline bool IsFileOperation(Operation operation) {
 // Strict public request boundary. Failed parsing leaves out unchanged.
 bool ParseRequest(std::string_view json, Request& out, std::string& error);
 
-// Storage is bound to AppID 760. Lists are Steam's currently known inventory.
-// A successful deletion means the native call accepted it; remote durability
-// is not verified. Clear operations snapshot names before beginning deletion.
+// Storage is bound to AppID 760 and uses its server inventory. A successful
+// deletion is confirmed against that inventory. Clear operations snapshot names
+// before beginning deletion and retain per-file outcomes on partial failure.
+// Manager deletions check the expected account before listing or deleting files.
 std::string Execute(Storage& storage, const Request& request);
 
 } // namespace Steam760Cleanup

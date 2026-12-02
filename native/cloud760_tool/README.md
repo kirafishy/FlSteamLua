@@ -15,20 +15,32 @@ The helper accepts only `--steam-path`, `--request-file`, and `--result-file`.
 It strictly parses the request before loading Steam, creates a connection bound
 to AppID 760, verifies that AppID and the signed-in Steam user, and performs
 `list`, `quota`, `delete`, `clear-game`, or `clear-all`.
+Management deletion requests include the `account_id` from the displayed
+inventory. A changed Steam account rejects the operation before enumeration or
+deletion begins.
 
-The current helper also implements `storage-list`, `storage-read`,
-`storage-write`, `storage-exists` and `storage-delete` for the DLL's 760 metadata
-provider. Logical `<accountId>/<appId>/<file>` paths map to
+The management helper also implements `storage-list`, `storage-read`,
+`storage-write`, `storage-exists` and `storage-delete` for direct metadata file
+management. CloudRedirect's provider and game synchronization use the DLL's own
+Steam and HTTP implementation. Logical `<accountId>/<appId>/<file>` paths map to
 `cr/<accountId>/<appId>/<file>` and reject another signed-in account's ID.
 Game saves remain under `st/<AppID>/`. Read/write requests carry an absolute
 `local_file` payload path instead of encoding binary data into JSON; files may
 be up to 64 MiB. Writes are read back and compared, and disabled account/app
-Cloud settings fail the operation. Server delivery is managed by Steam.
+Cloud settings fail the operation.
+
+Cloud requests use `ISteamUnifiedMessages001` through the signed-in Steam
+client. Quota and inventory come from `Cloud.ClientGetAppQuotaUsage` and
+`Cloud.GetAppFileChangelist`. Uploads request a server URL, transfer the payload
+over HTTP, check `Cloud.CommitHTTPUpload`'s `file_committed` result, then download
+the server copy and compare its contents. Downloads verify size and SHA-1.
+Encrypted or compressed server payloads return an explicit unsupported error.
 
 Game-scoped requests match exactly `st/<AppID>/`. `clear-all` includes every
-file reported in Steam's known 760 inventory. A successful native delete means
-accepted, without confirming permanent removal from the server. Steam
-diagnostic output is separate from the dedicated JSON result file.
+file reported in the server's 760 inventory. Successful deletions require a
+successful `Cloud.Delete` response and confirmation that the filename is absent
+from the server inventory. Per-file failures retain completed deletion results.
+Steam diagnostic output is separate from the dedicated JSON result file.
 
 Build and run offline tests:
 
@@ -45,7 +57,9 @@ missing-export fixture checks rejection of a broken current contract. The tests
 also cover Unicode/space paths, independent installation directories and JSON
 result transport. Test executables are not installed with the application.
 The storage protocol fixture exercises the real helper with a temporary
-`steamclient64.dll` ABI fixture and an isolated local backing directory. Supplying
+`steamclient64.dll` ABI fixture, separate cache/server directories, and a local
+HTTP server. It covers the server quota above 32 bits, a fresh empty cache,
+upload commit failures, HTTP failures, and download hash verification. Supplying
 `--plugin` also verifies that the actual DLL's `list-all-stats steam760` command
 reads metadata written through the helper; it never connects to real Steam.
 

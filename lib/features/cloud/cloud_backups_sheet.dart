@@ -127,11 +127,9 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
           groups.putIfAbsent(v.appId, () => []).add(v);
         }
         return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            16,
+          padding: const EdgeInsets.only(
+            top: ui.SideSheetScaffold.headerHeight + 16,
+            bottom: 16,
           ),
           child: ui.NullStatusSwitcher(
             isLoading: snapshot.connectionState == ConnectionState.waiting,
@@ -145,7 +143,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
               description: snapshot.hasError ? '${snapshot.error}' : null,
             ),
             child: ListView(
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 for (final group in groups.entries) ...[
                   ui.generateSection(

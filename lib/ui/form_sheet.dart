@@ -6,6 +6,7 @@ import 'color.dart';
 import 'context.dart';
 import 'dialog.dart';
 import 'paged_sheet.dart';
+import 'scroll.dart';
 import 'sheet_navigator.dart';
 import 'shape.dart';
 import 'surface.dart';
@@ -85,7 +86,9 @@ class _FormSheet extends StatelessWidget {
                     removeBottom: true,
                     child: SurfaceScope(
                       level: SurfaceLevel.page,
-                      child: Builder(builder: builder),
+                      child: ScrollbarMetricsScope.sheet(
+                        child: Builder(builder: builder),
+                      ),
                     ),
                   ),
                 ),

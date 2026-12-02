@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -29,8 +29,13 @@ jobs:
           flutter-version: 3.44.4
           cache: true
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.25.x'
           cache-dependency-path: native/lan_transfer_engine/go.mod
@@ -39,11 +44,28 @@ jobs:
         shell: pwsh
         run: choco install innosetup --no-progress -y
 
+      - name: Prepare Steam extension signing key
+        shell: pwsh
+        env:
+          EXTENSION_SIGNING_KEY: ${{ secrets.FLSTEAMLUA_EXTENSION_SIGNING_KEY }}
+        run: |
+          if (!$env:EXTENSION_SIGNING_KEY) { throw 'FLSTEAMLUA_EXTENSION_SIGNING_KEY is required.' }
+          $keyPath = Join-Path $env:RUNNER_TEMP 'store-extension-signing-key.json'
+          [IO.File]::WriteAllText($keyPath, $env:EXTENSION_SIGNING_KEY, [Text.UTF8Encoding]::new($false))
+          "FLSTEAMLUA_EXTENSION_KEY=$keyPath" >> $env:GITHUB_ENV
+
       - name: Build, test and package
         shell: pwsh
         run: |
           $version = '${{ github.ref_name }}'.TrimStart('v')
           ./scripts/build-release.ps1 -Version $version
+
+      - name: Remove Steam extension signing key
+        if: always()
+        shell: pwsh
+        run: |
+          $keyPath = Join-Path $env:RUNNER_TEMP 'store-extension-signing-key.json'
+          if (Test-Path -LiteralPath $keyPath) { Remove-Item -LiteralPath $keyPath -Force }
 
       - name: Extract release notes
         shell: pwsh
@@ -52,7 +74,7 @@ jobs:
           ./scripts/get-release-notes.ps1 -Version $version -OutputPath release-notes.md
 
       - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FlSteamLua-${{ github.ref_name }}-windows-x64
           if-no-files-found: error
@@ -63,7 +85,7 @@ jobs:
             release-notes.md
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: FlSteamLua ${{ github.ref_name }}

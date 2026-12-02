@@ -17,6 +17,7 @@ import 'liquid_glass.dart';
 import 'localization.dart';
 import 'metrics.dart';
 import 'motion.dart';
+import 'scroll.dart';
 import 'search_field.dart';
 import 'search_state.dart';
 import 'shape.dart';
@@ -75,7 +76,7 @@ class _SideSheetRoute<T> extends PopupRoute<T> {
         height: double.infinity,
         child: Material(
           color: backgroundColor ?? SurfaceLevel.page.colorOf(colorScheme),
-          child: Builder(builder: builder),
+          child: ScrollbarMetricsScope.sheet(child: Builder(builder: builder)),
         ),
       ),
     );

@@ -603,11 +603,9 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
       title: context.l10n.lanSendGame,
       searchState: _search,
       body: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
         ),
         child: ui.NullStatusSwitcher(
           isEmpty: games.isEmpty,
@@ -621,6 +619,7 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
             illustration: ui.NullStatusIllustration.steam,
           ),
           child: ListView.separated(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             itemCount: games.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
@@ -773,11 +772,9 @@ class _SendGameSheetState extends State<_SendGameSheet> {
     return ui.SideSheetScaffold(
       title: context.l10n.lanSendGame,
       body: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
         ),
         child: _error != null
             ? ui.NullStatus(
@@ -787,7 +784,8 @@ class _SendGameSheetState extends State<_SendGameSheet> {
               )
             : plan == null
             ? Center(
-                child: ConstrainedBox(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
                   constraints: const BoxConstraints(maxWidth: 360),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -808,6 +806,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                 ),
               )
             : ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   ui.generateSection(
                     title: context.l10n.lanNearbyDevices,
@@ -978,11 +977,9 @@ class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
         ),
       ],
       body: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          ui.SideSheetScaffold.headerHeight + 16,
-          16,
-          16 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.only(
+          top: ui.SideSheetScaffold.headerHeight + 16,
+          bottom: 16 + MediaQuery.paddingOf(context).bottom,
         ),
         child: ui.NullStatusSwitcher(
           isEmpty: entries.isEmpty,
@@ -996,6 +993,7 @@ class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
             controller: _scroll,
             child: ListView.builder(
               controller: _scroll,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: entries.length,
               itemBuilder: (context, index) {
                 final entry = entries[index];
@@ -1047,15 +1045,14 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
       return ui.SideSheetScaffold(
         title: context.l10n.lanIncomingTransferTitle(widget.offer.gameName),
         body: Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            16 + MediaQuery.paddingOf(context).bottom,
+          padding: EdgeInsets.only(
+            top: ui.SideSheetScaffold.headerHeight + 16,
+            bottom: 16 + MediaQuery.paddingOf(context).bottom,
           ),
           child: snapshot.connectionState != ConnectionState.done
               ? const Center(child: ui.CommonCircleLoading.page())
               : ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
                     ui.generateSection(
                       title: context.l10n.lanTransfer,

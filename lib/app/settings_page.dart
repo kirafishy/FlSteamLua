@@ -17,11 +17,11 @@ import '../features/kernel/kernel_models.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/library/lua_directories_page.dart';
 import '../features/library/library_service.dart';
-import '../features/network/network_preferences.dart';
 import '../features/network/network_settings_page.dart';
 import '../features/preferences/preferences_controller.dart';
 import '../features/preferences/preferences_page.dart';
 import '../features/steam/steam_close_action.dart';
+import '../features/store/steam_store_integration_page.dart';
 import '../platform/desktop/update_service.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
@@ -40,52 +40,35 @@ String _themeValue(BuildContext context, String theme) => switch (theme) {
   _ => context.l10n.followSystem,
 };
 
+final _activeUpdateFlows = <BuildContext>{};
+
 Future<void> showApplicationUpdateFlow({
   required BuildContext context,
   required AppServices services,
   required ApplicationRelease release,
 }) async {
-  final download = await ui.showModalSideSheet<bool>(
-    context: context,
-    builder: (_) => ReleaseSheet(release: release),
-  );
-  if (download != true || !context.mounted) return;
-  final service = UpdateService(
-    repository: services.settings.releaseRepository,
-    client: NetworkHttpClient(settings: services.settings),
-    closeClient: true,
-  );
+  final root = Navigator.of(context, rootNavigator: true).overlay!.context;
+  if (!_activeUpdateFlows.add(root)) return;
   try {
-    final file = await services.tasks.run(
-      context.l10n.downloadApplicationUpdate,
-      (task) => service.downloadRelease(
-        release,
-        services.paths.directory('downloads/updates'),
-        task: task,
-      ),
+    final download = await ui.showModalSideSheet<bool>(
+      context: root,
+      builder: (_) => ReleaseSheet(release: release),
     );
-    if (!context.mounted) return;
+    if (download != true || !root.mounted) return;
+    final file = await services.preferences.downloadApplicationUpdate(release);
+    if (!root.mounted) return;
     final installer =
         Platform.isWindows && p.extension(file.path).toLowerCase() == '.exe';
     if (installer) {
-      final install = await ui.showFlDialog<bool>(
-        context: context,
-        builder: (dialogContext) => ui.CommonDialog(
-          title: context.l10n.updateReadyTitle,
-          actions: [
-            ui.CommonDialogAction(
-              label: context.l10n.later,
-              onPressed: () => Navigator.pop(dialogContext, false),
-            ),
-            ui.CommonDialogAction(
-              label: context.l10n.installUpdateNow,
-              onPressed: () => Navigator.pop(dialogContext, true),
-            ),
-          ],
-          child: Text(context.l10n.updateReadyDescription),
-        ),
+      final install = await ui.AppDialogs.confirm(
+        root,
+        title: root.l10n.updateReadyTitle,
+        message: root.l10n.updateReadyDescription,
+        cancelText: root.l10n.later,
+        confirmText: root.l10n.installUpdateNow,
       );
-      if (install == true && context.mounted) {
+      if (!root.mounted) return;
+      if (install == true) {
         await Process.start(
           file.path,
           const [],
@@ -94,23 +77,21 @@ Future<void> showApplicationUpdateFlow({
         return;
       }
     }
-    if (context.mounted) {
-      ui.showAppFeedback(
-        context,
-        context.l10n.updateDownloaded(file.path),
-        level: ui.MessageLevel.success,
-        actionState: ui.MessageActionState(
-          actionText: context.l10n.openFolder2,
-          action: () => Process.start('explorer.exe', [
-            file.parent.path,
-          ], mode: ProcessStartMode.detached),
-        ),
-      );
-    }
+    ui.showAppFeedback(
+      root,
+      root.l10n.updateDownloaded(file.path),
+      level: ui.MessageLevel.success,
+      actionState: ui.MessageActionState(
+        actionText: root.l10n.openFolder2,
+        action: () => Process.start('explorer.exe', [
+          file.parent.path,
+        ], mode: ProcessStartMode.detached),
+      ),
+    );
   } catch (error) {
-    if (context.mounted) ui.showAppError(context, error);
+    if (root.mounted) ui.showAppError(root, error);
   } finally {
-    service.dispose();
+    _activeUpdateFlows.remove(root);
   }
 }
 
@@ -198,6 +179,12 @@ class SettingsPage extends StatelessWidget {
                           },
                         ),
                       ),
+              ),
+              _SettingsRow(
+                key: const ValueKey('steam-store-integration-settings'),
+                glyph: ui.AppGlyphs.link,
+                title: context.l10n.steamStoreIntegration,
+                onPressed: () => onOpenPage(const SteamStoreIntegrationPage()),
               ),
               _SettingsRow(
                 key: const ValueKey('data-management-settings'),
