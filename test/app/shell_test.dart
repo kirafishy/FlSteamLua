@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/core/release_repository.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
+import 'package:fl_steam_lua/features/family_sharing/family_sharing_page.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
@@ -273,7 +274,7 @@ void main() {
     skip: !Platform.isWindows,
   );
 
-  testWidgets('five ordered primary destinations and real empty library', (
+  testWidgets('six ordered primary destinations and real empty library', (
     tester,
   ) async {
     await mount(tester);
@@ -286,8 +287,12 @@ void main() {
       '商店',
       '成就',
       '云存档',
+      '家庭共享',
     ]);
     expect(find.byType(DashboardPage), findsOneWidget);
+    await tapSidebar(tester, '家庭共享');
+    expect(find.byType(FamilySharingPage), findsOneWidget);
+    await tester.pumpAndSettle();
     await tapSidebar(tester, '库');
     expect(find.byType(LibraryPage), findsOneWidget);
     expect(find.text('连接你的 Steam 游戏库'), findsOneWidget);

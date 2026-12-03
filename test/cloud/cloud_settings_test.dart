@@ -35,12 +35,92 @@ void main() {
     await temp.delete(recursive: true);
   });
 
+  test(
+    'achievement sync defaults to JSON when the setting is absent',
+    () async {
+      await service.refreshStatus();
+      expect(service.status.achievementSyncMode, CloudAchievementSyncMode.json);
+      expect(await config.exists(), isFalse);
+      await config.writeAsString('{"provider":"folder"}');
+      final before = await config.readAsBytes();
+      await service.refreshStatus();
+      expect(service.status.achievementSyncMode, CloudAchievementSyncMode.json);
+      expect(await config.readAsBytes(), before);
+    },
+  );
+
+  test(
+    'unknown achievement sync formats reject without rewriting config',
+    () async {
+      for (final mode in ['unknown', 'JSON', '', null, 1, true]) {
+        await config.writeAsString(
+          jsonEncode({'provider': 'folder', 'achievement_sync_mode': mode}),
+        );
+        final before = await config.readAsBytes();
+        await expectLater(service.refreshStatus(), throwsFormatException);
+        expect(await config.readAsBytes(), before);
+      }
+    },
+  );
+
+  for (final provider in ['folder', 's3']) {
+    test(
+      'achievement format round trips for $provider without changing sync switches',
+      () async {
+        final original = {
+          'provider': provider,
+          'sync_path': p.join(temp.path, 'saves'),
+          'sync_achievements': false,
+          'sync_playtime': true,
+          'upload_inflight_mb': 49,
+          'max_upload_mb': 123,
+          'parental_ignore_playtime': true,
+          'unrelated_setting': {'retained': true},
+        };
+        await config.writeAsString(jsonEncode(original));
+        final retainedSave = File(
+          p.join(temp.path, 'saves', '123', '440', 'slot.sav'),
+        );
+        await retainedSave.parent.create(recursive: true);
+        await retainedSave.writeAsString('retained save');
+        await service.refreshStatus();
+        for (final mode in [
+          CloudAchievementSyncMode.binary,
+          CloudAchievementSyncMode.json,
+        ]) {
+          await service.setAchievementSyncMode(mode);
+          final saved = jsonDecode(await config.readAsString()) as Map;
+          expect(saved['achievement_sync_mode'], mode.name);
+          for (final entry in original.entries) {
+            expect(saved[entry.key], entry.value, reason: entry.key);
+          }
+          expect(service.status.achievementSyncMode, mode);
+          expect(service.status.syncAchievements, isFalse);
+          expect(service.status.syncPlaytime, isTrue);
+          expect(service.status.pendingRestart, isTrue);
+          expect(await retainedSave.readAsString(), 'retained save');
+        }
+        await service.setAchievementSyncMode(CloudAchievementSyncMode.binary);
+        await service.setMetadataSync(achievements: true, playtime: false);
+        expect(
+          service.status.achievementSyncMode,
+          CloudAchievementSyncMode.binary,
+        );
+        final saved = jsonDecode(await config.readAsString()) as Map;
+        expect(saved['achievement_sync_mode'], 'binary');
+        expect(saved['sync_achievements'], isTrue);
+        expect(saved['sync_playtime'], isFalse);
+      },
+    );
+  }
+
   test('family settings preserve provider and upload configuration', () async {
     await config.writeAsString(
       jsonEncode({
         'provider': 'folder',
         'sync_path': p.join(temp.path, 'saves'),
         'sync_achievements': true,
+        'achievement_sync_mode': 'binary',
         'token_paths': {'s3': 'retained.json'},
         'upload_inflight_mb': 49,
         'max_upload_mb': 123,
@@ -63,6 +143,7 @@ void main() {
     final saved = jsonDecode(await config.readAsString()) as Map;
     expect(saved['provider'], 'folder');
     expect(saved['sync_achievements'], isTrue);
+    expect(saved['achievement_sync_mode'], 'binary');
     expect(saved['token_paths'], {'s3': 'retained.json'});
     expect(saved['upload_inflight_mb'], 49);
     expect(saved['max_upload_mb'], 123);

@@ -14,6 +14,21 @@ const kernelMaintainedRepository = 'https://gitee.com/LoyDgIk/OpenSteamTool';
 const kernelCommunityRepository = 'huanyuejue/OpenSteamTool';
 const kernelDefaultRepository = kernelCommunityRepository;
 const kernelArchivedOfficialRepository = 'OpenSteam001/OpenSteamTool';
+const familyShareMinimumKernelVersion = '1.5.8';
+
+class KernelFamilyShareSettings {
+  KernelFamilyShareSettings({this.enabled = false, List<int> appIds = const []})
+    : appIds = List.unmodifiable(appIds);
+
+  final bool enabled;
+  final List<int> appIds;
+
+  KernelFamilyShareSettings copyWith({bool? enabled, List<int>? appIds}) =>
+      KernelFamilyShareSettings(
+        enabled: enabled ?? this.enabled,
+        appIds: appIds ?? this.appIds,
+      );
+}
 
 const kernelDefaultTomlRepository = 'huanyuejue/steam-monitor';
 

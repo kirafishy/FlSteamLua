@@ -38,7 +38,7 @@ void main() {
         configDirectory: p.join(directory.path, 'config'),
         processReader: () async => [],
         capabilityProbe: (_) async =>
-            const CloudPluginCapabilities(apiVersion: 2, steam760: true),
+            const CloudPluginCapabilities(steam760: true),
       );
       await service.refreshPluginCapabilities(force: true);
     });

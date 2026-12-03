@@ -366,9 +366,14 @@ void main() {
       () => services.settings.set('quickStartDismissed', true),
     );
     await mount(tester);
-    tester
-        .widget<ui.NavigationSidebar>(find.byType(ui.NavigationSidebar))
-        .onSelected(6);
+    final settings = find
+        .descendant(
+          of: find.byType(ui.NavigationSidebar),
+          matching: find.byTooltip('设置'),
+        )
+        .hitTestable();
+    expect(settings, findsOneWidget);
+    await tester.tap(settings);
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('quick-start-settings')));
     await settle(tester);

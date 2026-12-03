@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 from urllib.parse import unquote
+import zipfile
 
 
 def main() -> None:
@@ -70,7 +71,8 @@ def main() -> None:
                 if not source.is_file():
                     self.send_error(404)
                     return
-                data = source.read_bytes()
+                body = environment.get("FL_CLOUD760_DOWNLOAD_BODY")
+                data = Path(body).read_bytes() if body else source.read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
@@ -171,6 +173,43 @@ def main() -> None:
         assert (remote / name).read_bytes() == binary
         assert call("file-read", account_id=123, name=name, local_file=str(generic_restored))["ok"]
         assert generic_restored.read_bytes() == binary
+        # Old Steam uploads may be wrapped in a ZIP entry named "z". The
+        # response hash and raw size describe the save, not the HTTP body.
+        wire_file = root / "compressed-download.zip"
+        with zipfile.ZipFile(wire_file, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("z", binary)
+        environment["FL_CLOUD760_DOWNLOAD_BODY"] = str(wire_file)
+        compressed = call("file-read", account_id=123, name=name,
+                          local_file=str(generic_restored))
+        assert compressed["ok"], compressed
+        assert generic_restored.read_bytes() == binary
+        wire_file.write_bytes(b"invalid compressed cloud body")
+        rejected = call("file-read", account_id=123, name=name,
+                        local_file=str(generic_restored))
+        assert not rejected["ok"]
+        assert generic_restored.read_bytes() == binary
+        with zipfile.ZipFile(wire_file, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("z", b"x" * len(binary))
+        assert not call("file-read", account_id=123, name=name,
+                        local_file=str(generic_restored))["ok"]
+        assert generic_restored.read_bytes() == binary
+        for entries in [[("z", b"short")], [("other", binary)],
+                        [("z", binary), ("extra", b"extra")]]:
+            with zipfile.ZipFile(wire_file, "w", zipfile.ZIP_DEFLATED) as archive:
+                for entry_name, contents in entries:
+                    archive.writestr(entry_name, contents)
+            assert not call("file-read", account_id=123, name=name,
+                            local_file=str(generic_restored))["ok"]
+            assert generic_restored.read_bytes() == binary
+        del environment["FL_CLOUD760_DOWNLOAD_BODY"]
+        # A game can save a ZIP itself; equal wire/raw sizes mean no wrapper.
+        native_zip = remote / "st/12/native-zip.sav"
+        with zipfile.ZipFile(native_zip, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("z", binary)
+        assert call("file-read", account_id=123, name="st/12/native-zip.sav",
+                    local_file=str(generic_restored))["ok"]
+        assert generic_restored.read_bytes() == native_zip.read_bytes()
+        native_zip.unlink()
         assert call("file-read", account_id=124, name=name, local_file=str(generic_restored))["error"] == "account_mismatch"
         assert call("file-delete", account_id=124, name=name)["error"] == "account_mismatch"
         assert (remote / name).read_bytes() == binary

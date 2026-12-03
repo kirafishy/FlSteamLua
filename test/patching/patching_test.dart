@@ -460,22 +460,26 @@ void main() {
     },
   );
 
-  test('Windows system libarchive decodes 7z packages', () async {
-    final original = File(p.join(game.path, 'fixture.dll'));
-    await original.writeAsString('fixture bytes');
-    final archive = p.join(temporary.path, 'fixture.7z');
-    final process = await Process.run('tar', [
-      '--format=7zip',
-      '-cf',
-      archive,
-      '-C',
-      game.path,
-      'fixture.dll',
-    ]);
-    expect(process.exitCode, 0, reason: '${process.stderr}');
-    final files = await readArchiveFiles(archive);
-    expect(utf8.decode(files['fixture.dll']!), 'fixture bytes');
-  }, skip: !Platform.isWindows);
+  test(
+    'bundled decoder reads 7z packages created by Windows tar',
+    () async {
+      final original = File(p.join(game.path, 'fixture.dll'));
+      await original.writeAsString('fixture bytes');
+      final archive = p.join(temporary.path, 'fixture.7z');
+      final process = await Process.run('tar', [
+        '--format=7zip',
+        '-cf',
+        archive,
+        '-C',
+        game.path,
+        'fixture.dll',
+      ]);
+      expect(process.exitCode, 0, reason: '${process.stderr}');
+      final files = await readArchiveFiles(archive);
+      expect(utf8.decode(files['fixture.dll']!), 'fixture bytes');
+    },
+    skip: !Platform.isWindows,
+  );
 
   PatchTarget target([String build = '100']) =>
       PatchTarget(appId: 123, directory: game.path, gameVersion: build);
@@ -1130,7 +1134,6 @@ void main() {
       expect(supportsPatchArchive('package.zip', password: 'password'), isTrue);
       expect(supportsPatchArchive('package.tar.gz'), isTrue);
       for (final path in [
-        'package.rar',
         'package.7z.001',
         'package.part1.rar',
         'package.zip.001',
@@ -1141,8 +1144,14 @@ void main() {
       ]) {
         expect(supportsPatchArchive(path), isFalse, reason: path);
       }
-      expect(supportsPatchArchive('package.7z', password: 'secret'), isFalse);
-      expect(supportsPatchArchive('package.rar', password: 'secret'), isFalse);
+      expect(
+        supportsPatchArchive('package.7z', password: 'secret'),
+        Platform.isWindows,
+      );
+      expect(
+        supportsPatchArchive('package.rar', password: 'secret'),
+        Platform.isWindows,
+      );
     },
   );
 

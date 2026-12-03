@@ -83,6 +83,19 @@ install(TARGETS flsteamlua_native_host RUNTIME DESTINATION "${CMAKE_INSTALL_PREF
 install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native/cloud760_tool/LICENSE"
   DESTINATION "${CMAKE_INSTALL_PREFIX}/data/licenses/cloud760_tool"
   COMPONENT Runtime)
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../native/cloud760_tool/third_party/miniz/LICENSE"
+  DESTINATION "${CMAKE_INSTALL_PREFIX}/data/licenses/cloud760_tool/miniz"
+  COMPONENT Runtime)
+set(PATCH_ARCHIVE_RUNTIME "${CMAKE_CURRENT_SOURCE_DIR}/../native/patch_archive/third_party/7zip")
+install(FILES
+  "${PATCH_ARCHIVE_RUNTIME}/7z.exe"
+  "${PATCH_ARCHIVE_RUNTIME}/7z.dll"
+  "${PATCH_ARCHIVE_RUNTIME}/License.txt"
+  "${PATCH_ARCHIVE_RUNTIME}/LGPL-2.1.txt"
+  "${PATCH_ARCHIVE_RUNTIME}/readme.txt"
+  "${PATCH_ARCHIVE_RUNTIME}/UPSTREAM.md"
+  DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/tools/7zip"
+  COMPONENT Runtime)
 install(TARGETS dedicated_steam_launcher RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../extensions/steam-store"

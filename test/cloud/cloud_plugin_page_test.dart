@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,11 +31,27 @@ class _PluginUiService extends CloudService {
            unprotect: (b) => b,
          ),
          processReader: () async => [],
-         capabilityProbe: (_) async => CloudPluginCapabilities(
-           apiVersion: supports760 ? 2 : 0,
-           steam760: supports760,
-         ),
+         capabilityProbe: (_) async =>
+             CloudPluginCapabilities(steam760: supports760),
        );
+
+  final achievementModeSaved = Completer<void>();
+  final _ioZone = Zone.current;
+  var achievementModeRequested = false;
+
+  @override
+  Future<void> setAchievementSyncMode(CloudAchievementSyncMode mode) {
+    achievementModeRequested = true;
+    return _ioZone.run(() async {
+      try {
+        await super.setAchievementSyncMode(mode);
+        achievementModeSaved.complete();
+      } catch (error, stack) {
+        achievementModeSaved.completeError(error, stack);
+        rethrow;
+      }
+    });
+  }
 
   @override
   Future<CloudPluginStatus> inspectPlugin() async => CloudPluginStatus(
@@ -67,7 +84,7 @@ Widget _app(Widget child) => MaterialApp(
 void main() {
   late Directory temp;
   late SettingsStore settings;
-  late CloudService service;
+  late _PluginUiService service;
   late File dll, metadata;
   final requests = <Uri>[];
   var giteeOffline = false;
@@ -455,39 +472,145 @@ void main() {
     },
   );
 
-  testWidgets(
-    'complete current 760 DLL exposes achievement and playtime sync switches',
-    (tester) async {
-      latestTag = 'v2.6.10';
-      giteeOffline = false;
-      await tester.runAsync(() => create(steam760: true));
-      try {
-        await tester.runAsync(() async {
-          await tester.pumpWidget(
-            _app(CloudRedirectPluginPage(service: service)),
+  for (final steam760 in [false, true]) {
+    testWidgets(
+      'achievement format selector saves for ${steam760 ? '760' : 'folder'} and explains existing definitions',
+      (tester) async {
+        latestTag = 'v2.6.10';
+        giteeOffline = false;
+        await tester.runAsync(() => create(steam760: steam760));
+        try {
+          await tester.runAsync(() async {
+            await tester.pumpWidget(
+              _app(CloudRedirectPluginPage(service: service)),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          });
+          await _flush(tester);
+          await tester.scrollUntilVisible(
+            find.text('Sync achievements and statistics'),
+            200,
+            scrollable: find.byType(Scrollable).first,
           );
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        });
-        await _flush(tester);
-        await tester.scrollUntilVisible(
-          find.text('Sync achievements and statistics'),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Sync achievements and statistics'), findsOneWidget);
-        expect(find.text('Sync playtime'), findsOneWidget);
-        await tester.runAsync(
-          () => service.setMetadataSync(achievements: true, playtime: true),
-        );
-        await tester.pump();
-        expect(service.status.syncAchievements, true);
-        expect(service.status.syncPlaytime, true);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.runAsync(close);
-      }
-    },
-  );
+          expect(find.text('Sync achievements and statistics'), findsOneWidget);
+          expect(find.text('Sync playtime'), findsOneWidget);
+          final selector = find.byKey(
+            const ValueKey('cloud-achievement-sync-mode'),
+          );
+          await Scrollable.ensureVisible(
+            tester.element(selector),
+            alignment: 0.5,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .value,
+            CloudAchievementSyncMode.json,
+          );
+          expect(
+            find.textContaining(
+              'does not include complete achievement definitions',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('Both formats merge unlocked achievements'),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.descendant(of: selector, matching: find.byType(TextButton)),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Binary (stats.bin)').last);
+          for (
+            var frame = 0;
+            frame < 120 && !service.achievementModeRequested;
+            frame++
+          ) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          expect(service.achievementModeRequested, isTrue);
+          await tester.runAsync(
+            () => service.achievementModeSaved.future.timeout(
+              const Duration(seconds: 10),
+            ),
+          );
+          for (var frame = 0; frame < 200; frame++) {
+            await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+            await tester.pump(const Duration(milliseconds: 16));
+            final control = tester
+                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector);
+            if (control.enabled &&
+                control.value == CloudAchievementSyncMode.binary) {
+              break;
+            }
+          }
+          expect(
+            tester
+                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .enabled,
+            isTrue,
+          );
+          await tester.pumpAndSettle();
+          expect(
+            service.status.achievementSyncMode,
+            CloudAchievementSyncMode.binary,
+          );
+          expect(service.status.syncAchievements, isFalse);
+          expect(service.status.syncPlaytime, isFalse);
+          expect(
+            tester
+                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .value,
+            CloudAchievementSyncMode.binary,
+          );
+          expect(
+            find.textContaining(
+              'cannot supply definitions missing on the source computer',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('Games not uploaded again remain unchanged'),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining(
+              "Downloads follow each game's recorded cloud format",
+            ),
+            findsOneWidget,
+          );
+          await tester.runAsync(() async {
+            final saved =
+                jsonDecode(
+                      await File(
+                        p.join(service.configDirectory, 'config.json'),
+                      ).readAsString(),
+                    )
+                    as Map;
+            expect(saved['achievement_sync_mode'], 'binary');
+            expect(saved['provider'], steam760 ? 'steam760' : 'folder');
+            expect(saved['sync_path'], p.join(temp.path, 'saves'));
+          });
+          await tester.runAsync(
+            () => service.setMetadataSync(achievements: true, playtime: true),
+          );
+          await tester.pump();
+          expect(service.status.syncAchievements, true);
+          expect(service.status.syncPlaytime, true);
+          expect(
+            service.status.achievementSyncMode,
+            CloudAchievementSyncMode.binary,
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(close);
+        }
+      },
+    );
+  }
 
   testWidgets(
     'failed repository refresh clears the previous source release candidate',

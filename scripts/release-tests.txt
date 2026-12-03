@@ -1,6 +1,7 @@
 # Release smoke: startup, shared app state, and current UI regressions.
 test/app/shell_test.dart
 test/app/quick_start_test.dart
+test/app/library_warning_test.dart
 test/app/dashboard_page_test.dart
 test/app/settings_test.dart
 test/app/task_panel_test.dart
@@ -10,6 +11,14 @@ test/ui/release_notes_test.dart
 test/ui/popup_test.dart
 test/core/app_changelog_test.dart
 test/core/core_test.dart
+test/network/heybox_request_test.dart
+test/network/network_preferences_test.dart
+test/patching/online_fix_archive_test.dart
+test/patching/patching_page_test.dart
+test/patching/patching_test.dart
+test/tools/online/online_services_test.dart
+test/ui/toolbar_search_test.dart
+test/kernel/family_share_test.dart
 test/desktop/update_service_test.dart
 test/desktop/folder_launcher_test.dart
 
@@ -54,6 +63,7 @@ test/manifests/keysteam_script_test.dart
 test/manifests/quickjs_runtime_test.dart
 
 # Current platform, network transfer, preference, and store integration paths.
+test/family_sharing/family_sharing_page_test.dart
 test/platform/dedicated_steam_launcher_test.dart
 test/platform/store_extension_installer_test.dart
 test/platform/store_integration_test.dart

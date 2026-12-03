@@ -226,6 +226,7 @@ class CloudService extends ChangeNotifier {
 
   Future<void> refreshStatus() async {
     final config = await _readConfig();
+    final achievementSyncMode = _achievementSyncMode(config);
     final selected = config['provider'] as String? ?? 'folder';
     await refreshPluginCapabilities();
     if (!providers.contains(selected) && !usesNativeProvider(selected)) {
@@ -266,6 +267,7 @@ class CloudService extends ChangeNotifier {
       provider: selected,
       syncPath: config['sync_path'] as String? ?? '',
       syncAchievements: config['sync_achievements'] == true,
+      achievementSyncMode: achievementSyncMode,
       syncPlaytime: config['sync_playtime'] == true,
       pendingRestart: pending,
       coreReady:
@@ -883,6 +885,22 @@ class CloudService extends ChangeNotifier {
       'sync_achievements': achievements,
       'sync_playtime': playtime,
     });
+    await refresh(includeRemote: false);
+  }
+
+  CloudAchievementSyncMode _achievementSyncMode(Map<String, dynamic> config) {
+    if (!config.containsKey('achievement_sync_mode')) {
+      return CloudAchievementSyncMode.json;
+    }
+    return switch (config['achievement_sync_mode']) {
+      'json' => CloudAchievementSyncMode.json,
+      'binary' => CloudAchievementSyncMode.binary,
+      _ => throw FormatException(_l10n.cloudAchievementSyncModeInvalid),
+    };
+  }
+
+  Future<void> setAchievementSyncMode(CloudAchievementSyncMode mode) async {
+    await _writeConfig({'achievement_sync_mode': mode.name});
     await refresh(includeRemote: false);
   }
 

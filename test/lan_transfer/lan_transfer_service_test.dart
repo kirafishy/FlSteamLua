@@ -8,6 +8,7 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_engine_client.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
+import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -81,6 +82,58 @@ void main() {
       await service.ensureStarted();
       expect(engine.startCount, 1);
       expect(engine.requests.last.$1, 'discovery.start');
+    });
+  });
+
+  test('shutdown settles a receive task waiting for Steam exit', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:waiting'),
+        'direction': 'receive',
+        'status': 'waitingForSteamExit',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(service.tasks.runningCount, 1);
+      await service.shutdown();
+      expect(service.tasks.runningCount, 0);
+      await service.tasks.cancelAndWait().timeout(const Duration(seconds: 1));
+    });
+  });
+
+  test('cancel clears a stale receive task after the engine stopped', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:stale'),
+        'direction': 'receive',
+        'status': 'waitingForSteamExit',
+      });
+      await Future<void>.delayed(Duration.zero);
+      engine.running = false;
+      await service.cancel('receive:stale');
+      expect(service.sessions.single.status, TransferSessionStatus.cancelled);
+      expect(service.activeSessions, isEmpty);
+      expect(service.tasks.runningCount, 0);
+    });
+  });
+
+  test('registered libraries remain selectable for trusted transfers', () async {
+    await _withService((service, settings, engine) async {
+      final second = Directory(p.join(service.paths.root, 'second-library'));
+      await Directory(p.join(second.path, 'steamapps')).create(recursive: true);
+      await File(p.join(settings.steamPath, 'steamapps', 'libraryfolders.vdf'))
+          .writeAsString(Kv1.stringify({
+            'libraryfolders': {
+              '0': {'path': settings.steamPath},
+              '1': {'path': second.path},
+            },
+          }));
+      expect(await service.libraryTargets(), [settings.steamPath, second.path]);
+      await service.initialize();
+      final configure = engine.requests.singleWhere((r) => r.$1 == 'configure');
+      expect(configure.$2['libraryRoots'], [settings.steamPath, second.path]);
+      expect(configure.$2['autoAcceptTrusted'], isFalse);
     });
   });
 
@@ -298,12 +351,13 @@ class _FakeEngine implements LanTransferEngineTransport {
   final List<(String, Map<String, dynamic>)> requests = [];
   List<Map<String, dynamic>> restoredSessions = [];
   int startCount = 0;
+  bool running = true;
 
   @override
   Stream<LanTransferEngineEvent> get events => _events.stream;
 
   @override
-  bool get isRunning => true;
+  bool get isRunning => running;
 
   @override
   Future<void> start(String dataDir) async {
@@ -316,6 +370,7 @@ class _FakeEngine implements LanTransferEngineTransport {
     Map<String, dynamic> params, {
     Duration timeout = const Duration(seconds: 45),
   }) async {
+    if (!running) throw StateError('LAN transfer engine is not running');
     requests.add((method, params));
     return switch (method) {
       'configure' => {'fingerprint': 'SELF', 'receiving': false},

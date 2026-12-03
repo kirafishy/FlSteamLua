@@ -231,10 +231,9 @@ uint64_t SendMethod(void*, const char* method, const void* input,
             if (Environment(L"FL_CLOUD760_BAD_HASH") == L"1" && !sha.empty())
                 sha[0] ^= 0xff;
             Number(output, 1, 760);
-            if (fs::file_size(path)) {
-                Number(output, 2, fs::file_size(path));
-                Number(output, 3, fs::file_size(path));
-            }
+            const auto wireFile = Environment(L"FL_CLOUD760_DOWNLOAD_BODY");
+            Number(output, 2, fs::file_size(wireFile.empty() ? path : fs::path(wireFile)));
+            Number(output, 3, fs::file_size(path));
             Bytes(output, 4, sha);
             Number(output, 5, 1700000000);
             Number(output, 6, 0);

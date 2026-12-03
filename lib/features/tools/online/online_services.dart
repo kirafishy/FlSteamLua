@@ -594,7 +594,7 @@ class OnlineFixService {
     return next;
   }
 
-  Future<http.Response> _get(Uri uri) async {
+  Future<http.Response> _get(Uri uri, {Uri? referer}) async {
     await _pace();
     final response = await _http
         .get(
@@ -602,6 +602,7 @@ class OnlineFixService {
           headers: {
             ..._headers,
             'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+            if (referer != null) 'Referer': referer.toString(),
             if (_cookies.isNotEmpty)
               'Cookie': _cookies.entries
                   .map((e) => '${e.key}=${e.value}')
@@ -621,8 +622,8 @@ class OnlineFixService {
     return response;
   }
 
-  Future<Document> _document(Uri uri) async {
-    final response = await _get(uri);
+  Future<Document> _document(Uri uri, {Uri? referer}) async {
+    final response = await _get(uri, referer: referer);
     final encoding = response.headers['content-type']?.toLowerCase() ?? '';
     final text = encoding.contains('utf-8')
         ? utf8.decode(response.bodyBytes, allowMalformed: true)
@@ -630,13 +631,40 @@ class OnlineFixService {
     return html.parse(text);
   }
 
+  Future<String> searchQueryForGame(int appId) async {
+    final uri = Uri.https('api.steamcmd.net', '/v1/info/$appId');
+    final response = await _http
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    _requireSuccess(response.statusCode, uri);
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    final name = switch (decoded) {
+      {'data': final Map apps} => switch (apps['$appId']) {
+        {'common': {'name': final String name}} => name,
+        _ => null,
+      },
+      _ => null,
+    };
+    final query = name == null ? '' : _normalizeSearchQuery(name);
+    if (query.isEmpty) {
+      throw const FormatException('Steam app metadata has no game name');
+    }
+    return query;
+  }
+
+  static String _normalizeSearchQuery(String value) => value
+      .replaceAll(RegExp(r'[^\p{L}\p{N}_\s]', unicode: true), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+
   Future<List<OnlineFixEntry>> search(String query) async {
-    if (query.trim().isEmpty) return [];
+    final normalized = _normalizeSearchQuery(query);
+    if (normalized.isEmpty) return [];
     final results = <String, OnlineFixEntry>{};
     for (final term in {
-      query.trim(),
-      query.trim().toLowerCase(),
-      query.trim().toUpperCase(),
+      normalized,
+      normalized.toLowerCase(),
+      normalized.toUpperCase(),
     }) {
       final uri = Uri.https('online-fix.me', '/index.php', {
         'do': 'search',
@@ -670,6 +698,7 @@ class OnlineFixService {
           ),
         );
       }
+      if (results.isNotEmpty) break;
     }
     return results.values.toList();
   }
@@ -699,6 +728,7 @@ class OnlineFixService {
     }
     final links = doc.querySelectorAll('.quote a[href]');
     String? directory;
+    Uri? authenticationRoot;
     for (final link in links) {
       final candidate = uri.resolve(link.attributes['href']!);
       final isOnlineFixHost =
@@ -709,12 +739,23 @@ class OnlineFixService {
           candidate.path.contains('/uploads/') &&
           !candidate.path.contains('/torrents/')) {
         final base = candidate.toString().replaceFirst(RegExp(r'[?#].*$'), '');
-        directory = '${base.endsWith('/') ? base : '$base/'}Fix%20Repair/';
+        final root = base.endsWith('/') ? base : '$base/';
+        final rootUri = Uri.parse(root);
+        final fixIndex = rootUri.pathSegments.indexOf('Fix Repair');
+        directory = fixIndex >= 0 ? root : '${root}Fix%20Repair/';
+        authenticationRoot = fixIndex < 0
+            ? rootUri
+            : rootUri.replace(
+                pathSegments: [...rootUri.pathSegments.take(fixIndex), ''],
+              );
         break;
       }
     }
     final body = doc.querySelector('[itemprop="articleBody"]');
     final text = body == null ? '' : _textWithBreaks(body).trim();
+    if (authenticationRoot != null) {
+      await _get(authenticationRoot, referer: Uri.https('online-fix.me', '/'));
+    }
     return OnlineFixDetail(
       entry: OnlineFixEntry(
         title: title,
@@ -746,7 +787,7 @@ class OnlineFixService {
     final uri = _webUri(
       directoryUrl.endsWith('/') ? directoryUrl : '$directoryUrl/',
     );
-    final doc = await _document(uri);
+    final doc = await _document(uri, referer: uri.resolve('../'));
     final files = <OnlineFixFile>[];
     for (final link in doc.querySelectorAll('pre a[href]')) {
       final href = link.attributes['href']!;
@@ -850,7 +891,6 @@ class OnlineFixService {
   }) async {
     if (file.isDirectory) throw ArgumentError('Choose a file, not a directory');
     task?.checkCancelled();
-    await _get(_webUri(referer));
     await _pace();
     final folder =
         destinationDirectory ??

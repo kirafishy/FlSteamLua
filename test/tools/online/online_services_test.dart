@@ -178,7 +178,7 @@ void main() {
   });
 
   test(
-    'OnlineFix handles CP1251, search variants, directory session and referer',
+    'OnlineFix stops after a matching search and retains directory session',
     () async {
       final searchTerms = <String>[];
       var warmed = false;
@@ -225,7 +225,7 @@ void main() {
         requestGap: Duration.zero,
       );
       final found = await service.search('GaMe');
-      expect(searchTerms, ['GaMe', 'game', 'GAME']);
+      expect(searchTerms, ['GaMe']);
       expect(found.length, 1);
       final detail = await service.details(found.single.url);
       expect(detail.instructions, contains('Step one\nStep two'));
@@ -237,6 +237,254 @@ void main() {
       expect(await file.readAsBytes(), [7, 8]);
       expect(decodeWindows1251([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]), 'Привет');
       service.dispose();
+    },
+  );
+
+  test(
+    'OnlineFix search removes title punctuation and normalizes spaces',
+    () async {
+      final terms = <String>[];
+      final service = OnlineFixService(
+        paths: paths,
+        requestGap: Duration.zero,
+        client: MockClient((request) async {
+          terms.add(request.url.queryParameters['story']!);
+          return http.Response(
+            '<div class="news-search"><div>'
+            '<a class="big-link" href="/game.html"></a>'
+            '<h2 class="title">Risk of Rain 2</h2></div></div>',
+            200,
+          );
+        }),
+      );
+      addTearDown(service.dispose);
+
+      final results = await service.search('  Risk™ of   Rain®: 2  ');
+
+      expect(terms, ['Risk of Rain 2']);
+      expect(results.single.title, 'Risk of Rain 2');
+    },
+  );
+
+  test(
+    'OnlineFix derives the game query from SteamCMD without sharing cookies',
+    () async {
+      final requests = <Uri>[];
+      final service = OnlineFixService(
+        paths: paths,
+        requestGap: Duration.zero,
+        client: MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.host == 'online-fix.me') {
+            return http.Response(
+              '',
+              200,
+              headers: {'set-cookie': 'session=fixture'},
+            );
+          }
+          expect(
+            request.url.toString(),
+            'https://api.steamcmd.net/v1/info/123',
+          );
+          expect(
+            request.headers.keys.map((key) => key.toLowerCase()),
+            isNot(contains('cookie')),
+          );
+          return http.Response(
+            jsonEncode({
+              'data': {
+                '123': {
+                  'common': {'name': '  Test™ Game®: Co-op  2  '},
+                },
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      addTearDown(service.dispose);
+      await service.feed(OnlineFixFeed.recent);
+
+      expect(await service.searchQueryForGame(123), 'Test Game Coop 2');
+      expect(requests, hasLength(2));
+    },
+  );
+
+  test(
+    'OnlineFix rejects SteamCMD metadata without the requested game name',
+    () async {
+      for (final payload in [
+        <String, dynamic>{'data': <String, dynamic>{}},
+        {
+          'data': {
+            '123': {
+              'common': {'name': 123},
+            },
+          },
+        },
+        {
+          'data': {
+            '123': {
+              'common': {'name': ' ™® '},
+            },
+          },
+        },
+        {
+          'data': {
+            '456': {
+              'common': {'name': 'Other game'},
+            },
+          },
+        },
+      ]) {
+        final service = OnlineFixService(
+          paths: paths,
+          requestGap: Duration.zero,
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode(payload),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            ),
+          ),
+        );
+        addTearDown(service.dispose);
+        await expectLater(
+          service.searchQueryForGame(123),
+          throwsFormatException,
+        );
+      }
+    },
+  );
+
+  test('OnlineFix tries another case only after an empty search', () async {
+    final terms = <String>[];
+    final service = OnlineFixService(
+      paths: paths,
+      requestGap: Duration.zero,
+      client: MockClient((request) async {
+        final term = request.url.queryParameters['story']!;
+        terms.add(term);
+        return http.Response(
+          term == 'game'
+              ? '<div class="news-search"><div>'
+                    '<a class="big-link" href="/game.html"></a>'
+                    '<h2 class="title">Game</h2></div></div>'
+              : '',
+          200,
+        );
+      }),
+    );
+    addTearDown(service.dispose);
+
+    expect(await service.search('™®'), isEmpty);
+    expect(terms, isEmpty);
+    expect((await service.search('GaMe')).single.title, 'Game');
+    expect(terms, ['GaMe', 'game']);
+  });
+
+  test(
+    'OnlineFix warms the game directory before listing and downloading a fix',
+    () async {
+      const articleUrl = 'https://online-fix.me/game.html';
+      const gameRoot =
+          'https://uploads.online-fix.me:2053/uploads/Test%20Game/';
+      for (final suffix in ['', 'Fix%20Repair/Steam/']) {
+        final directory =
+            '$gameRoot${suffix.isEmpty ? 'Fix%20Repair/' : suffix}';
+        final fileUrl = '${directory}fix.zip';
+        final requests = <String>[];
+        var authorized = false;
+        final service = OnlineFixService(
+          paths: paths,
+          requestGap: Duration.zero,
+          client: MockClient((request) async {
+            final url = request.url.toString();
+            requests.add(url);
+            if (url == articleUrl) {
+              return http.Response(
+                '<h1 id="news-title">Test Game</h1><div class="quote">'
+                '<a href="$gameRoot$suffix">Files</a></div>',
+                200,
+              );
+            }
+            if (url == gameRoot) {
+              expect(request.headers['Referer'], 'https://online-fix.me/');
+              authorized = true;
+              return http.Response(
+                '<pre></pre>',
+                200,
+                headers: {
+                  'set-cookie': 'download_session=fixture; Path=/uploads/',
+                },
+              );
+            }
+            if (!authorized) {
+              return http.Response('Authentication required', 401);
+            }
+            expect(request.headers['Cookie'], 'download_session=fixture');
+            if (url == directory) {
+              expect(
+                request.headers['Referer'],
+                request.url.resolve('../').toString(),
+              );
+              return http.Response(
+                '<pre><a href="fix.zip">fix.zip</a></pre>',
+                200,
+              );
+            }
+            expect(url, fileUrl);
+            expect(request.headers['Referer'], directory);
+            return http.Response.bytes([7, 8, 9], 200);
+          }),
+        );
+        addTearDown(service.dispose);
+
+        final detail = await service.details(articleUrl);
+        final file = await service.download(
+          detail.files.single,
+          referer: detail.directoryUrl,
+        );
+
+        expect(await file.readAsBytes(), [7, 8, 9]);
+        expect(requests, [articleUrl, gameRoot, directory, fileUrl]);
+      }
+    },
+  );
+
+  test(
+    'OnlineFix article links already inside Fix Repair keep their directory',
+    () async {
+      final directories = <Uri>[];
+      final service = OnlineFixService(
+        paths: paths,
+        requestGap: Duration.zero,
+        client: MockClient((request) async {
+          if (request.url.path == '/game.html') {
+            return http.Response(
+              '<h1 id="news-title">Game</h1><div class="quote">'
+              '<a href="https://uploads.online-fix.me:2053/uploads/Game/Fix%20Repair/Steam/?sort=name#files">Files</a>'
+              '</div>',
+              200,
+            );
+          }
+          directories.add(request.url);
+          return http.Response('<pre></pre>', 200);
+        }),
+      );
+      addTearDown(service.dispose);
+
+      final detail = await service.details('https://online-fix.me/game.html');
+
+      expect(
+        detail.directoryUrl,
+        'https://uploads.online-fix.me:2053/uploads/Game/Fix%20Repair/Steam/',
+      );
+      expect(directories.map((uri) => uri.toString()), [
+        'https://uploads.online-fix.me:2053/uploads/Game/',
+        detail.directoryUrl,
+      ]);
     },
   );
 

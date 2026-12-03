@@ -3222,6 +3222,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchOnlineFixes => 'Search online fixes';
 
   @override
+  String get patchDownloadAndInstall => 'Download and install';
+
+  @override
+  String get patchAutomaticPlacementFailed =>
+      'The patch could not be matched to a unique folder in this game. The download is saved in Local patches; check the package and game version before installing.';
+
+  @override
   String get spacewar480Multiplayer => 'Spacewar (480) multiplayer';
 
   @override
@@ -5755,6 +5762,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudSyncAchievements => 'Sync achievements and statistics';
 
   @override
+  String get cloudAchievementSyncMode => 'Achievement upload format';
+
+  @override
+  String get cloudAchievementSyncJson => 'JSON (default)';
+
+  @override
+  String get cloudAchievementSyncBinary => 'Binary (stats.bin)';
+
+  @override
+  String get cloudAchievementSyncJsonDescription =>
+      'JSON stores achievements and statistics in an account summary. It does not include complete achievement definitions.';
+
+  @override
+  String get cloudAchievementSyncBinaryDescription =>
+      'Binary stores each game\'s achievements and statistics with its existing definitions in stats.bin. It cannot supply definitions missing on the source computer.';
+
+  @override
+  String get cloudAchievementSyncModeDescription =>
+      'Applies to future uploads after restarting Steam. Downloads follow each game\'s recorded cloud format. Both formats merge unlocked achievements; playtime stays in the account JSON and merges by device. Games not uploaded again remain unchanged. A successful binary upload replaces that game\'s JSON achievement records.';
+
+  @override
+  String get cloudAchievementSyncModeInvalid =>
+      'Invalid achievement sync format. Expected json or binary.';
+
+  @override
   String get cloudSyncPlaytime => 'Sync playtime';
 
   @override
@@ -6757,7 +6789,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchArchiveRootHint =>
-      'Leave empty to map the full package to the game directory.';
+      'Leave empty to preserve package paths. Online fixes match the installation folder using existing game files.';
 
   @override
   String get patchInstallOptions => 'Installation options';
@@ -6813,7 +6845,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchOnlineFixBindingNotice =>
-      'OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.';
+      'Confirm the selected game name, AppID and patch version before installation.';
 
   @override
   String get goldbergDeploymentTargets => 'Goldberg deployment targets';
@@ -7233,7 +7265,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloud760Unsupported =>
-      'The installed CloudRedirect DLL does not provide the complete Steam 760 API version 2.';
+      'The installed CloudRedirect plugin does not support Steam 760 synchronization.';
 
   @override
   String get cloud760SwitchStorageFirst =>
@@ -8069,4 +8101,66 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get storeIntegrationRemoveBrowserFilesHint =>
       'Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error.';
+
+  @override
+  String get familySharing => 'Family sharing';
+
+  @override
+  String get familyShareDescription =>
+      'Simultaneous family play keeps the listed shared games from occupying the lender\'s running slot. Friends will not see you playing these games, and multiplayer, join links and playtime tracking may be affected. This applies only to shared games already in Lua that your current account can access; games you own are unaffected. An empty list has no effect. Turning the switch off keeps the list. The kernel reloads saved changes automatically; running games reflect them on the next status report.';
+
+  @override
+  String get familyShareEnabled => 'Enable simultaneous family play';
+
+  @override
+  String get familyShareAllowlist => 'Enabled games';
+
+  @override
+  String get familyShareEmpty => 'No games in the list';
+
+  @override
+  String get familyShareEmptyDescription =>
+      'Add shared games you want to play simultaneously, then enable simultaneous family play.';
+
+  @override
+  String get familyShareAdd => 'Add game';
+
+  @override
+  String get familyShareAddByAppId => 'Add by AppID';
+
+  @override
+  String get familyShareInvalidAppId =>
+      'Enter an AppID from 1 to 16777215. AppID 480 is not supported.';
+
+  @override
+  String get familyShareAlreadyAdded => 'This game is already in the list.';
+
+  @override
+  String familyShareKernelRequired(String version) {
+    return 'Kernel $version or later is required. The list is read-only.';
+  }
+
+  @override
+  String familyShareRemove(String name) {
+    return 'Remove $name from the list';
+  }
+
+  @override
+  String familySharingRequiresKernel(String version) {
+    return 'Install or update to OpenSteamTool $version or later first.';
+  }
+
+  @override
+  String get familySharingInvalidConfig =>
+      'The family sharing configuration is invalid. Check family_share in opensteamtool.toml.';
+
+  @override
+  String scrapeProviderFailed(String source, String error) {
+    return '$source could not load game information: $error';
+  }
+
+  @override
+  String scrapeInvalidResponse(String source) {
+    return '$source returned invalid game information.';
+  }
 }

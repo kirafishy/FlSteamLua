@@ -58,39 +58,20 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
   String? _accountId;
   DateTime? _checkedAt;
   int? _game;
-  bool _busy = false, _leaving = false;
-  ModalRoute<dynamic>? _pageRoute;
+  bool _busy = false;
 
   CloudService get service => widget.service;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _pageRoute = ModalRoute.of(context);
-  }
 
   @override
   void initState() {
     super.initState();
     _game = widget.initialGameAppId;
-    service.addListener(_capabilitiesChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _capabilitiesChanged();
-      if (service.supportsSteam760 && widget.initialGameAppId != null) {
+      if (widget.initialGameAppId != null) {
         unawaited(_refresh());
       }
     });
-  }
-
-  @override
-  void didUpdateWidget(covariant CloudSteam760Page oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.service != service) {
-      oldWidget.service.removeListener(_capabilitiesChanged);
-      service.addListener(_capabilitiesChanged);
-      _capabilitiesChanged();
-    }
   }
 
   void _cancelActive() {
@@ -100,27 +81,9 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     widget.tasks?.cancel(task.task.id);
   }
 
-  void _capabilitiesChanged() {
-    if (!mounted || _leaving) return;
-    if (!service.supportsSteam760) {
-      _leaving = true;
-      _cancelActive();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final route = _pageRoute;
-        final navigator = route?.navigator;
-        if (route == null || navigator == null) return;
-        navigator.popUntil((candidate) => candidate == route);
-        if (route.isCurrent) navigator.pop();
-      });
-    }
-    setState(() {});
-  }
-
   @override
   void dispose() {
     _cancelActive();
-    service.removeListener(_capabilitiesChanged);
     _scroll.dispose();
     super.dispose();
   }
@@ -129,7 +92,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     String title,
     Future<void> Function(TaskContext) action,
   ) async {
-    if (_busy || !service.supportsSteam760) return;
+    if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -150,13 +113,13 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
         await tasks.run(title, execute, appId: 760);
       }
     } on TaskCancelled {
-      if (mounted && !_leaving) {
+      if (mounted) {
         ui.showAppFeedback(context, context.l10n.operationCancelled);
       }
     } on _PartialDeletion {
       // Individual cloud deletion failures remain visible in the result list.
     } catch (error) {
-      if (mounted && !_leaving) setState(() => _error = '$error');
+      if (mounted) setState(() => _error = '$error');
     } finally {
       _activeTask = null;
       if (mounted) setState(() => _busy = false);
@@ -307,8 +270,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
               ? context.l10n.cloud760ClearAllWarning
               : context.l10n.cloud760DeleteWarning,
         ) ||
-        !mounted ||
-        !service.supportsSteam760) {
+        !mounted) {
       return;
     }
     await _run(title, (task) async {
@@ -711,7 +673,6 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
 
   @override
   Widget build(BuildContext context) {
-    if (!service.supportsSteam760) return const SizedBox.shrink();
     final visible = _visible;
     final quota = _quota;
     final deletion = _deletion;

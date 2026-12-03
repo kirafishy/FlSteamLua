@@ -339,7 +339,7 @@ void main() {
         requiresSteamSession: true,
       );
       final cancelled = expectLater(operation, throwsA(isA<TaskCancelled>()));
-      worker.cancel760();
+      worker.cancelPluginSession();
       await cancelled;
       await worker.close();
     },

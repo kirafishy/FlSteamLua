@@ -6,6 +6,8 @@ class GamePatchDownloadPage extends StatelessWidget {
     required this.tasks,
     required this.tools,
     required this.library,
+    required this.patching,
+    this.initialSource = PatchAcquisitionSource.catalog,
     this.game,
     this.games = const [],
   });
@@ -13,6 +15,8 @@ class GamePatchDownloadPage extends StatelessWidget {
   final TaskCenter tasks;
   final ToolsService tools;
   final PatchLibrary library;
+  final PatchingService patching;
+  final PatchAcquisitionSource initialSource;
   final GameEntry? game;
   final List<GameEntry> games;
 
@@ -21,6 +25,8 @@ class GamePatchDownloadPage extends StatelessWidget {
     tasks: tasks,
     tools: tools,
     library: library,
+    patching: patching,
+    initialSource: initialSource,
     game: game,
     games: games,
     manager: false,

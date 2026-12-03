@@ -42,7 +42,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cmake")
     parser.add_argument("--plugin", type=Path,
-                        help="Optional real API-v2 DLL for an offline Job teardown smoke")
+                        help="Optional plugin DLL for an offline provider statistics CLI check")
     args = parser.parse_args()
     if os.name != "nt":
         raise SystemExit("This regression requires Windows x64")
@@ -61,11 +61,6 @@ def main() -> None:
                  str(build / "Release/cloud760_tool.exe"),
                  str(build / "Release/cloud760_steamclient_fixture.dll"),
                  str(plugin)], timeout=40)
-        command([sys.executable,
-                 str(root / "native/cloud760_tool/test/worker_job_test.py"),
-                 str(build / "Release/cloud_worker_fixture.exe"), str(plugin),
-                 str(build / "Release/cloud_sleep_helper.exe"),
-                 str(build / "Release/steam.exe")], timeout=30)
 
 
 if __name__ == "__main__":

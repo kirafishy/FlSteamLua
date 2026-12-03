@@ -5775,6 +5775,18 @@ abstract class AppLocalizations {
   /// **'Search online fixes'**
   String get searchOnlineFixes;
 
+  /// No description provided for @patchDownloadAndInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and install'**
+  String get patchDownloadAndInstall;
+
+  /// No description provided for @patchAutomaticPlacementFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The patch could not be matched to a unique folder in this game. The download is saved in Local patches; check the package and game version before installing.'**
+  String get patchAutomaticPlacementFailed;
+
   /// No description provided for @spacewar480Multiplayer.
   ///
   /// In en, this message translates to:
@@ -10351,6 +10363,48 @@ abstract class AppLocalizations {
   /// **'Sync achievements and statistics'**
   String get cloudSyncAchievements;
 
+  /// No description provided for @cloudAchievementSyncMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement upload format'**
+  String get cloudAchievementSyncMode;
+
+  /// No description provided for @cloudAchievementSyncJson.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON (default)'**
+  String get cloudAchievementSyncJson;
+
+  /// No description provided for @cloudAchievementSyncBinary.
+  ///
+  /// In en, this message translates to:
+  /// **'Binary (stats.bin)'**
+  String get cloudAchievementSyncBinary;
+
+  /// No description provided for @cloudAchievementSyncJsonDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON stores achievements and statistics in an account summary. It does not include complete achievement definitions.'**
+  String get cloudAchievementSyncJsonDescription;
+
+  /// No description provided for @cloudAchievementSyncBinaryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Binary stores each game\'s achievements and statistics with its existing definitions in stats.bin. It cannot supply definitions missing on the source computer.'**
+  String get cloudAchievementSyncBinaryDescription;
+
+  /// No description provided for @cloudAchievementSyncModeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to future uploads after restarting Steam. Downloads follow each game\'s recorded cloud format. Both formats merge unlocked achievements; playtime stays in the account JSON and merges by device. Games not uploaded again remain unchanged. A successful binary upload replaces that game\'s JSON achievement records.'**
+  String get cloudAchievementSyncModeDescription;
+
+  /// No description provided for @cloudAchievementSyncModeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid achievement sync format. Expected json or binary.'**
+  String get cloudAchievementSyncModeInvalid;
+
   /// No description provided for @cloudSyncPlaytime.
   ///
   /// In en, this message translates to:
@@ -12068,7 +12122,7 @@ abstract class AppLocalizations {
   /// No description provided for @patchArchiveRootHint.
   ///
   /// In en, this message translates to:
-  /// **'Leave empty to map the full package to the game directory.'**
+  /// **'Leave empty to preserve package paths. Online fixes match the installation folder using existing game files.'**
   String get patchArchiveRootHint;
 
   /// No description provided for @patchInstallOptions.
@@ -12164,7 +12218,7 @@ abstract class AppLocalizations {
   /// No description provided for @patchOnlineFixBindingNotice.
   ///
   /// In en, this message translates to:
-  /// **'OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.'**
+  /// **'Confirm the selected game name, AppID and patch version before installation.'**
   String get patchOnlineFixBindingNotice;
 
   /// No description provided for @goldbergDeploymentTargets.
@@ -12884,7 +12938,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloud760Unsupported.
   ///
   /// In en, this message translates to:
-  /// **'The installed CloudRedirect DLL does not provide the complete Steam 760 API version 2.'**
+  /// **'The installed CloudRedirect plugin does not support Steam 760 synchronization.'**
   String get cloud760Unsupported;
 
   /// No description provided for @cloud760SwitchStorageFirst.
@@ -14338,6 +14392,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error.'**
   String get storeIntegrationRemoveBrowserFilesHint;
+
+  /// No description provided for @familySharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Family sharing'**
+  String get familySharing;
+
+  /// No description provided for @familyShareDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Simultaneous family play keeps the listed shared games from occupying the lender\'s running slot. Friends will not see you playing these games, and multiplayer, join links and playtime tracking may be affected. This applies only to shared games already in Lua that your current account can access; games you own are unaffected. An empty list has no effect. Turning the switch off keeps the list. The kernel reloads saved changes automatically; running games reflect them on the next status report.'**
+  String get familyShareDescription;
+
+  /// No description provided for @familyShareEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable simultaneous family play'**
+  String get familyShareEnabled;
+
+  /// No description provided for @familyShareAllowlist.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled games'**
+  String get familyShareAllowlist;
+
+  /// No description provided for @familyShareEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No games in the list'**
+  String get familyShareEmpty;
+
+  /// No description provided for @familyShareEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add shared games you want to play simultaneously, then enable simultaneous family play.'**
+  String get familyShareEmptyDescription;
+
+  /// No description provided for @familyShareAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add game'**
+  String get familyShareAdd;
+
+  /// No description provided for @familyShareAddByAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Add by AppID'**
+  String get familyShareAddByAppId;
+
+  /// No description provided for @familyShareInvalidAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an AppID from 1 to 16777215. AppID 480 is not supported.'**
+  String get familyShareInvalidAppId;
+
+  /// No description provided for @familyShareAlreadyAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'This game is already in the list.'**
+  String get familyShareAlreadyAdded;
+
+  /// No description provided for @familyShareKernelRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel {version} or later is required. The list is read-only.'**
+  String familyShareKernelRequired(String version);
+
+  /// No description provided for @familyShareRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} from the list'**
+  String familyShareRemove(String name);
+
+  /// No description provided for @familySharingRequiresKernel.
+  ///
+  /// In en, this message translates to:
+  /// **'Install or update to OpenSteamTool {version} or later first.'**
+  String familySharingRequiresKernel(String version);
+
+  /// No description provided for @familySharingInvalidConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'The family sharing configuration is invalid. Check family_share in opensteamtool.toml.'**
+  String get familySharingInvalidConfig;
+
+  /// No description provided for @scrapeProviderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} could not load game information: {error}'**
+  String scrapeProviderFailed(String source, String error);
+
+  /// No description provided for @scrapeInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} returned invalid game information.'**
+  String scrapeInvalidResponse(String source);
 }
 
 class _AppLocalizationsDelegate

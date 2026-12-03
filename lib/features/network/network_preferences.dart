@@ -10,6 +10,7 @@ import '../store/store_service.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import 'network_proxy.dart';
+import 'heybox_request.dart';
 
 class NetworkCoverSource {
   const NetworkCoverSource(this.id, [this.template]);
@@ -281,9 +282,7 @@ class NetworkPreferences {
         'filters': 'basic',
       });
     } else {
-      endpoint = Uri.https('api.xiaoheihe.cn', '/game/web/get_game_detail/', {
-        'appid': '$appId',
-      });
+      endpoint = heyboxGameDetailsUri(appId);
     }
     final abort = Completer<void>();
     cancelled?.then((_) {
@@ -306,19 +305,32 @@ class NetworkPreferences {
     } on http.RequestAbortedException {
       throw const StoreRequestCancelled();
     }
+    final texts = localizationsFor(settings.language);
+    final provider = sourceId == 'heybox'
+        ? texts.heyboxApi
+        : texts.steamStoreApi;
     if (response.statusCode != 200) {
       throw http.ClientException(
-        'Cover metadata HTTP ${response.statusCode}',
-        endpoint,
+        texts.scrapeProviderFailed(provider, 'HTTP ${response.statusCode}'),
       );
     }
     final root = jsonDecode(utf8.decode(response.bodyBytes));
-    if (root is! Map) throw const FormatException('Invalid cover metadata');
+    if (root is! Map) {
+      throw FormatException(texts.scrapeInvalidResponse(provider));
+    }
+    if (sourceId == 'heybox' && root['status'] != 'ok') {
+      final message = root['msg'];
+      throw FormatException(
+        message is String && message.trim().isNotEmpty
+            ? texts.scrapeProviderFailed(provider, message.trim())
+            : texts.scrapeInvalidResponse(provider),
+      );
+    }
     final dynamic value = sourceId == 'store'
         ? (root['$appId'] is Map ? root['$appId']['data'] : null)
         : root['result'];
     if (value is! Map<String, dynamic>) {
-      throw const FormatException('Invalid game metadata');
+      throw FormatException(texts.scrapeInvalidResponse(provider));
     }
     return value;
   }
@@ -383,17 +395,14 @@ class NetworkPreferences {
           if (source.template != null) {
             uri = Uri.parse(source.template!.replaceAll('{id}', '440'));
           } else {
-            final endpoint = Uri.https(
-              'api.xiaoheihe.cn',
-              '/game/web/get_game_detail/',
-              {'appid': '440'},
-            );
+            final endpoint = heyboxGameDetailsUri(440);
             final response = await client
                 .get(endpoint)
                 .timeout(const Duration(seconds: 4));
             if (response.statusCode != 200) continue;
             final root = jsonDecode(response.body);
-            final image = root is Map && root['result'] is Map
+            final image =
+                root is Map && root['status'] == 'ok' && root['result'] is Map
                 ? root['result']['image']
                 : null;
             final parsed = image is String ? Uri.tryParse(image) : null;

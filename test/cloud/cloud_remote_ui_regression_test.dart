@@ -56,15 +56,10 @@ void main() {
           ),
         ],
         capabilityProbe: (_) async =>
-            CloudPluginCapabilities(apiVersion: 2, steam760: supported),
+            CloudPluginCapabilities(steam760: supported),
         worker: NativeInventoryWorker(() => service.readSteam760Inventory()),
         steam760Runner:
-            ({
-              required library,
-              required steamPath,
-              required request,
-              context,
-            }) async => {
+            ({required steamPath, required request, context}) async => {
               'ok': true,
               'app_id': 760,
               'inventory': 'steam_known_files',
@@ -138,7 +133,7 @@ void main() {
     fail('UI operation did not finish within the bounded IO pump');
   }
 
-  testWidgets('losing capability closes a 760 details sheet and its page', (
+  testWidgets('plugin capability changes retain 760 details and its page', (
     tester,
   ) async {
     await setup(tester);
@@ -183,9 +178,10 @@ void main() {
         () => service.refreshPluginCapabilities(force: true),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(CloudSteam760Page), findsNothing);
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
-      expect(find.text('Open fixture'), findsOneWidget);
+      expect(find.byType(CloudSteam760Page), findsOneWidget);
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.text('st/440/save.dat'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     } finally {
       await cleanup(tester);
     }

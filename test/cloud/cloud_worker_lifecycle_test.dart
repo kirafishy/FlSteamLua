@@ -63,6 +63,40 @@ void main() {
   );
 
   test(
+    'plugin invalidation leaves app management running until app shutdown',
+    () async {
+      final operation = worker.steam760(
+        steamPath: configuration.path,
+        request: {'operation': 'list'},
+      );
+      final cancelled = expectLater(operation, throwsA(isA<TaskCancelled>()));
+      final trace = File(p.join(configuration.path, 'started.pid'));
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (!await trace.exists() && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(await trace.exists(), isTrue);
+      final handle = OpenProcess(
+        SYNCHRONIZE,
+        FALSE,
+        int.parse(await trace.readAsString()),
+      );
+      expect(handle, isNot(0));
+      try {
+        worker.cancelPluginSession();
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(WaitForSingleObject(handle, 0), WAIT_TIMEOUT);
+        await worker.close();
+        await cancelled;
+        expect(WaitForSingleObject(handle, 0), WAIT_OBJECT_0);
+      } finally {
+        CloseHandle(handle);
+      }
+    },
+    skip: !Platform.isWindows,
+  );
+
+  test(
     'closing the application reclaims a running pull without task context',
     () async {
       final operation = sync('fixture-hold');

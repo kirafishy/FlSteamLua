@@ -81,6 +81,9 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     super.initState();
     _appBarSearchState = ValueNotifier(widget.searchState);
     _searchMotion = _SearchMotion(this);
+    _textController.text = widget.searchState?.query ?? '';
+    _searchMotion.jumpTo(open: _isSearch);
+    _searchCovered.value = _isSearch;
     _searchFocusNode.addListener(_handleSearchFocusChange);
     _searchMotion.addStatusListener((status) {
       if (!status.isAnimating) {
@@ -94,11 +97,30 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
   void didUpdateWidget(ToolbarSearchBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.searchState != widget.searchState) {
-      final query = _appBarSearchState.value?.query;
-      _appBarSearchState.value = widget.searchState?.copyWith(query: query);
       if (widget.searchState == null) {
+        _appBarSearchState.value = null;
+        _textController.clear();
+        _searchFocusNode.unfocus();
         _searchMotion.jumpTo(open: false);
         _searchCovered.value = false;
+      } else if (oldWidget.searchState?.query != widget.searchState!.query) {
+        final query = widget.searchState!.query;
+        if (!_isSearch && query != null) {
+          _searchOrigin.value = _measureSearchOrigin();
+        }
+        _appBarSearchState.value = widget.searchState;
+        _textController.value = TextEditingValue(
+          text: query ?? '',
+          selection: TextSelection.collapsed(offset: query?.length ?? 0),
+        );
+        if (query == null) _searchFocusNode.unfocus();
+        _moveSearch(open: query != null);
+      } else {
+        final query = _appBarSearchState.value?.query;
+        _appBarSearchState.value = widget.searchState!.copyWith(
+          query: query,
+          clearQuery: query == null,
+        );
       }
     }
   }

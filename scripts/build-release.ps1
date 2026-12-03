@@ -87,9 +87,18 @@ try {
             throw "The Windows build did not deploy the bundled cloud worker: $worker"
         }
     }
+    foreach ($archiveFile in @('7z.exe', '7z.dll', 'License.txt', 'LGPL-2.1.txt', 'readme.txt', 'UPSTREAM.md')) {
+        $archiveRuntimePath = Join-Path $releaseDirectory "data\tools\7zip\$archiveFile"
+        if (!(Test-Path -LiteralPath $archiveRuntimePath -PathType Leaf)) {
+            throw "The Windows build did not deploy the patch archive runtime: $archiveFile"
+        }
+    }
     $cloudLicenseDirectory = Join-Path $releaseDirectory 'data\licenses\cloud760_tool'
     New-Item -ItemType Directory -Force -Path $cloudLicenseDirectory | Out-Null
     Copy-Item -LiteralPath (Join-Path $projectRoot 'native\cloud760_tool\LICENSE') -Destination $cloudLicenseDirectory -Force
+    $minizLicenseDirectory = Join-Path $cloudLicenseDirectory 'miniz'
+    New-Item -ItemType Directory -Force -Path $minizLicenseDirectory | Out-Null
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'native\cloud760_tool\third_party\miniz\LICENSE') -Destination $minizLicenseDirectory -Force
     Push-Location -LiteralPath (Join-Path $projectRoot 'native\lan_transfer_engine')
     $previousCgo = $env:CGO_ENABLED
     try {

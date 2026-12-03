@@ -92,9 +92,11 @@ class PatchLibrary extends ChangeNotifier {
     OnlineFixDetail detail,
     OnlineFixFile file,
     String referer, {
+    int? appId,
     TaskContext? context,
   }) => _receive(
     source: PatchSource.onlineFix,
+    appId: appId,
     sourceUrl: file.url,
     resourceId: file.url,
     name: file.name,

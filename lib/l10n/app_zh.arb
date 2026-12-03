@@ -1326,6 +1326,8 @@
   "fixActions": "补丁操作",
   "backToResults": "返回搜索结果",
   "searchOnlineFixes": "搜索联机补丁",
+  "patchDownloadAndInstall": "下载并安装",
+  "patchAutomaticPlacementFailed": "无法确定补丁在此游戏中的安装位置。下载文件已保留在本地补丁中，请核对补丁与游戏版本后再安装。",
   "spacewar480Multiplayer": "480 联机",
   "withAKernelThatSupportsOst480MultiplayerLaunchOptionsMapTheGameToSpacewarBothPlayersM": "使用 OST 内核的 480 联机功能时，通过启动参数将当前游戏映射到 Spacewar。双方均需使用相同的联机方式。",
   "setup": "启用步骤",
@@ -2331,6 +2333,13 @@
   "cloudConfigurationRestartDescription": "此设置在 Steam 启动时加载。配置已启用不代表插件已加载或同步完成。",
   "cloudMetadataSync": "成就与时长同步",
   "cloudSyncAchievements": "同步成就与统计",
+  "cloudAchievementSyncMode": "成就上传格式",
+  "cloudAchievementSyncJson": "JSON（默认）",
+  "cloudAchievementSyncBinary": "二进制（stats.bin）",
+  "cloudAchievementSyncJsonDescription": "JSON 将成就与统计保存在账户汇总中，不携带完整成就定义。",
+  "cloudAchievementSyncBinaryDescription": "二进制按游戏将成就、统计及已有定义保存到 stats.bin；源电脑缺失的定义无法随之同步。",
+  "cloudAchievementSyncModeDescription": "重启 Steam 后用于此后的上传，下载按各游戏云端记录的格式读取。两种格式都会合并已解锁成就；游玩时长仍保存在账户 JSON 中，按设备合并。尚未重新上传的游戏保持不变；二进制上传成功后，会替换该游戏在 JSON 中的成就记录。",
+  "cloudAchievementSyncModeInvalid": "成就同步格式无效，应为 json 或 binary。",
   "cloudSyncPlaytime": "同步游玩时长",
   "cloudRepositoryDescription": "这里管理 CloudRedirect 仓库与缓存。导出保留哈希对象及元数据；游戏存档恢复由 Steam 内的插件同步完成。",
   "manifestConfigurationSaved": "清单请求码配置已保存。重启 Steam 应用脚本切换；自定义与本地代理模式需保持本应用运行。",
@@ -2797,7 +2806,7 @@
   "patchTargetBuild": "补丁目标 Build",
   "patchUnknownCompatibility": "兼容性未知，请确认文件包适用于此游戏。",
   "patchArchiveRoot": "包内根目录",
-  "patchArchiveRootHint": "留空时将完整包内路径映射至游戏目录。",
+  "patchArchiveRootHint": "留空时保留包内层级；联机补丁会根据现有游戏文件匹配安装位置。",
   "patchInstallOptions": "安装选项",
   "patchPreview": "预览文件变更",
   "patchPathMapping": "{source} → {target}",
@@ -2833,7 +2842,7 @@
       }
     }
   },
-  "patchOnlineFixBindingNotice": "OnlineFix 下载后登记为待绑定文件包，安装前请确认游戏名和 AppID。",
+  "patchOnlineFixBindingNotice": "安装前请核对所选游戏名、AppID 和补丁版本。",
   "goldbergDeploymentTargets": "Goldberg 部署位置",
   "goldbergConfigurationLocation": "配置位置",
   "goldbergRestoreConfiguration": "还原配置",
@@ -3038,7 +3047,7 @@
   "cloud760CommandCopied": "已复制 cloud_sync_up 760",
   "cloud760ConsoleFailed": "无法打开 Steam 控制台。",
   "cloud760SteamRequired": "连接 AppID 760 前，请启动 Steam 并登录。",
-  "cloud760Unsupported": "当前安装的 CloudRedirect DLL 未提供完整的 Steam 760 第 2 版接口。",
+  "cloud760Unsupported": "当前安装的 CloudRedirect 插件不支持 Steam 760 同步。",
   "cloud760SwitchStorageFirst": "替换为不支持 Steam 760 的插件前，请先将活动存储显式切换为其他类型。",
   "cloud760Connecting": "正在连接 Steam Cloud 760",
   "cloud760OperationFailed": "Steam Cloud 760 操作失败：{error}",
@@ -3524,5 +3533,36 @@
   "storeIntegrationUninstallBrowser": "在浏览器中卸载",
   "storeIntegrationUninstallBrowserHint": "打开所选浏览器的扩展管理页并移除 FlSteamLua；多个配置文件需分别处理。",
   "storeIntegrationRemoveBrowserFiles": "清理所选浏览器的扩展文件",
-  "storeIntegrationRemoveBrowserFilesHint": "先在浏览器中移除扩展，再清理本地文件。仍加载此目录的配置文件会显示扩展错误。"
+  "storeIntegrationRemoveBrowserFilesHint": "先在浏览器中移除扩展，再清理本地文件。仍加载此目录的配置文件会显示扩展错误。",
+  "familySharing": "家庭共享",
+  "familyShareDescription": "启用家庭共享同时玩后，名单中的共享游戏不会占用出借方的运行名额。好友将看不到你在玩这些游戏，联机、加入链接和游戏时长统计可能受影响。仅对已写入 Lua 且当前账号确实有访问权的共享游戏生效，自购游戏不受影响。空名单等同关闭；关闭开关会保留名单。配置保存后由内核热重载，正在运行的游戏需等下一次状态上报。",
+  "familyShareEnabled": "启用家庭共享同时玩",
+  "familyShareAllowlist": "启用名单",
+  "familyShareEmpty": "启用名单为空",
+  "familyShareEmptyDescription": "添加需要同时游玩的共享游戏，再开启家庭共享同时玩。",
+  "familyShareAdd": "添加游戏",
+  "familyShareAddByAppId": "输入 AppID 添加",
+  "familyShareInvalidAppId": "请输入 1–16777215 的 AppID，480 不支持此功能。",
+  "familyShareAlreadyAdded": "该游戏已在启用名单中。",
+  "familyShareKernelRequired": "需要 {version} 或更高版本内核，当前名单仅可查看。",
+  "@familyShareKernelRequired": {
+    "placeholders": {"version": {"type": "String"}}
+  },
+  "familyShareRemove": "从名单移除 {name}",
+  "@familyShareRemove": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "familySharingRequiresKernel": "请先安装或更新至 OpenSteamTool {version} 或更高版本。",
+  "@familySharingRequiresKernel": {
+    "placeholders": {"version": {"type": "String"}}
+  },
+  "familySharingInvalidConfig": "家庭共享配置格式错误，请检查 opensteamtool.toml 中的 family_share 配置。",
+  "scrapeProviderFailed": "{source}获取游戏信息失败：{error}",
+  "@scrapeProviderFailed": {
+    "placeholders": {"source": {"type": "String"}, "error": {"type": "String"}}
+  },
+  "scrapeInvalidResponse": "{source}返回的游戏信息格式无效。",
+  "@scrapeInvalidResponse": {
+    "placeholders": {"source": {"type": "String"}}
+  }
 }

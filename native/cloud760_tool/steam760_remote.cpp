@@ -5,6 +5,7 @@
 #include <winhttp.h>
 
 #include "steam760_remote.h"
+#include "miniz.h"
 
 #include <algorithm>
 #include <array>
@@ -325,9 +326,33 @@ bool RemoteFiles::Read(const std::string& name, Bytes& bytes) {
     const auto size = response.Number(3);
     if (size > MaxStorageBytes || response.Number(2) > MaxStorageBytes)
         throw std::runtime_error("cloud_file_too_large");
-    if (size != response.Number(2)) throw std::runtime_error("unsupported_cloud_compression");
     auto downloaded = Transfer(L"GET", response, 7, 8, 9, 10);
-    if (downloaded.size() != size || downloaded.size() != response.Number(2) ||
+    if (downloaded.size() != response.Number(2))
+        throw std::runtime_error("cloud_download_verification_failed");
+    if (size != response.Number(2)) {
+        mz_zip_archive archive{};
+        if (!mz_zip_reader_init_mem(&archive, downloaded.data(), downloaded.size(), 0))
+            throw std::runtime_error("invalid_cloud_compression");
+        struct CloseArchive {
+            mz_zip_archive* archive;
+            ~CloseArchive() { mz_zip_reader_end(archive); }
+        } close{&archive};
+        mz_zip_archive_file_stat entry{};
+        if (mz_zip_reader_get_num_files(&archive) != 1 ||
+            !mz_zip_reader_file_stat(&archive, 0, &entry) ||
+            std::string_view(entry.m_filename) != "z" ||
+            entry.m_uncomp_size != size || entry.m_is_directory || entry.m_is_encrypted)
+            throw std::runtime_error("invalid_cloud_compression");
+        // Only decode the transport wrapper. A save that is itself a ZIP has
+        // equal wire/raw sizes and must retain its original bytes.
+        Bytes raw(static_cast<size_t>(size));
+        uint8_t empty = 0;
+        if (!mz_zip_reader_extract_to_mem(&archive, 0,
+                raw.empty() ? &empty : raw.data(), raw.size(), 0))
+            throw std::runtime_error("invalid_cloud_compression");
+        downloaded = std::move(raw);
+    }
+    if (downloaded.size() != size ||
         response.Data(4) != Sha1(downloaded))
         throw std::runtime_error("cloud_download_verification_failed");
     bytes = std::move(downloaded);

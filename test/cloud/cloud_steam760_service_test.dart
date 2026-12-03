@@ -30,7 +30,7 @@ class _ObservedWorker extends CloudWorker {
   );
 
   @override
-  void cancel760() => cancelled760++;
+  void cancelPluginSession() => cancelled760++;
 
   @override
   Future<CloudProviderCapabilities> providerInfo(
@@ -123,10 +123,8 @@ void main() {
   var running = true;
   var calls = 0;
   var inventoryAccount = '123';
-  CloudPluginCapabilities capabilities() => CloudPluginCapabilities(
-    apiVersion: supported ? 2 : 0,
-    steam760: supported,
-  );
+  CloudPluginCapabilities capabilities() =>
+      CloudPluginCapabilities(steam760: supported);
 
   CloudService create({CloudCapabilityProbe? probe}) => CloudService(
     paths: paths,
@@ -142,73 +140,66 @@ void main() {
         ),
     ],
     credentialCodec: CredentialCodec(protect: (v) => v, unprotect: (v) => v),
-    steam760Runner:
-        ({
-          required library,
-          required steamPath,
-          required request,
-          context,
-        }) async {
-          calls++;
-          expect(library, p.join(settings.steamPath, 'cloud_redirect.dll'));
-          expect(steamPath, settings.steamPath);
-          if (request['operation'] == 'list') {
-            return {
-              'ok': true,
-              'app_id': 760,
-              'inventory': 'steam_known_files',
-              'account_id': inventoryAccount,
-              'files': [
-                {
-                  'name': 'st/12/存档 1.sav',
-                  'size': 20,
-                  'timestamp': 1234,
-                  'persisted': true,
-                },
-                {
-                  'name': 'st/123/another.sav',
-                  'size': 30,
-                  'timestamp': 1235,
-                  'persisted': false,
-                },
-                {
-                  'name': 'screenshots/image.jpg',
-                  'size': 40,
-                  'timestamp': 1236,
-                  'persisted': true,
-                },
-                {
-                  'name': 'cr/123/0/stats.json',
-                  'size': 50,
-                  'timestamp': 1237,
-                  'persisted': true,
-                },
-              ],
-            };
-          }
-          if (request['operation'] == 'quota') {
-            return {
-              'ok': true,
-              'app_id': 760,
-              'quota': {
-                'total_bytes': 20000000000,
-                'available_bytes': 17500000000,
-                'account_enabled': true,
-                'app_enabled': true,
-              },
-            };
-          }
-          return {
-            'ok': false,
-            'app_id': 760,
-            'accepted': 1,
-            'failed': 1,
-            'results': [
-              {'name': 'st/12/one.sav', 'accepted': true},
-              {'name': 'st/12/two.sav', 'accepted': false},
-            ],
-          };
-        },
+    steam760Runner: ({required steamPath, required request, context}) async {
+      calls++;
+      expect(steamPath, settings.steamPath);
+      if (request['operation'] == 'list') {
+        return {
+          'ok': true,
+          'app_id': 760,
+          'inventory': 'steam_known_files',
+          'account_id': inventoryAccount,
+          'files': [
+            {
+              'name': 'st/12/存档 1.sav',
+              'size': 20,
+              'timestamp': 1234,
+              'persisted': true,
+            },
+            {
+              'name': 'st/123/another.sav',
+              'size': 30,
+              'timestamp': 1235,
+              'persisted': false,
+            },
+            {
+              'name': 'screenshots/image.jpg',
+              'size': 40,
+              'timestamp': 1236,
+              'persisted': true,
+            },
+            {
+              'name': 'cr/123/0/stats.json',
+              'size': 50,
+              'timestamp': 1237,
+              'persisted': true,
+            },
+          ],
+        };
+      }
+      if (request['operation'] == 'quota') {
+        return {
+          'ok': true,
+          'app_id': 760,
+          'quota': {
+            'total_bytes': 20000000000,
+            'available_bytes': 17500000000,
+            'account_enabled': true,
+            'app_enabled': true,
+          },
+        };
+      }
+      return {
+        'ok': false,
+        'app_id': 760,
+        'accepted': 1,
+        'failed': 1,
+        'results': [
+          {'name': 'st/12/one.sav', 'accepted': true},
+          {'name': 'st/12/two.sav', 'accepted': false},
+        ],
+      };
+    },
   );
 
   setUp(() async {
@@ -237,16 +228,14 @@ void main() {
   });
 
   test(
-    'only API version 2 and complete worker proof enable provider',
+    'native provider proof enables plugin synchronization independently of management',
     () async {
       var proof = const CloudPluginCapabilities();
       service.dispose();
       service = create(probe: (_) async => proof);
       for (final (candidate, expected) in [
         (const CloudPluginCapabilities(), false),
-        (const CloudPluginCapabilities(apiVersion: 2), false),
-        (const CloudPluginCapabilities(apiVersion: 1, steam760: true), false),
-        (const CloudPluginCapabilities(apiVersion: 2, steam760: true), true),
+        (const CloudPluginCapabilities(steam760: true), true),
       ]) {
         proof = candidate;
         await service.refreshPluginCapabilities(force: true);
@@ -437,15 +426,22 @@ void main() {
     },
   );
 
-  test('unsupported DLL or stopped Steam reject business operations', () async {
+  test('management works without a plugin but still requires Steam', () async {
     supported = false;
-    await expectLater(service.listSteam760(), throwsStateError);
-    expect(calls, 0);
-    supported = true;
-    await service.refreshPluginCapabilities(force: true);
+    await library.delete();
+    expect(await service.listSteam760(), hasLength(4));
+    expect(calls, 1);
     running = false;
     await expectLater(service.listSteam760(), throwsStateError);
-    expect(calls, 0);
+    expect(calls, 1);
+  });
+
+  test('management never probes or loads the plugin', () async {
+    service.dispose();
+    service = create(probe: (_) async => throw StateError('must not probe'));
+    expect(await service.listSteam760(), hasLength(4));
+    expect((await service.quotaSteam760())['total_bytes'], 20000000000);
+    expect(calls, 2);
   });
 
   test(
@@ -479,7 +475,7 @@ void main() {
   );
 
   test(
-    'capability loss cancels 760 and preserves mode until explicit storage switch',
+    'capability loss cancels plugin work while management remains available',
     () async {
       final config = File(p.join(service.configDirectory, 'config.json'));
       await config.parent.create(recursive: true);
@@ -488,6 +484,7 @@ void main() {
       supported = false;
       await service.refreshPluginCapabilities(force: true);
       expect(worker.cancelled760, 1);
+      expect(await service.listSteam760(), hasLength(4));
       await service.refreshStatus();
       expect(service.provider, 'steam760');
       expect(jsonDecode(await config.readAsString())['provider'], 'steam760');

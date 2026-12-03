@@ -1,3 +1,5 @@
+enum CloudAchievementSyncMode { json, binary }
+
 class CloudStatus {
   const CloudStatus({
     required this.enabled,
@@ -6,6 +8,7 @@ class CloudStatus {
     required this.configured,
     this.pluginInstalled = false,
     this.syncAchievements = false,
+    this.achievementSyncMode = CloudAchievementSyncMode.json,
     this.syncPlaytime = false,
     this.pendingRestart = false,
     this.coreReady = false,
@@ -16,6 +19,7 @@ class CloudStatus {
   final bool configured;
   final bool pluginInstalled;
   final bool syncAchievements;
+  final CloudAchievementSyncMode achievementSyncMode;
   final bool syncPlaytime;
   final bool pendingRestart, coreReady;
   bool get remoteSyncConfigured => provider != 'folder' && configured;

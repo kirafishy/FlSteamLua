@@ -3114,6 +3114,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchOnlineFixes => '搜索联机补丁';
 
   @override
+  String get patchDownloadAndInstall => '下载并安装';
+
+  @override
+  String get patchAutomaticPlacementFailed =>
+      '无法确定补丁在此游戏中的安装位置。下载文件已保留在本地补丁中，请核对补丁与游戏版本后再安装。';
+
+  @override
   String get spacewar480Multiplayer => '480 联机';
 
   @override
@@ -5566,6 +5573,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudSyncAchievements => '同步成就与统计';
 
   @override
+  String get cloudAchievementSyncMode => '成就上传格式';
+
+  @override
+  String get cloudAchievementSyncJson => 'JSON（默认）';
+
+  @override
+  String get cloudAchievementSyncBinary => '二进制（stats.bin）';
+
+  @override
+  String get cloudAchievementSyncJsonDescription =>
+      'JSON 将成就与统计保存在账户汇总中，不携带完整成就定义。';
+
+  @override
+  String get cloudAchievementSyncBinaryDescription =>
+      '二进制按游戏将成就、统计及已有定义保存到 stats.bin；源电脑缺失的定义无法随之同步。';
+
+  @override
+  String get cloudAchievementSyncModeDescription =>
+      '重启 Steam 后用于此后的上传，下载按各游戏云端记录的格式读取。两种格式都会合并已解锁成就；游玩时长仍保存在账户 JSON 中，按设备合并。尚未重新上传的游戏保持不变；二进制上传成功后，会替换该游戏在 JSON 中的成就记录。';
+
+  @override
+  String get cloudAchievementSyncModeInvalid => '成就同步格式无效，应为 json 或 binary。';
+
+  @override
   String get cloudSyncPlaytime => '同步游玩时长';
 
   @override
@@ -6484,7 +6515,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patchArchiveRoot => '包内根目录';
 
   @override
-  String get patchArchiveRootHint => '留空时将完整包内路径映射至游戏目录。';
+  String get patchArchiveRootHint => '留空时保留包内层级；联机补丁会根据现有游戏文件匹配安装位置。';
 
   @override
   String get patchInstallOptions => '安装选项';
@@ -6537,8 +6568,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get patchOnlineFixBindingNotice =>
-      'OnlineFix 下载后登记为待绑定文件包，安装前请确认游戏名和 AppID。';
+  String get patchOnlineFixBindingNotice => '安装前请核对所选游戏名、AppID 和补丁版本。';
 
   @override
   String get goldbergDeploymentTargets => 'Goldberg 部署位置';
@@ -6941,8 +6971,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloud760SteamRequired => '连接 AppID 760 前，请启动 Steam 并登录。';
 
   @override
-  String get cloud760Unsupported =>
-      '当前安装的 CloudRedirect DLL 未提供完整的 Steam 760 第 2 版接口。';
+  String get cloud760Unsupported => '当前安装的 CloudRedirect 插件不支持 Steam 760 同步。';
 
   @override
   String get cloud760SwitchStorageFirst =>
@@ -7735,4 +7764,64 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get storeIntegrationRemoveBrowserFilesHint =>
       '先在浏览器中移除扩展，再清理本地文件。仍加载此目录的配置文件会显示扩展错误。';
+
+  @override
+  String get familySharing => '家庭共享';
+
+  @override
+  String get familyShareDescription =>
+      '启用家庭共享同时玩后，名单中的共享游戏不会占用出借方的运行名额。好友将看不到你在玩这些游戏，联机、加入链接和游戏时长统计可能受影响。仅对已写入 Lua 且当前账号确实有访问权的共享游戏生效，自购游戏不受影响。空名单等同关闭；关闭开关会保留名单。配置保存后由内核热重载，正在运行的游戏需等下一次状态上报。';
+
+  @override
+  String get familyShareEnabled => '启用家庭共享同时玩';
+
+  @override
+  String get familyShareAllowlist => '启用名单';
+
+  @override
+  String get familyShareEmpty => '启用名单为空';
+
+  @override
+  String get familyShareEmptyDescription => '添加需要同时游玩的共享游戏，再开启家庭共享同时玩。';
+
+  @override
+  String get familyShareAdd => '添加游戏';
+
+  @override
+  String get familyShareAddByAppId => '输入 AppID 添加';
+
+  @override
+  String get familyShareInvalidAppId => '请输入 1–16777215 的 AppID，480 不支持此功能。';
+
+  @override
+  String get familyShareAlreadyAdded => '该游戏已在启用名单中。';
+
+  @override
+  String familyShareKernelRequired(String version) {
+    return '需要 $version 或更高版本内核，当前名单仅可查看。';
+  }
+
+  @override
+  String familyShareRemove(String name) {
+    return '从名单移除 $name';
+  }
+
+  @override
+  String familySharingRequiresKernel(String version) {
+    return '请先安装或更新至 OpenSteamTool $version 或更高版本。';
+  }
+
+  @override
+  String get familySharingInvalidConfig =>
+      '家庭共享配置格式错误，请检查 opensteamtool.toml 中的 family_share 配置。';
+
+  @override
+  String scrapeProviderFailed(String source, String error) {
+    return '$source获取游戏信息失败：$error';
+  }
+
+  @override
+  String scrapeInvalidResponse(String source) {
+    return '$source返回的游戏信息格式无效。';
+  }
 }

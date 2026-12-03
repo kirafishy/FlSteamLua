@@ -296,6 +296,14 @@ class KernelService extends ChangeNotifier {
     notifyListeners();
   });
   KernelInstallation get installed => _installed;
+  bool get supportsFamilySharing {
+    final installation = installed;
+    final version = installation.version;
+    return installation.installed &&
+        version != null &&
+        _compareVersions(version, familyShareMinimumKernelVersion) >= 0;
+  }
+
   KernelUpdateInfo? get updateInfo => _updateInfo;
   String? get activePackageId => _activePackageId;
   KernelRepositoryInfo? get repositoryInfo => _repositoryInfo;
@@ -2090,6 +2098,51 @@ class KernelService extends ChangeNotifier {
       await file.delete();
     }
   }
+
+  Future<KernelFamilyShareSettings> readFamilyShareSettings() async {
+    final file = _kernelTomlFile;
+    final source = file != null && await file.exists()
+        ? await file.readAsString(encoding: utf8)
+        : '';
+    final family = KernelConfig.decode(source)['family_share'];
+    if (family == null) return KernelFamilyShareSettings();
+    final localeText = localizationsFor(settings.language);
+    if (family is! Map ||
+        (family.containsKey('enabled') && family['enabled'] is! bool) ||
+        (family.containsKey('appids') && family['appids'] is! List)) {
+      throw FormatException(localeText.familySharingInvalidConfig);
+    }
+    final appIds = <int>{};
+    for (final appId in family['appids'] as List? ?? const []) {
+      if (appId is! int || appId <= 0 || appId > 0xFFFFFF || appId == 480) {
+        throw FormatException(localeText.familyShareInvalidAppId);
+      }
+      appIds.add(appId);
+    }
+    return KernelFamilyShareSettings(
+      enabled: family['enabled'] as bool? ?? false,
+      appIds: appIds.toList(),
+    );
+  }
+
+  Future<void> saveFamilyShareSettings(KernelFamilyShareSettings value) =>
+      _exclusive(() async {
+        if (!supportsFamilySharing) {
+          throw StateError(
+            localizationsFor(
+              settings.language,
+            ).familySharingRequiresKernel(familyShareMinimumKernelVersion),
+          );
+        }
+        // Validate the current file at the persistence boundary before editing.
+        // An invalid externally edited list must not be silently replaced.
+        await readFamilyShareSettings();
+        await KernelConfig(installRoot).update('family_share', {
+          'enabled': value.enabled,
+          'appids': value.appIds.toSet().toList(),
+        });
+        notifyListeners();
+      });
 
   Future<KernelManifestSettings> readManifestSettings() async {
     final file = _kernelTomlFile;

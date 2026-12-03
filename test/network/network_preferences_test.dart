@@ -135,6 +135,7 @@ void main() {
         }
         return http.Response(
           jsonEncode({
+            'status': 'ok',
             'result': {'image': 'https://cdn.example.com/heybox.jpg'},
           }),
           200,
@@ -164,7 +165,15 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request.url);
         expect(request.url.host, 'api.xiaoheihe.cn');
-        expect(request.url.queryParameters['appid'], '570');
+        expect(request.url.path, '/game/get_game_detail/');
+        expect(request.url.queryParameters['steam_appid'], '570');
+        expect(request.url.queryParameters, isNot(contains('appid')));
+        expect(request.url.queryParameters['_time'], matches(r'^\d+$'));
+        expect(
+          request.url.queryParameters['nonce'],
+          matches(r'^[A-F0-9]{32}$'),
+        );
+        expect(request.url.queryParameters['hkey'], matches(r'^[A-Z0-9]{7}$'));
         return http.Response(
           jsonEncode({
             'status': 'ok',
@@ -197,6 +206,10 @@ void main() {
       englishName = '';
       expect((await preferences.scrapeGame(570, store: store)).name, '刀塔2');
       expect(requests, hasLength(3));
+      expect(
+        requests.map((uri) => uri.queryParameters['nonce']).toSet(),
+        hasLength(3),
+      );
     },
   );
 
@@ -252,6 +265,7 @@ void main() {
       final client = MockClient(
         (_) async => http.Response(
           jsonEncode({
+            'status': 'ok',
             'result': {'image': 'https://cdn.example.com/440.jpg'},
           }),
           200,
@@ -269,6 +283,45 @@ void main() {
       await expectLater(
         preferences.scrapeGame(440, store: store),
         throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'Heybox business failure at HTTP 200 is reported without using its result',
+    () async {
+      await settings.set('language', 'en');
+      final client = MockClient(
+        (_) async => http.Response(
+          jsonEncode({
+            'status': 'failed',
+            'msg': 'Missing request signature',
+            'result': {
+              'name': 'Must not be used',
+              'image': 'https://cdn.example.com/a.jpg',
+            },
+          }),
+          200,
+        ),
+      );
+      final store = StoreService(
+        client: MockClient((_) async {
+          fail('The selected provider must not change on an error');
+        }),
+      );
+      final preferences = NetworkPreferences(settings, client: client);
+      addTearDown(client.close);
+      addTearDown(store.dispose);
+      addTearDown(preferences.dispose);
+      await expectLater(
+        preferences.scrapeGame(701160, store: store),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'provider error',
+            contains('Missing request signature'),
+          ),
+        ),
       );
     },
   );

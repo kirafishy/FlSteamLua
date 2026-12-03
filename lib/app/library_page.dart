@@ -193,6 +193,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   final _search = TextEditingController();
+  final _contentKey = GlobalKey();
   final _selected = <int>{};
   final _metadataAttempted = <int>{};
   final _metadataErrors = <int, String>{};
@@ -258,12 +259,17 @@ class _LibraryPageState extends State<LibraryPage> {
     });
   }
 
-  Future<void> _fetchMetadata({bool refresh = false}) async {
+  Future<void> _fetchMetadata({
+    bool refresh = false,
+    bool failedOnly = false,
+  }) async {
     final localeText = context.l10n;
     if (_metadataBusy) return;
     final candidates = _library.games
         .where(
-          (game) => refresh
+          (game) => failedOnly
+              ? _metadataErrors.containsKey(game.appId)
+              : refresh
               ? (_scope == 0 ? game.hasLua : game.isInstalled)
               : game.hasLua &&
                     game.name == 'App ${game.appId}' &&
@@ -1539,9 +1545,46 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
       };
 
-  Widget _warnings(LibraryService library) => ui.CommonCard(
-    isError: true,
-    inert: true,
+  Rect? _warningBounds() {
+    final box = _contentKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    final navigator =
+        Navigator.of(context).context.findRenderObject() as RenderBox?;
+    final origin = box.localToGlobal(Offset.zero, ancestor: navigator);
+    return Rect.fromLTWH(
+      origin.dx + 16,
+      origin.dy + ui.pageContentTopInset,
+      box.size.width - 32,
+      box.size.height - ui.pageContentTopInset - 16,
+    );
+  }
+
+  Future<void> _afterWarningClosed(
+    ui.NoticeClose close,
+    VoidCallback action,
+  ) async {
+    await close();
+    if (mounted) action();
+  }
+
+  Widget _warningButton(LibraryService library) => ui.ToolbarNotice(
+    key: const ValueKey('library-warning-popup'),
+    boundsOf: _warningBounds,
+    color: Theme.of(context).colorScheme.errorContainer,
+    targetBuilder: (toggle, expanded) => ui.DashboardIconButton(
+      key: const ValueKey('library-warning-button'),
+      glyph: ui.AppGlyphs.warning,
+      tooltip: context.l10n.libraryDetails,
+      selected: true,
+      selectedBackgroundColor: Theme.of(context).colorScheme.errorContainer,
+      selectedForegroundColor: Theme.of(context).colorScheme.onErrorContainer,
+      onPressed: toggle,
+    ),
+    noticeBuilder: (noticeContext, close) => _warnings(library, close),
+  );
+
+  Widget _warnings(LibraryService library, ui.NoticeClose close) => Padding(
+    key: const ValueKey('library-warning-banner'),
     padding: const EdgeInsets.all(14),
     child: Row(
       children: [
@@ -1556,24 +1599,27 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         ),
         TextButton(
-          onPressed: () => ui.showFlDialog<void>(
-            context: context,
-            builder: (context) => ui.CommonDialog(
-              title: context.l10n.libraryDetails,
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(context.l10n.close),
-                ),
-              ],
-              child: SingleChildScrollView(
-                child: SelectableText(
-                  [
-                    ...library.warnings,
-                    ..._metadataErrors.entries.map(
-                      (entry) => '${entry.key}: ${entry.value}',
-                    ),
-                  ].join('\n'),
+          onPressed: () => _afterWarningClosed(
+            close,
+            () => ui.showFlDialog<void>(
+              context: context,
+              builder: (context) => ui.CommonDialog(
+                title: context.l10n.libraryDetails,
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(context.l10n.close),
+                  ),
+                ],
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    [
+                      ...library.warnings,
+                      ..._metadataErrors.entries.map(
+                        (entry) => '${entry.key}: ${entry.value}',
+                      ),
+                    ].join('\n'),
+                  ),
                 ),
               ),
             ),
@@ -1584,7 +1630,10 @@ class _LibraryPageState extends State<LibraryPage> {
           TextButton(
             onPressed: _metadataBusy
                 ? null
-                : () => _fetchMetadata(refresh: true),
+                : () => _afterWarningClosed(
+                    close,
+                    () => _fetchMetadata(failedOnly: true),
+                  ),
             child: Text(context.l10n.retry),
           ),
       ],
@@ -1629,74 +1678,49 @@ class _LibraryPageState extends State<LibraryPage> {
         searchState: _searchState,
         searchHint: context.l10n.searchGameNamesOrAppid,
         trailingAction: _trailingAction(scopeGames),
-        actions: _selectionMode
-            ? _batchActions(games)
-            : _normalActions(scopeGames),
-        body: Column(
-          children: [
-            if (library.warnings.isNotEmpty || _metadataErrors.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  16,
-                  ui.pageContentTopInset,
-                  16,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [_warnings(library), const SizedBox(height: 12)],
-                ),
-              ),
-            Expanded(
-              child: DropTarget(
-                onDragEntered: (_) => setState(() => _dragging = true),
-                onDragExited: (_) => setState(() => _dragging = false),
-                onDragDone: (details) {
-                  setState(() => _dragging = false);
-                  if (library.steamPath != null) {
-                    _import(details.files.map((file) => file.path).toList());
-                  }
-                },
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ui.NullStatusSwitcher(
-                        isLoading:
-                            library.isScanning &&
-                            scopeGames.isEmpty &&
-                            !filtering,
-                        isEmpty: games.isEmpty,
-                        isSearching: filtering,
-                        nullStatus: _emptyStatus(library),
-                        searchStatus: ui.NullStatus(
-                          label: context.l10n.noSearchResults,
-                          illustration: ui.NullStatusIllustration.search,
-                        ),
-                        child: games.isEmpty
-                            ? const SizedBox.expand()
-                            : _content(
-                                games,
-                                topPadding:
-                                    library.warnings.isNotEmpty ||
-                                        _metadataErrors.isNotEmpty
-                                    ? 0
-                                    : ui.pageContentTopInset,
-                              ),
-                      ),
-                    ),
-                    if (_dragging)
-                      Positioned.fill(
-                        child: ui.FileDropOverlay(
-                          message: library.steamPath == null
-                              ? context.l10n.chooseASteamFolderFirst
-                              : context.l10n.dropToImportLuaManifestsOrArchives,
-                        ),
-                      ),
-                  ],
+        actionGroups: [
+          if (library.warnings.isNotEmpty || _metadataErrors.isNotEmpty)
+            [_warningButton(library)],
+          _selectionMode ? _batchActions(games) : _normalActions(scopeGames),
+        ],
+        body: DropTarget(
+          key: _contentKey,
+          onDragEntered: (_) => setState(() => _dragging = true),
+          onDragExited: (_) => setState(() => _dragging = false),
+          onDragDone: (details) {
+            setState(() => _dragging = false);
+            if (library.steamPath != null) {
+              _import(details.files.map((file) => file.path).toList());
+            }
+          },
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ui.NullStatusSwitcher(
+                  isLoading:
+                      library.isScanning && scopeGames.isEmpty && !filtering,
+                  isEmpty: games.isEmpty,
+                  isSearching: filtering,
+                  nullStatus: _emptyStatus(library),
+                  searchStatus: ui.NullStatus(
+                    label: context.l10n.noSearchResults,
+                    illustration: ui.NullStatusIllustration.search,
+                  ),
+                  child: games.isEmpty
+                      ? const SizedBox.expand()
+                      : _content(games, topPadding: ui.pageContentTopInset),
                 ),
               ),
-            ),
-          ],
+              if (_dragging)
+                Positioned.fill(
+                  child: ui.FileDropOverlay(
+                    message: library.steamPath == null
+                        ? context.l10n.chooseASteamFolderFirst
+                        : context.l10n.dropToImportLuaManifestsOrArchives,
+                  ),
+                ),
+            ],
+          ),
         ),
       );
     },

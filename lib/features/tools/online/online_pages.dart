@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../ui/context.dart';
 import '../../../ui/localization.dart';
 import '../../../ui/ui.dart' as ui;
+import '../../patching/patching_service.dart';
 import 'online_services.dart';
 import 'online_widgets.dart';
 
@@ -25,12 +26,14 @@ class OnlineFixView extends StatefulWidget {
     super.key,
     required this.service,
     required this.onDownload,
+    this.onInstall,
     this.query = '',
     this.feed = OnlineFixFeed.recent,
     this.refreshToken = 0,
   });
   final OnlineFixService service;
   final OnlineFixDownload onDownload;
+  final OnlineFixDownload? onInstall;
   final String query;
   final OnlineFixFeed feed;
   final int refreshToken;
@@ -182,6 +185,7 @@ class _OnlineFixViewState extends State<OnlineFixView> {
       service: widget.service,
       entry: entry,
       onDownload: widget.onDownload,
+      onInstall: widget.onInstall,
     ),
   );
 
@@ -389,10 +393,12 @@ class _OnlineFixDetailSheet extends StatefulWidget {
     required this.service,
     required this.entry,
     required this.onDownload,
+    this.onInstall,
   });
 
   final OnlineFixService service;
   final OnlineFixEntry entry;
+  final OnlineFixDownload? onInstall;
   final Future<void> Function(
     OnlineFixDetail detail,
     OnlineFixFile file,
@@ -474,6 +480,12 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
     unawaited(widget.onDownload(detail, file, referer));
   }
 
+  void _install(OnlineFixDetail detail, OnlineFixFile file) {
+    final referer = _directories.last.$2;
+    Navigator.of(context).pop();
+    unawaited(widget.onInstall!(detail, file, referer));
+  }
+
   Future<void> _showErrorDetails(Object error) => ui.AppDialogs.alert(
     context,
     title: context.l10n.operationFailed,
@@ -514,12 +526,27 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
           icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 22),
         ),
         ui.SideSheetHeaderButton(
-          tooltip: context.l10n.download,
-          onPressed: detail == null || downloadable.isEmpty
+          tooltip: context.l10n.downloadOnly,
+          onPressed: detail == null || downloadable.length != 1 || _loadingFiles
               ? null
-              : () => _download(detail, downloadable.first),
+              : () => _download(detail, downloadable.single),
           icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 22),
         ),
+        if (widget.onInstall != null)
+          ui.SideSheetHeaderButton(
+            tooltip: context.l10n.patchDownloadAndInstall,
+            onPressed:
+                detail != null &&
+                    !_loadingFiles &&
+                    downloadable.length == 1 &&
+                    supportsPatchArchive(
+                      downloadable.single.name,
+                      password: 'online-fix.me',
+                    )
+                ? () => _install(detail, downloadable.single)
+                : null,
+            icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
+          ),
       ],
       body: _error != null
           ? ui.NullStatus(
@@ -707,14 +734,53 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: file.size.isEmpty
-                            ? null
-                            : Text(
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (file.size.isNotEmpty || file.updated.isNotEmpty)
+                              Text(
                                 [
                                   file.updated,
                                   file.size,
                                 ].where((item) => item.isNotEmpty).join(' · '),
                               ),
+                            if (!file.isDirectory) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  ui.TonalButton(
+                                    key: ValueKey(
+                                      'online-fix-download-${file.url}',
+                                    ),
+                                    size: ui.TonalButtonSize.compact,
+                                    label: context.l10n.downloadOnly,
+                                    onPressed: _loadingFiles
+                                        ? null
+                                        : () => _download(detail, file),
+                                  ),
+                                  if (widget.onInstall != null &&
+                                      supportsPatchArchive(
+                                        file.name,
+                                        password: 'online-fix.me',
+                                      ))
+                                    ui.TonalButton(
+                                      key: ValueKey(
+                                        'online-fix-install-${file.url}',
+                                      ),
+                                      size: ui.TonalButtonSize.compact,
+                                      label:
+                                          context.l10n.patchDownloadAndInstall,
+                                      onPressed: _loadingFiles
+                                          ? null
+                                          : () => _install(detail, file),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                         onPressed: file.isDirectory && !_loadingFiles
                             ? () => _directory(file.name, file.url)
                             : null,
@@ -723,14 +789,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                                 ui.AppGlyphs.chevronForward,
                                 size: 18,
                               )
-                            : IconButton(
-                                tooltip: context.l10n.download,
-                                onPressed: () => _download(detail, file),
-                                icon: const ui.GlyphIcon(
-                                  ui.AppGlyphs.cloudDownload,
-                                  size: 20,
-                                ),
-                              ),
+                            : null,
                       );
                     },
                   ),

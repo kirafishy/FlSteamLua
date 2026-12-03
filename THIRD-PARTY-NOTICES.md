@@ -57,6 +57,31 @@ official release of either upstream project.
   not shipped as a .NET executable or assembly. See the protocol implementation
   source and upstream record for the actual adapted protocol material.
 
+## miniz
+
+- Source: https://github.com/richgel999/miniz
+- Version: 3.1.0, copied from CloudRedirect's vendored sources.
+- Copyright 2013-2014 RAD Game Tools and Valve Software; copyright 2010-2014
+  Rich Geldreich and Tenacious Software LLC; copyright 2016 Martin Raiber.
+- License: MIT; the full notice is retained in
+  `native/cloud760_tool/third_party/miniz/LICENSE` and installed at
+  `data/licenses/cloud760_tool/miniz/LICENSE`.
+- Usage: in-memory decompression of Steam Cloud's ZIP transport wrapper in
+  the bundled `cloud760_tool.exe`.
+
+## 7-Zip
+
+- Source and releases: https://www.7-zip.org/download.html
+- Version: 26.06, official Windows x64 `7z.exe` and `7z.dll`, unmodified.
+- Copyright (C) 1999-2026 Igor Pavlov.
+- Licenses: GNU LGPL version 2.1 or later, with the BSD notices and unRAR
+  decompression restriction listed in the original `License.txt`.
+- Usage: a separate command-line process for listing and extracting patch
+  archives, including RAR and password-protected 7z archives.
+- Original notices, the full LGPL 2.1 text, upstream readme and distribution
+  source information are retained under `native/patch_archive/third_party/7zip`
+  and installed alongside the tool at `data/tools/7zip`.
+
 ## CodeForge
 
 - Source: https://pub.dev/packages/code_forge/versions/9.10.0

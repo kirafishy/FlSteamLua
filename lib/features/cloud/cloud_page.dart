@@ -213,28 +213,20 @@ class _CloudPageState extends State<CloudPage> {
     ),
   );
 
-  Future<void> _steam760() async {
-    try {
-      await service.refreshPluginCapabilities(force: true);
-      if (!mounted || !service.supportsSteam760) return;
-      await Navigator.of(context).push(
-        ui.buildAppPageRoute(
-          builder: (_) => CloudSteam760Page(
-            service: service,
-            tasks: widget.tasks,
-            steamProcess: widget.steamProcess,
-            games: [
-              ...widget.games,
-              if (widget.game != null) widget.game!,
-              ...?widget.library?.games,
-            ],
-          ),
-        ),
-      );
-    } catch (error) {
-      if (mounted) ui.showAppError(context, error);
-    }
-  }
+  void _steam760() => Navigator.of(context).push(
+    ui.buildAppPageRoute(
+      builder: (_) => CloudSteam760Page(
+        service: service,
+        tasks: widget.tasks,
+        steamProcess: widget.steamProcess,
+        games: [
+          ...widget.games,
+          if (widget.game != null) widget.game!,
+          ...?widget.library?.games,
+        ],
+      ),
+    ),
+  );
 
   void _showGame(int appId, String account) => ui.showModalSideSheet(
     context: context,
@@ -297,13 +289,12 @@ class _CloudPageState extends State<CloudPage> {
                     ),
                   ),
           ),
-          if (service.supportsSteam760)
-            ui.DashboardIconButton(
-              key: const ValueKey('cloud-steam760-entry'),
-              glyph: ui.AppGlyphs.cloudSync,
-              tooltip: context.l10n.cloud760Title,
-              onPressed: service.busy ? null : _steam760,
-            ),
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-steam760-entry'),
+            glyph: ui.AppGlyphs.cloudSync,
+            tooltip: context.l10n.cloud760Title,
+            onPressed: service.busy ? null : _steam760,
+          ),
           ui.CommonPopupBox(
             targetBuilder: (open) => ui.DashboardIconButton(
               key: const ValueKey('cloud-maintenance'),

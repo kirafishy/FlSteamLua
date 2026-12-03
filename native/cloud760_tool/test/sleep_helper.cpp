@@ -1,12 +1,37 @@
 // Offline fixture: creates no Steam connection and performs no save operations.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "json.h"
 
 #include <cstdio>
 #include <cwchar>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc == 7 && std::wcscmp(argv[1], L"--steam-path") == 0) {
+    wchar_t mode[64]{};
+    if (GetEnvironmentVariableW(L"FL_CLOUD760_HELPER_MODE", mode, 64)) {
+      if (std::wcscmp(mode, L"exit-failure") == 0) return 23;
+      if (std::wcscmp(mode, L"no-result") == 0) return 0;
+      std::ofstream output(std::filesystem::path(argv[6]), std::ios::binary);
+      if (std::wcscmp(mode, L"nul-result") == 0) {
+        output.write("{}\0", 3);
+      } else if (std::wcscmp(mode, L"bad-utf8") == 0) {
+        output.put(static_cast<char>(0xff));
+      } else {
+        std::ifstream request(std::filesystem::path(argv[4]), std::ios::binary);
+        const std::string bytes{std::istreambuf_iterator<char>(request), {}};
+        const auto path = std::filesystem::path(argv[2]).u8string();
+        output << "{\"ok\":false,\"accepted\":2,\"failed\":1,\"steam_path\":"
+               << Json::Stringify(Json::String(std::string(path.begin(), path.end())))
+               << ",\"request\":" << Json::Stringify(Json::String(bytes)) << "}";
+        std::puts("Helper diagnostics must not contaminate its JSON result");
+      }
+      return output ? 0 : 3;
+    }
+  }
   wchar_t path[32768];
   DWORD length = GetEnvironmentVariableW(
       L"FL_CLOUD760_HELPER_PID_FILE", path,

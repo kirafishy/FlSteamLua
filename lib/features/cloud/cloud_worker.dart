@@ -8,21 +8,9 @@ import '../../core/task_center.dart';
 import 'remote/native_provider_store.dart';
 
 class CloudPluginCapabilities {
-  const CloudPluginCapabilities({this.apiVersion = 0, this.steam760 = false});
+  const CloudPluginCapabilities({this.steam760 = false});
 
-  final int apiVersion;
   final bool steam760;
-
-  factory CloudPluginCapabilities.fromJson(Map<String, dynamic> value) {
-    final version = value['api_version'];
-    if (value['ok'] != true || version is! int || value['steam760'] is! bool) {
-      throw const FormatException('Invalid CloudRedirect capability result');
-    }
-    return CloudPluginCapabilities(
-      apiVersion: version,
-      steam760: version == 2 && value['steam760'] == true,
-    );
-  }
 }
 
 typedef CloudCapabilityProbe =
@@ -30,13 +18,12 @@ typedef CloudCapabilityProbe =
 
 typedef Cloud760OperationRunner =
     Future<Map<String, dynamic>> Function({
-      required String library,
       required String steamPath,
       required Map<String, dynamic> request,
       TaskContext? context,
     });
 
-/// Owns short-lived DLL hosts. Loading the pinned plugin never locks Flutter.
+/// Owns isolated plugin commands and the application's 760 helper processes.
 class CloudWorker {
   CloudWorker({String? executable, String? helper, this.configurationDirectory})
     : executable =
@@ -63,7 +50,7 @@ class CloudWorker {
     List<String> Function(String output) arguments, {
     Map<String, dynamic>? request,
     TaskContext? context,
-    bool requiresSteamSession = false,
+    bool requiresPluginSession = false,
     bool providerResult = false,
     Duration timeout = const Duration(seconds: 130),
   }) async {
@@ -83,7 +70,7 @@ class CloudWorker {
       final input = File(p.join(directory.path, 'request.json'));
       if (request != null) await input.writeAsString(jsonEncode(request));
       if (_closed ||
-          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+          (requiresPluginSession && sessionGeneration != _sessionGeneration)) {
         throw const TaskCancelled();
       }
       context?.checkCancelled();
@@ -98,13 +85,13 @@ class CloudWorker {
             : {'CLOUDREDIRECT_CONFIG_DIR': configurationDirectory!},
       );
       _processes.add(process);
-      if (requiresSteamSession) _sessionOperations.add(process);
+      if (requiresPluginSession) _sessionOperations.add(process);
       final child = process;
       stdout = child.stdout.drain<void>();
       stderr = utf8.decodeStream(child.stderr);
       if (_closed ||
           context?.isCancelled == true ||
-          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+          (requiresPluginSession && sessionGeneration != _sessionGeneration)) {
         child.kill();
       }
       timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
@@ -122,7 +109,7 @@ class CloudWorker {
       final diagnostics = await stderr;
       context?.checkCancelled();
       if (_closed ||
-          (requiresSteamSession && sessionGeneration != _sessionGeneration)) {
+          (requiresPluginSession && sessionGeneration != _sessionGeneration)) {
         throw const TaskCancelled();
       }
       if (exit != 0 && !providerResult) {
@@ -161,28 +148,24 @@ class CloudWorker {
   }
 
   Future<CloudPluginCapabilities> probe(String library) async {
-    final text = await _run((output) => ['--probe', library, output]);
-    return CloudPluginCapabilities.fromJson(_object(text));
+    final provider = await providerInfo(library, 'steam760');
+    return CloudPluginCapabilities(
+      steam760:
+          provider.provider == 'steam760' &&
+          provider.fileLayout &&
+          provider.requiresSteamSession,
+    );
   }
 
   Future<Map<String, dynamic>> steam760({
-    required String library,
     required String steamPath,
     required Map<String, dynamic> request,
     TaskContext? context,
   }) async => _object(
     await _run(
-      (output) => [
-        '--steam760',
-        library,
-        steamPath,
-        helper,
-        '<request>',
-        output,
-      ],
+      (output) => ['--steam760', steamPath, helper, '<request>', output],
       request: request,
       context: context,
-      requiresSteamSession: true,
     ),
   );
 
@@ -194,7 +177,7 @@ class CloudWorker {
   }) => _run(
     (output) => ['--cli', library, output, ...arguments],
     context: context,
-    requiresSteamSession: requiresSteamSession,
+    requiresPluginSession: requiresSteamSession,
   );
 
   Future<CloudProviderCapabilities> providerInfo(
@@ -229,7 +212,7 @@ class CloudWorker {
       ],
       request: request,
       context: context,
-      requiresSteamSession: requiresSteamSession,
+      requiresPluginSession: requiresSteamSession,
       providerResult: true,
     ),
   );
@@ -270,7 +253,7 @@ class CloudWorker {
     return value;
   }
 
-  void cancel760() {
+  void cancelPluginSession() {
     ++_sessionGeneration;
     for (final child in _sessionOperations) {
       child.kill();

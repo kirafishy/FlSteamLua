@@ -184,21 +184,33 @@ the active native storage profile.
 
 The built-in `cloud760_tool.exe` is compiled independently from
 `native/cloud760_tool`; its MIT notice is carried in the installation. 760 calls
-follow Flutter → worker → DLL API v2 → helper. The host supplies an absolute
-helper path, while the DLL creates a kill-on-close Windows Job for that helper.
+follow Flutter → worker → helper. The worker starts the application-owned helper
+in a kill-on-close Windows Job, without loading a plugin. Plugin API/CLI calls
+remain a separate client-to-plugin path; the plugin never launches the helper.
 The helper binds and verifies AppID 760 before acquiring RemoteStorage. It uses
 the running, signed-in Steam session; ordinary single-game pulls retain the
 requirement to close Steam.
 
-The installed DLL's actual export set and API version control 760 availability.
-Only version 2 with Start/Poll/Release enables the 760 route and storage option.
-Capability probes run in short-lived workers and are repeated after deployment,
-path changes or file changes. Losing support cancels 760 operations and closes
-the page. The configured provider remains unchanged until the user switches it.
-Updates are blocked when an active `steam760` provider would lose its required
-API. 760 deletion receipts describe native acceptance and per-file failure, not
-permanent deletion from the server; this mode provides no achievement/playtime
-cloud synchronization.
+Standalone 760 management is available independently of the plugin. The
+`provider-info steam760` CLI controls the native synchronization storage option.
+Probes run in short-lived workers after deployment, path changes or file changes.
+Losing support cancels native plugin session operations; standalone management
+continues. The configured provider remains unchanged until the user switches it.
+Updates are blocked when an active `steam760` provider would lose support.
+The helper verifies cloud deletions against the server inventory. Achievement
+and playtime synchronization remain part of the plugin's metadata provider.
+
+Achievement synchronization uses the plugin's common statistics layer. The
+`achievement_sync_mode` setting selects the format for future uploads: account
+JSON or per-game `stats.bin` containing statistics, achievement unlocks and any
+definitions available on the source device. The account JSON records each game's
+uploaded format; downloads follow that record independently of the local upload
+setting. After a game's binary upload succeeds, its JSON record switches to
+binary and removes its inline statistics and achievements, preserving playtime.
+Games outside that upload remain unchanged. Both formats merge unlocked
+achievements; playtime retains its per-device merge rules. The common layer
+chooses logical metadata paths, while each provider owns the physical layout.
+Neither mode introduces a plugin-to-client or plugin-to-helper dependency.
 
 Plugin updates use the selected GitHub or Gitee repository, preserving the
 upstream default and a shortcut to the local Gitee fork. Release metadata, DLL
@@ -212,8 +224,9 @@ The generated supported locale list drives the application and language picker.
 
 ## Game patches
 
-`GamePatchesPage` is the shared entry from Tools and game details. Its acquisition
-mode switches between the game patch catalogue and OnlineFix; local mode groups
+`GamePatchNavigationPage` is the patch entry from Tools and game details.
+`GamePatchDownloadPage` switches between the game patch catalogue and OnlineFix;
+the dedicated OnlineFix action opens that source directly. Local management groups
 installed patches, downloaded packages and configuration scripts. Game selection
 and search belong to the toolbar. Secondary menus open Goldberg configuration,
 ticket credentials, file verification and Spacewar setup. Ticket application and
@@ -234,16 +247,30 @@ Each acquisition receives into an isolated temporary directory before publishing
 an immutable, content-addressed archive. Inventory read/modify/write and archive
 promotion are serialized across service instances without serializing network
 transfers. Local imports copy the file into managed storage. OnlineFix records
-retain the source link, instructions and archive password, and initially remain
-unbound because the source does not provide a trusted AppID. Binding is explicit;
+retain the source link, instructions and archive password. Downloads from a
+selected game bind to that game; general browsing leaves them unbound until the
+user selects an installation target. The source's article title is not an AppID.
 VBS/VNS remain configuration scripts and are not installed or run automatically.
 Failed inventory registration retains the received file and supports retry with
 the original metadata.
 
+Game-specific OnlineFix searches resolve the canonical SteamCMD game name,
+remove punctuation and normalize whitespace before searching. Successful
+searches stop further case variants. The toolbar displays the resolved query;
+late lookups do not replace manual edits. Download and install uses the existing
+installation preview with the selected game, destination and executable choices.
+Details first visit the game's upload directory with the site Referer to obtain
+the guest cookie. Directory browsing and downloads retain that session and use
+the parent or current directory Referer. Each file offers explicit download-only
+and download-and-install actions.
+
 `PatchTarget` fixes the AppID, installation directory and installed Build for a
 plan. The page discards stale game-load results and disables installation without
 a usable target. `prepareArchive` preserves complete package paths; an optional
-explicit `archiveRoot` maps a selected package directory to the game root. Known
+explicit `archiveRoot` maps a selected package directory to the game root.
+OnlineFix installation matches existing DLL/EXE paths to one shared package
+mapping, locating existing game subdirectories and removing packaging wrappers.
+Ambiguous or unmatched packages remain downloaded without changing the game. Known
 target-Build mismatches are rejected. Unknown compatibility is shown in the
 confirmation flow. The same immutable plan supplies both the preview and
 execution; execution rechecks the Build, manifest, source archive and affected
@@ -274,8 +301,9 @@ the Build-change signal even when nothing was restored. Steam file verification
 is a separate follow-up for official files that cannot be restored safely.
 
 The installable formats are ZIP, including password-protected ZIP, TAR, TAR.GZ,
-TGZ and unencrypted 7z. The 7z path uses the Windows system `tar` adapter. RAR,
-encrypted 7z, multi-volume archives and executable installers are not offered
+TGZ, RAR and 7z. RAR and 7z use the bundled 7-Zip decoder, including encrypted
+archives. The listing is validated before extraction into a temporary directory.
+Multi-volume archives and executable installers are not offered
 for direct installation. They may still be downloaded or imported and opened in
 their containing directory. Retained format suffixes preserve multi-volume
 identity after content-addressed renaming.

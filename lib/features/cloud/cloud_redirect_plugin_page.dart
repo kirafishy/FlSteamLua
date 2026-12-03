@@ -532,7 +532,15 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
               widget.service.supportsSteam760)
             ui.generateSection(
               title: context.l10n.cloudMetadataSync,
-              footer: context.l10n.cloudConfigurationRestartDescription,
+              footer: [
+                switch (widget.service.status.achievementSyncMode) {
+                  CloudAchievementSyncMode.json =>
+                    context.l10n.cloudAchievementSyncJsonDescription,
+                  CloudAchievementSyncMode.binary =>
+                    context.l10n.cloudAchievementSyncBinaryDescription,
+                },
+                context.l10n.cloudAchievementSyncModeDescription,
+              ].join('\n'),
               items: [
                 ui.FormRowSwitch(
                   title: context.l10n.cloudSyncAchievements,
@@ -546,6 +554,31 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                             playtime: widget.service.status.syncPlaytime,
                           ),
                         ),
+                ),
+                ui.FormRowSelect<CloudAchievementSyncMode>(
+                  key: const ValueKey('cloud-achievement-sync-mode'),
+                  title: context.l10n.cloudAchievementSyncMode,
+                  value: widget.service.status.achievementSyncMode,
+                  options: [
+                    (
+                      CloudAchievementSyncMode.json,
+                      context.l10n.cloudAchievementSyncJson,
+                    ),
+                    (
+                      CloudAchievementSyncMode.binary,
+                      context.l10n.cloudAchievementSyncBinary,
+                    ),
+                  ],
+                  enabled: !_busy,
+                  onChanged: (mode) {
+                    if (mode == null) return;
+                    unawaited(
+                      _run(
+                        context.l10n.save,
+                        (_) => widget.service.setAchievementSyncMode(mode),
+                      ),
+                    );
+                  },
                 ),
                 ui.FormRowSwitch(
                   title: context.l10n.cloudSyncPlaytime,

@@ -78,6 +78,7 @@ class _PatchPage extends StatefulWidget {
     this.game,
     required this.games,
     required this.manager,
+    this.initialSource = PatchAcquisitionSource.catalog,
     this.onVerifyFiles,
     this.currentAccountReader,
   });
@@ -89,6 +90,7 @@ class _PatchPage extends StatefulWidget {
   final GameEntry? game;
   final List<GameEntry> games;
   final bool manager;
+  final PatchAcquisitionSource initialSource;
   final ValueChanged<GameEntry>? onVerifyFiles;
   final Future<SteamLocalAccount?> Function()? currentAccountReader;
 
@@ -103,7 +105,10 @@ class _PatchPageState extends State<_PatchPage> {
   String _query = '';
   Timer? _searchDebounce;
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(onSearch: _searchChanged);
+  late var _search = ui.AppBarSearchState(onSearch: _searchChanged);
+  bool _resolvingQuery = false;
+  Object? _queryError;
+  int _queryGeneration = 0;
   GamePatchCatalog _catalog = const GamePatchCatalog();
   List<GamePatchDownloadRecord> _records = const [];
   List<ManagedPatchInstallation> _installations = const [];
@@ -122,10 +127,15 @@ class _PatchPageState extends State<_PatchPage> {
   void initState() {
     super.initState();
     _game = widget.game;
-    _source = PatchAcquisitionSource.catalog;
+    _source = widget.initialSource;
     widget.library.addListener(_libraryChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_refresh());
+      if (mounted) {
+        unawaited(_refresh());
+        if (_source == PatchAcquisitionSource.onlineFix) {
+          unawaited(_searchSelectedGame());
+        }
+      }
     });
   }
 
@@ -151,10 +161,47 @@ class _PatchPageState extends State<_PatchPage> {
   }
 
   void _searchChanged(String value) {
+    ++_queryGeneration;
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 360), () {
-      if (mounted) setState(() => _query = value.trim());
+      if (mounted) {
+        setState(() {
+          _query = value.trim();
+          if (_query.isNotEmpty) _search = _search.copyWith(query: _query);
+          _resolvingQuery = false;
+          _queryError = null;
+        });
+      }
     });
+  }
+
+  Future<void> _searchSelectedGame() async {
+    final game = _game;
+    if (game == null) return;
+    final generation = ++_queryGeneration;
+    _searchDebounce?.cancel();
+    setState(() {
+      _resolvingQuery = true;
+      _queryError = null;
+    });
+    try {
+      final query = await widget.library.onlineFix.searchQueryForGame(
+        game.appId,
+      );
+      if (!mounted || generation != _queryGeneration) return;
+      setState(() {
+        _query = query;
+        _search = _search.copyWith(query: query);
+      });
+    } catch (error) {
+      if (mounted && generation == _queryGeneration) {
+        setState(() => _queryError = error);
+      }
+    } finally {
+      if (mounted && generation == _queryGeneration) {
+        setState(() => _resolvingQuery = false);
+      }
+    }
   }
 
   bool _matches(String value) =>
@@ -262,6 +309,9 @@ class _PatchPageState extends State<_PatchPage> {
       _recoveryError = null;
     });
     unawaited(_refresh());
+    if (!widget.manager && _source == PatchAcquisitionSource.onlineFix) {
+      unawaited(_searchSelectedGame());
+    }
   }
 
   Future<void> _chooseGame() async {
@@ -273,10 +323,33 @@ class _PatchPageState extends State<_PatchPage> {
   }
 
   void _setSource(PatchAcquisitionSource source) {
-    setState(() => _source = source);
+    ++_queryGeneration;
+    _searchDebounce?.cancel();
+    setState(() {
+      _source = source;
+      _query = '';
+      _search = _search.copyWith(clearQuery: true);
+      _queryError = null;
+      _resolvingQuery = false;
+    });
     if (source == PatchAcquisitionSource.catalog && !widget.manager) {
       unawaited(_refresh());
+    } else if (source == PatchAcquisitionSource.onlineFix) {
+      unawaited(_searchSelectedGame());
     }
+  }
+
+  void _setOnlineFeed(OnlineFixFeed feed) {
+    ++_queryGeneration;
+    _searchDebounce?.cancel();
+    setState(() {
+      _feed = feed;
+      _query = '';
+      _search = _search.copyWith(clearQuery: true);
+      _queryError = null;
+      _resolvingQuery = false;
+      _onlineRefresh++;
+    });
   }
 
   Future<void> _run(
@@ -334,14 +407,47 @@ class _PatchPageState extends State<_PatchPage> {
     OnlineFixDetail detail,
     OnlineFixFile file,
     String referer,
-  ) => _run(context.l10n.downloadOnlineFix, (task) async {
-    await widget.library.downloadOnlineFix(
-      detail,
-      file,
-      referer,
-      context: task,
-    );
-  });
+  ) async {
+    final appId = _game?.appId;
+    await _run(context.l10n.downloadOnlineFix, (task) async {
+      await widget.library.downloadOnlineFix(
+        detail,
+        file,
+        referer,
+        appId: appId,
+        context: task,
+      );
+    }, appId: appId);
+  }
+
+  Future<void> _installOnlineFix(
+    OnlineFixDetail detail,
+    OnlineFixFile file,
+    String referer,
+  ) async {
+    if (_busy) return;
+    final game = _game?.installPath != null
+        ? _game
+        : await showGamePickerSheet(
+            context,
+            widget.games.where((game) => game.installPath != null).toList(),
+            title: context.l10n.chooseAGame,
+          );
+    if (game == null || !mounted) return;
+    GamePatchDownloadRecord? received;
+    await _run(context.l10n.downloadOnlineFix, (task) async {
+      received = await widget.library.downloadOnlineFix(
+        detail,
+        file,
+        referer,
+        appId: game.appId,
+        context: task,
+      );
+    }, appId: game.appId);
+    if (received != null && mounted) {
+      await _install(received!, quick: true, installGame: game);
+    }
+  }
 
   Future<void> _import() async {
     final selected = await FilePicker.platform.pickFiles(allowMultiple: true);
@@ -523,16 +629,28 @@ class _PatchPageState extends State<_PatchPage> {
     return result;
   }
 
-  Future<void> _install(GamePatchDownloadRecord record) async {
-    final game = _game;
-    final target = _target;
-    if (game == null || target == null || record.appId != game.appId) return;
-    final options = await _installOptions(record);
+  Future<void> _install(
+    GamePatchDownloadRecord record, {
+    bool quick = false,
+    GameEntry? installGame,
+  }) async {
+    final game = installGame ?? _game;
+    if (game == null ||
+        record.appId != game.appId ||
+        (!quick && _target == null)) {
+      return;
+    }
+    final options = quick
+        ? (password: record.password, root: '')
+        : await _installOptions(record);
     if (options == null || !mounted) return;
     setState(() => _busy = true);
     PatchInstallPlan plan;
+    late final PatchTarget target;
     SteamLocalAccount? account;
     try {
+      target = quick ? await widget.patching!.resolveTarget(game) : _target!;
+      if (quick) await widget.patching!.recover(target);
       plan = await widget.patching!.prepareArchive(
         target,
         widget.library.archiveFile(record).path,
@@ -543,6 +661,7 @@ class _PatchPageState extends State<_PatchPage> {
         password: options.password.isEmpty ? null : options.password,
         archiveRoot: options.root.isEmpty ? null : options.root,
         label: record.name,
+        matchGameFiles: quick || record.source == PatchSource.onlineFix,
       );
       if (plan.canWriteV38Identity) {
         account = await widget.currentAccountReader?.call();
@@ -552,17 +671,24 @@ class _PatchPageState extends State<_PatchPage> {
         setState(() {
           _busy = false;
           if (error is PatchRecoveryRequiredException) {
-            _recovered.remove(target.directory);
+            _recovered.remove(game.installPath);
             _recoveryError = error;
           }
         });
-        ui.showAppError(context, error);
+        ui.showAppError(
+          context,
+          error is PatchPlacementException
+              ? context.l10n.patchAutomaticPlacementFailed
+              : error,
+        );
       }
       return;
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (_game?.appId != game.appId || _game?.installPath != game.installPath) {
+    if (!quick &&
+        (_game?.appId != game.appId ||
+            _game?.installPath != game.installPath)) {
       return;
     }
     final confirmed = await showPatchInstallSheet(
@@ -753,7 +879,7 @@ class _PatchPageState extends State<_PatchPage> {
     final titleWithGame = _game == null ? title : '${_game!.name} · $title';
     return ui.CommonScaffold(
       title: titleWithGame,
-      isLoading: _loading || _busy,
+      isLoading: _loading || _busy || _resolvingQuery,
       searchState: _search,
       searchHint: !manager && _source == PatchAcquisitionSource.onlineFix
           ? texts.searchOnlineFixes
@@ -767,7 +893,7 @@ class _PatchPageState extends State<_PatchPage> {
             selected: _feed == OnlineFixFeed.recent,
             onPressed: _busy
                 ? null
-                : () => setState(() => _feed = OnlineFixFeed.recent),
+                : () => _setOnlineFeed(OnlineFixFeed.recent),
           ),
           ui.DashboardIconButton(
             key: const ValueKey('patch-onlinefix-popular'),
@@ -776,7 +902,7 @@ class _PatchPageState extends State<_PatchPage> {
             selected: _feed == OnlineFixFeed.popular,
             onPressed: _busy
                 ? null
-                : () => setState(() => _feed = OnlineFixFeed.popular),
+                : () => _setOnlineFeed(OnlineFixFeed.popular),
           ),
         ],
         ui.DashboardIconButton(
@@ -828,14 +954,28 @@ class _PatchPageState extends State<_PatchPage> {
                   ),
                   Expanded(
                     child: _source == PatchAcquisitionSource.onlineFix
-                        ? OnlineFixView(
-                            key: ValueKey('online-fix-${_game?.appId}'),
-                            service: widget.library.onlineFix,
-                            onDownload: _downloadOnlineFix,
-                            query: _query,
-                            feed: _feed,
-                            refreshToken: _onlineRefresh,
-                          )
+                        ? _resolvingQuery
+                              ? const Center(
+                                  child: ui.CommonCircleLoading.page(),
+                                )
+                              : _queryError != null
+                              ? ui.NullStatus(
+                                  label: texts.operationFailed,
+                                  illustration: ui.NullStatusIllustration.error,
+                                  action: ui.TonalButton(
+                                    label: texts.retry,
+                                    onPressed: _searchSelectedGame,
+                                  ),
+                                )
+                              : OnlineFixView(
+                                  key: ValueKey('online-fix-${_game?.appId}'),
+                                  service: widget.library.onlineFix,
+                                  onDownload: _downloadOnlineFix,
+                                  onInstall: _busy ? null : _installOnlineFix,
+                                  query: _query,
+                                  feed: _feed,
+                                  refreshToken: _onlineRefresh,
+                                )
                         : _catalogView(),
                   ),
                 ],
@@ -1339,7 +1479,10 @@ class _PatchPageState extends State<_PatchPage> {
                     ui.DecorationListItem(
                       title: Text(context.l10n.patchNotDirectlyInstallable),
                     ),
-                  if (_canInstall(record) && _installedFor(record) == null)
+                  if (_canInstall(record) &&
+                      _installedFor(record) == null &&
+                      (_installBlockReason(record) != null ||
+                          _archiveAvailable[record.id] != true))
                     ui.DecorationListItem(
                       title: Text(
                         _installBlockReason(record) ??
@@ -1348,13 +1491,15 @@ class _PatchPageState extends State<_PatchPage> {
                     ),
                 ],
               ),
-              if (record.instructions.isNotEmpty)
+              if (record.instructions.isNotEmpty) ...[
+                const ui.ListSectionGap(),
                 ui.ExpandableTextCard(
                   title: context.l10n.instructionsOriginalText,
                   text: record.instructions,
                   expandLabel: context.l10n.showMore,
                   collapseLabel: context.l10n.showLess,
                 ),
+              ],
               const SizedBox(height: 12),
               ui.TonalButton(
                 key: ValueKey('patch-install-${record.id}'),

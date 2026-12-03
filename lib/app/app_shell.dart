@@ -14,6 +14,7 @@ import '../features/cloud/cloud_redirect_plugin_page.dart';
 import '../features/cloud/cloud_service.dart';
 import '../features/cloud/cloud_workflows.dart';
 import '../features/dlc_management/lua_dlc_page.dart';
+import '../features/family_sharing/family_sharing_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/lan_transfer/lan_transfer_models.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
@@ -50,6 +51,7 @@ enum _ShellTab {
   store,
   achievements,
   cloud,
+  familySharing,
   tools,
   settings,
   contentSources,
@@ -411,7 +413,7 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _settings() => _select(6);
+  void _settings() => _select(_ShellTab.settings.index);
 
   Future<void> _showApplicationUpdate(ApplicationRelease release) =>
       showApplicationUpdateFlow(
@@ -573,7 +575,7 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _openManifestSources() => _select(7);
+  void _openManifestSources() => _select(_ShellTab.contentSources.index);
 
   void _openTrainers([GameEntry? game]) => _push(
     TrainerToolsPage(
@@ -585,7 +587,17 @@ class _AppShellState extends State<AppShell> {
     ),
   );
 
-  void _openOnlineFix([GameEntry? game]) => _openPatches(game);
+  void _openOnlineFix([GameEntry? game]) => _push(
+    GamePatchDownloadPage(
+      tasks: services.tasks,
+      tools: services.tools.service,
+      library: services.patches,
+      patching: services.patching,
+      initialSource: PatchAcquisitionSource.onlineFix,
+      game: game,
+      games: services.library.games,
+    ),
+  );
 
   void _openPatches([GameEntry? game]) => _push(
     GamePatchNavigationPage(
@@ -596,6 +608,7 @@ class _AppShellState extends State<AppShell> {
           tasks: services.tasks,
           tools: services.tools.service,
           library: services.patches,
+          patching: services.patching,
           game: game,
           games: services.library.games,
         ),
@@ -663,9 +676,11 @@ class _AppShellState extends State<AppShell> {
           ),
         );
       case 'cloud':
-        _select(4);
+        _select(_ShellTab.cloud.index);
+      case 'family_sharing':
+        _select(_ShellTab.familySharing.index);
       case 'achievements':
-        _select(3);
+        _select(_ShellTab.achievements.index);
       case 'settings':
         _settings();
       default:
@@ -675,7 +690,7 @@ class _AppShellState extends State<AppShell> {
 
   void _openTools([GameEntry? game]) {
     if (game == null) {
-      _select(5);
+      _select(_ShellTab.tools.index);
       return;
     }
     _push(
@@ -807,6 +822,11 @@ class _AppShellState extends State<AppShell> {
       games: services.library.games,
       tasks: services.tasks,
       steamProcess: services.library.processActions,
+    ),
+    _ShellTab.familySharing => FamilySharingPage(
+      kernel: services.kernel,
+      games: services.library.games,
+      onOpenKernel: () => _openFeature('kernel'),
     ),
     _ShellTab.tools => ToolsPage(
       appPaths: services.paths,
@@ -941,6 +961,11 @@ class _AppShellState extends State<AppShell> {
           glyph: ui.AppGlyphs.cloudSync,
           label: context.l10n.cloudSaves,
         ),
+        ui.SidebarDestination(
+          icon: Icons.link,
+          glyph: ui.AppGlyphs.link,
+          label: context.l10n.familySharing,
+        ),
       ];
       return Shortcuts(
         shortcuts: const {
@@ -954,6 +979,8 @@ class _AppShellState extends State<AppShell> {
               _NavigateIntent(3),
           SingleActivator(LogicalKeyboardKey.digit5, control: true):
               _NavigateIntent(4),
+          SingleActivator(LogicalKeyboardKey.digit6, control: true):
+              _NavigateIntent(5),
         },
         child: Actions(
           actions: {
@@ -1065,7 +1092,7 @@ class _AppShellState extends State<AppShell> {
         glyph: ui.AppGlyphs.link,
         label: context.l10n.contentSources,
         progress: progress,
-        selected: _index == 7,
+        selected: _index == _ShellTab.contentSources.index,
         onTap: _openManifestSources,
       ),
       _FooterButton(
@@ -1073,7 +1100,7 @@ class _AppShellState extends State<AppShell> {
         glyph: ui.AppGlyphs.tools,
         label: context.l10n.tools2,
         progress: progress,
-        selected: _index == 5,
+        selected: _index == _ShellTab.tools.index,
         onTap: _openTools,
       ),
       _taskFooter(progress),
@@ -1082,7 +1109,7 @@ class _AppShellState extends State<AppShell> {
         glyph: ui.AppGlyphs.settings,
         label: context.l10n.settings,
         progress: progress,
-        selected: _index == 6,
+        selected: _index == _ShellTab.settings.index,
         onTap: _settings,
       ),
       accountFooter(progress),

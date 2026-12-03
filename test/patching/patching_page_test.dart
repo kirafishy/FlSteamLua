@@ -33,6 +33,47 @@ class _Catalog extends GamePatchSourceService {
 
 class _OnlineFix extends OnlineFixService {
   _OnlineFix(AppPaths paths) : super(paths: paths);
+  final searched = <String>[];
+  @override
+  Future<String> searchQueryForGame(int appId) async =>
+      appId == 123 ? 'Game A' : 'Game B';
+  @override
+  Future<List<OnlineFixEntry>> search(String query) async {
+    searched.add(query);
+    return const [
+      OnlineFixEntry(title: 'Fixture fix', url: 'https://example.test/fix'),
+    ];
+  }
+
+  @override
+  Future<OnlineFixDetail> details(String url) async => const OnlineFixDetail(
+    entry: OnlineFixEntry(
+      title: 'Fixture fix',
+      url: 'https://example.test/fix',
+    ),
+    instructions: 'Fixture instructions',
+    directoryUrl: 'https://example.test/files/',
+    files: [
+      OnlineFixFile(name: 'fix.zip', url: 'https://example.test/files/fix.zip'),
+    ],
+  );
+
+  @override
+  Future<File> download(
+    OnlineFixFile file, {
+    required String referer,
+    TaskContext? task,
+    OnlineFixDetail? detail,
+    Directory? destinationDirectory,
+  }) async {
+    final archive = Archive()
+      ..addFile(ArchiveFile('steam_api64.dll', 3, [7, 8, 9]))
+      ..addFile(ArchiveFile('OnlineFix.ini', 3, [4, 5, 6]));
+    return File(
+      p.join(destinationDirectory!.path, 'fix.zip'),
+    ).writeAsBytes(ZipEncoder(password: 'online-fix.me').encode(archive));
+  }
+
   @override
   Future<OnlineFixFeedPage> feed(OnlineFixFeed feed, {int page = 1}) async =>
       OnlineFixFeedPage(
@@ -96,6 +137,7 @@ void main() {
         tasks: tasks,
         tools: tools,
         library: library,
+        patching: patching,
         game: game,
         games: games,
       );
@@ -119,11 +161,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  Future<void> drain(WidgetTester tester, {bool Function()? ready}) async {
+  Future<void> drain(
+    WidgetTester tester, {
+    bool Function()? ready,
+    int attempts = 100,
+  }) async {
     await tester.pump();
     final completed =
         ready ?? () => find.byType(ui.CommonProgressBar).evaluate().isEmpty;
-    for (var attempt = 0; attempt < 100 && !completed(); attempt++) {
+    for (var attempt = 0; attempt < attempts && !completed(); attempt++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
@@ -193,6 +239,153 @@ void main() {
           .selected,
       isTrue,
     );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('online source searches the selected game automatically', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.pumpWidget(app(page: downloadPage(game: games.first)));
+    await drain(tester, ready: () => catalog.requests.containsKey(123));
+    catalog.requests[123]!.complete(const GamePatchCatalog());
+    await drain(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Online patches (OnlineFix)'));
+    await tester.pumpAndSettle();
+    expect((online as _OnlineFix).searched, ['Game A']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('download only saves the online archive without installation', (
+    tester,
+  ) async {
+    view(tester, 700);
+    await tester.pumpWidget(
+      app(
+        page: GamePatchDownloadPage(
+          tasks: tasks,
+          tools: tools,
+          library: library,
+          patching: patching,
+          initialSource: PatchAcquisitionSource.onlineFix,
+        ),
+      ),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fixture fix'));
+    await tester.pumpAndSettle();
+    expect(find.text('Download only'), findsOneWidget);
+    expect(find.text('Download and install'), findsOneWidget);
+    final download = find.byKey(
+      const ValueKey('online-fix-download-https://example.test/files/fix.zip'),
+    );
+    await tester.ensureVisible(download);
+    await tester.tap(download);
+    await drain(
+      tester,
+      ready: () =>
+          tasks.tasks.length == 1 &&
+          tasks.tasks.single.status == TaskStatus.succeeded,
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    final records = await tester.runAsync(library.downloads.load);
+    expect(records, hasLength(1));
+    expect(records!.single.appId, isNull);
+    expect(
+      await tester.runAsync(() => library.archiveFile(records.single).exists()),
+      isTrue,
+    );
+    expect(find.byKey(const ValueKey('confirm-patch-install')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('online download installs into selected game after one preview', (
+    tester,
+  ) async {
+    view(tester);
+    late GameEntry game;
+    late File original;
+    await tester.runAsync(() async {
+      final libraryRoot = Directory(p.join(directory.path, 'steam-library'));
+      final root = await Directory(
+        p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+      ).create(recursive: true);
+      await File(
+        p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+      ).writeAsString(
+        '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+      );
+      original = File(p.join(root.path, 'steam_api64.dll'));
+      await original.writeAsBytes([1, 2, 3]);
+      game = GameEntry(
+        appId: 123,
+        name: 'Game A',
+        installPath: root.path,
+        libraryPath: libraryRoot.path,
+      );
+    });
+    await tester.pumpWidget(
+      app(
+        page: GamePatchDownloadPage(
+          tasks: tasks,
+          tools: tools,
+          library: library,
+          patching: patching,
+          game: game,
+          games: [game],
+          initialSource: PatchAcquisitionSource.onlineFix,
+        ),
+      ),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect((online as _OnlineFix).searched, ['Game A']);
+    await tester.tap(find.text('Fixture fix'));
+    await tester.pumpAndSettle();
+    final install = find.byKey(
+      const ValueKey('online-fix-install-https://example.test/files/fix.zip'),
+    );
+    await tester.ensureVisible(install);
+    await tester.tap(install);
+    await drain(
+      tester,
+      ready: () => find
+          .byKey(const ValueKey('confirm-patch-install'))
+          .evaluate()
+          .isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Install options'), findsNothing);
+    expect(await tester.runAsync(original.readAsBytes), [1, 2, 3]);
+    final records = await tester.runAsync(library.downloads.load);
+    expect(records!.single.appId, game.appId);
+    await tester.tap(find.byKey(const ValueKey('confirm-patch-install')));
+    await drain(
+      tester,
+      attempts: 600,
+      ready: () =>
+          tasks.tasks.length == 2 &&
+          tasks.tasks.every((task) => task.status == TaskStatus.succeeded),
+    );
+    expect(await tester.runAsync(original.readAsBytes), [7, 8, 9]);
+    await drain(tester);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final target = await patching.resolveTarget(game);
+      final installed = await patching.installedPatches(
+        target.directory,
+        appId: game.appId,
+      );
+      await patching.executeUninstall(
+        await patching.prepareUninstall(target, installed.single.id),
+      );
+      expect(await original.readAsBytes(), [1, 2, 3]);
+    });
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

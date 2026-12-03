@@ -3,6 +3,38 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.27] - 2026-12-04
+
+### 中文
+
+#### 新增
+
+- 新增家庭共享管理页，可搜索、排序并维护共享游戏名单；需要 OpenSteamTool 1.5.8 或更高版本。
+- CloudRedirect 新增成就同步格式选择，可使用 JSON 或二进制格式上传。
+- 在线补丁来源会按所选游戏名称预填搜索；内置 7-Zip 支持 RAR/7z 归档，可下载后直接安装，并在安装前自动匹配游戏文件路径、预览变更。
+
+#### 改进
+
+- Cloud 760 管理页可独立于插件能力使用，并由应用工作进程管理辅助进程；下载会处理 Steam 单文件传输封装，同时保持 ZIP 存档内容不变。
+- 库页面的元数据警告改为工具栏通知，并可单独重试失败的请求。
+- 修正 Heybox 游戏信息请求参数，并针对业务失败响应提供明确提示。
+- 工具栏搜索可与外部查询状态同步，支持初始化、更新和清除搜索内容。
+
+### English
+
+#### Added
+
+- Added a Family Sharing page to search, sort, and maintain the shared game list. OpenSteamTool 1.5.8 or later is required.
+- Added a JSON or binary upload format setting for CloudRedirect achievement sync.
+- Online patch search is prefilled with the selected game's name. The bundled 7-Zip runtime supports RAR and 7z archives for direct download and installation, with automatic game-file path matching and a change preview beforehand.
+
+#### Improved
+
+- The Cloud 760 management page now works independently of plugin capabilities and manages its helper process through the application worker. Downloads handle Steam's single-file transfer wrapper while leaving ZIP archives unchanged.
+- Moved library metadata warnings to a toolbar notice, with an option to retry failed requests individually.
+- Corrected Heybox game metadata request parameters and clarified errors returned for unsuccessful responses.
+- Toolbar search now stays in sync with external query state and supports initialization, updates and clearing.
+
 ## [0.1.26] - 2026-12-03
 
 ### 中文

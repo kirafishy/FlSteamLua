@@ -552,3 +552,40 @@ upstream has no file conversion workspace, so a feature-level adapter supplies
 one input queue, a compact output area and per-file results. File and folder
 selection are actions on that queue, not separate page modes. KS decoding remains
 in the bundled JavaScript source; the Dart adapter owns file selection and output.
+
+## Family sharing management
+
+The family sharing page reuses the Lua DLC management page's two-pane layout:
+enabled games on the left and the full local library on the right. Both panes
+use `CommonCard`, `GameCoverImage`, `KeyedAnimatedList`, `CommonScrollBar` and
+`FadeEdge`; narrow windows stack the panes with the same breakpoint as DLC
+management. `CommonScaffold` supplies one search and sort menu for both panes.
+The application-bar information action explains the effects on presence and
+online features. The switch, manual AppID input and feedback use shared controls.
+FlClash has no Steam family sharing page, so the business adapter reads and
+writes OpenSteamTool's `[family_share]` settings and requires kernel 1.5.8 or later.
+
+## Library warning banner
+
+`ToolbarNotice` adapts the shared FlClash spring, shape and notification timing
+primitives for a wide horizontal banner. Its background expands from a persistent
+toolbar button while the text keeps its final layout width and fades in after
+the surface opens. Closing fades the text before returning the surface to the
+button. The menu popup's vertical droplet morph remains specific to menus.
+
+The banner uses `OverlayPortal` with one error-colored surface, no modal barrier,
+and no reserved list space. Its button has its own toolbar group. It opens after
+the button is first painted, closes after six seconds and reopens on click.
+Details and retry wait for closing to finish; retry requests only failed game
+metadata. The adapter is needed because the pinned upstream has no wide banner
+that returns to an application-bar control.
+
+## OnlineFix acquisition and installation
+
+The patch browser reuses `CommonScaffold` and `AppBarSearchState`; details and
+installation previews use `showModalSideSheet` and `SideSheetScaffold`. Download
+actions use shared `TonalButton` controls that wrap below the file name. The toolbar adapter accepts an
+asynchronously resolved game name while preserving manual edits on ordinary
+parent rebuilds. This extends the pinned FlClash search state synchronization
+without changing its layout or motion. Game binding, archive selection and
+installation remain business logic in the patch feature.

@@ -17,17 +17,12 @@ namespace {
 
 constexpr uint32_t kMaxRequestBytes = 4 * 1024 * 1024;
 constexpr uint32_t kMaxResultBytes = 64 * 1024 * 1024;
-constexpr int32_t kPending = 0;
-constexpr int32_t kReady = 1;
-constexpr int32_t kBufferTooSmall = -4;
+#ifndef CLOUD760_WORKER_TIMEOUT_MS
+#define CLOUD760_WORKER_TIMEOUT_MS 120000
+#endif
+constexpr DWORD kHelperTimeoutMs = CLOUD760_WORKER_TIMEOUT_MS;
 
 using CliMain = int (*)(int, char**);
-using ApiVersion = uint32_t (*)();
-using Start760 = int32_t (*)(const char*, const char*, const char*, uint32_t,
-                            uint64_t*);
-using Poll760 = int32_t (*)(uint64_t, char*, uint32_t, uint32_t*);
-using Release760 = bool (*)(uint64_t);
-
 // -1 means process enumeration failed, 0 stopped, 1 running.
 int SteamState() {
   HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -83,14 +78,14 @@ int Fail(const wchar_t* path, const char* code, int exitCode) {
   return WriteResult(path, json) ? exitCode : 5;
 }
 
-bool ReadRequest(const wchar_t* path, std::string& value) {
+bool ReadJsonFile(const wchar_t* path, uint32_t limit, std::string& value) {
   HANDLE input = CreateFileW(path, GENERIC_READ,
                              FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (input == INVALID_HANDLE_VALUE) return false;
   LARGE_INTEGER size{};
   bool ok = GetFileSizeEx(input, &size) && size.QuadPart > 0 &&
-            size.QuadPart <= kMaxRequestBytes;
+            size.QuadPart <= limit;
   if (ok) {
     value.resize(static_cast<size_t>(size.QuadPart));
     DWORD read = 0;
@@ -98,7 +93,9 @@ bool ReadRequest(const wchar_t* path, std::string& value) {
                    nullptr) && read == value.size();
   }
   CloseHandle(input);
-  return ok;
+  return ok && value.find('\0') == std::string::npos &&
+      MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
+                          static_cast<int>(value.size()), nullptr, 0) != 0;
 }
 
 HMODULE LoadPlugin(const wchar_t* path) {
@@ -107,114 +104,137 @@ HMODULE LoadPlugin(const wchar_t* path) {
                                         LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
 }
 
-struct Capabilities {
-  uint32_t version = 0;
-  CliMain cli = nullptr;
-  Start760 start = nullptr;
-  Poll760 poll = nullptr;
-  Release760 release = nullptr;
-
-  bool Supports760() const {
-    return version == 2 && start && poll && release;
+// MSVC argv quoting, including embedded quotes and trailing backslashes.
+std::wstring QuoteArgument(const std::filesystem::path& path) {
+  std::wstring quoted = L"\"";
+  size_t slashes = 0;
+  for (const auto character : path.native()) {
+    if (character == L'\\') {
+      ++slashes;
+    } else {
+      quoted.append(slashes * (character == L'"' ? 2 : 1), L'\\');
+      slashes = 0;
+      if (character == L'"') quoted += L'\\';
+      quoted += character;
+    }
   }
+  quoted.append(slashes * 2, L'\\');
+  return quoted + L'"';
+}
+
+struct HelperProcess {
+  HANDLE process = nullptr;
+  HANDLE job = nullptr;
+
+  void Close() {
+    if (process && WaitForSingleObject(process, 0) != WAIT_OBJECT_0) {
+      if (!job || !TerminateJobObject(job, ERROR_CANCELLED))
+        TerminateProcess(process, ERROR_CANCELLED);
+    }
+    if (job) CloseHandle(job);
+    job = nullptr;
+    if (process) {
+      WaitForSingleObject(process, 1000);
+      CloseHandle(process);
+      process = nullptr;
+    }
+  }
+  ~HelperProcess() { Close(); }
 };
 
-Capabilities Inspect(HMODULE module) {
-  Capabilities capabilities;
-  const auto version = reinterpret_cast<ApiVersion>(
-      GetProcAddress(module, "CR_Steam760GetApiVersion"));
-  capabilities.cli = reinterpret_cast<CliMain>(
-      GetProcAddress(module, "CloudRedirect_CliMain"));
-  capabilities.start = reinterpret_cast<Start760>(
-      GetProcAddress(module, "CR_Steam760Start"));
-  capabilities.poll = reinterpret_cast<Poll760>(
-      GetProcAddress(module, "CR_Steam760Poll"));
-  capabilities.release = reinterpret_cast<Release760>(
-      GetProcAddress(module, "CR_Steam760Release"));
-  if (version) capabilities.version = version();
-  return capabilities;
-}
+struct ProcessAttributes {
+  LPPROC_THREAD_ATTRIBUTE_LIST value = nullptr;
 
-int Probe(const wchar_t* library, const wchar_t* resultFile) {
-  if (!Absolute(library) || !Absolute(resultFile)) return 2;
-  const auto module = LoadPlugin(library);
-  if (!module) return Fail(resultFile, "plugin_load_failed", 3);
-  const auto capabilities = Inspect(module);
-  const std::string result =
-      "{\"ok\":true,\"api_version\":" +
-      std::to_string(capabilities.version) + ",\"steam760\":" +
-      (capabilities.Supports760() ? "true" : "false") + ",\"cli\":" +
-      (capabilities.cli ? "true" : "false") + "}";
-  // CloudRedirect pins itself on load; process exit releases the module.
-  return WriteResult(resultFile, result) ? 0 : 5;
-}
+  bool Initialize(HANDLE* job) {
+    SIZE_T bytes = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
+    value = static_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
+        HeapAlloc(GetProcessHeap(), 0, bytes));
+    if (!value) return false;
+    if (!InitializeProcThreadAttributeList(value, 1, 0, &bytes)) {
+      HeapFree(GetProcessHeap(), 0, value);
+      value = nullptr;
+      return false;
+    }
+    return UpdateProcThreadAttribute(value, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+        job, sizeof(*job), nullptr, nullptr) != FALSE;
+  }
 
-struct Operation {
-  const Capabilities& capabilities;
-  uint64_t id = 0;
-  ~Operation() {
-    if (id) capabilities.release(id);
+  ~ProcessAttributes() {
+    if (value) {
+      DeleteProcThreadAttributeList(value);
+      HeapFree(GetProcessHeap(), 0, value);
+    }
   }
 };
 
 int Manage760(wchar_t** argv) {
-  const wchar_t* library = argv[2];
-  const wchar_t* steamPath = argv[3];
-  const wchar_t* helperPath = argv[4];
-  const wchar_t* requestFile = argv[5];
-  const wchar_t* resultFile = argv[6];
-  if (!Absolute(library) || !Absolute(steamPath) || !Absolute(helperPath) ||
-      !Absolute(requestFile) || !Absolute(resultFile) ||
-      _wcsicmp(requestFile, resultFile) == 0) return 2;
+  const wchar_t* steamPath = argv[2];
+  const wchar_t* helperPath = argv[3];
+  const wchar_t* requestFile = argv[4];
+  const wchar_t* resultFile = argv[5];
+  if (!Absolute(steamPath) || !Absolute(helperPath) ||
+      !Absolute(requestFile) || !Absolute(resultFile)) return 2;
+  const auto requestPath = std::filesystem::path(requestFile).lexically_normal();
+  const auto resultPath = std::filesystem::path(resultFile).lexically_normal();
+  std::error_code error;
+  if (_wcsicmp(requestPath.c_str(), resultPath.c_str()) == 0 ||
+      std::filesystem::equivalent(requestPath, resultPath, error)) return 2;
 
   std::string request;
-  if (!ReadRequest(requestFile, request))
+  if (!ReadJsonFile(requestFile, kMaxRequestBytes, request))
     return Fail(resultFile, "invalid_request_file", 2);
   const int steamState = SteamState();
   if (steamState != 1)
     return Fail(resultFile, steamState < 0 ? "steam_process_query_failed" :
                                               "steam_not_running", 6);
-  const auto module = LoadPlugin(library);
-  if (!module) return Fail(resultFile, "plugin_load_failed", 3);
-  const auto capabilities = Inspect(module);
-  if (!capabilities.Supports760())
-    return Fail(resultFile, "steam760_unsupported", 4);
+  const std::filesystem::path helper(helperPath);
+  if (!std::filesystem::is_regular_file(helper, error))
+    return Fail(resultFile, "steam760_start_failed", 7);
+  // A helper that exits without writing must never expose a previous result.
+  if (!WriteResult(resultFile, "")) return 5;
 
-  Operation operation{capabilities};
-  const std::string steam = Utf8(steamPath);
-  const std::string helper = Utf8(helperPath);
-  const auto started = capabilities.start(
-      steam.c_str(), helper.c_str(), request.data(),
-      static_cast<uint32_t>(request.size()), &operation.id);
-  if (started != kPending || !operation.id)
+  HelperProcess child;
+  child.job = CreateJobObjectW(nullptr, nullptr);
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+  limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  if (!child.job || !SetInformationJobObject(child.job,
+      JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+    return Fail(resultFile, "steam760_start_failed", 7);
+  std::wstring command = QuoteArgument(helper) + L" --steam-path " +
+      QuoteArgument(steamPath) + L" --request-file " + QuoteArgument(requestFile) +
+      L" --result-file " + QuoteArgument(resultFile);
+  ProcessAttributes attributes;
+  if (!attributes.Initialize(&child.job))
+    return Fail(resultFile, "steam760_start_failed", 7);
+  STARTUPINFOEXW startup{};
+  startup.StartupInfo.cb = sizeof(startup);
+  startup.lpAttributeList = attributes.value;
+  PROCESS_INFORMATION process{};
+  // Windows attaches the child to this Job atomically at creation. Even if
+  // Flutter cancels this worker before CreateProcessW returns, no child escapes.
+  if (!CreateProcessW(helperPath, command.data(), nullptr, nullptr, FALSE,
+      CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT,
+      nullptr, helper.parent_path().c_str(), &startup.StartupInfo, &process))
+    return Fail(resultFile, "steam760_start_failed", 7);
+  child.process = process.hProcess;
+  const auto resumed = ResumeThread(process.hThread);
+  CloseHandle(process.hThread);
+  if (resumed == static_cast<DWORD>(-1))
     return Fail(resultFile, "steam760_start_failed", 7);
 
-  std::vector<char> buffer;
-  const ULONGLONG deadline = GetTickCount64() + 125000;
-  while (GetTickCount64() < deadline) {
-    uint32_t required = 0;
-    const auto status = capabilities.poll(
-        operation.id, buffer.empty() ? nullptr : buffer.data(),
-        static_cast<uint32_t>(buffer.size()), &required);
-    if (status == kBufferTooSmall) {
-      if (!required || required > kMaxResultBytes)
-        return Fail(resultFile, "steam760_invalid_result_size", 8);
-      buffer.resize(required);
-      continue;
-    }
-    if (status == kReady) {
-      if (!required || required > buffer.size() ||
-          buffer[required - 1] != '\0' ||
-          std::memchr(buffer.data(), '\0', required - 1))
-        return Fail(resultFile, "steam760_invalid_result", 8);
-      return WriteResult(resultFile,
-                         std::string(buffer.data(), required - 1)) ? 0 : 5;
-    }
-    if (status != kPending)
-      return Fail(resultFile, "steam760_poll_failed", 8);
-    Sleep(50);
-  }
-  return Fail(resultFile, "steam760_timeout", 9);
+  const auto waited = WaitForSingleObject(child.process, kHelperTimeoutMs);
+  DWORD code = 0;
+  const bool completed = waited == WAIT_OBJECT_0 && GetExitCodeProcess(child.process, &code);
+  // Stop descendants before publishing an error or reading their result file.
+  child.Close();
+  if (waited == WAIT_TIMEOUT) return Fail(resultFile, "steam760_timeout", 9);
+  if (!completed || code)
+    return Fail(resultFile, "helper_failed", 8);
+  std::string result;
+  if (!ReadJsonFile(resultFile, kMaxResultBytes, result))
+    return Fail(resultFile, "steam760_invalid_result", 8);
+  return 0;
 }
 
 int Sync(int argc, wchar_t** argv) {
@@ -304,9 +324,7 @@ int RunCli(int argc, wchar_t** argv) {
 int wmain(int argc, wchar_t** argv) {
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX |
                SEM_NOOPENFILEERRORBOX);
-  if (argc == 4 && std::wcscmp(argv[1], L"--probe") == 0)
-    return Probe(argv[2], argv[3]);
-  if (argc == 7 && std::wcscmp(argv[1], L"--steam760") == 0)
+  if (argc == 6 && std::wcscmp(argv[1], L"--steam760") == 0)
     return Manage760(argv);
   if (argc >= 5 && std::wcscmp(argv[1], L"--cli") == 0)
     return RunCli(argc, argv);

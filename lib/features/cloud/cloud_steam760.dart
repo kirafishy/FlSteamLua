@@ -56,8 +56,7 @@ class Cloud760Inventory {
 }
 
 extension CloudSteam760 on CloudService {
-  bool get supportsSteam760 =>
-      _capabilities.apiVersion == 2 && _capabilities.steam760;
+  bool get supportsSteam760 => _capabilities.steam760;
   CloudPluginCapabilities get pluginCapabilities => _capabilities;
   List<String> get availableProviders => [
     ...CloudService.providers,
@@ -88,12 +87,10 @@ extension CloudSteam760 on CloudService {
     if (_cloudClosed) return;
     if (_capabilityIdentity != identity) _providerCapabilities.clear();
     _capabilityIdentity = identity;
-    final lost =
-        supportsSteam760 &&
-        !(capabilities.apiVersion == 2 && capabilities.steam760);
+    final lost = supportsSteam760 && !capabilities.steam760;
     _capabilities = capabilities;
     if (lost) {
-      _worker.cancel760();
+      _worker.cancelPluginSession();
       _providerCapabilities.clear();
       _saves.removeWhere(
         (save) =>
@@ -124,7 +121,7 @@ extension CloudSteam760 on CloudService {
     final config = await _readConfig();
     if (config['provider'] == 'steam760') {
       final capabilities = await _capabilityProbe(library);
-      if (capabilities.apiVersion != 2 || !capabilities.steam760) {
+      if (!capabilities.steam760) {
         throw StateError(_l10n.cloud760SwitchStorageFirst);
       }
     }
@@ -149,12 +146,10 @@ extension CloudSteam760 on CloudService {
     Map<String, dynamic> request, {
     TaskContext? context,
   }) async {
-    await _require760();
+    if (_cloudClosed) throw const TaskCancelled();
     await _requireSteam760Running();
-    final library = _pluginTarget((await _readKernelConfig()).$2);
     context?.report(_l10n.cloud760Connecting);
     final result = await _steam760Runner(
-      library: library,
       steamPath: settings.steamPath,
       request: request,
       context: context,

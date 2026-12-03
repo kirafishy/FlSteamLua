@@ -1563,6 +1563,8 @@
   "fixActions": "Fix actions",
   "backToResults": "Back to results",
   "searchOnlineFixes": "Search online fixes",
+  "patchDownloadAndInstall": "Download and install",
+  "patchAutomaticPlacementFailed": "The patch could not be matched to a unique folder in this game. The download is saved in Local patches; check the package and game version before installing.",
   "spacewar480Multiplayer": "Spacewar (480) multiplayer",
   "withAKernelThatSupportsOst480MultiplayerLaunchOptionsMapTheGameToSpacewarBothPlayersM": "With a kernel that supports OST 480 multiplayer, launch options map the game to Spacewar. Both players must use the same multiplayer method.",
   "setup": "Setup",
@@ -2717,6 +2719,13 @@
   "cloudConfigurationRestartDescription": "Steam loads this configuration at startup. Enabling it does not confirm that the plugin is loaded or sync has completed.",
   "cloudMetadataSync": "Achievement and playtime sync",
   "cloudSyncAchievements": "Sync achievements and statistics",
+  "cloudAchievementSyncMode": "Achievement upload format",
+  "cloudAchievementSyncJson": "JSON (default)",
+  "cloudAchievementSyncBinary": "Binary (stats.bin)",
+  "cloudAchievementSyncJsonDescription": "JSON stores achievements and statistics in an account summary. It does not include complete achievement definitions.",
+  "cloudAchievementSyncBinaryDescription": "Binary stores each game's achievements and statistics with its existing definitions in stats.bin. It cannot supply definitions missing on the source computer.",
+  "cloudAchievementSyncModeDescription": "Applies to future uploads after restarting Steam. Downloads follow each game's recorded cloud format. Both formats merge unlocked achievements; playtime stays in the account JSON and merges by device. Games not uploaded again remain unchanged. A successful binary upload replaces that game's JSON achievement records.",
+  "cloudAchievementSyncModeInvalid": "Invalid achievement sync format. Expected json or binary.",
   "cloudSyncPlaytime": "Sync playtime",
   "cloudRepositoryDescription": "Manage CloudRedirect repositories and caches here. Exports preserve hashed objects and metadata; the plugin inside Steam restores saves through synchronization.",
   "manifestConfigurationSaved": "Request-code configuration saved. Restart Steam to apply script changes; custom and local proxy modes require this app to stay running.",
@@ -3197,7 +3206,7 @@
   "patchTargetBuild": "Patch target build",
   "patchUnknownCompatibility": "Compatibility unknown — confirm the package is suitable for this game.",
   "patchArchiveRoot": "Package root",
-  "patchArchiveRootHint": "Leave empty to map the full package to the game directory.",
+  "patchArchiveRootHint": "Leave empty to preserve package paths. Online fixes match the installation folder using existing game files.",
   "patchInstallOptions": "Installation options",
   "patchPreview": "Preview file changes",
   "patchPathMapping": "{source} → {target}",
@@ -3233,7 +3242,7 @@
       }
     }
   },
-  "patchOnlineFixBindingNotice": "OnlineFix downloads are added as unbound packages. Confirm the game name and AppID before installation.",
+  "patchOnlineFixBindingNotice": "Confirm the selected game name, AppID and patch version before installation.",
   "goldbergDeploymentTargets": "Goldberg deployment targets",
   "goldbergConfigurationLocation": "Configuration location",
   "goldbergRestoreConfiguration": "Restore configuration",
@@ -3438,7 +3447,7 @@
   "cloud760CommandCopied": "Copied cloud_sync_up 760",
   "cloud760ConsoleFailed": "Steam console could not be opened.",
   "cloud760SteamRequired": "Start Steam and sign in before connecting to AppID 760.",
-  "cloud760Unsupported": "The installed CloudRedirect DLL does not provide the complete Steam 760 API version 2.",
+  "cloud760Unsupported": "The installed CloudRedirect plugin does not support Steam 760 synchronization.",
   "cloud760SwitchStorageFirst": "Switch the active storage away from Steam 760 before replacing the plugin with a DLL that does not support it.",
   "cloud760Connecting": "Connecting to Steam Cloud 760",
   "cloud760OperationFailed": "Steam Cloud 760 operation failed: {error}",
@@ -3924,5 +3933,36 @@
   "storeIntegrationUninstallBrowser": "Uninstall in browser",
   "storeIntegrationUninstallBrowserHint": "Open the selected browser's extension manager and remove FlSteamLua. Repeat for each profile.",
   "storeIntegrationRemoveBrowserFiles": "Clean up selected browser's extension files",
-  "storeIntegrationRemoveBrowserFilesHint": "Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error."
+  "storeIntegrationRemoveBrowserFilesHint": "Remove the extension in the browser first, then clean up its local files. Profiles still loading this folder will show an extension error.",
+  "familySharing": "Family sharing",
+  "familyShareDescription": "Simultaneous family play keeps the listed shared games from occupying the lender's running slot. Friends will not see you playing these games, and multiplayer, join links and playtime tracking may be affected. This applies only to shared games already in Lua that your current account can access; games you own are unaffected. An empty list has no effect. Turning the switch off keeps the list. The kernel reloads saved changes automatically; running games reflect them on the next status report.",
+  "familyShareEnabled": "Enable simultaneous family play",
+  "familyShareAllowlist": "Enabled games",
+  "familyShareEmpty": "No games in the list",
+  "familyShareEmptyDescription": "Add shared games you want to play simultaneously, then enable simultaneous family play.",
+  "familyShareAdd": "Add game",
+  "familyShareAddByAppId": "Add by AppID",
+  "familyShareInvalidAppId": "Enter an AppID from 1 to 16777215. AppID 480 is not supported.",
+  "familyShareAlreadyAdded": "This game is already in the list.",
+  "familyShareKernelRequired": "Kernel {version} or later is required. The list is read-only.",
+  "@familyShareKernelRequired": {
+    "placeholders": {"version": {"type": "String"}}
+  },
+  "familyShareRemove": "Remove {name} from the list",
+  "@familyShareRemove": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "familySharingRequiresKernel": "Install or update to OpenSteamTool {version} or later first.",
+  "@familySharingRequiresKernel": {
+    "placeholders": {"version": {"type": "String"}}
+  },
+  "familySharingInvalidConfig": "The family sharing configuration is invalid. Check family_share in opensteamtool.toml.",
+  "scrapeProviderFailed": "{source} could not load game information: {error}",
+  "@scrapeProviderFailed": {
+    "placeholders": {"source": {"type": "String"}, "error": {"type": "String"}}
+  },
+  "scrapeInvalidResponse": "{source} returned invalid game information.",
+  "@scrapeInvalidResponse": {
+    "placeholders": {"source": {"type": "String"}}
+  }
 }

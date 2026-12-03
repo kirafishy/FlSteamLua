@@ -79,6 +79,7 @@ export 'theme.dart';
 export 'theme_cross_fade.dart';
 export 'theme_preview.dart';
 export 'typography.dart';
+export 'toolbar_notice.dart';
 export 'update_release_sheet.dart';
 export 'window_header.dart';
 export 'sort_handle.dart';

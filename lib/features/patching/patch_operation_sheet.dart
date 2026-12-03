@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
@@ -234,7 +235,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
                     plan.archiveRoot?.isNotEmpty == true
                         ? plan.archiveRoot!
                         : texts.patchPackageRoot,
-                    plan.target.directory,
+                    p.join(plan.target.directory, plan.destinationRoot ?? ''),
                   ),
                 ),
               ),

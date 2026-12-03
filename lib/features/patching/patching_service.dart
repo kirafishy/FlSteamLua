@@ -27,8 +27,8 @@ bool supportsPatchArchive(String path, {String? password}) {
       lower.endsWith('.tgz')) {
     return true;
   }
-  if (password != null && password.isNotEmpty) return false;
-  return Platform.isWindows && lower.endsWith('.7z');
+  return Platform.isWindows &&
+      (lower.endsWith('.7z') || lower.endsWith('.rar'));
 }
 
 class PatchTarget {
@@ -166,11 +166,13 @@ class PatchInstallPlan {
     this.executableFiles,
     this._sourceFiles,
     this._sourceDigests,
+    this.destinationRoot,
   );
   final PatchTarget target;
   final PatchArchivePreview preview;
   final String kind;
   final String? buildId, archiveRoot, label;
+  final String? destinationRoot;
   final bool isNoOp;
   final _Operation _operation;
   final _Installation _installation;
@@ -288,6 +290,13 @@ class PatchRecoveryRequiredException implements Exception {
   String toString() => 'An interrupted patch operation needs recovery.';
 }
 
+class PatchPlacementException implements Exception {
+  const PatchPlacementException();
+  @override
+  String toString() =>
+      'A unique patch installation folder could not be matched.';
+}
+
 typedef PatchFileWriter =
     Future<void> Function(File destination, List<int> bytes);
 
@@ -379,8 +388,9 @@ class PatchingService {
     String? password,
     String? archiveRoot,
     String? label,
+    bool matchGameFiles = false,
   }) async {
-    final selectedRoot =
+    var selectedRoot =
         archiveRoot == null || archiveRoot.isEmpty || archiveRoot == '.'
         ? null
         : validateArchivePath(archiveRoot);
@@ -390,17 +400,38 @@ class PatchingService {
       password: password,
       archiveRoot: selectedRoot,
     );
+    var files = payload.files;
+    var digests = payload.digests;
+    String? destinationRoot;
+    if (matchGameFiles) {
+      final placement = await _matchGameFiles(target.directory, files.keys);
+      if (placement.sourceRoot.isNotEmpty) {
+        selectedRoot = p.join(selectedRoot ?? '', placement.sourceRoot);
+      }
+      destinationRoot = placement.destinationRoot.isEmpty
+          ? null
+          : placement.destinationRoot;
+      files = {
+        for (final entry in files.entries)
+          placement.map(entry.key): entry.value,
+      };
+      digests = {
+        for (final entry in payload.files.entries)
+          _identity(placement.map(entry.key)): digests[_identity(entry.key)]!,
+      };
+    }
     return _prepare(
       target,
-      payload.files,
+      files,
       downloadId: downloadId,
       contentDigest: archiveSha256.toLowerCase(),
-      fileDigests: payload.digests,
+      fileDigests: digests,
       kind: kind,
       buildId: buildId,
       label: label,
       archivePath: p.absolute(archivePath),
       archiveRoot: selectedRoot,
+      destinationRoot: destinationRoot,
     );
   }
 
@@ -459,6 +490,7 @@ class PatchingService {
       label: plan.label,
       archivePath: plan._archivePath,
       archiveRoot: plan.archiveRoot,
+      destinationRoot: plan.destinationRoot,
       preservedExecutables: selected,
     );
     await _checkPlan(plan.target, plan._operation);
@@ -476,6 +508,7 @@ class PatchingService {
     String? label,
     String? archivePath,
     String? archiveRoot,
+    String? destinationRoot,
     Set<String>? preservedExecutables,
   }) async {
     await _validateTarget(target);
@@ -716,6 +749,7 @@ class PatchingService {
       List.unmodifiable(executableFiles),
       files,
       digests,
+      destinationRoot,
     );
   }
 
@@ -1581,6 +1615,108 @@ class PatchingService {
   }
 }
 
+class _PatchPlacement {
+  const _PatchPlacement(this.sourceRoot, this.destinationRoot);
+  final String sourceRoot, destinationRoot;
+
+  String map(String path) => p.join(
+    destinationRoot,
+    sourceRoot.isEmpty ? path : p.relative(path, from: sourceRoot),
+  );
+}
+
+Future<_PatchPlacement> _matchGameFiles(
+  String directory,
+  Iterable<String> archivePaths,
+) async {
+  final paths = archivePaths.toList();
+  final anchors = paths
+      .where(
+        (path) => {'.dll', '.exe'}.contains(p.extension(path).toLowerCase()),
+      )
+      .toList();
+  final names = anchors.map((path) => p.basename(path).toLowerCase()).toSet();
+  final installed = <String, List<String>>{};
+  await for (final entity in Directory(
+    directory,
+  ).list(recursive: true, followLinks: false)) {
+    if (entity is! File) continue;
+    final name = p.basename(entity.path).toLowerCase();
+    if (names.contains(name)) {
+      installed
+          .putIfAbsent(name, () => [])
+          .add(p.relative(entity.path, from: directory));
+    }
+  }
+  final existing = installed.values
+      .expand((paths) => paths)
+      .map(_identity)
+      .toSet();
+  if (anchors.any((path) => existing.contains(_identity(path)))) {
+    return const _PatchPlacement('', '');
+  }
+
+  var common = p.split(p.dirname(paths.first));
+  if (common.singleOrNull == '.') common = [];
+  for (final path in paths.skip(1)) {
+    final parts = p.split(p.dirname(path));
+    var shared = 0;
+    while (shared < common.length &&
+        shared < parts.length &&
+        common[shared].toLowerCase() == parts[shared].toLowerCase()) {
+      shared++;
+    }
+    common = common.take(shared).toList();
+  }
+  final placements = <String, _PatchPlacement>{};
+  for (var depth = 0; depth <= common.length; depth++) {
+    final sourceRoot = depth == 0 ? '' : p.joinAll(common.take(depth));
+    for (final anchor in anchors) {
+      final relative = sourceRoot.isEmpty
+          ? anchor
+          : p.relative(anchor, from: sourceRoot);
+      final suffix = p
+          .split(relative)
+          .map((part) => part.toLowerCase())
+          .toList();
+      for (final destination
+          in installed[p.basename(anchor).toLowerCase()] ?? const <String>[]) {
+        final parts = p.split(destination);
+        if (parts.length < suffix.length) continue;
+        final prefixLength = parts.length - suffix.length;
+        if (!List.generate(
+          suffix.length,
+          (i) => i,
+        ).every((i) => parts[prefixLength + i].toLowerCase() == suffix[i])) {
+          continue;
+        }
+        final destinationRoot = prefixLength == 0
+            ? ''
+            : p.joinAll(parts.take(prefixLength));
+        final placement = _PatchPlacement(sourceRoot, destinationRoot);
+        final identity = paths
+            .map((path) => _identity(placement.map(path)))
+            .join('\n');
+        placements.putIfAbsent(identity, () => placement);
+      }
+    }
+  }
+  var bestScore = 0;
+  final best = <_PatchPlacement>[];
+  for (final placement in placements.values) {
+    final score = anchors
+        .where((path) => existing.contains(_identity(placement.map(path))))
+        .length;
+    if (score > bestScore) {
+      bestScore = score;
+      best.clear();
+    }
+    if (score == bestScore) best.add(placement);
+  }
+  if (best.length != 1) throw const PatchPlacementException();
+  return best.single;
+}
+
 String _identity(String path) => p.normalize(path).toLowerCase();
 String _decodeV38(List<int> bytes) {
   final bom =
@@ -2067,17 +2203,15 @@ Future<Map<String, Uint8List>> _readArchiveFilesOnWorker(
   String? expectedSha256,
 }) async {
   final file = File(archivePath);
-  if (p.extension(archivePath).toLowerCase() == '.7z') {
-    if (password != null && password.isNotEmpty) {
-      throw const FormatException(
-        'Encrypted 7z/RAR archives are not supported',
-      );
-    }
+  if ({'.7z', '.rar'}.contains(p.extension(archivePath).toLowerCase())) {
     if (expectedSha256 != null &&
         await _digestFile(file.path) != expectedSha256) {
       throw const FormatException('Patch archive changed after download');
     }
-    return _mapArchiveRoot(await _readWithSystemTar(archivePath), archiveRoot);
+    return _mapArchiveRoot(
+      await _readWithSevenZip(archivePath, password),
+      archiveRoot,
+    );
   }
   final bytes = await file.readAsBytes();
   if (expectedSha256 != null &&
@@ -2108,7 +2242,7 @@ Map<String, Uint8List> _decodeArchive(
     archive = TarDecoder().decodeBytes(bytes, verify: true);
   } else {
     throw const FormatException(
-      'Supported patch archives: zip, 7z, tar, tar.gz',
+      'Supported patch archives: zip, rar, 7z, tar, tar.gz',
     );
   }
   final files = <String, Uint8List>{};
@@ -2153,76 +2287,116 @@ Map<String, Uint8List> _mapArchiveRoot(
   return mapped;
 }
 
-Future<Map<String, Uint8List>> _readWithSystemTar(String archivePath) async {
-  final executable = Platform.isWindows
-      ? p.join(
-          Platform.environment['SystemRoot'] ?? r'C:\Windows',
-          'System32',
-          'tar.exe',
-        )
-      : 'bsdtar';
-  final listing = await _runTar(executable, [
-    '-tf',
+Future<String> _sevenZipExecutable() async {
+  final bundled = File(
+    p.join(
+      p.dirname(Platform.resolvedExecutable),
+      'data',
+      'tools',
+      '7zip',
+      '7z.exe',
+    ),
+  );
+  if (await bundled.exists()) return bundled.path;
+  if (!const bool.fromEnvironment('dart.vm.product')) {
+    final development = File(
+      p.join(
+        Directory.current.path,
+        'native',
+        'patch_archive',
+        'third_party',
+        '7zip',
+        '7z.exe',
+      ),
+    );
+    if (await development.exists()) return development.path;
+  }
+  throw FileSystemException('Bundled 7-Zip decoder is missing', bundled.path);
+}
+
+Future<Map<String, Uint8List>> _readWithSevenZip(
+  String archivePath,
+  String? password,
+) async {
+  final executable = await _sevenZipExecutable();
+  final options = ['-sccUTF-8', '-p${password ?? '-'}'];
+  final listing = await _runSevenZip(executable, [
+    'l',
+    '-slt',
+    '-ba',
+    ...options,
+    '--',
     p.absolute(archivePath),
   ], const Duration(seconds: 30));
   if (listing.$1 != 0) {
-    throw FormatException(
-      'System libarchive could not read archive: ${listing.$3}',
-    );
+    throw FormatException('Cannot read patch archive: ${listing.$3}');
   }
-  final names = const LineSplitter()
-      .convert(listing.$2)
-      .where((line) => line.isNotEmpty)
-      .toList();
-  if (names.length > 20000) {
+  final entries = <Map<String, String>>[];
+  var entry = <String, String>{};
+  for (final line in const LineSplitter().convert(listing.$2)) {
+    if (line.isEmpty) {
+      if (entry.isNotEmpty) entries.add(entry);
+      entry = {};
+      continue;
+    }
+    final separator = line.indexOf(' = ');
+    if (separator < 0) {
+      throw const FormatException('Invalid archive entry metadata');
+    }
+    final key = line.substring(0, separator);
+    if (entry.containsKey(key)) {
+      throw const FormatException('Duplicate archive entry metadata');
+    }
+    entry[key] = line.substring(separator + 3);
+  }
+  if (entry.isNotEmpty) entries.add(entry);
+  if (entries.length > 20000) {
     throw const FormatException('Archive contains too many entries');
   }
   final normalizedNames = <String>{};
-  for (final name in names) {
-    final normalized = validateArchivePath(name);
-    if (!name.endsWith('/') && !normalizedNames.add(normalized.toLowerCase())) {
-      throw FormatException('Duplicate archive path: $name');
-    }
-  }
-  final details = await _runTar(executable, [
-    '-tvf',
-    p.absolute(archivePath),
-  ], const Duration(seconds: 30));
-  if (details.$1 != 0 ||
-      const LineSplitter()
-          .convert(details.$2)
-          .any(
-            (line) =>
-                line.isNotEmpty &&
-                !line.startsWith('-') &&
-                !line.startsWith('d'),
-          )) {
-    throw const FormatException(
-      'Archive contains unsupported symbolic links or special files',
-    );
-  }
   var declaredBytes = 0;
-  for (final line in const LineSplitter().convert(details.$2)) {
-    if (!line.startsWith('-')) continue;
-    final metadata = RegExp(
-      r'^\S+\s+\d+\s+\S+\s+\S+\s+(\d+)\s',
-    ).firstMatch(line);
-    if (metadata == null) {
-      throw const FormatException('Cannot determine archive entry sizes');
+  for (final entry in entries) {
+    final path = entry['Path'];
+    if (path == null) throw const FormatException('Archive entry path missing');
+    final normalized = validateArchivePath(path);
+    if (entry['Split Before'] == '+' || entry['Split After'] == '+') {
+      throw const FormatException('Multipart patch archives are not supported');
     }
-    declaredBytes += int.parse(metadata[1]!);
+    final attributes = entry['Attributes'] ?? '';
+    final mode = entry['Mode'] ?? '';
+    if ((entry['Symbolic Link'] ?? '').isNotEmpty ||
+        (entry['Hard Link'] ?? '').isNotEmpty ||
+        RegExp(r'(?:^| )[lbcp]r').hasMatch(attributes) ||
+        (mode.isNotEmpty && !mode.startsWith('-') && !mode.startsWith('d'))) {
+      throw const FormatException(
+        'Archive links or special files are not supported',
+      );
+    }
+    final directory = entry['Folder'] == '+' || attributes.startsWith('D');
+    if (directory) continue;
+    if (!normalizedNames.add(normalized.toLowerCase())) {
+      throw FormatException('Duplicate archive path: $path');
+    }
+    final size = int.tryParse(entry['Size'] ?? '');
+    if (size == null || size < 0) {
+      throw const FormatException('Archive entry size missing');
+    }
+    declaredBytes += size;
     if (declaredBytes > 2 * 1024 * 1024 * 1024) {
       throw const FormatException('Archive extraction limit exceeded');
     }
   }
   final temp = await Directory.systemTemp.createTemp('flsteamlua-patch-');
   try {
-    final extraction = await _runTar(executable, [
-      '-xf',
+    final extraction = await _runSevenZip(executable, [
+      'x',
+      '-y',
+      '-bd',
+      '-bso0',
+      ...options,
+      '-o${temp.path}',
+      '--',
       p.absolute(archivePath),
-      '-C',
-      temp.path,
-      '--no-same-owner',
     ], const Duration(minutes: 3));
     if (extraction.$1 != 0) {
       throw FormatException('Archive extraction failed: ${extraction.$3}');
@@ -2232,12 +2406,20 @@ Future<Map<String, Uint8List>> _readWithSystemTar(String archivePath) async {
     await for (final entity in temp.list(recursive: true, followLinks: false)) {
       if (entity is Link) throw const FormatException('Archive contains links');
       if (entity is! File) continue;
+      final relative = validateArchivePath(
+        p.relative(entity.path, from: temp.path),
+      );
+      if (!normalizedNames.contains(relative.toLowerCase())) {
+        throw const FormatException('Extracted archive entries changed');
+      }
       total += await entity.length();
       if (total > 2 * 1024 * 1024 * 1024 || result.length >= 20000) {
         throw const FormatException('Archive extraction limit exceeded');
       }
-      result[validateArchivePath(p.relative(entity.path, from: temp.path))] =
-          await entity.readAsBytes();
+      result[relative] = await entity.readAsBytes();
+    }
+    if (result.length != normalizedNames.length) {
+      throw const FormatException('Archive extraction was incomplete');
     }
     return result;
   } finally {
@@ -2245,14 +2427,15 @@ Future<Map<String, Uint8List>> _readWithSystemTar(String archivePath) async {
   }
 }
 
-Future<(int, String, String)> _runTar(
+Future<(int, String, String)> _runSevenZip(
   String executable,
   List<String> arguments,
   Duration timeout,
 ) async {
   final process = await Process.start(executable, arguments);
-  final output = process.stdout.transform(systemEncoding.decoder).join();
-  final error = process.stderr.transform(systemEncoding.decoder).join();
+  await process.stdin.close();
+  final output = process.stdout.transform(utf8.decoder).join();
+  final error = process.stderr.transform(utf8.decoder).join();
   try {
     final exit = await process.exitCode.timeout(timeout);
     return (exit, await output, await error);

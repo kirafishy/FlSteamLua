@@ -75,25 +75,21 @@ CloudRedirect's plugin release does not need to contain the helper.
 760 management follows this process chain:
 
 ```text
-FlSteamLua → cloud_sync_worker.exe → cloud_redirect.dll API v2 → cloud760_tool.exe
+FlSteamLua → cloud_sync_worker.exe → cloud760_tool.exe
 ```
 
-The installed DLL must export `CR_Steam760GetApiVersion`, report version `2`, and
-export all of `CR_Steam760Start`, `CR_Steam760Poll` and `CR_Steam760Release`.
-FlSteamLua verifies these requirements in a short-lived worker process. The
-upstream original DLL does not expose 760 management, so these entries are hidden.
-The current modified DLL enables them when its complete interface is verified.
-Selecting a fork or carrying the helper alone does not enable these features.
-Missing exports and failed probes reject the current contract. Unreleased
-development DLLs are not supported versions or migration targets.
+The management worker receives no plugin path and loads no CloudRedirect DLL.
+The page remains available without a plugin. The worker receives the helper's
+absolute path, so the application and Steam may occupy separate directories,
+including paths with spaces or Chinese characters. Request and result JSON
+travel through dedicated files. Cancellation, timeout and app shutdown terminate
+the owned workers; the worker's Windows Job reclaims its helper when the worker
+ends. The installer also closes these processes before replacing or removing the
+application.
 
-The DLL receives the helper's absolute path, allowing the application, plugin
-and Steam to occupy separate directories, including paths with spaces or Chinese
-characters. Request and result JSON travel through dedicated files. Flutter
-does not load the plugin into its own process. Cancellation, timeout and app
-shutdown terminate the owned workers; the DLL's Windows Job reclaims its helper
-when the worker ends. The installer also closes these processes before replacing
-or removing the application.
+The client can call CloudRedirect's API and CLI for synchronization and provider
+operations. The plugin independently implements game synchronization and does
+not start or require the application's helper.
 
 Native CLI workers receive the service's configuration directory through
 `CLOUDREDIRECT_CONFIG_DIR`. The DLL requires this override to be absolute. This
@@ -102,7 +98,8 @@ Windows roaming directory, and supports Chinese/space paths. Without an override
 the CLI continues to use `%APPDATA%/CloudRedirect`.
 
 Plugin installation, removal, path changes and external DLL changes trigger
-another capability probe. Losing support cancels 760 work and closes its page.
+another `provider-info steam760` capability probe. Losing support cancels native
+plugin session work, while standalone 760 management remains available.
 An active `steam760` choice is preserved; switching to another storage is an
 explicit action. Replacing the DLL with an incompatible one is blocked until the
 active storage is changed.
@@ -136,18 +133,41 @@ A successful deletion requires a server response and a fresh inventory confirmin
 that the file is absent. Individual failures remain visible and can be selected
 again. Every deletion carries the account that supplied the displayed inventory.
 
-## 760 achievement and playtime storage
+## Achievement and playtime storage
 
-The current modified DLL also treats AppID 760 as a storage provider for
-CloudRedirect metadata. Game saves retain `st/<AppID>/<filename>`; the account's
-achievement, statistics and playtime blob is stored separately at
-`cr/<accountId>/0/stats.json`. Both use the same Steam Cloud quota.
+The plugin settings offer two achievement upload formats through
+`achievement_sync_mode`. Missing settings use `json`; unsupported values are
+rejected. The format applies to the selected storage provider, including folder
+storage and AppID 760.
 
-Achievement/statistics and playtime switches are available with the complete
-current 760 interface. The plugin's existing merge rules union achievement
-unlocks and per-device playtime contributions before publishing the account
-blob. Retrying the same device snapshot does not add its minutes again. This
-does not publish statistics to each game's official Steam statistics service.
+- **JSON (default):** stores achievements and statistics in the account summary,
+  without complete achievement definitions.
+- **Binary:** stores each game's achievements, statistics and the definitions
+  already present on the source computer in `stats.bin`. Definitions absent on
+  the source computer cannot be supplied by this mode.
+
+Both formats merge unlocked achievements. Playtime remains in the account JSON
+and merges per-device contributions; retrying a device snapshot does not add its
+minutes again. Restart Steam to apply the format to future uploads. Downloads
+and the statistics browser follow each game's cloud format, independently of
+the receiving computer's upload setting. Games that have not uploaded again
+remain unchanged; a successful binary upload replaces that game's JSON
+achievement records. These records
+do not publish statistics to each game's official Steam statistics service.
+
+Each game entry in the account `stats.json` records `achievement_sync_mode` as
+`json` or `binary`; a missing marker means JSON. A binary upload replaces that
+game's JSON achievement/statistic fields with its format marker while retaining
+playtime. Readers require the referenced `stats.bin` when the marker is binary;
+a missing or damaged file is an error, not a reason to reuse old JSON achievements.
+
+An unreadable account JSON is treated as empty so the current upload can rebuild
+its entries. Other games regain their index entries when they next upload;
+existing binary and game-save files are retained.
+
+For AppID 760, game saves retain `st/<AppID>/<filename>`. The account summary
+uses `cr/<accountId>/0/stats.json`; binary achievement data uses a per-game
+`stats.bin` in the metadata namespace. All use the same Steam Cloud quota.
 
 FlSteamLua records the actual Steam directory as `steam_path` in the plugin
 configuration. CloudRedirect owns its Steam connection and transfers within the
@@ -268,14 +288,14 @@ Run the helper and worker offline suite:
 python scripts/test-cloud760-native.py
 ```
 
-An optional real API-v2 DLL can verify Job teardown without Steam IPC or save
-changes:
+An optional real DLL can verify statistics interoperability with the helper:
 
 ```powershell
 python scripts/test-cloud760-native.py --plugin D:\artifacts\cloud_redirect.dll
 ```
 
-The latter test copies that DLL into a temporary directory and uses a fake Steam
-process plus a sleeping helper. It verifies that ending the worker reclaims the
-helper. Real Steam quota/list reads, remote deletion and recovery on another
-machine remain separate acceptance activities.
+The default suite verifies helper timeout and worker-exit cleanup using a fake
+Steam process and sleeping helper, with no plugin installed. The optional DLL
+test reads helper-written metadata through the plugin's independent statistics
+CLI. Real Steam quota/list reads, remote deletion and recovery on another machine
+remain separate acceptance activities.
