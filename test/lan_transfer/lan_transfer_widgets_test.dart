@@ -162,11 +162,11 @@ void main() {
     expect(find.text('12.0 MB/s'), findsOneWidget);
     expect(find.text('Disk writes'), findsOneWidget);
     expect(find.text('6.00 MB/s'), findsOneWidget);
-    expect(find.text('82%'), findsOneWidget);
+    expect(find.text('18%'), findsOneWidget);
     final progress = tester
         .widgetList<ui.CommonProgressBar>(find.byType(ui.CommonProgressBar))
         .toList();
-    expect(progress.map((bar) => bar.value), [.48, .82]);
+    expect(progress.map((bar) => bar.value), [.48, .18]);
     final chart = tester.widget<ui.LineChart>(find.byType(ui.LineChart));
     expect(chart.barValues, transfer.speedSamples);
     expect(chart.values, transfer.diskSpeedSamples);
@@ -300,7 +300,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('磁盘写入'), findsOneWidget);
-      expect(find.text('正在安装文件'), findsOneWidget);
+      expect(find.text('正在写入文件'), findsOneWidget);
       final chart = tester.widget<ui.LineChart>(find.byType(ui.LineChart));
       expect(chart.color, theme.colorScheme.tertiary);
       expect(chart.barColor, theme.colorScheme.primary.withValues(alpha: .8));

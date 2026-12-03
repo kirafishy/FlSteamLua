@@ -2206,7 +2206,7 @@
   "repositoryPackage": "Repository",
   "repositoryShortcuts": "Repository shortcuts",
   "repositoryShortcutsDescription": "Choose a shortcut to fill the field above, then save to switch the kernel source.",
-  "repositorySelfMaintained": "FlSteamLua maintained · Gitee · Default",
+  "repositorySelfMaintained": "FlSteamLua maintained · Gitee",
   "repositoryCommunityActive": "Actively maintained community fork",
   "repositoryOfficialArchived": "Official repository · No longer maintained",
   "fillRepository": "Fill",
@@ -2613,7 +2613,7 @@
   },
   "lanAccept": "Accept",
   "lanReject": "Reject",
-  "lanRememberDevice": "Trust this device and receive automatically",
+  "lanRememberDevice": "Trust this device",
   "lanAcceptAndRemember": "Accept and trust",
   "lanContentToTransfer": "Content to transfer",
   "lanOfficialFiles": "Official game files",
@@ -2627,7 +2627,7 @@
   "lanDiskWriteSpeed": "Disk writes",
   "lanDownloadProgress": "Downloading data",
   "lanUploadProgress": "Sending data",
-  "lanInstallProgress": "Installing files",
+  "lanInstallProgress": "Writing files",
   "lanNetworkTransferred": "Transferred over the network: {bytes}",
   "@lanNetworkTransferred": {
     "placeholders": {
@@ -2840,14 +2840,7 @@
   },
   "ticketLuaManualCleanup": "The Lua ticket call is not a removable stand-alone statement. Edit it in the Lua editor before applying.",
   "copyAchievementsHint": "Copies local cache files only; unlocked achievements are not transferred.",
-  "lanAutomaticReceiveHint": "Future transfers will be accepted into: {path}. Use the device menu to forget this device.",
-  "@lanAutomaticReceiveHint": {
-    "placeholders": {
-      "path": {
-        "type": "String"
-      }
-    }
-  },
+  "lanRememberDeviceHint": "Remember this device. Confirm the installation location before each transfer.",
   "noInstalledGamesToTransfer": "No installed games to transfer",
   "installGameBeforeTransfer": "Install a game, then refresh the library.",
   "noAdditionalFiles": "No additional files",
@@ -3784,6 +3777,12 @@
   "logsError": "Error",
   "logsUnspecified": "Unspecified",
   "logsCopied": "Logs copied",
+  "logsExportShare": "Export or share logs",
+  "logsExport": "Export logs",
+  "logsShare": "Share logs",
+  "logsExported": "Logs exported",
+  "logsShared": "Logs shared",
+  "logsShareText": "FlSteamLua logs",
   "logsDetail": "Log details",
   "logsTime": "Time",
   "logsSource": "Source",
@@ -3796,6 +3795,7 @@
   "logsFollow": "Follow latest",
   "logsCopyVisible": "Copy filtered logs",
   "logsClearView": "Clear view",
+  "logsCapture": "Capture application logs",
   "logsSearch": "Search log content or module",
   "logsEmpty": "No logs yet",
   "logsEmptyDescription": "New application events and available core or cloud-save logs appear here.",

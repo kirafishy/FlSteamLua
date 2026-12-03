@@ -142,7 +142,10 @@ void main() {
         games: games,
       );
 
-  PatchManagerPage managerPage({GameEntry? game}) => PatchManagerPage(
+  PatchManagerPage managerPage({
+    GameEntry? game,
+    List<GameEntry>? availableGames,
+  }) => PatchManagerPage(
     paths: paths,
     settings: settings,
     tasks: tasks,
@@ -150,7 +153,7 @@ void main() {
     library: library,
     patching: patching,
     game: game,
-    games: games,
+    games: availableGames ?? games,
     onVerifyFiles: (_) {},
   );
 
@@ -304,91 +307,139 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('online download installs into selected game after one preview', (
-    tester,
-  ) async {
-    view(tester);
-    late GameEntry game;
-    late File original;
-    await tester.runAsync(() async {
-      final libraryRoot = Directory(p.join(directory.path, 'steam-library'));
-      final root = await Directory(
-        p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
-      ).create(recursive: true);
-      await File(
-        p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
-      ).writeAsString(
-        '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
-      );
-      original = File(p.join(root.path, 'steam_api64.dll'));
-      await original.writeAsBytes([1, 2, 3]);
-      game = GameEntry(
-        appId: 123,
-        name: 'Game A',
-        installPath: root.path,
-        libraryPath: libraryRoot.path,
-      );
-    });
-    await tester.pumpWidget(
-      app(
-        page: GamePatchDownloadPage(
-          tasks: tasks,
-          tools: tools,
-          library: library,
-          patching: patching,
-          game: game,
-          games: [game],
-          initialSource: PatchAcquisitionSource.onlineFix,
-        ),
-      ),
+  for (final selectManagerGame in [true, false]) {
+    testWidgets(
+      'online installation can be uninstalled from the retained manager (selected game: $selectManagerGame)',
+      (tester) async {
+        view(tester);
+        late GameEntry game;
+        late File original;
+        await tester.runAsync(() async {
+          final libraryRoot = Directory(
+            p.join(directory.path, 'steam-library'),
+          );
+          final root = await Directory(
+            p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+          ).create(recursive: true);
+          await File(
+            p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+          ).writeAsString(
+            '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+          );
+          original = File(p.join(root.path, 'steam_api64.dll'));
+          await original.writeAsBytes([1, 2, 3]);
+          game = GameEntry(
+            appId: 123,
+            name: 'Game A',
+            installPath: root.path,
+            libraryPath: libraryRoot.path,
+          );
+        });
+        await tester.pumpWidget(
+          app(
+            page: managerPage(
+              game: selectManagerGame ? game : null,
+              availableGames: [game],
+            ),
+          ),
+        );
+        await drain(tester);
+        await tester.pumpAndSettle();
+        final navigator = tester.state<NavigatorState>(
+          find.byType(Navigator).first,
+        );
+        unawaited(
+          navigator.push<void>(
+            ui.buildAppPageRoute<void>(
+              builder: (_) => GamePatchDownloadPage(
+                tasks: tasks,
+                tools: tools,
+                library: library,
+                patching: patching,
+                game: game,
+                games: [game],
+                initialSource: PatchAcquisitionSource.onlineFix,
+              ),
+            ),
+          ),
+        );
+        await drain(
+          tester,
+          ready: () =>
+              find.text('Fixture fix').evaluate().isNotEmpty &&
+              find.byType(ui.CommonProgressBar).evaluate().isEmpty,
+        );
+        await tester.pumpAndSettle();
+        expect((online as _OnlineFix).searched, ['Game A']);
+        await tester.tap(find.text('Fixture fix'));
+        await tester.pumpAndSettle();
+        final install = find.byKey(
+          const ValueKey(
+            'online-fix-install-https://example.test/files/fix.zip',
+          ),
+        );
+        await tester.ensureVisible(install);
+        await tester.tap(install);
+        await drain(
+          tester,
+          ready: () => find
+              .byKey(const ValueKey('confirm-patch-install'))
+              .evaluate()
+              .isNotEmpty,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Install options'), findsNothing);
+        expect(await tester.runAsync(original.readAsBytes), [1, 2, 3]);
+        final records = await tester.runAsync(library.downloads.load);
+        expect(records!.single.appId, game.appId);
+        await tester.tap(find.byKey(const ValueKey('confirm-patch-install')));
+        await drain(
+          tester,
+          attempts: 600,
+          ready: () =>
+              tasks.tasks.length == 2 &&
+              tasks.tasks.every((task) => task.status == TaskStatus.succeeded),
+        );
+        expect(await tester.runAsync(original.readAsBytes), [7, 8, 9]);
+        await drain(tester);
+        await tester.pumpAndSettle();
+        navigator.pop();
+        await tester.pump(const Duration(milliseconds: 400));
+        await drain(tester);
+        await tester.pumpAndSettle();
+        final uninstall = find.widgetWithText(ui.TonalButton, 'Uninstall');
+        expect(uninstall, findsOneWidget);
+        expect(tester.widget<ui.TonalButton>(uninstall).onPressed, isNotNull);
+        await tester.ensureVisible(uninstall);
+        await tester.tap(uninstall);
+        await drain(
+          tester,
+          ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Uninstall'));
+        await drain(
+          tester,
+          attempts: 600,
+          ready: () =>
+              tasks.tasks.length == 3 &&
+              tasks.tasks.every((task) => task.status == TaskStatus.succeeded),
+        );
+        await drain(tester);
+        await tester.pumpAndSettle();
+        expect(await tester.runAsync(original.readAsBytes), [1, 2, 3]);
+        expect(find.widgetWithText(ui.TonalButton, 'Uninstall'), findsNothing);
+        expect(
+          await tester.runAsync(
+            () => File(p.join(game.installPath!, 'OnlineFix.ini')).exists(),
+          ),
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
     );
-    await drain(tester);
-    await tester.pumpAndSettle();
-    expect((online as _OnlineFix).searched, ['Game A']);
-    await tester.tap(find.text('Fixture fix'));
-    await tester.pumpAndSettle();
-    final install = find.byKey(
-      const ValueKey('online-fix-install-https://example.test/files/fix.zip'),
-    );
-    await tester.ensureVisible(install);
-    await tester.tap(install);
-    await drain(
-      tester,
-      ready: () => find
-          .byKey(const ValueKey('confirm-patch-install'))
-          .evaluate()
-          .isNotEmpty,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Install options'), findsNothing);
-    expect(await tester.runAsync(original.readAsBytes), [1, 2, 3]);
-    final records = await tester.runAsync(library.downloads.load);
-    expect(records!.single.appId, game.appId);
-    await tester.tap(find.byKey(const ValueKey('confirm-patch-install')));
-    await drain(
-      tester,
-      attempts: 600,
-      ready: () =>
-          tasks.tasks.length == 2 &&
-          tasks.tasks.every((task) => task.status == TaskStatus.succeeded),
-    );
-    expect(await tester.runAsync(original.readAsBytes), [7, 8, 9]);
-    await drain(tester);
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      final target = await patching.resolveTarget(game);
-      final installed = await patching.installedPatches(
-        target.directory,
-        appId: game.appId,
-      );
-      await patching.executeUninstall(
-        await patching.prepareUninstall(target, installed.single.id),
-      );
-      expect(await original.readAsBytes(), [1, 2, 3]);
-    });
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
+  }
 
   testWidgets('locking patch manifests waits for confirmation', (tester) async {
     view(tester);

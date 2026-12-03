@@ -7,8 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -134,6 +136,102 @@ func TestReceiveCancelStopsDataAndInstallation(t *testing.T) {
 	}
 }
 
+func TestReceiveReportsWrittenBytesDuringTransfer(t *testing.T) {
+	sender, receiver, library, lua := newTransferPair(t)
+	value := transferFixturePlan(t, sender, 512)
+	started := time.Now()
+	id := startFixtureTransfer(t, sender, receiver, library, lua, value)
+	progress := awaitTransfer(t, receiver, id, func(s model.Session) bool { return s.CompletedChunks > 0 })
+	if progress.Status != "transferring" || progress.InstalledBytes == 0 || progress.InstalledBytes >= progress.TotalBytes {
+		t.Fatalf("written files are not reflected while download is in progress: %+v", progress)
+	}
+	final := awaitTransfer(t, sender, id, func(s model.Session) bool { return s.Status == "completed" || s.Status == "failed" })
+	if final.Status != "completed" || final.InstalledBytes != final.TotalBytes || final.InstalledFiles != final.TotalFiles {
+		t.Fatalf("final installation progress is incorrect: %+v", final)
+	}
+	elapsed := time.Since(started)
+	t.Logf("TLS loopback: %.1f MiB/s, %.3fs for %d bytes", float64(final.NetworkBytes)/(1024*1024)/elapsed.Seconds(), elapsed.Seconds(), final.NetworkBytes)
+}
+
+func TestStatusEventsKeepSpeedSampleUntilNextInterval(t *testing.T) {
+	instance, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	runtime := &sessionRuntime{lastAt: time.Now().Add(-time.Second), data: model.Session{
+		ID: "speed", Direction: "receive", Status: "transferring", NetworkBytes: 1000, DiskBytes: 1000,
+	}}
+	instance.emitSession(runtime)
+	previous := runtime.data.Speed
+	runtime.lastAt = time.Now().Add(-time.Millisecond)
+	instance.emitSession(runtime)
+	if runtime.data.Speed != previous || runtime.data.DiskSpeed != previous {
+		t.Fatalf("adjacent progress events reset the current speed sample: %+v", runtime.data)
+	}
+}
+
+func TestWaitingForSteamExitCanCancelAndClose(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := filepath.Join(t.TempDir(), "steam.exe")
+	if err := copyFile(executable, fixture); err != nil {
+		t.Fatal(err)
+	}
+	process := exec.Command(fixture, "-test.run=^TestSteamWaitFixture$")
+	process.Env = append(os.Environ(), "FL_LAN_STEAM_WAIT_FIXTURE=1")
+	input, err := process.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := process.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.Close(); _ = process.Wait() })
+	if running, err := steamRunning(); err != nil || !running {
+		t.Fatalf("Windows snapshot did not detect the owned Steam fixture: %v", err)
+	}
+	for _, action := range []string{"cancel", "close"} {
+		t.Run(action, func(t *testing.T) {
+			sender, receiver, library, lua := newTransferPair(t)
+			receiver.config.SkipSteamRunningCheck = false
+			value := transferFixturePlan(t, sender, 16)
+			id := startFixtureTransfer(t, sender, receiver, library, lua, value)
+			waiting := awaitTransfer(t, receiver, id, func(s model.Session) bool { return s.Status == "waitingForSteamExit" })
+			if waiting.InstalledBytes != waiting.TotalBytes || waiting.InstalledFiles != waiting.TotalFiles {
+				t.Fatalf("waiting receive still reports unfinished file preparation: %+v", waiting)
+			}
+			stopped := make(chan struct{})
+			go func() {
+				defer close(stopped)
+				if action == "cancel" {
+					if _, err := receiver.cancelSession(id); err != nil {
+						t.Error(err)
+					}
+				} else {
+					receiver.Close()
+				}
+			}()
+			select {
+			case <-stopped:
+			case <-time.After(3 * time.Second):
+				t.Fatal("waiting receive did not stop")
+			}
+			if _, err := os.Stat(filepath.Join(library, "steamapps", "appmanifest_777.acf")); !os.IsNotExist(err) {
+				t.Fatal("stopped receive published an app manifest while Steam was running")
+			}
+		})
+	}
+}
+
+func TestSteamWaitFixture(t *testing.T) {
+	if os.Getenv("FL_LAN_STEAM_WAIT_FIXTURE") == "1" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+	}
+}
+
 func TestPausedSendSurvivesEngineRestartAndResumes(t *testing.T) {
 	sender, receiver, library, lua := newTransferPair(t)
 	value := transferFixturePlan(t, sender, 512)
@@ -143,6 +241,9 @@ func TestPausedSendSurvivesEngineRestartAndResumes(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitTransfer(t, receiver, id, func(s model.Session) bool { return s.Status == "paused" || s.Status == "failed" })
+	if target := receiver.sessionSnapshot(id).TargetLibrary; target != library {
+		t.Fatalf("receive session did not retain its selected library: %q", target)
+	}
 	sender.Close()
 	restored, err := New(sender.dataDir)
 	if err != nil {
@@ -158,17 +259,37 @@ func TestPausedSendSurvivesEngineRestartAndResumes(t *testing.T) {
 	if len(sessions) != 1 || sessions[0].Status != "paused" {
 		t.Fatalf("paused task was not restored: %+v", sessions)
 	}
-	if _, err := restored.Execute("session.resume", mustJSON(t, map[string]any{"sessionId": id})); err != nil {
-		t.Fatal(err)
+	for {
+		select {
+		case <-receiver.Events():
+		default:
+			goto eventsDrained
+		}
 	}
-	offer := waitForOffer(t, receiver)
-	if _, err := receiver.acceptOffer(offer.SessionID, library, lua, false); err != nil {
+
+eventsDrained:
+	if _, err := restored.Execute("session.resume", mustJSON(t, map[string]any{"sessionId": id})); err != nil {
 		t.Fatal(err)
 	}
 	final := awaitTransfer(t, restored, id, func(s model.Session) bool { return s.Status == "completed" || s.Status == "failed" })
 	if final.Status != "completed" || final.CachedChunks == 0 {
 		t.Fatalf("resume did not reuse staged data: %+v", final)
 	}
+	if target := receiver.sessionSnapshot(id).TargetLibrary; target != library {
+		t.Fatalf("resumed receive changed its selected library: %q", target)
+	}
+	for {
+		select {
+		case event := <-receiver.Events():
+			if event.Name == "offer.received" {
+				t.Fatal("resuming an existing receive session requested library confirmation again")
+			}
+		default:
+			goto resumeEventsDrained
+		}
+	}
+
+resumeEventsDrained:
 	if final.InstalledFiles != 1 || final.TotalFiles != 1 || final.InstalledBytes != value.Files[0].Size || final.DiskBytes == 0 {
 		t.Fatalf("sender did not receive actual receiver installation progress: %+v", final)
 	}
@@ -211,6 +332,36 @@ func TestIncomingCacheIsCountedAndCleared(t *testing.T) {
 	}
 	if _, err := os.Stat(staged); !os.IsNotExist(err) {
 		t.Fatal("incoming data was not cleared")
+	}
+}
+
+func TestIncomingResumeKeepsTargetOnlyForSamePeer(t *testing.T) {
+	instance, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer instance.Close()
+	target := filepath.Join(t.TempDir(), "library")
+	if err := os.MkdirAll(filepath.Join(target, "steamapps"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	previous := &sessionRuntime{data: model.Session{
+		ID: "send:fixture", BundleID: "fixture", AppID: 777,
+		Direction: "receive", PeerFingerprint: "original-peer",
+		Status: "failed", TargetLibrary: target,
+	}}
+	instance.sessions[previous.data.ID] = previous
+
+	resumed, err := instance.addIncomingSession(model.OfferSummary{
+		SessionID: previous.data.ID, BundleID: "fixture", AppID: 777,
+		SelectedBytes: 100, ChunkCount: 1,
+		Peer: model.Peer{Fingerprint: "different-peer"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumed == previous || resumed.data.TargetLibrary != "" {
+		t.Fatal("a different peer inherited the previous receive destination")
 	}
 }
 

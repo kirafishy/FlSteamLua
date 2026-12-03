@@ -1085,30 +1085,29 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                     ui.generateSection(
                       title: context.l10n.lanDestinationLibrary,
                       items: [
-                        ui.FormRow(
-                          title: context.l10n.lanDestinationLibrary,
-                          trailing: ui.FormRowSelect<String>(
-                            title: '',
-                            value: _target,
-                            options: [
-                              for (final target in targets) (target, target),
-                            ],
-                            onChanged: targets.isEmpty
+                        for (final target in targets)
+                          ui.DecorationListItem(
+                            key: ValueKey('lan-target-$target'),
+                            leading: const ui.GlyphIcon(
+                              ui.AppGlyphs.resources,
+                              size: 20,
+                            ),
+                            title: Text(target),
+                            isSelected: _target == target,
+                            trailing: _target == target
+                                ? const ui.SelectionCheck()
+                                : null,
+                            onPressed: _accepting
                                 ? null
-                                : (value) => setState(() => _target = value),
+                                : () => setState(() => _target = target),
                           ),
-                        ),
                         ui.DecorationListItem(
                           leading: const ui.GlyphIcon(
                             ui.AppGlyphs.lock,
                             size: 20,
                           ),
                           title: Text(context.l10n.lanRememberDevice),
-                          subtitle: Text(
-                            context.l10n.lanAutomaticReceiveHint(
-                              _target ?? context.l10n.notSelected,
-                            ),
-                          ),
+                          subtitle: Text(context.l10n.lanRememberDeviceHint),
                           onPressed: () =>
                               setState(() => _remember = !_remember),
                           trailing: ui.CommonSwitch(

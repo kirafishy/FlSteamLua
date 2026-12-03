@@ -416,7 +416,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('update notification opens the sheet without a new sidebar item', (
+  testWidgets('update notification opens the sheet and shows the sidebar item', (
     tester,
   ) async {
     services.preferences.updateRelease = ApplicationRelease(
@@ -437,7 +437,27 @@ void main() {
     );
     services.preferences.notifyListeners();
     await mount(tester);
-    expect(find.byTooltip('可用更新'), findsNothing);
+    expect(find.byTooltip('可用更新'), findsOneWidget);
+    final updateCount = find
+        .descendant(of: find.byTooltip('可用更新'), matching: find.text('1'))
+        .hitTestable();
+    expect(updateCount, findsOneWidget);
+    final updateIcon = find.descendant(
+      of: find.byTooltip('可用更新'),
+      matching: find.byType(GlyphIcon),
+    );
+    expect(
+      tester.getCenter(updateCount).dx,
+      greaterThan(tester.getCenter(updateIcon).dx),
+    );
+    expect(
+      tester.getCenter(updateCount).dy,
+      lessThan(tester.getCenter(updateIcon).dy),
+    );
+    final sidebarBounds = tester.getRect(find.byType(NavigationSidebar));
+    final updateCountBounds = tester.getRect(updateCount);
+    expect(sidebarBounds.contains(updateCountBounds.topLeft), isTrue);
+    expect(sidebarBounds.contains(updateCountBounds.bottomRight), isTrue);
     expect(find.text('FlSteamLua v0.1.13 可更新'), findsOneWidget);
     await tester.tap(find.text('应用更新'));
     await tester.pumpAndSettle();
@@ -475,7 +495,7 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isTrue);
     await tester.pumpAndSettle();
     expect(find.text('云存档插件 v2.6.11 可更新'), findsOneWidget);
-    expect(find.byTooltip('可用更新'), findsNothing);
+    expect(find.byTooltip('可用更新'), findsOneWidget);
     final notificationAction = find.widgetWithText(
       TextButton,
       'CloudRedirect 云存档插件',
@@ -509,6 +529,71 @@ void main() {
     expect(find.byType(SideSheetScaffold), findsOneWidget);
     Navigator.of(tester.element(find.byType(SideSheetScaffold))).pop();
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('sidebar shows task count on the compact icon and expanded row', (
+    tester,
+  ) async {
+    await mount(tester);
+    final tasks = await tester.runAsync(
+      () async => List.generate(
+        12,
+        (index) => services.tasks.begin('Counted task $index'),
+      ),
+    );
+    final taskButton = find.byWidgetPredicate(
+      (widget) => widget is SidebarFooterButton && widget.label == '任务',
+    );
+    try {
+      await tester.pump();
+      expect(taskButton, findsOneWidget);
+      final taskIcon = find.descendant(
+        of: taskButton,
+        matching: find.byType(GlyphIcon),
+      );
+      final count = find
+          .descendant(of: taskButton, matching: find.text('12'))
+          .hitTestable(at: Alignment.centerLeft);
+      expect(count, findsOneWidget);
+      expect(taskIcon, findsOneWidget);
+      expect(
+        tester.getCenter(count).dy,
+        lessThan(tester.getCenter(taskIcon).dy),
+      );
+      expect(
+        tester.getCenter(count).dx,
+        greaterThan(tester.getCenter(taskIcon).dx),
+      );
+      final sidebarBounds = tester.getRect(find.byType(NavigationSidebar));
+      final countBounds = tester.getRect(count);
+      expect(sidebarBounds.contains(countBounds.topLeft), isTrue);
+      expect(sidebarBounds.contains(countBounds.bottomRight), isTrue);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+        await services.settings.flush();
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(count, findsOneWidget);
+      expect(
+        tester.getCenter(count).dx,
+        greaterThan(tester.getCenter(taskIcon).dx + 100),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.runAsync(() async {
+        for (final task in tasks!) {
+          services.tasks.complete(task);
+        }
+      });
+    }
+    await tester.pump();
+    expect(
+      find.descendant(of: taskButton, matching: find.byType(Badge)),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

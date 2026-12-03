@@ -104,7 +104,14 @@ class _DashboardPageState extends State<DashboardPage> {
     } else {
       ui.showModalSideSheet<void>(
         context: context,
-        builder: (_) => TaskPanel(tasks: services.tasks),
+        builder: (_) => TaskPanel(
+          tasks: services.tasks,
+          onCancelTask: (task) => showAction(context, () async {
+            if (task.actionId case final sessionId?) {
+              await services.lanTransfer.cancel(sessionId);
+            }
+          }),
+        ),
       );
     }
   }
@@ -1351,7 +1358,12 @@ class _DashboardContent {
               ui.TonalButton(
                 glyph: ui.AppGlyphs.close,
                 label: context.l10n.cancelTask,
-                onPressed: () => services.tasks.cancel(task.id),
+                onPressed: () => showAction(context, () async {
+                  services.tasks.cancel(task.id);
+                  if (task.actionId case final sessionId?) {
+                    await services.lanTransfer.cancel(sessionId);
+                  }
+                }),
               ),
           ] else
             Text(

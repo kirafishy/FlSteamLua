@@ -3,9 +3,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
@@ -305,7 +305,7 @@ enum PatchTransactionPhase { beforeCommit, afterCommit, beforeCleanup }
 typedef PatchTransactionHook =
     Future<void> Function(PatchTransactionPhase phase);
 
-class PatchingService {
+class PatchingService extends ChangeNotifier {
   PatchingService({
     required this.paths,
     required this.settings,
@@ -757,94 +757,103 @@ class PatchingService {
     PatchInstallPlan plan, {
     TaskContext? context,
     V38SteamIdentity? v38Identity,
-  }) => _coordinate(plan.target, () async {
-    await _checkPlan(plan.target, plan._operation);
-    if (plan._archivePath != null &&
-        await _digest(File(plan._archivePath)) != plan._archiveDigest) {
-      throw const PatchPlanChangedException();
-    }
-    var operation = plan._operation;
-    var installation = plan._installation;
-    var payload = plan._payload;
-    var isNoOp = plan.isNoOp;
-    if (v38Identity != null) {
-      if (!plan.canWriteV38Identity) {
-        throw StateError('This patch has no writable V38 user configuration');
-      }
-      operation = _Operation(operation.next.copy(), operation.manifestDigest)
-        ..before.addAll(plan._operation.before)
-        ..writes.addAll(plan._operation.writes)
-        ..deletes.addAll(plan._operation.deletes)
-        ..sources.addAll(plan._operation.sources)
-        ..preserved.addAll(plan._operation.preserved);
-      payload = Map.of(payload);
-      final deployed = Map.of(installation.deployed);
-      final snapshotId = _newId();
-      for (final entry in payload.entries.toList()) {
-        if (!isV38UserConfigurationPath(entry.key)) continue;
-        final content = Uint8List.fromList(
-          utf8.encode(writeV38Identity(_decodeV38(entry.value), v38Identity)),
-        );
-        final file = deployed[entry.key]!;
-        final digest = _hash(content);
-        if (digest == file.digest) continue;
-        isNoOp = false;
-        payload[entry.key] = content;
-        deployed[entry.key] = _Deployed(
-          file.path,
-          digest,
-          p.join(
-            'deployments',
-            snapshotId,
-            '${_hash(utf8.encode(entry.key))}.bin',
-          ),
-        );
-        if (operation.before[entry.key]!.digest != digest) {
-          operation.writes[file.path] = content;
-        } else {
-          operation.writes.remove(file.path);
+  }) =>
+      _coordinate(plan.target, () async {
+        await _checkPlan(plan.target, plan._operation);
+        if (plan._archivePath != null &&
+            await _digest(File(plan._archivePath)) != plan._archiveDigest) {
+          throw const PatchPlanChangedException();
         }
-      }
-      installation = installation.withDeployed(deployed);
-      operation.next.installations[operation.next.installations.indexWhere(
-            (item) => item.id == installation.id,
-          )] =
-          installation;
-    }
-    if (isNoOp) {
-      return PatchInstallResult(
-        installation: plan._installation.toPublic(),
-        backedUpFiles: 0,
-        addedFiles: 0,
-        isNoOp: true,
-      );
-    }
-    final pending = await _commit(
-      plan.target,
-      operation,
-      context: context,
-      persist: () async {
-        for (final e in plan._originals.entries) {
-          await _writeBackup(plan.target.directory, e.key, e.value);
+        var operation = plan._operation;
+        var installation = plan._installation;
+        var payload = plan._payload;
+        var isNoOp = plan.isNoOp;
+        if (v38Identity != null) {
+          if (!plan.canWriteV38Identity) {
+            throw StateError(
+              'This patch has no writable V38 user configuration',
+            );
+          }
+          operation =
+              _Operation(operation.next.copy(), operation.manifestDigest)
+                ..before.addAll(plan._operation.before)
+                ..writes.addAll(plan._operation.writes)
+                ..deletes.addAll(plan._operation.deletes)
+                ..sources.addAll(plan._operation.sources)
+                ..preserved.addAll(plan._operation.preserved);
+          payload = Map.of(payload);
+          final deployed = Map.of(installation.deployed);
+          final snapshotId = _newId();
+          for (final entry in payload.entries.toList()) {
+            if (!isV38UserConfigurationPath(entry.key)) continue;
+            final content = Uint8List.fromList(
+              utf8.encode(
+                writeV38Identity(_decodeV38(entry.value), v38Identity),
+              ),
+            );
+            final file = deployed[entry.key]!;
+            final digest = _hash(content);
+            if (digest == file.digest) continue;
+            isNoOp = false;
+            payload[entry.key] = content;
+            deployed[entry.key] = _Deployed(
+              file.path,
+              digest,
+              p.join(
+                'deployments',
+                snapshotId,
+                '${_hash(utf8.encode(entry.key))}.bin',
+              ),
+            );
+            if (operation.before[entry.key]!.digest != digest) {
+              operation.writes[file.path] = content;
+            } else {
+              operation.writes.remove(file.path);
+            }
+          }
+          installation = installation.withDeployed(deployed);
+          operation.next.installations[operation.next.installations.indexWhere(
+                (item) => item.id == installation.id,
+              )] =
+              installation;
         }
-        for (final e in installation.deployed.entries) {
-          await _writeBackup(
-            plan.target.directory,
-            e.value.snapshot,
-            payload[e.key]!,
+        if (isNoOp) {
+          return PatchInstallResult(
+            installation: plan._installation.toPublic(),
+            backedUpFiles: 0,
+            addedFiles: 0,
+            isNoOp: true,
           );
         }
-      },
-    );
-    return PatchInstallResult(
-      installation: installation.toPublic(),
-      backedUpFiles: plan._originals.length,
-      addedFiles: plan.preview.addedFiles.length,
-      writtenFiles: operation.writes.length,
-      preservedFiles: plan.preview.preservedFiles.length,
-      cleanupPending: pending,
-    );
-  });
+        final pending = await _commit(
+          plan.target,
+          operation,
+          context: context,
+          persist: () async {
+            for (final e in plan._originals.entries) {
+              await _writeBackup(plan.target.directory, e.key, e.value);
+            }
+            for (final e in installation.deployed.entries) {
+              await _writeBackup(
+                plan.target.directory,
+                e.value.snapshot,
+                payload[e.key]!,
+              );
+            }
+          },
+        );
+        return PatchInstallResult(
+          installation: installation.toPublic(),
+          backedUpFiles: plan._originals.length,
+          addedFiles: plan.preview.addedFiles.length,
+          writtenFiles: operation.writes.length,
+          preservedFiles: plan.preview.preservedFiles.length,
+          cleanupPending: pending,
+        );
+      }).then((result) {
+        notifyListeners();
+        return result;
+      });
   Future<PatchUninstallPlan> prepareUninstall(
     PatchTarget target,
     String installationId,
@@ -894,23 +903,27 @@ class PatchingService {
   Future<PatchUninstallResult> executeUninstall(
     PatchUninstallPlan plan, {
     TaskContext? context,
-  }) => _coordinate(plan.target, () async {
-    await _checkPlan(plan.target, plan._operation);
-    final pending = await _commit(
-      plan.target,
-      plan._operation,
-      context: context,
-    );
-    return PatchUninstallResult(
-      restoredFiles: plan.restoredFiles.length,
-      removedFiles: plan.removedFiles.length,
-      reappliedFiles: plan.reappliedFiles.length,
-      preservedFiles: plan.preservedFiles.length,
-      staleBackups: plan.versionChanged ? plan.preservedFiles.length : 0,
-      versionChanged: plan.versionChanged,
-      cleanupPending: pending,
-    );
-  });
+  }) =>
+      _coordinate(plan.target, () async {
+        await _checkPlan(plan.target, plan._operation);
+        final pending = await _commit(
+          plan.target,
+          plan._operation,
+          context: context,
+        );
+        return PatchUninstallResult(
+          restoredFiles: plan.restoredFiles.length,
+          removedFiles: plan.removedFiles.length,
+          reappliedFiles: plan.reappliedFiles.length,
+          preservedFiles: plan.preservedFiles.length,
+          staleBackups: plan.versionChanged ? plan.preservedFiles.length : 0,
+          versionChanged: plan.versionChanged,
+          cleanupPending: pending,
+        );
+      }).then((result) {
+        notifyListeners();
+        return result;
+      });
   Future<void> _changes(
     PatchTarget target,
     _Manifest previous,

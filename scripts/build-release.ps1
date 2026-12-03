@@ -148,7 +148,9 @@ try {
             $env:FLUTTER_QJS_NEXT_LIBRARY = $previousQuickJs
         }
     }
-    Invoke-Checked -Program 'dart' -Arguments @('--suppress-analytics', 'compile', 'exe', 'bin\steam_worker.dart', '-o', (Join-Path $releaseDirectory 'steam_worker.exe'))
+    $workerBuild = Join-Path $projectRoot 'build\steam_worker'
+    Invoke-Checked -Program 'dart' -Arguments @('--suppress-analytics', 'build', 'cli', '--target=bin/steam_worker.dart', "--output=$workerBuild")
+    Copy-Item -LiteralPath (Join-Path $workerBuild 'bundle\bin\steam_worker.exe') -Destination $releaseDirectory -Force
     Invoke-Checked -Program $cmakeCommand -Arguments @('-S', $bridgeSource, '-B', $bridgeBuild, '-A', 'x64')
     Invoke-Checked -Program $cmakeCommand -Arguments @('--build', $bridgeBuild, '--config', 'Release')
     Copy-Item -LiteralPath (Join-Path $bridgeBuild 'Release\steam_bridge.dll') -Destination $releaseDirectory -Force

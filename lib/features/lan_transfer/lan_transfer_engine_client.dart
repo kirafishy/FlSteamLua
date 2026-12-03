@@ -39,6 +39,7 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
       StreamController<LanTransferEngineEvent>.broadcast();
   int _sequence = 0;
   Future<void>? _startFuture;
+  Future<void>? _closeFuture;
   bool _closed = false;
   Future<void> _writes = Future.value();
   String? _lastError;
@@ -85,13 +86,21 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
     if (!await File(executable).exists()) {
       throw StateError('LAN transfer engine is missing: $executable');
     }
+    if (_closed) throw StateError('LAN transfer engine client is closed');
     final process = await Process.start(
       executable,
       ['--data-dir', dataDir],
       workingDirectory: p.dirname(executable),
       mode: ProcessStartMode.normal,
     );
+    if (_closed) {
+      process.kill();
+      await process.exitCode;
+      await process.stdin.close();
+      throw StateError('LAN transfer engine client is closed');
+    }
     _process = process;
+    _writes = Future.value();
     _stdoutSubscription = process.stdout
         .transform(utf8.decoder)
         .transform(const LineSplitter())
@@ -108,10 +117,7 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
         _process = null;
         final error = StateError('LAN transfer engine exited ($code)');
         _lastError = '$error';
-        for (final pending in _pending.values) {
-          if (!pending.isCompleted) pending.completeError(error);
-        }
-        _pending.clear();
+        _failPending(error);
         if (!_events.isClosed) {
           _events.add(
             LanTransferEngineEvent('engine.exit', {
@@ -128,6 +134,7 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
     } catch (_) {
       if (identical(_process, process)) _process = null;
       process.kill();
+      await process.exitCode;
       await process.stdin.close().catchError((_) {});
       rethrow;
     }
@@ -151,9 +158,12 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
       await process.stdin.flush();
     });
     _writes = write.catchError((Object _) {});
-    await write;
     try {
-      return await completer.future.timeout(timeout);
+      final results = await Future.wait<dynamic>([
+        write,
+        completer.future,
+      ], eagerError: true).timeout(timeout);
+      return results.last;
     } finally {
       _pending.remove(id);
     }
@@ -202,10 +212,24 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
     debugPrint('LAN engine stream: $error');
   }
 
+  void _failPending(Object error) {
+    for (final pending in _pending.values) {
+      if (!pending.isCompleted) pending.completeError(error);
+    }
+    _pending.clear();
+  }
+
   @override
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() {
+    if (_closeFuture case final closing?) return closing;
     _closed = true;
+    return _closeFuture = _close();
+  }
+
+  Future<void> _close() async {
+    if (_startFuture != null) {
+      _failPending(StateError('LAN transfer engine client is closed'));
+    }
     await _startFuture?.catchError((Object _) {});
     try {
       if (_process != null) {
@@ -218,16 +242,18 @@ class LanTransferEngineClient implements LanTransferEngineTransport {
     } catch (_) {
       // The process may already be gone.
     }
+    final process = _process;
+    _process = null;
+    _failPending(StateError('LAN transfer engine client is closed'));
+    if (process != null) {
+      process.kill();
+      await process.exitCode;
+      await process.stdin.close().catchError((_) {});
+    }
     await _stdoutSubscription?.cancel();
     await _stderrSubscription?.cancel();
     _stdoutSubscription = null;
     _stderrSubscription = null;
-    final process = _process;
-    _process = null;
-    if (process != null) {
-      process.kill();
-      await process.stdin.close().catchError((_) {});
-    }
     await _events.close();
   }
 }

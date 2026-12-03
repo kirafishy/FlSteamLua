@@ -548,6 +548,7 @@ class SidebarFooterButton extends StatelessWidget {
     required this.progress,
     required this.onTap,
     this.trailing,
+    this.compactBadgeCount,
     this.selected = false,
   });
 
@@ -556,6 +557,7 @@ class SidebarFooterButton extends StatelessWidget {
   final double progress;
   final VoidCallback onTap;
   final Widget? trailing;
+  final int? compactBadgeCount;
   final bool selected;
 
   @override
@@ -568,6 +570,10 @@ class SidebarFooterButton extends StatelessWidget {
     final sideInset = math.min(_maxSideInset, (_compactWidth - _itemSize) / 2);
     final iconInset = (_itemSize - _iconSize) / 2;
     final rowWidth = _expandedWidth - sideInset * 2;
+    final compactIcon =
+        compactBadgeCount != null && compactBadgeCount! > 0 && progress < 0.5
+        ? Badge(label: Text('$compactBadgeCount'), child: icon)
+        : icon;
     return _SidebarButton(
       colors: colors,
       height: itemHeight,
@@ -585,7 +591,7 @@ class SidebarFooterButton extends StatelessWidget {
               SizedBox(width: iconInset),
               IconTheme.merge(
                 data: IconThemeData(size: _iconSize, color: colors.icon),
-                child: icon,
+                child: compactIcon,
               ),
               const SizedBox(width: _labelGap),
               Expanded(

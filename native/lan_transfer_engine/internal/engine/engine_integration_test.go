@@ -3,8 +3,10 @@ package engine
 import (
 	"crypto/sha1"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -40,11 +42,12 @@ func TestLoopbackTransfer(t *testing.T) {
 	defer sender.Close()
 	if _, err := receiver.Execute("configure", mustJSON(t, model.Config{
 		DataDir: filepath.Join(root, "receiver"), SteamPath: steam,
-		LuaRoot: luaRoot, DisplayName: "Receiver", ReceiveEnabled: true,
+		LuaRoot: luaRoot, DisplayName: "Receiver", ReceiveEnabled: false,
 		LibraryRoots: []string{library}, SkipSteamRunningCheck: true,
 	})); err != nil {
 		t.Fatal(err)
 	}
+	port := startIsolatedReceiver(t, receiver)
 	if _, err := sender.Execute("configure", mustJSON(t, model.Config{
 		DataDir: filepath.Join(root, "sender"), SteamPath: steam,
 		LuaRoot: luaRoot, DisplayName: "Sender", ReceiveEnabled: false,
@@ -85,7 +88,7 @@ func TestLoopbackTransfer(t *testing.T) {
 	sender.mu.Lock()
 	sender.plans[transferPlan.ID] = transferPlan
 	sender.peers["receiver"] = model.Peer{
-		ID: "receiver", Alias: "Receiver", Address: "127.0.0.1", Port: 47821,
+		ID: "receiver", Alias: "Receiver", Address: "127.0.0.1", Port: port,
 		Fingerprint: receiver.identity.Fingerprint,
 	}
 	sender.mu.Unlock()
@@ -164,11 +167,12 @@ func TestDeltaUsesExistingInstalledChunks(t *testing.T) {
 	defer sender.Close()
 	if _, err := receiver.Execute("configure", mustJSON(t, model.Config{
 		DataDir: filepath.Join(root, "receiver"), SteamPath: steam,
-		LuaRoot: luaRoot, DisplayName: "Receiver", ReceiveEnabled: true,
+		LuaRoot: luaRoot, DisplayName: "Receiver", ReceiveEnabled: false,
 		LibraryRoots: []string{library}, SkipSteamRunningCheck: true,
 	})); err != nil {
 		t.Fatal(err)
 	}
+	port := startIsolatedReceiver(t, receiver)
 	if _, err := sender.Execute("configure", mustJSON(t, model.Config{
 		DataDir: filepath.Join(root, "sender"), SteamPath: steam,
 		LuaRoot: luaRoot, DisplayName: "Sender", ReceiveEnabled: false,
@@ -194,7 +198,7 @@ func TestDeltaUsesExistingInstalledChunks(t *testing.T) {
 	sender.mu.Lock()
 	sender.plans[transferPlan.ID] = transferPlan
 	sender.peers["receiver"] = model.Peer{
-		ID: "receiver", Alias: "Receiver", Address: "127.0.0.1", Port: 47821,
+		ID: "receiver", Alias: "Receiver", Address: "127.0.0.1", Port: port,
 		Fingerprint: receiver.identity.Fingerprint,
 	}
 	sender.mu.Unlock()
@@ -220,6 +224,21 @@ func TestDeltaUsesExistingInstalledChunks(t *testing.T) {
 	if metrics.NetworkBytes != 0 || metrics.DiskBytes != 0 || metrics.InstalledBytes != 11 || metrics.InstalledFiles != 1 || metrics.TotalFiles != 1 {
 		t.Fatalf("unchanged delta telemetry counted network or disk work: %+v", metrics)
 	}
+}
+
+func startIsolatedReceiver(t *testing.T, instance *Engine) int {
+	t.Helper()
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance.mu.Lock()
+	instance.config.ReceiveEnabled = true
+	server := &transferServer{engine: instance, listener: tls.NewListener(listener, instance.identity.ServerConfig())}
+	instance.server = server
+	instance.mu.Unlock()
+	go server.acceptLoop()
+	return listener.Addr().(*net.TCPAddr).Port
 }
 
 func waitForOffer(t *testing.T, instance *Engine) model.OfferSummary {

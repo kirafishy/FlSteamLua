@@ -1186,6 +1186,14 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
   late final TextEditingController _controller;
   String? _error;
 
+  String _repositorySubtitle(
+    BuildContext context,
+    String repository,
+    String description,
+  ) => repository == kernelDefaultRepository
+      ? '$description · ${context.l10n.defaultRepository}'
+      : description;
+
   @override
   void initState() {
     super.initState();
@@ -1242,7 +1250,13 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
           ui.DecorationListItem(
             leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
             title: const Text(kernelMaintainedRepository),
-            subtitle: Text(context.l10n.repositorySelfMaintained),
+            subtitle: Text(
+              _repositorySubtitle(
+                context,
+                kernelMaintainedRepository,
+                context.l10n.repositorySelfMaintained,
+              ),
+            ),
             onPressed: () => _fillRepository(kernelMaintainedRepository),
             trailing: ui.TonalButton(
               size: ui.TonalButtonSize.compact,
@@ -1253,7 +1267,13 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
           ui.DecorationListItem(
             leading: const ui.GlyphIcon(ui.AppGlyphs.link),
             title: const Text(kernelCommunityRepository),
-            subtitle: Text(context.l10n.repositoryCommunityActive),
+            subtitle: Text(
+              _repositorySubtitle(
+                context,
+                kernelCommunityRepository,
+                context.l10n.repositoryCommunityActive,
+              ),
+            ),
             onPressed: () => _fillRepository(kernelCommunityRepository),
             trailing: ui.TonalButton(
               size: ui.TonalButtonSize.compact,
@@ -1264,7 +1284,13 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
           ui.DecorationListItem(
             leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
             title: const Text(kernelArchivedOfficialRepository),
-            subtitle: Text(context.l10n.repositoryOfficialArchived),
+            subtitle: Text(
+              _repositorySubtitle(
+                context,
+                kernelArchivedOfficialRepository,
+                context.l10n.repositoryOfficialArchived,
+              ),
+            ),
             onPressed: () => _fillRepository(kernelArchivedOfficialRepository),
             trailing: ui.TonalButton(
               size: ui.TonalButtonSize.compact,

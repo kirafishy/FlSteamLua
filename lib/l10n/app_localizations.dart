@@ -8648,7 +8648,7 @@ abstract class AppLocalizations {
   /// No description provided for @repositorySelfMaintained.
   ///
   /// In en, this message translates to:
-  /// **'FlSteamLua maintained · Gitee · Default'**
+  /// **'FlSteamLua maintained · Gitee'**
   String get repositorySelfMaintained;
 
   /// No description provided for @repositoryCommunityActive.
@@ -9856,7 +9856,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanRememberDevice.
   ///
   /// In en, this message translates to:
-  /// **'Trust this device and receive automatically'**
+  /// **'Trust this device'**
   String get lanRememberDevice;
 
   /// No description provided for @lanAcceptAndRemember.
@@ -9940,7 +9940,7 @@ abstract class AppLocalizations {
   /// No description provided for @lanInstallProgress.
   ///
   /// In en, this message translates to:
-  /// **'Installing files'**
+  /// **'Writing files'**
   String get lanInstallProgress;
 
   /// No description provided for @lanNetworkTransferred.
@@ -10741,11 +10741,11 @@ abstract class AppLocalizations {
   /// **'Copies local cache files only; unlocked achievements are not transferred.'**
   String get copyAchievementsHint;
 
-  /// No description provided for @lanAutomaticReceiveHint.
+  /// No description provided for @lanRememberDeviceHint.
   ///
   /// In en, this message translates to:
-  /// **'Future transfers will be accepted into: {path}. Use the device menu to forget this device.'**
-  String lanAutomaticReceiveHint(String path);
+  /// **'Remember this device. Confirm the installation location before each transfer.'**
+  String get lanRememberDeviceHint;
 
   /// No description provided for @noInstalledGamesToTransfer.
   ///
@@ -13733,6 +13733,42 @@ abstract class AppLocalizations {
   /// **'Logs copied'**
   String get logsCopied;
 
+  /// No description provided for @logsExportShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Export or share logs'**
+  String get logsExportShare;
+
+  /// No description provided for @logsExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export logs'**
+  String get logsExport;
+
+  /// No description provided for @logsShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share logs'**
+  String get logsShare;
+
+  /// No description provided for @logsExported.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs exported'**
+  String get logsExported;
+
+  /// No description provided for @logsShared.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs shared'**
+  String get logsShared;
+
+  /// No description provided for @logsShareText.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua logs'**
+  String get logsShareText;
+
   /// No description provided for @logsDetail.
   ///
   /// In en, this message translates to:
@@ -13804,6 +13840,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear view'**
   String get logsClearView;
+
+  /// No description provided for @logsCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture application logs'**
+  String get logsCapture;
 
   /// No description provided for @logsSearch.
   ///

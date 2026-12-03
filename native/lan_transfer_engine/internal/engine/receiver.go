@@ -8,12 +8,12 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"flsteamlua/lan_transfer_engine/internal/model"
 	"flsteamlua/lan_transfer_engine/internal/plan"
@@ -36,6 +36,7 @@ type incomingTransfer struct {
 	targetPaths   map[string]string
 	fileMap       map[string]model.PlanFile
 	chunkRefs     map[uint32][]incomingChunkRef
+	filePending   map[string]int
 	present       []byte
 	presentCount  int
 	lastStateSave time.Time
@@ -325,6 +326,24 @@ func (r *incomingTransfer) buildPresent(ctx context.Context) (int, error) {
 	if free, err := freeDiskBytes(r.targetLibrary); err == nil && free < uint64(required+128*1024*1024) {
 		return 0, fmt.Errorf("not enough free space in the selected Steam library")
 	}
+	r.filePending = make(map[string]int, len(r.plan.Files))
+	readyFiles := 0
+	for _, file := range r.plan.Files {
+		remaining := 0
+		for _, ref := range file.Chunks {
+			if !r.has(int(ref.ChunkIndex)) {
+				remaining++
+			}
+		}
+		r.filePending[file.ID] = remaining
+		if remaining == 0 {
+			readyFiles++
+		}
+	}
+	r.engine.updateSession(r.session, func(data *model.Session) {
+		data.InstalledBytes = r.bytesForPresent()
+		data.InstalledFiles = readyFiles
+	})
 	return r.presentCount, nil
 }
 
@@ -488,8 +507,18 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 				r.lastStateSave = time.Now()
 			}
 			if first {
+				readyFiles := 0
+				for _, ref := range r.chunkRefs[index] {
+					r.filePending[ref.FileID]--
+					if r.filePending[ref.FileID] == 0 {
+						readyFiles++
+					}
+				}
+				writtenBytes := r.logicalBytesForChunk(int(index))
 				r.engine.updateSession(r.session, func(data *model.Session) {
-					data.TransferredBytes += r.logicalBytesForChunk(int(index))
+					data.TransferredBytes += writtenBytes
+					data.InstalledBytes += writtenBytes
+					data.InstalledFiles += readyFiles
 					data.CompletedChunks = r.presentCount
 					data.Status = "transferring"
 				})
@@ -514,15 +543,21 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 				})})
 				continue
 			}
-			if !r.engine.currentConfig().SkipSteamRunningCheck && steamRunning() {
-				r.engine.updateSession(r.session, func(data *model.Session) {
-					data.Status = "waitingForSteamExit"
-					data.Message = ""
-				})
-				_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
-					Status: "waitingForSteamExit",
-				})})
-				continue
+			if !r.engine.currentConfig().SkipSteamRunningCheck {
+				running, err := steamRunning()
+				if err != nil {
+					return err
+				}
+				if running {
+					r.engine.updateSession(r.session, func(data *model.Session) {
+						data.Status = "waitingForSteamExit"
+						data.Message = ""
+					})
+					_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
+						Status: "waitingForSteamExit",
+					})})
+					continue
+				}
 			}
 			r.engine.updateSession(r.session, func(data *model.Session) {
 				data.Status = "verifying"
@@ -815,13 +850,6 @@ func (r *incomingTransfer) recordDiskBytes(bytes int64) {
 	})
 }
 
-func (r *incomingTransfer) recordInstalledFile(file model.PlanFile) {
-	r.engine.updateSession(r.session, func(data *model.Session) {
-		data.InstalledBytes += file.Size
-		data.InstalledFiles++
-	})
-}
-
 func (r *incomingTransfer) saveState() error {
 	idPath := filepath.Join(r.stagingRoot, "state.id")
 	bitsPath := filepath.Join(r.stagingRoot, "state.bits")
@@ -891,18 +919,6 @@ func (r *incomingTransfer) install(ctx context.Context) error {
 		if err := os.Rename(r.gameRoot, commonTarget); err != nil {
 			return err
 		}
-		var installedBytes int64
-		installedFiles := 0
-		for _, file := range r.plan.Files {
-			if file.Category != "depotManifest" {
-				installedBytes += file.Size
-				installedFiles++
-			}
-		}
-		r.engine.updateSession(r.session, func(data *model.Session) {
-			data.InstalledBytes += installedBytes
-			data.InstalledFiles += installedFiles
-		})
 	} else if err != nil {
 		return err
 	} else {
@@ -951,6 +967,10 @@ func (r *incomingTransfer) install(ctx context.Context) error {
 		return err
 	}
 	r.committed = true
+	r.engine.updateSession(r.session, func(data *model.Session) {
+		data.InstalledBytes = selectedBytes(r.plan)
+		data.InstalledFiles = len(r.plan.Files)
+	})
 	if err := ensureContainedPath(r.targetLibrary, r.stagingRoot); err != nil {
 		return err
 	}
@@ -1015,7 +1035,6 @@ func (r *incomingTransfer) installFile(ctx context.Context, file model.PlanFile)
 	}
 	if _, err := os.Stat(staged); os.IsNotExist(err) {
 		if _, targetErr := os.Stat(target); targetErr == nil {
-			r.recordInstalledFile(file)
 			return nil
 		}
 		return fmt.Errorf("staged file is missing: %s", file.RelativePath)
@@ -1036,7 +1055,6 @@ func (r *incomingTransfer) installFile(ctx context.Context, file model.PlanFile)
 		r.recordDiskBytes(file.Size)
 		_ = os.Remove(staged)
 	}
-	r.recordInstalledFile(file)
 	return nil
 }
 
@@ -1108,9 +1126,23 @@ func sanitizedManifest(value *model.Plan, targetGame string) string {
 	return plan.StringifyVDF(plan.VDF{"appstate": map[string]any(state)})
 }
 
-func steamRunning() bool {
-	output, err := exec.Command("tasklist.exe", "/FI", "IMAGENAME eq steam.exe", "/FO", "CSV", "/NH").Output()
-	return err == nil && strings.Contains(strings.ToLower(string(output)), "steam.exe")
+func steamRunning() (bool, error) {
+	snapshot, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return false, err
+	}
+	defer syscall.CloseHandle(snapshot)
+	var entry syscall.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err = syscall.Process32First(snapshot, &entry); err == nil; err = syscall.Process32Next(snapshot, &entry) {
+		if strings.EqualFold(syscall.UTF16ToString(entry.ExeFile[:]), "steam.exe") {
+			return true, nil
+		}
+	}
+	if err != syscall.ERROR_NO_MORE_FILES {
+		return false, err
+	}
+	return false, nil
 }
 
 func copyFile(source, target string) error {

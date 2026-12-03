@@ -3,6 +3,46 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.28] - 2026-12-04
+
+### 中文
+
+#### 新增
+
+- 日志页新增应用日志捕获开关，并支持导出、分享当前筛选的日志。
+- 侧栏新增应用、内核和云存档插件的可用更新入口；侧栏收起时仍显示更新和任务数量。
+
+#### 改进
+
+- 优化局域网传输的数据读写，下载期间校验并写入文件，分别显示网络传输与文件写入进度；发布游戏文件前等待接收端 Steam 退出。
+- 局域网接收每次均可确认目标游戏库，信任设备后也保留安装位置确认。
+- 补丁管理统一列出各游戏的已安装补丁，安装、配置或卸载后自动刷新列表。
+- 内核来源快捷项的默认标识与实际默认仓库保持一致。
+
+#### 修复
+
+- 修复退出应用或传输引擎停止后接收任务残留、等待 Steam 退出时无法取消的问题，并同步仪表盘与任务面板的取消操作。
+- 修复引擎关闭时未完成请求无法及时结束，以及 Windows 游戏库路径大小写差异导致重复列表的问题。
+
+### English
+
+#### Added
+
+- Added an application log capture toggle and options to export or share the currently filtered logs.
+- Added a sidebar entry for application, kernel and cloud plugin updates, with update and task counts visible when the sidebar is collapsed.
+
+#### Improved
+
+- Improved LAN transfer reads and writes. Downloads verify and write files as data arrives, show separate network and file-writing progress, and wait for Steam on the receiving device to exit before publishing game files.
+- Every LAN receive operation now confirms the destination library, including transfers from trusted devices.
+- Patch Manager lists installed patches across games and refreshes after installation, configuration or removal.
+- The default marker on kernel repository shortcuts now matches the actual default repository.
+
+#### Fixed
+
+- Fixed receive tasks remaining active after application or engine shutdown, cancellation while waiting for Steam to exit, and cancellation from the dashboard and task panel.
+- Fixed outstanding requests not settling promptly when the engine closes and duplicate Windows library entries caused by differences in path casing.
+
 ## [0.1.27] - 2026-12-04
 
 ### 中文

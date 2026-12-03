@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_engine_client.dart';
@@ -5,6 +6,46 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('closing the engine releases an outstanding native request', () async {
+    final executable = p.join(
+      Directory.current.path,
+      'build/windows/x64/runner/Release/lan_transfer_engine.exe',
+    );
+    final directory = await Directory.systemTemp.createTemp('fl-engine-close-');
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final connected = Completer<Socket>();
+    final listener = server.listen(connected.complete);
+    final client = LanTransferEngineClient(executablePathOverride: executable);
+    Socket? socket;
+    try {
+      await client.start(directory.path);
+      await client.request('configure', {
+        'dataDir': directory.path,
+        'displayName': 'Close fixture',
+        'receiveEnabled': false,
+      });
+      final pending = expectLater(
+        client.request('peer.probe', {
+          'address': '127.0.0.1',
+          'port': server.port,
+        }, timeout: const Duration(seconds: 6)),
+        throwsStateError,
+      );
+      socket = await connected.future.timeout(const Duration(seconds: 2));
+      final closing = client.close();
+      expect(identical(closing, client.close()), isTrue);
+      await closing.timeout(const Duration(seconds: 4));
+      expect(client.isRunning, isFalse);
+      await pending.timeout(const Duration(seconds: 1));
+    } finally {
+      socket?.destroy();
+      await listener.cancel();
+      await server.close();
+      await client.close();
+      await directory.delete(recursive: true);
+    }
+  });
+
   test('native engine process completes JSON-RPC handshake', () async {
     final executable = p.join(
       Directory.current.path,

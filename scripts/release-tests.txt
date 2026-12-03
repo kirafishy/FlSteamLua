@@ -19,6 +19,9 @@ test/patching/patching_test.dart
 test/tools/online/online_services_test.dart
 test/ui/toolbar_search_test.dart
 test/kernel/family_share_test.dart
+test/kernel/kernel_settings_page_test.dart
+test/logs/app_log_service_test.dart
+test/logs/logs_page_test.dart
 test/desktop/update_service_test.dart
 test/desktop/folder_launcher_test.dart
 
@@ -69,6 +72,8 @@ test/platform/store_extension_installer_test.dart
 test/platform/store_integration_test.dart
 test/lan_transfer/engine_client_test.dart
 test/lan_transfer/lan_transfer_service_test.dart
+test/lan_transfer/lan_transfer_widgets_test.dart
+test/lan_transfer/lan_transfer_receive_sheet_test.dart
 test/lan_transfer/lan_transfer_send_sheet_test.dart
 test/library/library_service_test.dart
 test/library/lua_directories_test.dart

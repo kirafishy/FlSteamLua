@@ -181,10 +181,31 @@ class LanTransferService extends ChangeNotifier {
   }
 
   Future<void> cancel(String sessionId) async {
-    final result = await _engine.request('session.cancel', {
-      'sessionId': sessionId,
-    });
-    _upsertSession(transferSessionFromEngine(_map(result)));
+    if (_engine.isRunning) {
+      try {
+        final result = await _engine.request('session.cancel', {
+          'sessionId': sessionId,
+        });
+        _upsertSession(transferSessionFromEngine(_map(result)));
+        return;
+      } catch (_) {
+        if (_engine.isRunning) rethrow;
+      }
+    }
+    final session = _sessions
+        .where((value) => value.id == sessionId)
+        .firstOrNull;
+    if (session != null) {
+      session
+        ..status = TransferSessionStatus.cancelled
+        ..speed = 0
+        ..diskSpeed = 0
+        ..error = null
+        ..message = '';
+      _syncTask(session);
+    }
+    _offers.removeWhere((offer) => offer.sessionId == sessionId);
+    _emit();
   }
 
   Future<LanPeer> addManualPeer(
@@ -270,15 +291,27 @@ class LanTransferService extends ChangeNotifier {
         // Keep the primary Steam library available.
       }
     }
+    final seen = <String>{};
     return roots
-        .where((root) => Directory(p.join(root, 'steamapps')).existsSync())
-        .toSet()
+        .where(
+          (root) =>
+              seen.add(root.toLowerCase()) &&
+              Directory(p.join(root, 'steamapps')).existsSync(),
+        )
         .toList(growable: false);
   }
 
   Future<void> shutdown() async {
     _shuttingDown = true;
-    await _engine.close();
+    try {
+      await _engine.close();
+    } finally {
+      _endActiveSessions(TransferSessionStatus.cancelled);
+      _offers.clear();
+      _discovering = false;
+      _initialized = false;
+      _emit();
+    }
   }
 
   Future<void> refreshDirectories() async {
@@ -299,7 +332,7 @@ class LanTransferService extends ChangeNotifier {
           Platform.environment['USERNAME'] ?? 'FlSteamLua',
         ),
         'receiveEnabled': settings.lanTransferEnabled,
-        'autoAcceptTrusted': true,
+        'autoAcceptTrusted': false,
         'libraryRoots': await libraryTargets(),
       }, timeout: const Duration(seconds: 30)),
     );
@@ -334,15 +367,15 @@ class LanTransferService extends ChangeNotifier {
         _failActiveTasks(_networkError!);
       case 'engine.exit':
         _networkError = '${event.data['message'] ?? 'LAN engine exited'}';
-        _failActiveTasks(_networkError!);
-        for (final session in _sessions) {
-          if (session.status != TransferSessionStatus.completed &&
-              session.status != TransferSessionStatus.cancelled) {
-            session
-              ..status = TransferSessionStatus.failed
-              ..error = _networkError;
-          }
-        }
+        _initialized = false;
+        _discovering = false;
+        _offers.clear();
+        _endActiveSessions(
+          _shuttingDown
+              ? TransferSessionStatus.cancelled
+              : TransferSessionStatus.failed,
+          error: _shuttingDown ? null : _networkError,
+        );
         if (!_disposed && !_shuttingDown) {
           unawaited(_restartEngine());
         }
@@ -432,14 +465,23 @@ class LanTransferService extends ChangeNotifier {
     _sessionTasks.clear();
   }
 
+  void _endActiveSessions(TransferSessionStatus status, {Object? error}) {
+    for (final session in activeSessions) {
+      session
+        ..status = status
+        ..speed = 0
+        ..diskSpeed = 0
+        ..error = error
+        ..message = '';
+      _syncTask(session);
+    }
+  }
+
   Future<void> _restartEngine() async {
     await Future<void>.delayed(const Duration(seconds: 1));
     if (_disposed || _shuttingDown) return;
     try {
-      await _engine.start(paths.file(p.join('data', 'lan_transfer_engine')));
-      await _configure();
-      await _syncSessions();
-      if (_receiveEnabled) await ensureStarted();
+      await initialize();
       _networkError = null;
     } catch (error) {
       _networkError = '$error';

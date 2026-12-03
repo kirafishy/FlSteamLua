@@ -1,14 +1,20 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
+import '../../core/settings_store.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import 'log_entry.dart';
 import 'log_service.dart';
 
 class LogsPage extends StatefulWidget {
-  const LogsPage({super.key, required this.service});
+  const LogsPage({super.key, required this.service, this.settings});
   final LogService service;
+  final SettingsStore? settings;
 
   @override
   State<LogsPage> createState() => _LogsPageState();
@@ -33,15 +39,21 @@ class _LogsPageState extends State<LogsPage> {
     super.initState();
     _snapshot = widget.service.entries;
     widget.service.addListener(_changed);
+    widget.settings?.addListener(_settingsChanged);
     widget.service.start();
   }
 
   @override
   void dispose() {
     widget.service.removeListener(_changed);
+    widget.settings?.removeListener(_settingsChanged);
     widget.service.stop();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _settingsChanged() {
+    if (mounted) setState(() {});
   }
 
   void _changed() {
@@ -134,6 +146,76 @@ class _LogsPageState extends State<LogsPage> {
       if (mounted) ui.showAppError(context, error);
     }
   }
+
+  String _logText(Iterable<LogEntry> entries) =>
+      entries.map((entry) => entry.text).join('\n');
+
+  Future<String> _writeTemporaryLog(List<LogEntry> entries) async {
+    final file = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}'
+      'fl_steam_lua_logs_${DateTime.now().microsecondsSinceEpoch}.log',
+    );
+    await file.writeAsString(_logText(entries), flush: true);
+    return file.path;
+  }
+
+  Future<void> _export(List<LogEntry> entries) async {
+    final texts = context.l10n;
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: texts.logsExport,
+      fileName: 'fl_steam_lua_logs.log',
+      type: FileType.custom,
+      allowedExtensions: ['log', 'txt'],
+    );
+    if (path == null) return;
+    try {
+      await File(path).writeAsString(_logText(entries), flush: true);
+      if (mounted) ui.showAppSuccess(context, texts.logsExported);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
+
+  Future<void> _share(List<LogEntry> entries) async {
+    final texts = context.l10n;
+    try {
+      final path = await _writeTemporaryLog(entries);
+      final result = await SharePlus.instance.share(
+        ShareParams(
+          title: texts.logsTitle,
+          text: texts.logsShareText,
+          files: [XFile(path)],
+        ),
+      );
+      if (!mounted) return;
+      if (result.status == ShareResultStatus.success) {
+        ui.showAppSuccess(context, texts.logsShared);
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
+  }
+
+  Widget _exportMenu(List<LogEntry> entries) => ui.CommonPopupBox(
+    targetBuilder: (open) => ui.DashboardIconButton(
+      key: const ValueKey('logs-export-share'),
+      glyph: ui.AppGlyphs.export,
+      tooltip: context.l10n.logsExportShare,
+      onPressed: entries.isEmpty ? null : open,
+    ),
+    popupBuilder: (_) => ui.CommonPopupMenu(
+      items: [
+        ui.CommonPopupMenuItem(
+          label: context.l10n.logsExport,
+          onPressed: () => _export(entries),
+        ),
+        ui.CommonPopupMenuItem(
+          label: context.l10n.logsShare,
+          onPressed: () => _share(entries),
+        ),
+      ],
+    ),
+  );
 
   void _detail(LogEntry entry) => ui.showModalSideSheet<void>(
     context: context,
@@ -355,6 +437,19 @@ class _LogsPageState extends State<LogsPage> {
           ),
           searchHint: context.l10n.logsSearch,
           actions: [
+            if (widget.settings case final settings?)
+              ui.DashboardIconButton(
+                glyph: settings.appLogCaptureEnabled
+                    ? ui.AppGlyphs.logs
+                    : ui.AppGlyphs.warning,
+                tooltip: context.l10n.logsCapture,
+                selected: settings.appLogCaptureEnabled,
+                onPressed: () async {
+                  final enabled = !settings.appLogCaptureEnabled;
+                  await settings.set('appLogCaptureEnabled', enabled);
+                  widget.service.application.setCaptureEnabled(enabled);
+                },
+              ),
             ui.DashboardIconButton(
               glyph: ui.AppGlyphs.arrowDown,
               tooltip: _following
@@ -368,8 +463,9 @@ class _LogsPageState extends State<LogsPage> {
               tooltip: context.l10n.logsCopyVisible,
               onPressed: entries.isEmpty
                   ? null
-                  : () => _copy(entries.map((entry) => entry.text).join('\n')),
+                  : () => _copy(_logText(entries)),
             ),
+            _exportMenu(entries),
             ui.DashboardIconButton(
               glyph: ui.AppGlyphs.broom,
               tooltip: context.l10n.logsClearView,

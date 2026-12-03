@@ -46,6 +46,7 @@ class SettingsStore extends ChangeNotifier {
   bool get rememberLastTab => get<bool>('rememberLastTab', false);
   String get lastTab => get<String>('lastTab', '');
   bool get minimizeToTray => get<bool>('minimizeToTray', true);
+  bool get appLogCaptureEnabled => get<bool>('appLogCaptureEnabled', true);
   bool get autoCheckKernelUpdate => get<bool>('autoCheckKernelUpdate', true);
   bool get lanTransferEnabled => get<bool>('lanTransferEnabled', false);
   RepositoryHost get appUpdateSource =>

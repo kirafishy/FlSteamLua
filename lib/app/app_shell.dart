@@ -198,11 +198,10 @@ class _AppShellState extends State<AppShell> {
 
   void _lanTransferChanged() {
     if (!mounted) return;
-    final pending = services.lanTransfer.offers
-        .where(
-          (offer) =>
-              !offer.trusted && !_promptedLanOffers.contains(offer.bundleId),
-        )
+    final offers = services.lanTransfer.offers;
+    _promptedLanOffers.retainAll(offers.map((offer) => offer.bundleId));
+    final pending = offers
+        .where((offer) => !_promptedLanOffers.contains(offer.bundleId))
         .firstOrNull;
     if (pending == null) return;
     _promptedLanOffers.add(pending.bundleId);
@@ -857,6 +856,7 @@ class _AppShellState extends State<AppShell> {
       glyph: ui.AppGlyphs.cloudDownload,
       label: context.l10n.tasks,
       progress: progress,
+      compactBadgeCount: count == 0 ? null : count,
       trailing: count == 0
           ? null
           : Badge(
@@ -866,6 +866,58 @@ class _AppShellState extends State<AppShell> {
       onTap: _showTasks,
     );
   }
+
+  Widget _updateFooter(double progress) => ListenableBuilder(
+    listenable: Listenable.merge([services.preferences, services.kernel]),
+    builder: (context, _) {
+      final release = services.preferences.updateRelease;
+      final kernel = services.kernel.updateInfo;
+      final cloud = services.preferences.cloudPluginUpdateRelease;
+      final hasKernelUpdate = kernel?.hasUpdate == true;
+      final count =
+          (release == null ? 0 : 1) +
+          (hasKernelUpdate ? 1 : 0) +
+          (cloud == null ? 0 : 1);
+      if (count == 0) return const SizedBox.shrink();
+      return ui.CommonPopupBox(
+        popupBuilder: (_) => ui.CommonPopupMenu(
+          items: [
+            if (release != null)
+              ui.CommonPopupMenuItem(
+                label: context.l10n.applicationUpdateAvailable(release.version),
+                glyph: ui.AppGlyphs.export,
+                onPressed: () => unawaited(_showApplicationUpdate(release)),
+              ),
+            if (hasKernelUpdate)
+              ui.CommonPopupMenuItem(
+                label: context.l10n.kernelUpdateNotification(
+                  kernel!.package.version,
+                ),
+                glyph: ui.AppGlyphs.memory,
+                onPressed: () => unawaited(_showKernelUpdate()),
+              ),
+            if (cloud != null)
+              ui.CommonPopupMenuItem(
+                label: context.l10n.cloudPluginUpdateNotification(cloud.tag),
+                glyph: ui.AppGlyphs.cloudSync,
+                onPressed: () => unawaited(_showCloudPluginUpdate(cloud)),
+              ),
+          ],
+        ),
+        targetBuilder: (open) => ui.SidebarFooterButton(
+          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 20),
+          label: context.l10n.availableUpdates,
+          progress: progress,
+          compactBadgeCount: count,
+          trailing: Badge(
+            label: Text('$count'),
+            child: const SizedBox.square(dimension: 20),
+          ),
+          onTap: open,
+        ),
+      );
+    },
+  );
 
   Widget Function(double) _accountFooterBuilder() {
     final current = services.library.accounts
@@ -1104,6 +1156,7 @@ class _AppShellState extends State<AppShell> {
         onTap: _openTools,
       ),
       _taskFooter(progress),
+      _updateFooter(progress),
       _FooterButton(
         icon: Icons.settings_outlined,
         glyph: ui.AppGlyphs.settings,
@@ -1203,6 +1256,7 @@ class _FooterButton extends StatelessWidget {
     required this.onTap,
     this.glyph,
     this.trailing,
+    this.compactBadgeCount,
     this.selected = false,
   });
 
@@ -1212,6 +1266,7 @@ class _FooterButton extends StatelessWidget {
   final double progress;
   final VoidCallback onTap;
   final Widget? trailing;
+  final int? compactBadgeCount;
   final bool selected;
 
   Widget get _icon =>
@@ -1224,6 +1279,7 @@ class _FooterButton extends StatelessWidget {
     progress: progress,
     onTap: onTap,
     trailing: trailing,
+    compactBadgeCount: compactBadgeCount,
     selected: selected,
   );
 }

@@ -237,6 +237,7 @@ class AppServices extends ChangeNotifier {
 
   void _settingsChanged() {
     paths.configureStorageLocations(settings.storageLocations);
+    applicationLog.setCaptureEnabled(settings.appLogCaptureEnabled);
     store.language = steamLanguageFor(settings.language);
     final region = settings
         .get<String>('storeCountryCode', 'CN')
@@ -267,6 +268,7 @@ class AppServices extends ChangeNotifier {
     }
     paths.configureStorageLocations(settings.storageLocations);
     await paths.initialize();
+    applicationLog.setCaptureEnabled(settings.appLogCaptureEnabled);
     await applicationLog.initialize();
     try {
       await kernel.syncManifestConfiguration();
@@ -355,6 +357,7 @@ class AppServices extends ChangeNotifier {
     _trainerLifecycle.detach();
     settings.removeListener(_settingsChanged);
     patches.dispose();
+    patching.dispose();
     emulator.close();
     tools.dispose();
     lanTransfer.dispose();

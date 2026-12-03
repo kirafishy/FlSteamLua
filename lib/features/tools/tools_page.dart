@@ -390,7 +390,8 @@ class _ToolsPageState extends State<ToolsPage> {
             glyph: ui.AppGlyphs.logs,
             title: context.l10n.logsTitle,
             subtitle: context.l10n.logsDescription,
-            onPressed: () => _push(LogsPage(service: logs)),
+            onPressed: () =>
+                _push(LogsPage(service: logs, settings: widget.settings)),
           ),
         _ToolEntry(
           glyph: ui.AppGlyphs.logs,

@@ -121,7 +121,6 @@ class _Services extends AppServices {
   LibraryService get library => fixtureLibrary;
   @override
   CloudService get cloud => fixtureCloud;
-
   @override
   void dispose() {
     final fixtureSettings = fixtureLibrary.settings;

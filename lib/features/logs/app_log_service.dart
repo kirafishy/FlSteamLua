@@ -75,11 +75,12 @@ String sanitizeLogMessage(String message) {
 }
 
 class AppLogService extends ChangeNotifier {
-  AppLogService({required this.paths});
+  AppLogService({required this.paths, this.captureEnabled = true});
 
   static const maxEntries = 2000;
   static const maxFileBytes = 4 * 1024 * 1024;
   final AppPaths paths;
+  bool captureEnabled;
   final List<LogEntry> _entries = [];
   final List<LogEntry> _pendingEntries = [];
   final Map<String, _SeenTask> _seenTasks = {};
@@ -102,6 +103,16 @@ class AppLogService extends ChangeNotifier {
   Object? get persistenceError => _persistenceError;
   int get snapshotRevision => _snapshotRevision;
 
+  void setCaptureEnabled(bool enabled) {
+    if (captureEnabled == enabled) return;
+    captureEnabled = enabled;
+    if (!enabled) {
+      _writeGeneration++;
+      _pendingEntries.clear();
+    }
+    notifyListeners();
+  }
+
   void record(
     LogLevel level,
     String module,
@@ -118,7 +129,7 @@ class AppLogService extends ChangeNotifier {
     StackTrace? stack,
     DateTime? time,
   }) {
-    if (_closed || _disposed) return;
+    if (_closed || _disposed || !captureEnabled) return;
     final timestamp = (time ?? DateTime.now()).toUtc().toIso8601String();
     var text = sanitizeLogMessage('$message${stack == null ? '' : '\n$stack'}');
     // Keep a single accidental payload from exceeding the rotating file limit.

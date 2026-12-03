@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -141,6 +143,7 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 	if err != nil {
 		return err
 	}
+	resumeTarget := s.engine.resumableTarget(session)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	session.mu.Lock()
@@ -173,8 +176,21 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 	s.engine.mu.Unlock()
 	_ = s.engine.persistSession(session)
 	s.engine.emitSession(session)
-	s.engine.Emit("offer.received", summary)
-	if s.engine.currentConfig().AutoAcceptTrusted && trusted.Fingerprint != "" && trusted.AutoAccept && trusted.DefaultLibraryRoot != "" {
+	automatic := false
+	if resumeTarget == "" {
+		s.engine.Emit("offer.received", summary)
+	}
+	if resumeTarget != "" {
+		automatic = true
+		select {
+		case pending.decision <- acceptDecision{
+			accepted: true, target: resumeTarget,
+			luaRoot: s.engine.currentConfig().LuaRoot,
+		}:
+		default:
+		}
+	} else if s.engine.currentConfig().AutoAcceptTrusted && trusted.Fingerprint != "" && trusted.AutoAccept && trusted.DefaultLibraryRoot != "" {
+		automatic = true
 		select {
 		case pending.decision <- acceptDecision{
 			accepted: true, target: trusted.DefaultLibraryRoot,
@@ -183,31 +199,41 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 		default:
 		}
 	}
-	firstRead := peer.prefetchFrame()
 	var decision acceptDecision
-	select {
-	case decision = <-pending.decision:
-	case <-firstRead.done:
-		if firstRead.err != nil {
-			return firstRead.err
+	if automatic {
+		select {
+		case decision = <-pending.decision:
+		case <-ctx.Done():
+			decision = acceptDecision{accepted: false, message: "cancelled"}
+		case <-time.After(5 * time.Minute):
+			decision = acceptDecision{accepted: false, message: "offer timed out"}
 		}
-		if firstRead.frame.Type != protocol.FrameCancel {
-			return fmt.Errorf("unexpected frame while awaiting transfer approval")
+	} else {
+		firstRead := peer.prefetchFrame()
+		select {
+		case decision = <-pending.decision:
+		case <-firstRead.done:
+			if firstRead.err != nil {
+				return firstRead.err
+			}
+			if firstRead.frame.Type != protocol.FrameCancel {
+				return fmt.Errorf("unexpected frame while awaiting transfer approval")
+			}
+			message := protocol.DecodeError(firstRead.frame.Payload)
+			status := "cancelled"
+			if strings.EqualFold(message, "paused") {
+				status = "paused"
+			}
+			s.engine.updateSession(session, func(value *model.Session) {
+				value.Status = status
+				value.Message = message
+			})
+			return nil
+		case <-ctx.Done():
+			decision = acceptDecision{accepted: false, message: "cancelled"}
+		case <-time.After(5 * time.Minute):
+			decision = acceptDecision{accepted: false, message: "offer timed out"}
 		}
-		message := protocol.DecodeError(firstRead.frame.Payload)
-		status := "cancelled"
-		if strings.EqualFold(message, "paused") {
-			status = "paused"
-		}
-		s.engine.updateSession(session, func(value *model.Session) {
-			value.Status = status
-			value.Message = message
-		})
-		return nil
-	case <-ctx.Done():
-		decision = acceptDecision{accepted: false, message: "cancelled"}
-	case <-time.After(5 * time.Minute):
-		decision = acceptDecision{accepted: false, message: "offer timed out"}
 	}
 	s.engine.mu.Lock()
 	delete(s.engine.pending, summary.SessionID)
@@ -264,21 +290,79 @@ func (e *Engine) addIncomingSession(offer model.OfferSummary) (*sessionRuntime, 
 		CanPause: false, CreatedAt: time.Now().Unix(),
 	}}
 	runtime.lastAt = time.Now()
-	e.mu.Lock()
-	for _, existing := range e.sessions {
-		existing.mu.Lock()
-		busy := existing.done != nil || existing.data.Status == "waitingForApproval"
-		collision := existing.data.ID == runtime.data.ID ||
-			(existing.data.Direction == "receive" && existing.data.AppID == runtime.data.AppID)
-		existing.mu.Unlock()
-		if busy && collision {
-			e.mu.Unlock()
-			return nil, fmt.Errorf("a transfer for this game is already active")
+	for {
+		e.mu.Lock()
+		if existing := e.sessions[offer.SessionID]; existing != nil {
+			existing.mu.Lock()
+			resumable := existing.data.Direction == "receive" &&
+				existing.data.BundleID == offer.BundleID &&
+				existing.data.PeerFingerprint == offer.Peer.Fingerprint &&
+				existing.data.TargetLibrary != "" &&
+				(existing.data.Status == "failed" || existing.data.Status == "paused")
+			if resumable && existing.done != nil {
+				done := existing.done
+				existing.mu.Unlock()
+				e.mu.Unlock()
+				<-done
+				continue
+			}
+			if resumable {
+				existing.data.AppID = offer.AppID
+				existing.data.GameName = offer.GameName
+				existing.data.CoverURL = offer.CoverURL
+				existing.data.PeerID = offer.Peer.ID
+				existing.data.PeerAlias = offer.Peer.Alias
+				existing.data.PeerAddress = address
+				existing.data.PeerFingerprint = offer.Peer.Fingerprint
+				existing.data.TotalBytes = offer.SelectedBytes
+				existing.data.TotalChunks = offer.ChunkCount
+				existing.data.Status = "waitingForApproval"
+				existing.data.Error = ""
+				existing.data.Message = ""
+				existing.sendProgress = false
+				existing.lastAt = time.Now()
+			}
+			existing.mu.Unlock()
+			if resumable {
+				e.mu.Unlock()
+				return existing, nil
+			}
 		}
+		for _, existing := range e.sessions {
+			existing.mu.Lock()
+			busy := existing.done != nil || existing.data.Status == "waitingForApproval"
+			collision := existing.data.ID == runtime.data.ID ||
+				(existing.data.Direction == "receive" && existing.data.AppID == runtime.data.AppID)
+			existing.mu.Unlock()
+			if busy && collision {
+				e.mu.Unlock()
+				return nil, fmt.Errorf("a transfer for this game is already active")
+			}
+		}
+		e.sessions[runtime.data.ID] = runtime
+		e.mu.Unlock()
+		return runtime, nil
 	}
-	e.sessions[runtime.data.ID] = runtime
-	e.mu.Unlock()
-	return runtime, nil
+}
+
+// resumableTarget returns the saved library only when the previous receive
+// session still points at a valid Steam library. New offers and stale paths
+// continue through the normal confirmation sheet.
+func (e *Engine) resumableTarget(runtime *sessionRuntime) string {
+	if runtime == nil {
+		return ""
+	}
+	runtime.mu.Lock()
+	target := filepath.Clean(runtime.data.TargetLibrary)
+	runtime.mu.Unlock()
+	if target == "." || !filepath.IsAbs(target) {
+		return ""
+	}
+	info, err := os.Stat(filepath.Join(target, "steamapps"))
+	if err != nil || !info.IsDir() {
+		return ""
+	}
+	return target
 }
 
 func suppressClosed(err error) bool {

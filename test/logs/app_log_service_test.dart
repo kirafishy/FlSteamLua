@@ -185,6 +185,38 @@ void main() {
   });
 
   test(
+    'capture can be disabled and re-enabled without losing visible history',
+    () async {
+      await logs.initialize();
+      logs.record(LogLevel.info, 'fixture', 'before toggle');
+      await logs.flush();
+      logs.setCaptureEnabled(false);
+      logs.record(LogLevel.info, 'fixture', 'while disabled');
+      await logs.flush();
+      expect(logs.entries.map((entry) => entry.message), ['before toggle']);
+      expect(
+        await File(paths.file('logs/application.jsonl')).readAsString(),
+        contains('before toggle'),
+      );
+      expect(
+        await File(paths.file('logs/application.jsonl')).readAsString(),
+        isNot(contains('while disabled')),
+      );
+      logs.setCaptureEnabled(true);
+      logs.record(LogLevel.info, 'fixture', 'after toggle');
+      await logs.flush();
+      expect(logs.entries.map((entry) => entry.message), [
+        'before toggle',
+        'after toggle',
+      ]);
+      expect(
+        await File(paths.file('logs/application.jsonl')).readAsString(),
+        contains('after toggle'),
+      );
+    },
+  );
+
+  test(
     'flush persists an early startup failure before initialization',
     () async {
       logs.record(LogLevel.error, 'startup', 'Storage setup failed');

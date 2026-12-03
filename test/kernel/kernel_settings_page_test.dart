@@ -396,7 +396,11 @@ void main() {
     expect(find.text(kernelMaintainedRepository), findsOneWidget);
     expect(find.text(kernelCommunityRepository), findsWidgets);
     expect(find.text(kernelArchivedOfficialRepository), findsOneWidget);
-    expect(find.text('Actively maintained community fork'), findsOneWidget);
+    expect(find.text('FlSteamLua maintained · Gitee'), findsOneWidget);
+    expect(
+      find.text('Actively maintained community fork · Default'),
+      findsOneWidget,
+    );
     expect(
       find.text('Official repository · No longer maintained'),
       findsOneWidget,

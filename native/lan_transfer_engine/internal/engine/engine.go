@@ -714,18 +714,18 @@ func (e *Engine) emitSession(runtime *sessionRuntime) {
 	snapshot := runtime.data
 	if snapshot.Direction == "send" || snapshot.Direction == "receive" {
 		elapsed := now.Sub(runtime.lastAt).Seconds()
-		if elapsed > 0 {
+		if elapsed >= 0.2 {
 			runtime.speed = float64(snapshot.NetworkBytes-runtime.lastBytes) / elapsed
 			if snapshot.Direction == "receive" {
 				snapshot.DiskSpeed = float64(snapshot.DiskBytes-runtime.lastDiskBytes) / elapsed
 			}
+			runtime.lastBytes = snapshot.NetworkBytes
+			runtime.lastDiskBytes = snapshot.DiskBytes
+			runtime.lastAt = now
 		}
 		if snapshot.Status != "transferring" || runtime.speed < 0 {
 			runtime.speed = 0
 		}
-		runtime.lastBytes = snapshot.NetworkBytes
-		runtime.lastDiskBytes = snapshot.DiskBytes
-		runtime.lastAt = now
 		snapshot.Speed = runtime.speed
 		if snapshot.Speed > runtime.peakSpeed {
 			runtime.peakSpeed = snapshot.Speed
@@ -733,7 +733,7 @@ func (e *Engine) emitSession(runtime *sessionRuntime) {
 		snapshot.PeakSpeed = runtime.peakSpeed
 		runtime.data.Speed = snapshot.Speed
 		runtime.data.PeakSpeed = snapshot.PeakSpeed
-		if snapshot.Status == "paused" || snapshot.Status == "cancelled" || snapshot.Status == "failed" || snapshot.Status == "completed" {
+		if snapshot.Status == "paused" || snapshot.Status == "cancelled" || snapshot.Status == "failed" || snapshot.Status == "completed" || snapshot.Status == "waitingForSteamExit" {
 			snapshot.DiskSpeed = 0
 		}
 		runtime.data.DiskSpeed = snapshot.DiskSpeed

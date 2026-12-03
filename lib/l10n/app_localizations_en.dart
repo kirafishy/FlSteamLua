@@ -4782,8 +4782,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose a shortcut to fill the field above, then save to switch the kernel source.';
 
   @override
-  String get repositorySelfMaintained =>
-      'FlSteamLua maintained · Gitee · Default';
+  String get repositorySelfMaintained => 'FlSteamLua maintained · Gitee';
 
   @override
   String get repositoryCommunityActive => 'Actively maintained community fork';
@@ -5489,7 +5488,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lanReject => 'Reject';
 
   @override
-  String get lanRememberDevice => 'Trust this device and receive automatically';
+  String get lanRememberDevice => 'Trust this device';
 
   @override
   String get lanAcceptAndRemember => 'Accept and trust';
@@ -5533,7 +5532,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lanUploadProgress => 'Sending data';
 
   @override
-  String get lanInstallProgress => 'Installing files';
+  String get lanInstallProgress => 'Writing files';
 
   @override
   String lanNetworkTransferred(String bytes) {
@@ -5991,9 +5990,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Copies local cache files only; unlocked achievements are not transferred.';
 
   @override
-  String lanAutomaticReceiveHint(String path) {
-    return 'Future transfers will be accepted into: $path. Use the device menu to forget this device.';
-  }
+  String get lanRememberDeviceHint =>
+      'Remember this device. Confirm the installation location before each transfer.';
 
   @override
   String get noInstalledGamesToTransfer => 'No installed games to transfer';
@@ -7728,6 +7726,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logsCopied => 'Logs copied';
 
   @override
+  String get logsExportShare => 'Export or share logs';
+
+  @override
+  String get logsExport => 'Export logs';
+
+  @override
+  String get logsShare => 'Share logs';
+
+  @override
+  String get logsExported => 'Logs exported';
+
+  @override
+  String get logsShared => 'Logs shared';
+
+  @override
+  String get logsShareText => 'FlSteamLua logs';
+
+  @override
   String get logsDetail => 'Log details';
 
   @override
@@ -7762,6 +7778,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logsClearView => 'Clear view';
+
+  @override
+  String get logsCapture => 'Capture application logs';
 
   @override
   String get logsSearch => 'Search log content or module';

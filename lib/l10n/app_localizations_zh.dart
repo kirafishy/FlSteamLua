@@ -4640,7 +4640,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get repositoryShortcutsDescription => '选择快捷项填入上方仓库地址，保存后切换内核来源。';
 
   @override
-  String get repositorySelfMaintained => 'FlSteamLua 自维护 · Gitee · 默认';
+  String get repositorySelfMaintained => 'FlSteamLua 自维护 · Gitee';
 
   @override
   String get repositoryCommunityActive => '持续维护的社区分支';
@@ -5311,7 +5311,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lanReject => '拒绝';
 
   @override
-  String get lanRememberDevice => '信任此设备并自动接收';
+  String get lanRememberDevice => '信任此设备';
 
   @override
   String get lanAcceptAndRemember => '接受并信任';
@@ -5353,7 +5353,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lanUploadProgress => '正在发送数据';
 
   @override
-  String get lanInstallProgress => '正在安装文件';
+  String get lanInstallProgress => '正在写入文件';
 
   @override
   String lanNetworkTransferred(String bytes) {
@@ -5785,9 +5785,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyAchievementsHint => '只复制本地缓存文件，不会迁移已解锁的成就。';
 
   @override
-  String lanAutomaticReceiveHint(String path) {
-    return '以后自动接收到：$path。可在设备菜单中忘记此设备。';
-  }
+  String get lanRememberDeviceHint => '记住此设备，每次接收前仍会确认安装位置。';
 
   @override
   String get noInstalledGamesToTransfer => '没有可传输的已安装游戏';
@@ -7416,6 +7414,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get logsCopied => '已复制日志';
 
   @override
+  String get logsExportShare => '导出或分享日志';
+
+  @override
+  String get logsExport => '导出日志';
+
+  @override
+  String get logsShare => '分享日志';
+
+  @override
+  String get logsExported => '日志已导出';
+
+  @override
+  String get logsShared => '日志已分享';
+
+  @override
+  String get logsShareText => 'FlSteamLua 日志';
+
+  @override
   String get logsDetail => '日志详情';
 
   @override
@@ -7450,6 +7466,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get logsClearView => '清空显示';
+
+  @override
+  String get logsCapture => '捕获应用日志';
 
   @override
   String get logsSearch => '搜索日志内容或模块';

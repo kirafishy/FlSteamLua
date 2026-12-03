@@ -263,8 +263,11 @@ class TransferSession {
   double get progress =>
       totalBytes <= 0 ? 0 : (transferredBytes / totalBytes).clamp(0, 1);
 
-  double get installProgress =>
-      totalFiles <= 0 ? 0 : (installedFiles / totalFiles).clamp(0, 1);
+  double get installProgress => totalBytes > 0
+      ? (installedBytes / totalBytes).clamp(0, 1)
+      : totalFiles <= 0
+      ? 0
+      : (installedFiles / totalFiles).clamp(0, 1);
 }
 
 extension LanTransferPeerJson on LanPeer {

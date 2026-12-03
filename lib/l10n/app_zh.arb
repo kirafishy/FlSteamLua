@@ -1879,7 +1879,7 @@
   "repositoryPackage": "仓库版本",
   "repositoryShortcuts": "仓库快捷填入",
   "repositoryShortcutsDescription": "选择快捷项填入上方仓库地址，保存后切换内核来源。",
-  "repositorySelfMaintained": "FlSteamLua 自维护 · Gitee · 默认",
+  "repositorySelfMaintained": "FlSteamLua 自维护 · Gitee",
   "repositoryCommunityActive": "持续维护的社区分支",
   "repositoryOfficialArchived": "官方仓库 · 已停止维护",
   "fillRepository": "填入",
@@ -2241,7 +2241,7 @@
   },
   "lanAccept": "接受",
   "lanReject": "拒绝",
-  "lanRememberDevice": "信任此设备并自动接收",
+  "lanRememberDevice": "信任此设备",
   "lanAcceptAndRemember": "接受并信任",
   "lanContentToTransfer": "传输内容",
   "lanOfficialFiles": "官方游戏文件",
@@ -2255,7 +2255,7 @@
   "lanDiskWriteSpeed": "磁盘写入",
   "lanDownloadProgress": "正在下载数据",
   "lanUploadProgress": "正在发送数据",
-  "lanInstallProgress": "正在安装文件",
+  "lanInstallProgress": "正在写入文件",
   "lanNetworkTransferred": "实际网络传输：{bytes}",
   "@lanNetworkTransferred": {
     "placeholders": {
@@ -2454,14 +2454,7 @@
   },
   "ticketLuaManualCleanup": "Lua 中票据调用不是可直接移除的独立语句，请先在 Lua 编辑器处理后再应用。",
   "copyAchievementsHint": "只复制本地缓存文件，不会迁移已解锁的成就。",
-  "lanAutomaticReceiveHint": "以后自动接收到：{path}。可在设备菜单中忘记此设备。",
-  "@lanAutomaticReceiveHint": {
-    "placeholders": {
-      "path": {
-        "type": "String"
-      }
-    }
-  },
+  "lanRememberDeviceHint": "记住此设备，每次接收前仍会确认安装位置。",
   "noInstalledGamesToTransfer": "没有可传输的已安装游戏",
   "installGameBeforeTransfer": "先安装游戏，再刷新游戏库。",
   "noAdditionalFiles": "没有附加文件",
@@ -3384,6 +3377,12 @@
   "logsError": "错误",
   "logsUnspecified": "未标注",
   "logsCopied": "已复制日志",
+  "logsExportShare": "导出或分享日志",
+  "logsExport": "导出日志",
+  "logsShare": "分享日志",
+  "logsExported": "日志已导出",
+  "logsShared": "日志已分享",
+  "logsShareText": "FlSteamLua 日志",
   "logsDetail": "日志详情",
   "logsTime": "时间",
   "logsSource": "来源",
@@ -3396,6 +3395,7 @@
   "logsFollow": "跟随最新",
   "logsCopyVisible": "复制筛选结果",
   "logsClearView": "清空显示",
+  "logsCapture": "捕获应用日志",
   "logsSearch": "搜索日志内容或模块",
   "logsEmpty": "暂无日志",
   "logsEmptyDescription": "软件运行事件以及已有的内核、云存档插件日志会显示在这里。",

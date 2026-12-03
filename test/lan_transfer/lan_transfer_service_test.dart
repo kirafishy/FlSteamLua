@@ -118,24 +118,37 @@ void main() {
     });
   });
 
-  test('registered libraries remain selectable for trusted transfers', () async {
-    await _withService((service, settings, engine) async {
-      final second = Directory(p.join(service.paths.root, 'second-library'));
-      await Directory(p.join(second.path, 'steamapps')).create(recursive: true);
-      await File(p.join(settings.steamPath, 'steamapps', 'libraryfolders.vdf'))
-          .writeAsString(Kv1.stringify({
+  test(
+    'registered libraries remain selectable for trusted transfers',
+    () async {
+      await _withService((service, settings, engine) async {
+        final second = Directory(p.join(service.paths.root, 'second-library'));
+        await Directory(
+          p.join(second.path, 'steamapps'),
+        ).create(recursive: true);
+        await File(
+          p.join(settings.steamPath, 'steamapps', 'libraryfolders.vdf'),
+        ).writeAsString(
+          Kv1.stringify({
             'libraryfolders': {
-              '0': {'path': settings.steamPath},
+              '0': {'path': settings.steamPath.toUpperCase()},
               '1': {'path': second.path},
             },
-          }));
-      expect(await service.libraryTargets(), [settings.steamPath, second.path]);
-      await service.initialize();
-      final configure = engine.requests.singleWhere((r) => r.$1 == 'configure');
-      expect(configure.$2['libraryRoots'], [settings.steamPath, second.path]);
-      expect(configure.$2['autoAcceptTrusted'], isFalse);
-    });
-  });
+          }),
+        );
+        expect(await service.libraryTargets(), [
+          settings.steamPath,
+          second.path,
+        ]);
+        await service.initialize();
+        final configure = engine.requests.singleWhere(
+          (r) => r.$1 == 'configure',
+        );
+        expect(configure.$2['libraryRoots'], [settings.steamPath, second.path]);
+        expect(configure.$2['autoAcceptTrusted'], isFalse);
+      });
+    },
+  );
 
   test('service maps native engine events and commands', () async {
     final root = await Directory.systemTemp.createTemp('fl-lan-service-');
@@ -269,7 +282,7 @@ void main() {
       expect(transfer.networkBytes, 30);
       expect(transfer.diskBytes, 30);
       expect(transfer.diskSpeed, 6);
-      expect(transfer.installProgress, .5);
+      expect(transfer.installProgress, .2);
       expect(transfer.diskSpeedSamples, [6]);
 
       engine.emit('session.updated', {

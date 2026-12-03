@@ -8,6 +8,12 @@ The engine owns device discovery, mutual TLS identity, transfer plans, chunk
 scheduling, staging, resumable state, and installation. It does not implement
 Steam's private LAN transfer protocol.
 
+The receiving app confirms the destination Steam library for every transfer,
+including transfers from trusted devices. Chunks are verified and written into
+same-volume staging during the download; file progress reports those prepared
+bytes. Publishing the game and its app manifest waits for Steam to exit on the
+receiving device. Transfers can be cancelled during that wait.
+
 Build and test:
 
 ```powershell

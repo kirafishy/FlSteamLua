@@ -29,6 +29,12 @@ part 'game_patch_download_page.dart';
 
 enum PatchAcquisitionSource { catalog, onlineFix }
 
+typedef _GamePatchInstallation = ({
+  GameEntry game,
+  PatchTarget target,
+  ManagedPatchInstallation installation,
+});
+
 class PatchManagerPage extends StatelessWidget {
   const PatchManagerPage({
     super.key,
@@ -111,7 +117,7 @@ class _PatchPageState extends State<_PatchPage> {
   int _queryGeneration = 0;
   GamePatchCatalog _catalog = const GamePatchCatalog();
   List<GamePatchDownloadRecord> _records = const [];
-  List<ManagedPatchInstallation> _installations = const [];
+  List<_GamePatchInstallation> _installations = const [];
   PatchTarget? _target;
   Map<String, bool> _archiveAvailable = const {};
   final _recovered = <String>{};
@@ -129,6 +135,7 @@ class _PatchPageState extends State<_PatchPage> {
     _game = widget.game;
     _source = widget.initialSource;
     widget.library.addListener(_libraryChanged);
+    widget.patching?.addListener(_installationsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_refresh());
@@ -152,12 +159,17 @@ class _PatchPageState extends State<_PatchPage> {
   void dispose() {
     _searchDebounce?.cancel();
     widget.library.removeListener(_libraryChanged);
+    widget.patching?.removeListener(_installationsChanged);
     _scroll.dispose();
     super.dispose();
   }
 
   void _libraryChanged() {
     unawaited(_refresh(loadCatalog: false));
+  }
+
+  void _installationsChanged() {
+    if (widget.manager) unawaited(_refresh(loadCatalog: false));
   }
 
   void _searchChanged(String value) {
@@ -240,28 +252,43 @@ class _PatchPageState extends State<_PatchPage> {
     }
 
     PatchTarget? target;
-    List<ManagedPatchInstallation> installed = const [];
+    final installed = <_GamePatchInstallation>[];
     Object? recoveryError;
-    if (widget.manager &&
-        game?.installPath != null &&
-        widget.patching != null) {
-      try {
-        target = await widget.patching!.resolveTarget(game!);
-        if (!widget.patching!.isOperating(target) &&
-            _recovered.add(target.directory)) {
-          try {
-            await widget.patching!.recover(target);
-          } catch (_) {
-            _recovered.remove(target.directory);
-            rethrow;
+    if (widget.manager && widget.patching != null) {
+      final games = game == null ? widget.games : [game];
+      for (final installedGame in games.where(
+        (game) => game.installPath != null,
+      )) {
+        try {
+          final gameTarget = await widget.patching!.resolveTarget(
+            installedGame,
+          );
+          if (game != null) target = gameTarget;
+          if (!widget.patching!.isOperating(gameTarget) &&
+              _recovered.add(gameTarget.directory)) {
+            try {
+              await widget.patching!.recover(gameTarget);
+            } catch (_) {
+              _recovered.remove(gameTarget.directory);
+              rethrow;
+            }
           }
+          final patches = await widget.patching!.installedPatches(
+            gameTarget.directory,
+            appId: gameTarget.appId,
+          );
+          installed.addAll(
+            patches.map(
+              (installation) => (
+                game: installedGame,
+                target: gameTarget,
+                installation: installation,
+              ),
+            ),
+          );
+        } catch (error) {
+          recoveryError ??= error;
         }
-        installed = await widget.patching!.installedPatches(
-          target.directory,
-          appId: target.appId,
-        );
-      } catch (error) {
-        recoveryError = error;
       }
     }
     if (!mounted || generation != _generation) return;
@@ -727,8 +754,8 @@ class _PatchPageState extends State<_PatchPage> {
     }, appId: target.appId);
   }
 
-  Future<void> _manageFiles(ManagedPatchInstallation installation) async {
-    final target = _target!;
+  Future<void> _manageFiles(_GamePatchInstallation entry) async {
+    final target = entry.target;
     setState(() => _busy = true);
     try {
       await showPatchFilesSheet(
@@ -736,7 +763,7 @@ class _PatchPageState extends State<_PatchPage> {
         service: widget.patching!,
         tasks: widget.tasks,
         target: target,
-        installation: installation,
+        installation: entry.installation,
       );
     } finally {
       if (mounted) {
@@ -747,14 +774,14 @@ class _PatchPageState extends State<_PatchPage> {
     }
   }
 
-  Future<void> _configureV38(ManagedPatchInstallation installation) async {
-    final target = _target!;
+  Future<void> _configureV38(_GamePatchInstallation entry) async {
+    final target = entry.target;
     final patching = widget.patching!;
     setState(() => _busy = true);
     try {
       final configuration = await patching.loadV38Configuration(
         target,
-        installation.id,
+        entry.installation.id,
       );
       if (!mounted) return;
       setState(() => _busy = false);
@@ -776,14 +803,17 @@ class _PatchPageState extends State<_PatchPage> {
     }
   }
 
-  Future<void> _uninstall(ManagedPatchInstallation installation) async {
-    final target = _target;
-    final game = _game;
-    if (target == null || game == null) return;
+  Future<void> _uninstall(_GamePatchInstallation entry) async {
+    final target = entry.target;
+    final game = entry.game;
+    final selectedGame = _game;
     setState(() => _busy = true);
     PatchUninstallPlan plan;
     try {
-      plan = await widget.patching!.prepareUninstall(target, installation.id);
+      plan = await widget.patching!.prepareUninstall(
+        target,
+        entry.installation.id,
+      );
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -799,7 +829,8 @@ class _PatchPageState extends State<_PatchPage> {
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (_game?.appId != game.appId || _game?.installPath != game.installPath) {
+    if (_game?.appId != selectedGame?.appId ||
+        _game?.installPath != selectedGame?.installPath) {
       return;
     }
     final confirmed = await showPatchUninstallSheet(
@@ -845,10 +876,12 @@ class _PatchPageState extends State<_PatchPage> {
   ManagedPatchInstallation? _installedFor(GamePatchDownloadRecord record) =>
       _installations
           .where(
-            (item) =>
-                item.downloadId == record.resourceId &&
-                item.archiveSha256 == record.archiveSha256,
+            (entry) =>
+                entry.target.appId == record.appId &&
+                entry.installation.downloadId == record.resourceId &&
+                entry.installation.archiveSha256 == record.archiveSha256,
           )
+          .map((entry) => entry.installation)
           .lastOrNull;
 
   List<String> _catalogState(GamePatchKind kind, String suffix) {
@@ -1126,7 +1159,11 @@ class _PatchPageState extends State<_PatchPage> {
         )
         .toList();
     final installations = _installations
-        .where((item) => _matches(_installationLabel(item)))
+        .where(
+          (entry) => _matches(
+            '${_installationLabel(entry.installation)} ${entry.game.name} ${entry.game.appId}',
+          ),
+        )
         .toList();
     final archives = records
         .where((record) => !record.isConfigurationScript)
@@ -1183,7 +1220,8 @@ class _PatchPageState extends State<_PatchPage> {
     section('installed', context.l10n.installedPatches, [
       for (final installation in installations)
         (
-          key: 'installed-${installation.id}',
+          key:
+              'installed-${installation.target.directory}-${installation.installation.id}',
           child: _installationRow(installation),
         ),
     ]);
@@ -1233,59 +1271,59 @@ class _PatchPageState extends State<_PatchPage> {
     );
   }
 
-  Widget _installationRow(
-    ManagedPatchInstallation installation,
-  ) => ui.DecorationListItem(
-    leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
-    title: Text(_installationLabel(installation)),
-    onPressed: _busy || !_canOperate ? null : () => _manageFiles(installation),
-    subtitle: Text(
-      [
-        context.l10n.gameBuildVersion(installation.gameVersion),
-        context.l10n.patchFileCount('${installation.files.length}'),
-        if (_target != null && installation.gameVersion != _target!.gameVersion)
-          context.l10n.gameVersionMismatchShort,
-      ].join(' · '),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    ),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        ui.TonalButton(
-          key: ValueKey('patch-manage-files-${installation.id}'),
-          size: ui.TonalButtonSize.compact,
-          glyph: ui.AppGlyphs.resources,
-          label: context.l10n.patchManageFiles,
-          onPressed: _busy || !_canOperate
-              ? null
-              : () => _manageFiles(installation),
-        ),
-        if (installation.kind == 'v38')
+  Widget _installationRow(_GamePatchInstallation entry) {
+    final installation = entry.installation;
+    final canOperate = !widget.patching!.isOperating(entry.target);
+    return ui.DecorationListItem(
+      leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+      title: Text(_installationLabel(installation)),
+      onPressed: _busy || !canOperate ? null : () => _manageFiles(entry),
+      subtitle: Text(
+        [
+          if (_game == null)
+            context.l10n.boundGame(entry.game.name, '${entry.game.appId}'),
+          context.l10n.gameBuildVersion(installation.gameVersion),
+          context.l10n.patchFileCount('${installation.files.length}'),
+          if (installation.gameVersion != entry.target.gameVersion)
+            context.l10n.gameVersionMismatchShort,
+        ].join(' · '),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
           ui.TonalButton(
-            key: ValueKey('v38-configure-${installation.id}'),
+            key: ValueKey('patch-manage-files-${installation.id}'),
             size: ui.TonalButtonSize.compact,
-            glyph: ui.AppGlyphs.sliders,
-            label: context.l10n.configure,
-            onPressed:
-                _busy ||
-                    !_canOperate ||
-                    installation.gameVersion != _target!.gameVersion
-                ? null
-                : () => _configureV38(installation),
+            glyph: ui.AppGlyphs.resources,
+            label: context.l10n.patchManageFiles,
+            onPressed: _busy || !canOperate ? null : () => _manageFiles(entry),
           ),
-        ui.TonalButton(
-          size: ui.TonalButtonSize.compact,
-          glyph: ui.AppGlyphs.undo,
-          label: context.l10n.uninstall,
-          onPressed: _busy || !_canOperate
-              ? null
-              : () => _uninstall(installation),
-        ),
-      ],
-    ),
-  );
+          if (installation.kind == 'v38')
+            ui.TonalButton(
+              key: ValueKey('v38-configure-${installation.id}'),
+              size: ui.TonalButtonSize.compact,
+              glyph: ui.AppGlyphs.sliders,
+              label: context.l10n.configure,
+              onPressed:
+                  _busy ||
+                      !canOperate ||
+                      installation.gameVersion != entry.target.gameVersion
+                  ? null
+                  : () => _configureV38(entry),
+            ),
+          ui.TonalButton(
+            size: ui.TonalButtonSize.compact,
+            glyph: ui.AppGlyphs.undo,
+            label: context.l10n.uninstall,
+            onPressed: _busy || !canOperate ? null : () => _uninstall(entry),
+          ),
+        ],
+      ),
+    );
+  }
 
   String _installationLabel(ManagedPatchInstallation item) {
     final kind = GamePatchKind.values
@@ -1301,11 +1339,6 @@ class _PatchPageState extends State<_PatchPage> {
         record.archiveRelativePath,
         password: record.password,
       );
-
-  bool get _canOperate =>
-      _target != null &&
-      _recoveryError == null &&
-      !widget.patching!.isOperating(_target!);
 
   String? _installBlockReason(GamePatchDownloadRecord record) {
     if (_game == null) return context.l10n.chooseAGame;
