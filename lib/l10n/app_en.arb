@@ -898,8 +898,6 @@
   "patchSettingsDescription": "Verify game files, manage Goldberg and download network patches.",
   "patchTools": "Patch tools",
   "patchToolsDescription": "Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.",
-  "gameFileVerification": "Game file verification",
-  "gameFileVerificationDescription": "Compare installed files with the manifests recorded by Steam.",
   "gamePatchDownload": "Game patch download",
   "gamePatchDownloadDescription": "Download network patch archives, then install or uninstall them from the patch manager.",
   "goldbergEmulator": "Goldberg emulator",
@@ -1114,103 +1112,7 @@
   "patchArchives": "Downloaded archives",
   "noDownloadedPatches": "No downloaded patches",
   "noDownloadedPatchesDescription": "Download a patch from this game's patch download page first.",
-  "searchFiles": "Search files",
-  "verifyGameFiles": "Verify game files",
-  "verificationTarget": "Verification target",
   "gameDirectoryUnavailable": "The game directory is unavailable.",
-  "verificationEmptyDescription": "The verification uses appmanifest and local depotcache manifests. Unexpected files are suggestions and are never deleted automatically.",
-  "startVerification": "Start verification",
-  "filesMatchManifests": "Files match the installed manifests",
-  "filesNeedAttention": "{count} files need attention",
-  "@filesNeedAttention": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "verifiedCount": "Verified {count}",
-  "@verifiedCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "missingCount": "Missing {count}",
-  "@missingCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "changedCount": "Changed {count}",
-  "@changedCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "unexpectedCount": "Unexpected {count}",
-  "@unexpectedCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "unverifiedCount": "Unverified {count}",
-  "@unverifiedCount": {
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
-  },
-  "manifestSummary": "{depots} depots · {manifests} manifests parsed",
-  "@manifestSummary": {
-    "placeholders": {
-      "depots": {
-        "type": "String"
-      },
-      "manifests": {
-        "type": "String"
-      }
-    }
-  },
-  "manifestNotes": "Manifest notes",
-  "manifestVerificationWarning": "Encrypted manifests need the depot key from the game Lua file. Files that cannot be compared are reported here.",
-  "manifestInventoryOnly": "Manifest data is unavailable; showing a file inventory only",
-  "manifestPartialSummary": "Some depots were checked; unmatched files require manual review",
-  "allFiles": "All files",
-  "issuesOnly": "Issues",
-  "unexpectedFiles": "Unexpected files",
-  "noMatchingFiles": "No matching files",
-  "verificationResults": "Verification results",
-  "unexpectedFilesHint": "Unexpected files are suggestions only. Review them before changing anything.",
-  "unverifiedFilesHint": "Files from depots without readable manifests cannot be classified as unexpected.",
-  "verified": "Verified",
-  "changed": "Changed",
-  "unexpected": "Unexpected",
-  "unverified": "Unverified",
-  "expectedSize": "Expected {size} bytes",
-  "@expectedSize": {
-    "placeholders": {
-      "size": {
-        "type": "String"
-      }
-    }
-  },
-  "actualSize": "Actual {size} bytes",
-  "@actualSize": {
-    "placeholders": {
-      "size": {
-        "type": "String"
-      }
-    }
-  },
   "emulatorNotDownloaded": "No Goldberg release is cached.",
   "currentEmulatorVersion": "Cached version: {version}",
   "@currentEmulatorVersion": {
@@ -2665,6 +2567,12 @@
   "lanDiskUsage": "Disk activity",
   "lanGameFiles": "Game files",
   "lanPreparing": "Preparing files",
+  "lanCalculatingFileDifferences": "Calculating file differences: {file}",
+  "@lanCalculatingFileDifferences": {"placeholders": {"file": {}}},
+  "lanPatchedCandidateHint": "Preparation only marks obvious size differences; actual hashes are calculated when transfer starts.",
+  "lanFileSizeDiffers": "File size differs",
+  "lanContentDiffers": "Content may differ",
+  "lanPatchedFiles": "Patched game files",
   "lanVerifying": "Verifying files",
   "lanCommitting": "Installing game",
   "lanCancelled": "Cancelled",
@@ -3967,5 +3875,68 @@
   "scrapeInvalidResponse": "{source} returned invalid game information.",
   "@scrapeInvalidResponse": {
     "placeholders": {"source": {"type": "String"}}
-  }
+  },
+  "lanQueued": "Waiting for a transfer slot",
+  "lanChooseDevices": "Receivers",
+  "lanSelectedDevices": "Selected {count} devices",
+  "@lanSelectedDevices": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lanBatchTitle": "{game} · {count} devices",
+  "@lanBatchTitle": {
+    "placeholders": {
+      "game": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lanBatchSummary": "{completed} completed · {active} active · {failed} failed · {rejected} rejected · {cancelled} cancelled",
+  "@lanBatchSummary": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "active": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      },
+      "rejected": {
+        "type": "int"
+      },
+      "cancelled": {
+        "type": "int"
+      }
+    }
+  },
+  "lanBatchDevices": "Device transfers",
+  "lanBatchTotalSpeed": "Total network speed",
+  "lanPauseBatch": "Pause all",
+  "lanResumeBatch": "Resume paused devices",
+  "lanCancelBatch": "Cancel unfinished transfers",
+  "lanRetryFailedDevices": "Retry failed or rejected devices",
+  "lanBatchDetails": "View all devices",
+  "lanDeviceDetails": "View device transfer",
+  "lanBatchActionError": "{device}: {error}",
+  "@lanBatchActionError": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "lanCompressionEnabled": "Compress compressible data",
+  "lanCompressionDescription": "Optional. May reduce network traffic for compressible files; uses more CPU.",
+  "lanRejected": "Rejected"
 }

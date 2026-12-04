@@ -1912,13 +1912,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.';
 
   @override
-  String get gameFileVerification => 'Game file verification';
-
-  @override
-  String get gameFileVerificationDescription =>
-      'Compare installed files with the manifests recorded by Steam.';
-
-  @override
   String get gamePatchDownload => 'Game patch download';
 
   @override
@@ -2222,121 +2215,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Download a patch from this game\'s patch download page first.';
 
   @override
-  String get searchFiles => 'Search files';
-
-  @override
-  String get verifyGameFiles => 'Verify game files';
-
-  @override
-  String get verificationTarget => 'Verification target';
-
-  @override
   String get gameDirectoryUnavailable => 'The game directory is unavailable.';
-
-  @override
-  String get verificationEmptyDescription =>
-      'The verification uses appmanifest and local depotcache manifests. Unexpected files are suggestions and are never deleted automatically.';
-
-  @override
-  String get startVerification => 'Start verification';
-
-  @override
-  String get filesMatchManifests => 'Files match the installed manifests';
-
-  @override
-  String filesNeedAttention(String count) {
-    return '$count files need attention';
-  }
-
-  @override
-  String verifiedCount(String count) {
-    return 'Verified $count';
-  }
-
-  @override
-  String missingCount(String count) {
-    return 'Missing $count';
-  }
-
-  @override
-  String changedCount(String count) {
-    return 'Changed $count';
-  }
-
-  @override
-  String unexpectedCount(String count) {
-    return 'Unexpected $count';
-  }
-
-  @override
-  String unverifiedCount(String count) {
-    return 'Unverified $count';
-  }
-
-  @override
-  String manifestSummary(String depots, String manifests) {
-    return '$depots depots · $manifests manifests parsed';
-  }
-
-  @override
-  String get manifestNotes => 'Manifest notes';
-
-  @override
-  String get manifestVerificationWarning =>
-      'Encrypted manifests need the depot key from the game Lua file. Files that cannot be compared are reported here.';
-
-  @override
-  String get manifestInventoryOnly =>
-      'Manifest data is unavailable; showing a file inventory only';
-
-  @override
-  String get manifestPartialSummary =>
-      'Some depots were checked; unmatched files require manual review';
-
-  @override
-  String get allFiles => 'All files';
-
-  @override
-  String get issuesOnly => 'Issues';
-
-  @override
-  String get unexpectedFiles => 'Unexpected files';
-
-  @override
-  String get noMatchingFiles => 'No matching files';
-
-  @override
-  String get verificationResults => 'Verification results';
-
-  @override
-  String get unexpectedFilesHint =>
-      'Unexpected files are suggestions only. Review them before changing anything.';
-
-  @override
-  String get unverifiedFilesHint =>
-      'Files from depots without readable manifests cannot be classified as unexpected.';
-
-  @override
-  String get verified => 'Verified';
-
-  @override
-  String get changed => 'Changed';
-
-  @override
-  String get unexpected => 'Unexpected';
-
-  @override
-  String get unverified => 'Unverified';
-
-  @override
-  String expectedSize(String size) {
-    return 'Expected $size bytes';
-  }
-
-  @override
-  String actualSize(String size) {
-    return 'Actual $size bytes';
-  }
 
   @override
   String get emulatorNotDownloaded => 'No Goldberg release is cached.';
@@ -5631,6 +5510,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lanPreparing => 'Preparing files';
 
   @override
+  String lanCalculatingFileDifferences(Object file) {
+    return 'Calculating file differences: $file';
+  }
+
+  @override
+  String get lanPatchedCandidateHint =>
+      'Preparation only marks obvious size differences; actual hashes are calculated when transfer starts.';
+
+  @override
+  String get lanFileSizeDiffers => 'File size differs';
+
+  @override
+  String get lanContentDiffers => 'Content may differ';
+
+  @override
+  String get lanPatchedFiles => 'Patched game files';
+
+  @override
   String get lanVerifying => 'Verifying files';
 
   @override
@@ -8193,4 +8090,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String scrapeInvalidResponse(String source) {
     return '$source returned invalid game information.';
   }
+
+  @override
+  String get lanQueued => 'Waiting for a transfer slot';
+
+  @override
+  String get lanChooseDevices => 'Receivers';
+
+  @override
+  String lanSelectedDevices(int count) {
+    return 'Selected $count devices';
+  }
+
+  @override
+  String lanBatchTitle(String game, int count) {
+    return '$game · $count devices';
+  }
+
+  @override
+  String lanBatchSummary(
+    int completed,
+    int active,
+    int failed,
+    int rejected,
+    int cancelled,
+  ) {
+    return '$completed completed · $active active · $failed failed · $rejected rejected · $cancelled cancelled';
+  }
+
+  @override
+  String get lanBatchDevices => 'Device transfers';
+
+  @override
+  String get lanBatchTotalSpeed => 'Total network speed';
+
+  @override
+  String get lanPauseBatch => 'Pause all';
+
+  @override
+  String get lanResumeBatch => 'Resume paused devices';
+
+  @override
+  String get lanCancelBatch => 'Cancel unfinished transfers';
+
+  @override
+  String get lanRetryFailedDevices => 'Retry failed or rejected devices';
+
+  @override
+  String get lanBatchDetails => 'View all devices';
+
+  @override
+  String get lanDeviceDetails => 'View device transfer';
+
+  @override
+  String lanBatchActionError(String device, String error) {
+    return '$device: $error';
+  }
+
+  @override
+  String get lanCompressionEnabled => 'Compress compressible data';
+
+  @override
+  String get lanCompressionDescription =>
+      'Optional. May reduce network traffic for compressible files; uses more CPU.';
+
+  @override
+  String get lanRejected => 'Rejected';
 }

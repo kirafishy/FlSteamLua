@@ -1,4 +1,4 @@
-const lanTransferProtocol = 'flsteamlua-lan/6';
+const lanTransferProtocol = 'flsteamlua-lan/8';
 const lanTransferPort = 47821;
 const lanTransferMulticastAddress = '239.255.42.99';
 const lanTransferHistoryCapacity = 120;
@@ -6,6 +6,7 @@ const lanTransferHistoryCapacity = 120;
 enum TransferDirection { send, receive }
 
 enum TransferSessionStatus {
+  queued,
   preparing,
   waitingForApproval,
   transferring,
@@ -15,6 +16,7 @@ enum TransferSessionStatus {
   committing,
   completed,
   failed,
+  rejected,
   cancelled,
 }
 
@@ -60,6 +62,34 @@ class LanTransferOptionalFile {
       );
 }
 
+class LanTransferPatchedFile {
+  const LanTransferPatchedFile({
+    required this.id,
+    required this.relativePath,
+    required this.size,
+    required this.expectedSize,
+    required this.actualSize,
+    required this.reason,
+  });
+
+  final String id;
+  final String relativePath;
+  final int size;
+  final int expectedSize;
+  final int actualSize;
+  final String reason;
+
+  factory LanTransferPatchedFile.fromJson(Map<String, dynamic> json) =>
+      LanTransferPatchedFile(
+        id: '${json['id'] ?? ''}',
+        relativePath: '${json['relativePath'] ?? ''}',
+        size: (json['size'] as num?)?.toInt() ?? 0,
+        expectedSize: (json['expectedSize'] as num?)?.toInt() ?? 0,
+        actualSize: (json['actualSize'] as num?)?.toInt() ?? 0,
+        reason: '${json['reason'] ?? ''}',
+      );
+}
+
 class LanTransferPlanSummary {
   const LanTransferPlanSummary({
     required this.planId,
@@ -79,6 +109,8 @@ class LanTransferPlanSummary {
     required this.chunkCount,
     required this.warnings,
     required this.optionalFiles,
+    this.patchedBytes = 0,
+    this.patchedFiles = const [],
   });
 
   final String planId;
@@ -98,6 +130,8 @@ class LanTransferPlanSummary {
   final int chunkCount;
   final List<String> warnings;
   final List<LanTransferOptionalFile> optionalFiles;
+  final int patchedBytes;
+  final List<LanTransferPatchedFile> patchedFiles;
 
   factory LanTransferPlanSummary.fromJson(
     Map<String, dynamic> json,
@@ -127,6 +161,14 @@ class LanTransferPlanSummary {
               LanTransferOptionalFile.fromJson(value.cast<String, dynamic>()),
         )
         .toList(growable: false),
+    patchedFiles: (json['patchedFiles'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (value) =>
+              LanTransferPatchedFile.fromJson(value.cast<String, dynamic>()),
+        )
+        .toList(growable: false),
+    patchedBytes: (json['patchedBytes'] as num?)?.toInt() ?? 0,
   );
 }
 
@@ -207,9 +249,14 @@ class TransferSession {
     required this.status,
     required this.totalBytes,
     required this.createdAt,
+    this.revision = 0,
+    this.batchId,
+    this.batchSize = 0,
     this.coverUrl,
     this.transferredBytes = 0,
     this.networkBytes = 0,
+    this.rawNetworkBytes = 0,
+    this.compressionEnabled = false,
     this.diskBytes = 0,
     this.diskSpeed = 0,
     this.installedBytes = 0,
@@ -224,6 +271,9 @@ class TransferSession {
     this.totalChunks = 0,
     this.completedChunks = 0,
     this.cachedChunks = 0,
+    this.patchedBytes = 0,
+    this.patchFiles = const [],
+    this.calculationFile = '',
     List<double>? speedSamples,
     List<double>? diskSpeedSamples,
     this.sampleRevision = 0,
@@ -232,6 +282,9 @@ class TransferSession {
 
   final String id;
   final String bundleId;
+  final int revision;
+  final String? batchId;
+  final int batchSize;
   final int appId;
   final String gameName;
   final String? coverUrl;
@@ -241,12 +294,17 @@ class TransferSession {
   final DateTime createdAt;
   final String? targetLibraryRoot;
   final bool canPause;
+  final bool compressionEnabled;
   int totalChunks;
   int completedChunks;
   int cachedChunks;
+  int patchedBytes;
+  List<LanTransferPatchedFile> patchFiles;
+  String calculationFile;
   TransferSessionStatus status;
   int transferredBytes;
   int networkBytes;
+  int rawNetworkBytes;
   int diskBytes;
   double diskSpeed;
   int installedBytes;
@@ -268,6 +326,114 @@ class TransferSession {
       : totalFiles <= 0
       ? 0
       : (installedFiles / totalFiles).clamp(0, 1);
+
+  bool get isTerminal => switch (status) {
+    TransferSessionStatus.completed ||
+    TransferSessionStatus.failed ||
+    TransferSessionStatus.rejected ||
+    TransferSessionStatus.cancelled => true,
+    _ => false,
+  };
+
+  bool get belongsToSendBatch =>
+      direction == TransferDirection.send && batchId != null;
+
+  bool get canRetry =>
+      direction == TransferDirection.send &&
+      (status == TransferSessionStatus.failed ||
+          status == TransferSessionStatus.rejected);
+}
+
+/// A view of child sessions. Completion remains owned by each child session.
+class SessionBatch {
+  SessionBatch({required this.id, required List<TransferSession> sessions})
+    : sessions = List.unmodifiable(sessions);
+
+  final String id;
+  final List<TransferSession> sessions;
+
+  String get gameName => sessions.first.gameName;
+  int get appId => sessions.first.appId;
+  DateTime get createdAt => sessions.first.createdAt;
+  int get deviceCount => sessions.fold(
+    sessions.length,
+    (count, session) => session.batchSize > count ? session.batchSize : count,
+  );
+  int get completedCount => sessions
+      .where((session) => session.status == TransferSessionStatus.completed)
+      .length;
+  List<TransferSession> get failedSessions => sessions
+      .where((session) => session.status == TransferSessionStatus.failed)
+      .toList(growable: false);
+  int get failedCount => failedSessions.length;
+  int get rejectedCount => sessions
+      .where((session) => session.status == TransferSessionStatus.rejected)
+      .length;
+  int get cancelledCount => sessions
+      .where((session) => session.status == TransferSessionStatus.cancelled)
+      .length;
+  int get activeCount =>
+      deviceCount -
+      completedCount -
+      failedCount -
+      rejectedCount -
+      cancelledCount;
+  bool get isFinished => activeCount == 0;
+  bool get allCompleted => completedCount == deviceCount;
+  bool get canPause => sessions.any(
+    (session) =>
+        !session.isTerminal && session.status != TransferSessionStatus.paused,
+  );
+  bool get canResume =>
+      sessions.any((session) => session.status == TransferSessionStatus.paused);
+  double get speed => sessions
+      .where((session) => session.status == TransferSessionStatus.transferring)
+      .fold(0.0, (sum, session) => sum + session.speed);
+  int get totalBytes =>
+      sessions.fold(0, (sum, session) => sum + session.totalBytes);
+  int get transferredBytes =>
+      sessions.fold(0, (sum, session) => sum + session.transferredBytes);
+  double get progress =>
+      totalBytes == 0 ? 0 : (transferredBytes / totalBytes).clamp(0, 1);
+}
+
+class BatchSessionError {
+  const BatchSessionError({required this.sessionId, required this.error});
+
+  final String sessionId;
+  final String error;
+}
+
+class BatchActionResult {
+  const BatchActionResult({
+    required this.batchId,
+    required this.sessions,
+    this.errors = const [],
+  });
+
+  final String batchId;
+  final List<TransferSession> sessions;
+  final List<BatchSessionError> errors;
+
+  factory BatchActionResult.fromEngineJson(Map<String, dynamic> json) =>
+      BatchActionResult(
+        batchId: json['batchId'] as String,
+        sessions: (json['sessions'] as List)
+            .map(
+              (value) => transferSessionFromEngine(
+                Map<String, dynamic>.from(value as Map),
+              ),
+            )
+            .toList(growable: false),
+        errors: (json['errors'] as List? ?? const [])
+            .map(
+              (value) => BatchSessionError(
+                sessionId: (value as Map)['sessionId'] as String,
+                error: value['error'] as String,
+              ),
+            )
+            .toList(growable: false),
+      );
 }
 
 extension LanTransferPeerJson on LanPeer {
@@ -289,6 +455,7 @@ extension LanTransferPeerJson on LanPeer {
 
 TransferSessionStatus transferSessionStatusFromEngine(String value) =>
     switch (value) {
+      'queued' => TransferSessionStatus.queued,
       'preparing' => TransferSessionStatus.preparing,
       'waitingForApproval' => TransferSessionStatus.waitingForApproval,
       'transferring' => TransferSessionStatus.transferring,
@@ -298,6 +465,7 @@ TransferSessionStatus transferSessionStatusFromEngine(String value) =>
       'committing' => TransferSessionStatus.committing,
       'completed' => TransferSessionStatus.completed,
       'failed' => TransferSessionStatus.failed,
+      'rejected' => TransferSessionStatus.rejected,
       'cancelled' => TransferSessionStatus.cancelled,
       _ => TransferSessionStatus.preparing,
     };
@@ -309,6 +477,9 @@ TransferSession transferSessionFromEngine(Map<String, dynamic> json) {
   return TransferSession(
     id: '${json['id']}',
     bundleId: '${json['bundleId']}',
+    revision: (json['revision'] as num?)?.toInt() ?? 0,
+    batchId: json['batchId'] as String?,
+    batchSize: (json['batchSize'] as num?)?.toInt() ?? 0,
     appId: (json['appId'] as num?)?.toInt() ?? 0,
     gameName: '${json['gameName'] ?? ''}',
     coverUrl: json['coverUrl']?.toString(),
@@ -328,6 +499,8 @@ TransferSession transferSessionFromEngine(Map<String, dynamic> json) {
     ),
     transferredBytes: (json['transferredBytes'] as num?)?.toInt() ?? 0,
     networkBytes: (json['networkBytes'] as num?)?.toInt() ?? 0,
+    rawNetworkBytes: (json['rawNetworkBytes'] as num?)?.toInt() ?? 0,
+    compressionEnabled: json['compressionEnabled'] == true,
     diskBytes: (json['diskBytes'] as num?)?.toInt() ?? 0,
     diskSpeed: (json['diskSpeed'] as num?)?.toDouble() ?? 0,
     installedBytes: (json['installedBytes'] as num?)?.toInt() ?? 0,
@@ -342,5 +515,14 @@ TransferSession transferSessionFromEngine(Map<String, dynamic> json) {
     totalChunks: (json['totalChunks'] as num?)?.toInt() ?? 0,
     completedChunks: (json['completedChunks'] as num?)?.toInt() ?? 0,
     cachedChunks: (json['cachedChunks'] as num?)?.toInt() ?? 0,
+    patchedBytes: (json['patchedBytes'] as num?)?.toInt() ?? 0,
+    patchFiles: (json['patchFiles'] as List? ?? const [])
+        .whereType<Map>()
+        .map(
+          (value) =>
+              LanTransferPatchedFile.fromJson(value.cast<String, dynamic>()),
+        )
+        .toList(growable: false),
+    calculationFile: '${json['calculationFile'] ?? ''}',
   );
 }

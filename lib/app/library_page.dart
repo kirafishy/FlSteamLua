@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../core/game_entry.dart';
 import '../features/library/library_service.dart';
+import '../features/library/game_file_validation.dart';
 import '../features/content_sources/content_import_dialog.dart';
 import '../features/library/lua_editor_page.dart';
 import '../features/steam_protocol/steam_dlc_catalog.dart';
@@ -791,46 +792,12 @@ class _LibraryPageState extends State<LibraryPage> {
         if (mounted) setState(() => _clearingTickets = false);
       }
     } else if (action == 'validate-files') {
-      if (game.isRunning) {
-        ui.showAppFeedback(
-          context,
-          localeText.gameValidationExitFirst(game.name),
-          level: ui.MessageLevel.warning,
-        );
-        return;
-      }
-      final confirmed = await ui.AppDialogs.confirm(
+      await requestGameFileValidation(
         context,
-        title: localeText.validateGameFiles,
-        message: localeText.gameValidationConfirmation(game.name),
-        confirmText: localeText.validateGameFiles,
+        game: game,
+        library: _library,
+        tasks: widget.services.tasks,
       );
-      if (confirmed != true || !mounted) return;
-      await showAction(context, () async {
-        try {
-          await widget.services.tasks.run(localeText.validateGameFiles, (
-            task,
-          ) async {
-            task.checkCancelled();
-            await _library.validateGameFiles(game.appId);
-          }, appId: game.appId);
-        } on GameValidationUnavailable catch (reason) {
-          if (!mounted) return;
-          ui.showAppFeedback(context, switch (reason) {
-            GameValidationUnavailable.running =>
-              localeText.gameValidationExitFirst(game.name),
-            GameValidationUnavailable.notInstalled =>
-              localeText.gameValidationNotInstalled(game.name),
-          }, level: ui.MessageLevel.warning);
-          return;
-        }
-        if (mounted) {
-          ui.showAppSuccess(
-            context,
-            localeText.gameValidationRequested(game.name),
-          );
-        }
-      });
     } else if (action == 'lan-send') {
       final session = await showLanTransferSendSheet(
         context,

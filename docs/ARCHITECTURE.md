@@ -229,8 +229,9 @@ The generated supported locale list drives the application and language picker.
 the dedicated OnlineFix action opens that source directly. Local management groups
 installed patches, downloaded packages and configuration scripts. Game selection
 and search belong to the toolbar. Secondary menus open Goldberg configuration,
-ticket credentials, file verification and Spacewar setup. Ticket application and
-file verification retain their separate service boundaries.
+ticket credentials and Spacewar setup. Patch uninstall warnings and the Lua
+library context menu share `requestGameFileValidation`, which confirms the action
+and calls `LibraryService.validateGameFiles` to request Steam's own validation.
 
 The inventory distinguishes source (`catalog`, `onlineFix`, `local`), patch
 purpose, stable `resourceId` and content-version ID. The content version includes

@@ -3,6 +3,9 @@ package protocol
 import (
 	"fmt"
 	"math"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 type Hello struct {
@@ -70,6 +73,8 @@ type PlanReady struct {
 	Window        uint32
 	Bitmap        []byte
 	PresentChunks uint64
+	InFlightBytes uint64
+	Encodings     uint32
 }
 
 func EncodePlanReady(value PlanReady) []byte {
@@ -77,6 +82,8 @@ func EncodePlanReady(value PlanReady) []byte {
 	p.Uint(1, uint64(value.Window))
 	p.Bytes(2, value.Bitmap)
 	p.Uint(3, value.PresentChunks)
+	p.Uint(4, value.InFlightBytes)
+	p.Uint(5, uint64(value.Encodings))
 	return p.Result()
 }
 
@@ -86,13 +93,23 @@ func DecodePlanReady(data []byte) (PlanReady, error) {
 		return PlanReady{}, err
 	}
 	window := f.Uint(1)
-	if window == 0 || window > 64 {
-		window = 16
+	if window == 0 || window > 32 {
+		return PlanReady{}, fmt.Errorf("invalid chunk window")
+	}
+	budget := f.Uint(4)
+	if budget < 16*1024*1024 || budget > 64*1024*1024 {
+		return PlanReady{}, fmt.Errorf("invalid raw byte window")
+	}
+	encodings := f.Uint(5)
+	if encodings&1 == 0 || encodings & ^uint64(3) != 0 {
+		return PlanReady{}, fmt.Errorf("invalid supported encodings")
 	}
 	return PlanReady{
 		Window:        uint32(window),
 		Bitmap:        f.Bytes(2),
 		PresentChunks: f.Uint(3),
+		InFlightBytes: budget,
+		Encodings:     uint32(encodings),
 	}, nil
 }
 
@@ -100,6 +117,65 @@ type ChunkAck struct {
 	Index   uint32
 	OK      bool
 	Message string
+}
+
+// FileRehashRequest asks the sender to materialize the actual bytes for the
+// file(s) containing a chunk whose advertised manifest digest did not match.
+// It is deliberately separate from ChunkAck: a checksum mismatch caused by a
+// patched source is recoverable, while a normal transport/write failure is not.
+type FileRehashRequest struct {
+	Index   uint32
+	FileIDs []string
+}
+
+func EncodeFileRehashRequest(value FileRehashRequest) []byte {
+	var p PB
+	p.Uint(1, uint64(value.Index))
+	for _, id := range value.FileIDs {
+		p.String(2, id)
+	}
+	return p.Result()
+}
+
+func DecodeFileRehashRequest(data []byte) (FileRehashRequest, error) {
+	f, err := ParseFields(data)
+	if err != nil {
+		return FileRehashRequest{}, err
+	}
+	for number := range f.values {
+		if number != 1 && number != 2 {
+			return FileRehashRequest{}, fmt.Errorf("unexpected rehash request field")
+		}
+	}
+	indexValues := f.values[1]
+	if len(indexValues) != 1 || indexValues[0].Wire != 0 || indexValues[0].Uint > uint64(^uint32(0)) {
+		return FileRehashRequest{}, fmt.Errorf("invalid rehash chunk index")
+	}
+	index := indexValues[0].Uint
+	values := f.values[2]
+	if len(values) == 0 || len(values) > 4096 {
+		return FileRehashRequest{}, fmt.Errorf("rehash request has no file IDs")
+	}
+	ids := make([]string, 0, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if value.Wire != 2 || len(value.Bytes) == 0 || len(value.Bytes) > 1024 {
+			return FileRehashRequest{}, fmt.Errorf("invalid rehash file ID")
+		}
+		id := string(value.Bytes)
+		if !utf8.ValidString(id) || strings.TrimSpace(id) == "" || strings.IndexFunc(id, unicode.IsControl) >= 0 {
+			return FileRehashRequest{}, fmt.Errorf("invalid rehash file ID")
+		}
+		if _, exists := seen[id]; exists {
+			return FileRehashRequest{}, fmt.Errorf("duplicate rehash file ID")
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return FileRehashRequest{}, fmt.Errorf("rehash request has no file IDs")
+	}
+	return FileRehashRequest{Index: uint32(index), FileIDs: ids}, nil
 }
 
 func EncodeChunkAck(value ChunkAck) []byte {

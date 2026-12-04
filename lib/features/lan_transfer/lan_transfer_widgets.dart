@@ -64,25 +64,26 @@ class TransferPauseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final retryable = session.canRetry;
     final resumable =
-        session.status == TransferSessionStatus.paused ||
-        session.status == TransferSessionStatus.failed;
-    final failed = session.status == TransferSessionStatus.failed;
+        session.status == TransferSessionStatus.paused || retryable;
     final action = resumable
         ? onResume
-        : session.status == TransferSessionStatus.transferring &&
+        : (session.status == TransferSessionStatus.preparing ||
+                  session.status == TransferSessionStatus.transferring ||
+                  session.status == TransferSessionStatus.queued) &&
               session.canPause
         ? onPause
         : null;
     return ui.DashboardIconButton(
-      glyph: failed ? ui.AppGlyphs.refresh : _glyph,
-      tooltip: failed
+      glyph: retryable ? ui.AppGlyphs.refresh : _glyph,
+      tooltip: retryable
           ? context.l10n.lanRetryTransfer
           : resumable
           ? context.l10n.lanResume
           : context.l10n.lanPause,
       selected: selected,
-      icon: failed
+      icon: retryable
           ? const ui.GlyphIcon(
               ui.AppGlyphs.refresh,
               key: ValueKey('transfer-retry'),
@@ -204,11 +205,15 @@ class TransferHero extends StatelessWidget {
     );
   }
 
-  static String _statusLabel(
+  static String statusLabel(
     BuildContext context,
     TransferSession session,
   ) => switch (session.status) {
-    TransferSessionStatus.preparing => context.l10n.lanPreparing,
+    TransferSessionStatus.queued => context.l10n.lanQueued,
+    TransferSessionStatus.preparing =>
+      session.calculationFile.isEmpty
+          ? context.l10n.lanPreparing
+          : context.l10n.lanCalculatingFileDifferences(session.calculationFile),
     TransferSessionStatus.waitingForApproval => context.l10n.lanWaitingApproval,
     TransferSessionStatus.transferring => context.l10n.lanProgress,
     TransferSessionStatus.paused => context.l10n.lanPaused,
@@ -220,6 +225,7 @@ class TransferHero extends StatelessWidget {
           ? context.l10n.lanSendCompleted
           : context.l10n.lanCompleted,
     TransferSessionStatus.failed => context.l10n.lanFailed,
+    TransferSessionStatus.rejected => context.l10n.lanRejected,
     TransferSessionStatus.cancelled => context.l10n.lanCancelled,
   };
 }
@@ -323,8 +329,11 @@ class _TransferArtwork extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                session.message.isEmpty
-                    ? TransferHero._statusLabel(context, session)
+                session.status == TransferSessionStatus.preparing &&
+                        session.calculationFile.isNotEmpty
+                    ? TransferHero.statusLabel(context, session)
+                    : session.message.isEmpty
+                    ? TransferHero.statusLabel(context, session)
                     : session.message,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -359,15 +368,18 @@ class _TransferStatistics extends StatelessWidget {
     final active = switch (session.status) {
       TransferSessionStatus.completed ||
       TransferSessionStatus.failed ||
+      TransferSessionStatus.rejected ||
       TransferSessionStatus.cancelled ||
       TransferSessionStatus.committing => false,
       _ => true,
     };
     final showToggle =
         session.direction == TransferDirection.send &&
-        (session.status == TransferSessionStatus.transferring ||
+        (session.status == TransferSessionStatus.queued ||
+            session.status == TransferSessionStatus.preparing ||
+            session.status == TransferSessionStatus.transferring ||
             session.status == TransferSessionStatus.paused ||
-            session.status == TransferSessionStatus.failed) &&
+            session.canRetry) &&
         (onPause != null || onResume != null);
     return Padding(
       padding: const EdgeInsets.all(20),

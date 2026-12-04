@@ -854,7 +854,7 @@ class _PatchPageState extends State<_PatchPage> {
           context.l10n.patchRestoreIncomplete,
           level: ui.MessageLevel.warning,
           actionState: ui.MessageActionState(
-            actionText: context.l10n.gameFileVerification,
+            actionText: context.l10n.validateGameFiles,
             action: () => widget.onVerifyFiles!(game),
           ),
         );

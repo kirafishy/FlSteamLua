@@ -109,6 +109,18 @@ official release of either upstream project.
   standard library. FlSteamLua's Go transport implementation is original code
   and does not interoperate with Steam's private LAN content protocol.
 
+## LZ4 for Go
+
+- Source: https://github.com/pierrec/lz4
+- Go module: `github.com/pierrec/lz4/v4`, version `v4.1.35`, pinned in
+  `native/lan_transfer_engine/go.mod` and `go.sum`.
+- Copyright (c) 2015, Pierre Curto.
+- License: BSD 3-Clause; the unmodified notice is retained in
+  `assets/licenses/LZ4-Go-BSD-3-Clause.txt` and the in-app license browser.
+- Usage: optional independent-block compression and bounded decompression in
+  `lan_transfer_engine.exe`. Encoded blocks are prepared before each recipient's
+  separate TLS encryption. Zstandard is not a runtime dependency.
+
 ## CloudRedirect
 
 - Source: https://github.com/huanyuejue/CloudRedirect (preserved upstream fork).

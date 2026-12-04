@@ -10,10 +10,37 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('preparing session maps deferred patch details', () {
+    final session = transferSessionFromEngine({
+      ..._sessionJson('send:patch'),
+      'status': 'preparing',
+      'message': 'Calculating file differences',
+      'patchFiles': [
+        {
+          'id': 'patch',
+          'relativePath': 'bin/patch.dll',
+          'size': 120,
+          'expectedSize': 100,
+          'actualSize': 120,
+          'reason': 'size',
+        },
+      ],
+      'patchedBytes': 120,
+      'calculationFile': 'bin/patch.dll',
+    });
+
+    expect(session.status, TransferSessionStatus.preparing);
+    expect(session.message, 'Calculating file differences');
+    expect(session.patchFiles.single.relativePath, 'bin/patch.dll');
+    expect(session.patchedBytes, 120);
+    expect(session.calculationFile, 'bin/patch.dll');
+  });
+
   test(
     'startup does not start the engine when receiving is disabled',
     () async {
@@ -176,10 +203,14 @@ void main() {
         expect(current().sampleRevision, revision + 1);
 
         for (final status in [
+          'queued',
+          'preparing',
+          'waitingForApproval',
           'verifying',
           'waitingForSteamExit',
           'committing',
           'completed',
+          'rejected',
         ]) {
           await emitSample(status: status);
           expect(current().speedSamples, [
@@ -308,6 +339,891 @@ void main() {
     },
   );
 
+  test('batch events keep one task until every device is terminal', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      engine.emit('session.updated', {
+        ..._batchSessionJson('send:first', status: 'completed'),
+        'transferredBytes': 100,
+        'speed': 80,
+      });
+      engine.emit('session.updated', {
+        ..._batchSessionJson('send:second'),
+        'totalBytes': 300,
+        'transferredBytes': 50,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(service.batch('batch-one')!.deviceCount, 2);
+      expect(service.batch('batch-one')!.activeCount, 1);
+      expect(service.batch('batch-one')!.totalBytes, 400);
+      expect(service.batch('batch-one')!.progress, .375);
+      expect(service.tasks.tasks.single.actionId, 'batch:batch-one');
+      final task = service.tasks.tasks.single;
+      expect(task.status, TaskStatus.running);
+
+      engine.emit('session.updated', _batchSessionJson('send:second'));
+      await Future<void>.delayed(Duration.zero);
+      expect(service.tasks.tasks.single.id, task.id);
+      expect(
+        service.activeSessions.single.status,
+        TransferSessionStatus.queued,
+      );
+      expect(service.activeSessions.single.speedSamples, isEmpty);
+      expect(service.activeSessions.single.sampleRevision, 0);
+      expect(service.batchSessions('batch-one'), hasLength(2));
+
+      engine.emit('session.updated', {
+        ..._batchSessionJson('send:second', status: 'transferring'),
+        'speed': 30,
+        'diskSpeed': 12,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(service.batch('batch-one')!.speed, 30);
+      expect(
+        service
+            .batchSessions('batch-one')
+            .singleWhere((session) => session.id == 'send:first')
+            .status,
+        TransferSessionStatus.completed,
+      );
+
+      engine.emit('session.updated', {
+        ..._batchSessionJson('send:second', status: 'failed'),
+        'error': 'peer disconnected',
+      });
+      await Future<void>.delayed(Duration.zero);
+      final batch = service.batch('batch-one')!;
+      expect(batch.completedCount, 1);
+      expect(batch.failedCount, 1);
+      expect(batch.isFinished, isTrue);
+      expect(batch.allCompleted, isFalse);
+      expect(batch.speed, 0);
+      expect(task.status, TaskStatus.failed);
+      expect(task.message, contains('1'));
+      expect(service.tasks.tasks, hasLength(1));
+
+      engine.emit('session.updated', {
+        ..._batchSessionJson('receive:first', status: 'waitingForSteamExit'),
+        'direction': 'receive',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(service.batchSessions('batch-one'), hasLength(2));
+      expect(service.tasks.runningCount, 1);
+      expect(task.status, TaskStatus.failed);
+    });
+  });
+
+  test(
+    'completed batch events win over a delayed queued start response',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        final plan = await service.prepare(
+          const GameEntry(appId: 42, name: 'Fixture'),
+        );
+        final queued = [
+          {..._batchSessionJson('send:first'), 'revision': 1},
+          {..._batchSessionJson('send:second'), 'revision': 1},
+        ];
+        final response = Completer<dynamic>();
+        engine.pendingResponses['send.batch.start'] = response;
+        final sending = service.sendBatch(
+          [for (final json in queued) transferSessionFromEngine(json).peer],
+          plan,
+          {},
+        );
+        for (final json in queued) {
+          engine.emit('session.updated', json);
+        }
+        for (final json in queued) {
+          engine.emit('session.updated', {
+            ...json,
+            'status': 'completed',
+            'transferredBytes': 100,
+            'revision': 3,
+          });
+        }
+        await Future<void>.delayed(Duration.zero);
+        final task = service.tasks.tasks.single;
+        expect(task.status, TaskStatus.succeeded);
+
+        response.complete({
+          'batchId': 'batch-one',
+          'bundleId': 'bundle',
+          'sessions': queued,
+        });
+        final result = await sending;
+
+        expect(service.batch('batch-one')!.allCompleted, isTrue);
+        expect(result.allCompleted, isTrue);
+        expect(service.activeSessions, isEmpty);
+        expect(service.tasks.tasks, hasLength(1));
+        expect(service.tasks.tasks.single.id, task.id);
+        expect(task.status, TaskStatus.succeeded);
+        expect(service.tasks.runningCount, 0);
+      });
+    },
+  );
+
+  test(
+    'single send returns the terminal event instead of its queued response',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        final plan = await service.prepare(
+          const GameEntry(appId: 42, name: 'Fixture'),
+        );
+        final queued = {
+          ..._batchSessionJson('send:first', batchSize: 1),
+          'revision': 1,
+        };
+        final response = Completer<dynamic>();
+        engine.pendingResponses['send.start'] = response;
+        final sending = service.send(
+          transferSessionFromEngine(queued).peer,
+          plan,
+          {},
+        );
+        engine.emit('session.updated', queued);
+        engine.emit('session.updated', {
+          ...queued,
+          'status': 'completed',
+          'transferredBytes': 100,
+          'revision': 3,
+        });
+        await Future<void>.delayed(Duration.zero);
+        final task = service.tasks.tasks.single;
+        expect(task.status, TaskStatus.succeeded);
+
+        response.complete(queued);
+        final result = await sending;
+
+        expect(result.status, TransferSessionStatus.completed);
+        expect(service.sessions.single.status, TransferSessionStatus.completed);
+        expect(service.tasks.tasks, hasLength(1));
+        expect(service.tasks.tasks.single.id, task.id);
+        expect(service.tasks.runningCount, 0);
+      });
+    },
+  );
+
+  test(
+    'older events cannot reopen a batch after a newer RPC snapshot',
+    () async {
+      await _withService((service, settings, engine) async {
+        final queued = [
+          for (final id in ['send:first', 'send:second'])
+            {..._batchSessionJson(id), 'revision': 1},
+        ];
+        engine.restoredSessions = queued;
+        await service.initialize();
+        final task = service.tasks.tasks.single;
+        engine.batchResult = {
+          'batchId': 'batch-one',
+          'sessions': [
+            for (final json in queued)
+              {
+                ...json,
+                'status': 'completed',
+                'transferredBytes': 100,
+                'revision': 3,
+              },
+          ],
+        };
+        await service.cancelBatch('batch-one');
+        expect(task.status, TaskStatus.succeeded);
+
+        for (final json in queued) {
+          engine.emit('session.updated', {
+            ...json,
+            'status': 'transferring',
+            'revision': 2,
+          });
+        }
+        await Future<void>.delayed(Duration.zero);
+
+        expect(service.batch('batch-one')!.allCompleted, isTrue);
+        expect(service.activeSessions, isEmpty);
+        expect(service.tasks.tasks, hasLength(1));
+        expect(service.tasks.tasks.single.id, task.id);
+        expect(service.tasks.runningCount, 0);
+      });
+    },
+  );
+
+  test(
+    'equal event and RPC revisions do not append duplicate chart samples',
+    () async {
+      await _withService((service, settings, engine) async {
+        final snapshot = {
+          ..._batchSessionJson(
+            'send:first',
+            batchSize: 1,
+            status: 'transferring',
+          ),
+          'revision': 4,
+          'speed': 10,
+          'diskSpeed': 6,
+        };
+        engine.restoredSessions = [snapshot];
+        engine.resumedSessions['send:first'] = snapshot;
+        await service.initialize();
+        final task = service.tasks.tasks.single;
+        final revision = service.sessions.single.sampleRevision;
+
+        engine.emit('session.updated', snapshot);
+        await Future<void>.delayed(Duration.zero);
+        await service.resume('send:first');
+
+        expect(service.sessions.single.revision, 4);
+        expect(service.sessions.single.speedSamples, [10]);
+        expect(service.sessions.single.diskSpeedSamples, [6]);
+        expect(service.sessions.single.sampleRevision, revision);
+        expect(service.tasks.tasks.single.id, task.id);
+      });
+    },
+  );
+
+  test('a newer retry revision can resume a terminal child', () async {
+    await _withService((service, settings, engine) async {
+      final queued = {
+        ..._batchSessionJson('send:first', batchSize: 1),
+        'revision': 1,
+      };
+      engine.restoredSessions = [queued];
+      await service.initialize();
+      engine.emit('session.updated', {
+        ...queued,
+        'status': 'failed',
+        'error': 'connection closed',
+        'revision': 2,
+      });
+      await Future<void>.delayed(Duration.zero);
+      final failedTask = service.tasks.tasks.single;
+      expect(failedTask.status, TaskStatus.failed);
+      engine.resumedSessions['send:first'] = {...queued, 'revision': 3};
+      await service.resume('send:first');
+      engine.emit('session.updated', {
+        ...queued,
+        'status': 'failed',
+        'revision': 2,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(service.sessions.single.revision, 3);
+      expect(service.sessions.single.status, TransferSessionStatus.queued);
+      expect(service.tasks.runningCount, 1);
+      expect(service.tasks.tasks, hasLength(2));
+      expect(failedTask.status, TaskStatus.failed);
+    });
+  });
+
+  test(
+    'engine restart accepts lower native revisions for restored sessions',
+    () async {
+      await _withService((service, settings, engine) async {
+        final queued = _batchSessionJson('send:first', batchSize: 1);
+        engine.restoredSessions = [
+          {...queued, 'revision': 100},
+        ];
+        await service.initialize();
+        engine.emit('session.updated', {
+          ...queued,
+          'status': 'completed',
+          'revision': 101,
+        });
+        await Future<void>.delayed(Duration.zero);
+        final completedTask = service.tasks.tasks.single;
+        expect(completedTask.status, TaskStatus.succeeded);
+
+        engine.restoredSessions = [
+          {...queued, 'status': 'paused', 'revision': 1},
+        ];
+        engine.emit('engine.exit', {'message': 'fixture process restarted'});
+        await Future<void>.delayed(Duration.zero);
+        await service.initialize();
+
+        expect(engine.startCount, 2);
+        expect(service.sessions.single.revision, 1);
+        expect(service.sessions.single.status, TransferSessionStatus.paused);
+        expect(service.tasks.runningCount, 1);
+        expect(completedTask.status, TaskStatus.succeeded);
+        engine.emit('session.updated', {...queued, 'revision': 2});
+        await Future<void>.delayed(Duration.zero);
+        expect(service.sessions.single.status, TransferSessionStatus.queued);
+        expect(service.tasks.runningCount, 1);
+      });
+    },
+  );
+
+  for (final method in ['session.pause', 'session.resume', 'session.cancel']) {
+    test('$method response cannot replace a later completed event', () async {
+      await _withService((service, settings, engine) async {
+        final initial = {
+          ..._batchSessionJson(
+            'send:first',
+            batchSize: 1,
+            status: method == 'session.resume' ? 'paused' : 'transferring',
+          ),
+          'revision': 1,
+        };
+        engine.restoredSessions = [initial];
+        await service.initialize();
+        final task = service.tasks.tasks.single;
+        final response = Completer<dynamic>();
+        engine.pendingResponses[method] = response;
+        final control = switch (method) {
+          'session.pause' => service.pause('send:first'),
+          'session.resume' => service.resume('send:first'),
+          _ => service.cancel('send:first'),
+        };
+        engine.emit('session.updated', {
+          ...initial,
+          'status': 'completed',
+          'transferredBytes': 100,
+          'revision': 3,
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(task.status, TaskStatus.succeeded);
+        response.complete({
+          ...initial,
+          'status': switch (method) {
+            'session.pause' => 'paused',
+            'session.resume' => 'queued',
+            _ => 'cancelled',
+          },
+          'revision': 2,
+        });
+        await control;
+
+        expect(service.sessions.single.status, TransferSessionStatus.completed);
+        expect(service.tasks.tasks, hasLength(1));
+        expect(service.tasks.tasks.single.id, task.id);
+        expect(task.status, TaskStatus.succeeded);
+        expect(service.activeSessions, isEmpty);
+      });
+    });
+  }
+
+  for (final method in ['batch.pause', 'batch.resume', 'batch.cancel']) {
+    test(
+      '$method keeps newer events and applies untouched child responses',
+      () async {
+        await _withService((service, settings, engine) async {
+          final initial = [
+            for (final id in ['send:first', 'send:second'])
+              {
+                ..._batchSessionJson(
+                  id,
+                  status: method == 'batch.resume' ? 'paused' : 'queued',
+                ),
+                'revision': 1,
+              },
+          ];
+          engine.restoredSessions = initial;
+          await service.initialize();
+          final task = service.tasks.tasks.single;
+          final response = Completer<dynamic>();
+          engine.pendingResponses[method] = response;
+          final control = switch (method) {
+            'batch.pause' => service.pauseBatch('batch-one'),
+            'batch.resume' => service.resumeBatch('batch-one'),
+            _ => service.cancelBatch('batch-one'),
+          };
+          engine.emit('session.updated', {
+            ...initial.first,
+            'status': 'completed',
+            'transferredBytes': 100,
+            'revision': 3,
+          });
+          await Future<void>.delayed(Duration.zero);
+          final status = switch (method) {
+            'batch.pause' => 'paused',
+            'batch.resume' => 'queued',
+            _ => 'cancelled',
+          };
+          response.complete({
+            'batchId': 'batch-one',
+            'sessions': [
+              for (final json in initial)
+                {...json, 'status': status, 'revision': 2},
+            ],
+            'errors': [
+              {'sessionId': 'send:first', 'error': 'receiver already finished'},
+            ],
+          });
+          final result = await control;
+
+          expect(result.sessions.first.status, TransferSessionStatus.completed);
+          expect(
+            result.sessions.last.status,
+            transferSessionStatusFromEngine(status),
+          );
+          expect(service.batch('batch-one')!.completedCount, 1);
+          expect(
+            service.batchSessions('batch-one').last.status,
+            transferSessionStatusFromEngine(status),
+          );
+          expect(result.errors.single.sessionId, 'send:first');
+          expect(result.errors.single.error, 'receiver already finished');
+          expect(service.tasks.tasks, hasLength(1));
+          expect(service.tasks.tasks.single.id, task.id);
+        });
+      },
+    );
+  }
+
+  test(
+    'session restoration keeps terminal events and adds untouched children',
+    () async {
+      await _withService((service, settings, engine) async {
+        final response = Completer<dynamic>();
+        final started = Completer<void>();
+        engine.pendingResponses['session.list'] = response;
+        engine.requestStarts['session.list'] = started;
+        final initializing = service.initialize();
+        await started.future;
+        final queued = {
+          ..._batchSessionJson('send:first', batchSize: 1),
+          'revision': 1,
+        };
+        engine.emit('session.updated', queued);
+        engine.emit('session.updated', {
+          ...queued,
+          'status': 'completed',
+          'transferredBytes': 100,
+          'revision': 3,
+        });
+        await Future<void>.delayed(Duration.zero);
+        final completedTask = service.tasks.tasks.single;
+        response.complete({
+          'sessions': [
+            queued,
+            {
+              ..._sessionJson('receive:untouched'),
+              'direction': 'receive',
+              'status': 'waitingForSteamExit',
+            },
+          ],
+        });
+        await initializing;
+
+        expect(service.batch('batch-one')!.allCompleted, isTrue);
+        expect(completedTask.status, TaskStatus.succeeded);
+        expect(service.tasks.tasks, hasLength(2));
+        expect(service.activeSessions.single.id, 'receive:untouched');
+        expect(service.tasks.runningCount, 1);
+      });
+    },
+  );
+
+  test(
+    'task actions resolve native batch IDs with exactly one UI prefix',
+    () async {
+      await _withService((service, settings, engine) async {
+        engine.restoredSessions = [
+          _batchSessionJson('send:first', batchId: 'batch:native'),
+          _batchSessionJson('send:second', batchId: 'batch:native'),
+          {
+            ..._sessionJson('receive:standalone'),
+            'direction': 'receive',
+            'status': 'waitingForSteamExit',
+          },
+        ];
+        await service.initialize();
+
+        final batchTask = service.tasks.tasks.singleWhere(
+          (task) => task.actionId == 'batch:batch:native',
+        );
+        final anchor = service.sessionForTask(batchTask.actionId!);
+        expect(anchor!.id, 'send:first');
+        expect(anchor.batchId, 'batch:native');
+        expect(service.batch(anchor.batchId!)!.deviceCount, 2);
+        expect(service.sessionForTask('batch:native'), isNull);
+        final receiveTask = service.tasks.tasks.singleWhere(
+          (task) => task.actionId == 'receive:standalone',
+        );
+        expect(
+          service.sessionForTask(receiveTask.actionId!)!.id,
+          'receive:standalone',
+        );
+      });
+    },
+  );
+
+  test(
+    'task cancellation dispatches batch and standalone session actions',
+    () async {
+      await _withService((service, settings, engine) async {
+        final completed = _batchSessionJson(
+          'send:first',
+          batchId: 'batch:native',
+          status: 'completed',
+        );
+        engine.restoredSessions = [
+          completed,
+          _batchSessionJson('send:second', batchId: 'batch:native'),
+          {
+            ..._sessionJson('receive:standalone'),
+            'direction': 'receive',
+            'status': 'waitingForSteamExit',
+          },
+        ];
+        engine.cancelledSessions['receive:standalone'] = {
+          ...engine.restoredSessions.last,
+          'status': 'cancelled',
+        };
+        engine.batchResult = {
+          'batchId': 'batch:native',
+          'sessions': [
+            completed,
+            _batchSessionJson(
+              'send:second',
+              batchId: 'batch:native',
+              status: 'cancelled',
+            ),
+          ],
+          'errors': <Map<String, dynamic>>[],
+        };
+        await service.initialize();
+
+        await service.cancelTask('receive:standalone');
+        expect(
+          service.sessionForTask('receive:standalone')!.status,
+          TransferSessionStatus.cancelled,
+        );
+        expect(service.batch('batch:native')!.activeCount, 1);
+        await service.cancelTask('batch:batch:native');
+
+        final cancellations = engine.requests
+            .where((request) => request.$1.endsWith('.cancel'))
+            .toList();
+        expect(cancellations.map((request) => request.$1), [
+          'session.cancel',
+          'batch.cancel',
+        ]);
+        expect(cancellations.map((request) => request.$2), [
+          {'sessionId': 'receive:standalone'},
+          {'batchId': 'batch:native'},
+        ]);
+        final batch = service.batch('batch:native')!;
+        expect(batch.completedCount, 1);
+        expect(batch.cancelledCount, 1);
+        expect(batch.activeCount, 0);
+        expect(service.tasks.runningCount, 0);
+      });
+    },
+  );
+
+  test(
+    'partial task cancellation retains child results and reports every error',
+    () async {
+      await _withService((service, settings, engine) async {
+        const batchId = 'batch:partial';
+        engine.restoredSessions = [
+          for (final (id, status) in [
+            ('completed', 'completed'),
+            ('cancelled', 'queued'),
+            ('slow', 'transferring'),
+            ('busy', 'queued'),
+          ])
+            _batchSessionJson(
+              'send:$id',
+              batchId: batchId,
+              batchSize: 4,
+              status: status,
+            ),
+        ];
+        engine.batchResult = {
+          'batchId': batchId,
+          'sessions': [
+            engine.restoredSessions.first,
+            _batchSessionJson(
+              'send:cancelled',
+              batchId: batchId,
+              batchSize: 4,
+              status: 'cancelled',
+            ),
+            {
+              ...engine.restoredSessions[2],
+              'status': 'paused',
+              'peerAlias': 'Slow PC',
+            },
+            {...engine.restoredSessions[3], 'peerAlias': 'Busy PC'},
+          ],
+          'errors': [
+            {'sessionId': 'send:slow', 'error': 'receiver is still stopping'},
+            {'sessionId': 'send:busy', 'error': 'fixture cancellation failed'},
+          ],
+        };
+        await service.initialize();
+        final task = service.tasks.tasks.single;
+        service.tasks.cancel(task.id);
+        expect(task.cancellationRequested, isTrue);
+
+        await expectLater(
+          service.cancelTask(task.actionId!),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              allOf(
+                contains('Slow PC'),
+                contains('receiver is still stopping'),
+                contains('Busy PC'),
+                contains('fixture cancellation failed'),
+              ),
+            ),
+          ),
+        );
+
+        final batch = service.batch(batchId)!;
+        expect(batch.completedCount, 1);
+        expect(batch.cancelledCount, 1);
+        expect(batch.activeCount, 2);
+        expect(
+          batch.sessions
+              .singleWhere((session) => session.id == 'send:slow')
+              .status,
+          TransferSessionStatus.paused,
+        );
+        expect(task.status, TaskStatus.running);
+        expect(task.cancellationRequested, isFalse);
+        expect(service.tasks.tasks, hasLength(1));
+        expect(engine.requests.last.$1, 'batch.cancel');
+        expect(engine.requests.last.$2, {'batchId': batchId});
+      });
+    },
+  );
+
+  test(
+    'batch start shares attachments and applies partial action results',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        final plan = await service.prepare(
+          const GameEntry(appId: 42, name: 'Fixture'),
+        );
+        const first = LanPeer(
+          id: 'first',
+          alias: 'First',
+          address: '127.0.0.1',
+          port: lanTransferPort,
+          fingerprint: 'FIRST',
+          trusted: true,
+        );
+        const second = LanPeer(
+          id: 'second',
+          alias: 'Second',
+          address: '127.0.0.2',
+          port: lanTransferPort,
+          fingerprint: 'SECOND',
+          trusted: true,
+        );
+        engine.batchResult = {
+          'batchId': 'batch-one',
+          'bundleId': 'bundle',
+          'sessions': [
+            _batchSessionJson('send:first'),
+            _batchSessionJson('send:second'),
+          ],
+        };
+        final batch = await service.sendBatch(
+          [first, second, first],
+          plan,
+          {'extra'},
+        );
+        expect(batch.deviceCount, 2);
+        final request = engine.requests.last;
+        expect(request.$1, 'send.batch.start');
+        expect(request.$2, {
+          'planId': 'plan',
+          'peerIds': ['FIRST', 'SECOND'],
+          'selectedOptionalIds': ['extra'],
+        });
+        final task = service.tasks.tasks.single;
+        expect(task.status, TaskStatus.running);
+
+        engine.batchResult = {
+          'batchId': 'batch-one',
+          'sessions': [
+            _batchSessionJson('send:first', status: 'completed'),
+            _batchSessionJson('send:second', status: 'paused'),
+          ],
+          'errors': [
+            {'sessionId': 'send:second', 'error': 'fixture operation failed'},
+          ],
+        };
+        final result = await service.cancelBatch(batch.id);
+        expect(result.errors.single.sessionId, 'send:second');
+        expect(result.errors.single.error, 'fixture operation failed');
+        expect(service.batch(batch.id)!.completedCount, 1);
+        expect(service.batch(batch.id)!.activeCount, 1);
+        expect(task.status, TaskStatus.running);
+        expect(engine.requests.last.$1, 'batch.cancel');
+        expect(engine.requests.last.$2, {'batchId': 'batch-one'});
+      });
+    },
+  );
+
+  test(
+    'retry failed batch devices leaves completed devices untouched',
+    () async {
+      await _withService((service, settings, engine) async {
+        engine.restoredSessions = [
+          _batchSessionJson('send:first', status: 'completed'),
+          _batchSessionJson('send:second', status: 'failed'),
+        ];
+        engine.resumedSessions['send:second'] = _batchSessionJson(
+          'send:second',
+        );
+        await service.initialize();
+        final result = await service.retryFailedBatch('batch-one');
+        expect(result.errors, isEmpty);
+        expect(
+          engine.requests
+              .where((request) => request.$1 == 'session.resume')
+              .map((request) => request.$2),
+          [
+            {'sessionId': 'send:second'},
+          ],
+        );
+        expect(service.batch('batch-one')!.completedCount, 1);
+        expect(service.batch('batch-one')!.activeCount, 1);
+        expect(service.tasks.runningCount, 1);
+      });
+    },
+  );
+
+  test(
+    'batch rejection stays distinct and only retryable devices resume',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        for (final (id, status) in [
+          ('waiting', 'waitingForApproval'),
+          ('completed', 'completed'),
+          ('failed', 'failed'),
+          ('cancelled', 'cancelled'),
+        ]) {
+          engine.emit(
+            'session.updated',
+            _batchSessionJson('send:$id', status: status, batchSize: 4),
+          );
+        }
+        await Future<void>.delayed(Duration.zero);
+        final task = service.tasks.tasks.single;
+        expect(task.status, TaskStatus.running);
+
+        engine.emit(
+          'session.updated',
+          _batchSessionJson('send:waiting', status: 'rejected', batchSize: 4),
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        final batch = service.batch('batch-one')!;
+        expect(batch.completedCount, 1);
+        expect(batch.failedCount, 1);
+        expect(batch.rejectedCount, 1);
+        expect(batch.cancelledCount, 1);
+        expect(batch.activeCount, 0);
+        expect(batch.isFinished, isTrue);
+        expect(batch.allCompleted, isFalse);
+        expect(batch.failedSessions.single.id, 'send:failed');
+        final rejected = batch.sessions.singleWhere(
+          (session) => session.id == 'send:waiting',
+        );
+        expect(rejected.status, TransferSessionStatus.rejected);
+        expect(rejected.isTerminal, isTrue);
+        expect(rejected.canRetry, isTrue);
+        expect(service.activeSessions, isEmpty);
+        expect(service.tasks.runningCount, 0);
+        expect(task.status, TaskStatus.failed);
+        expect(
+          task.message,
+          localizationsFor(settings.language).lanBatchSummary(1, 0, 1, 1, 1),
+        );
+
+        engine.resumedSessions['send:waiting'] = _batchSessionJson(
+          'send:waiting',
+          batchSize: 4,
+        );
+        engine.resumedSessions['send:failed'] = _batchSessionJson(
+          'send:failed',
+          batchSize: 4,
+        );
+        final result = await service.retryFailedBatch('batch-one');
+        expect(result.errors, isEmpty);
+        expect(
+          engine.requests
+              .where((request) => request.$1 == 'session.resume')
+              .map((request) => request.$2),
+          [
+            {'sessionId': 'send:waiting'},
+            {'sessionId': 'send:failed'},
+          ],
+        );
+        final retried = service.batch('batch-one')!;
+        expect(retried.completedCount, 1);
+        expect(retried.cancelledCount, 1);
+        expect(retried.rejectedCount, 0);
+        expect(retried.failedCount, 0);
+        expect(retried.activeCount, 2);
+        expect(service.tasks.runningCount, 1);
+      });
+    },
+  );
+
+  test('rejected receive task ends with a rejection message', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:declined'),
+        'direction': 'receive',
+        'status': 'waitingForApproval',
+      });
+      await Future<void>.delayed(Duration.zero);
+      final task = service.tasks.tasks.single;
+
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:declined'),
+        'direction': 'receive',
+        'status': 'rejected',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(service.sessions.single.status, TransferSessionStatus.rejected);
+      expect(service.activeSessions, isEmpty);
+      expect(service.tasks.runningCount, 0);
+      expect(task.status, TaskStatus.failed);
+      expect(task.message, localizationsFor(settings.language).lanRejected);
+      expect(task.error.toString(), contains(task.message));
+    });
+  });
+
+  test('batch compression stays off unless explicitly enabled', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      final plan = await service.prepare(
+        const GameEntry(appId: 42, name: 'Fixture'),
+      );
+      const peer = LanPeer(
+        id: 'first',
+        alias: 'First',
+        address: '127.0.0.1',
+        port: lanTransferPort,
+        fingerprint: 'FIRST',
+        trusted: true,
+      );
+      engine.batchResult = {
+        'batchId': 'batch-one',
+        'bundleId': 'bundle',
+        'sessions': [_batchSessionJson('send:first', batchSize: 1)],
+      };
+      await service.sendBatch([peer], plan, {}, compressionEnabled: true);
+      expect(engine.requests.last.$2['compressionEnabled'], isTrue);
+    });
+  });
+
   test('service maps native engine events and commands', () async {
     final root = await Directory.systemTemp.createTemp('fl-lan-service-');
     final steam = Directory(p.join(root.path, 'steam'));
@@ -352,6 +1268,11 @@ void main() {
         (value) => value.$1 == 'plan.prepare',
       );
       expect(prepare.$2['luaEnabled'], isFalse);
+      expect(prepare.$2.containsKey('allowPatchedFiles'), isFalse);
+      expect(
+        engine.requests.any((request) => request.$1 == 'plan.inspect'),
+        isFalse,
+      );
 
       engine.emit('peers.changed', {
         'value': [
@@ -521,6 +1442,12 @@ class _FakeEngine implements LanTransferEngineTransport {
       StreamController<LanTransferEngineEvent>.broadcast();
   final List<(String, Map<String, dynamic>)> requests = [];
   List<Map<String, dynamic>> restoredSessions = [];
+  Map<String, dynamic> batchResult = {};
+  final Map<String, Map<String, dynamic>> resumedSessions = {};
+  final Map<String, Map<String, dynamic>> cancelledSessions = {};
+  final Map<String, Completer<dynamic>> pendingResponses = {};
+  final Map<String, Completer<void>> requestStarts = {};
+  int _snapshotRevision = 0;
   int startCount = 0;
   bool running = true;
 
@@ -533,6 +1460,7 @@ class _FakeEngine implements LanTransferEngineTransport {
   @override
   Future<void> start(String dataDir) async {
     startCount++;
+    _snapshotRevision = 0;
   }
 
   @override
@@ -543,9 +1471,20 @@ class _FakeEngine implements LanTransferEngineTransport {
   }) async {
     if (!running) throw StateError('LAN transfer engine is not running');
     requests.add((method, params));
-    return switch (method) {
+    requestStarts.remove(method)?.complete();
+    final pending = pendingResponses[method];
+    if (pending != null) return pending.future;
+    final result = switch (method) {
       'configure' => {'fingerprint': 'SELF', 'receiving': false},
       'session.list' => {'sessions': restoredSessions},
+      'send.batch.start' ||
+      'batch.pause' ||
+      'batch.resume' ||
+      'batch.cancel' => batchResult,
+      'session.resume' =>
+        resumedSessions[params['sessionId']] ?? const <String, dynamic>{},
+      'session.cancel' =>
+        cancelledSessions[params['sessionId']] ?? const <String, dynamic>{},
       'plan.prepare' => {
         'id': 'plan',
         'appId': 42,
@@ -567,10 +1506,35 @@ class _FakeEngine implements LanTransferEngineTransport {
       'cache.stats' => {'bytes': 0, 'files': 0},
       _ => {'ok': true},
     };
+    if (result['sessions'] case final List sessions) {
+      return {
+        ...result,
+        'sessions': [
+          for (final session in sessions)
+            _snapshot(Map<String, dynamic>.from(session as Map)),
+        ],
+      };
+    }
+    if (method.startsWith('session.') && result['id'] != null) {
+      return _snapshot(result);
+    }
+    return result;
+  }
+
+  Map<String, dynamic> _snapshot(Map<String, dynamic> value) {
+    final revision =
+        (value['revision'] as num?)?.toInt() ?? ++_snapshotRevision;
+    if (revision > _snapshotRevision) _snapshotRevision = revision;
+    return {...value, 'revision': revision};
   }
 
   void emit(String name, Map<String, dynamic> data) {
-    _events.add(LanTransferEngineEvent(name, data));
+    _events.add(
+      LanTransferEngineEvent(
+        name,
+        name == 'session.updated' ? _snapshot(data) : data,
+      ),
+    );
   }
 
   @override
@@ -598,4 +1562,18 @@ Map<String, dynamic> _sessionJson(String id) => {
   'completedChunks': 1,
   'cachedChunks': 0,
   'createdAt': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+};
+
+Map<String, dynamic> _batchSessionJson(
+  String id, {
+  String status = 'queued',
+  String batchId = 'batch-one',
+  int batchSize = 2,
+}) => {
+  ..._sessionJson(id),
+  'batchId': batchId,
+  'batchSize': batchSize,
+  'status': status,
+  'peerId': id,
+  'peerAlias': id,
 };

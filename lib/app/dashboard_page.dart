@@ -107,8 +107,8 @@ class _DashboardPageState extends State<DashboardPage> {
         builder: (_) => TaskPanel(
           tasks: services.tasks,
           onCancelTask: (task) => showAction(context, () async {
-            if (task.actionId case final sessionId?) {
-              await services.lanTransfer.cancel(sessionId);
+            if (task.actionId case final actionId?) {
+              await services.lanTransfer.cancelTask(actionId);
             }
           }),
         ),
@@ -1360,8 +1360,8 @@ class _DashboardContent {
                 label: context.l10n.cancelTask,
                 onPressed: () => showAction(context, () async {
                   services.tasks.cancel(task.id);
-                  if (task.actionId case final sessionId?) {
-                    await services.lanTransfer.cancel(sessionId);
+                  if (task.actionId case final actionId?) {
+                    await services.lanTransfer.cancelTask(actionId);
                   }
                 }),
               ),

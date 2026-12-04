@@ -481,14 +481,19 @@ class _SilentEngine implements LanTransferEngineTransport {
 }
 
 class _EventEngine extends _SilentEngine {
+  int _snapshotRevision = 0;
   final StreamController<LanTransferEngineEvent> _events =
       StreamController<LanTransferEngineEvent>.broadcast(sync: true);
 
   @override
   Stream<LanTransferEngineEvent> get events => _events.stream;
 
-  void emitSession(Map<String, dynamic> session) =>
-      _events.add(LanTransferEngineEvent('session.updated', session));
+  void emitSession(Map<String, dynamic> session) => _events.add(
+    LanTransferEngineEvent('session.updated', {
+      ...session,
+      'revision': ++_snapshotRevision,
+    }),
+  );
 
   @override
   Future<void> close() => _events.close();

@@ -1,7 +1,10 @@
 package protocol
 
 import (
+	"encoding/binary"
 	"fmt"
+	"math"
+	"unicode/utf8"
 
 	"flsteamlua/lan_transfer_engine/internal/model"
 )
@@ -115,6 +118,28 @@ func DecodePlanStart(data []byte) (PlanStart, error) {
 	if err != nil {
 		return PlanStart{}, err
 	}
+	for _, number := range []int{3, 11, 12, 13} {
+		values := f.values[number]
+		if len(values) != 1 || values[0].Wire != 0 {
+			return PlanStart{}, fmt.Errorf("invalid plan start count")
+		}
+		if number != 3 && values[0].Uint > math.MaxInt64 {
+			return PlanStart{}, fmt.Errorf("invalid plan start count")
+		}
+	}
+	for _, number := range []int{1, 2, 4, 5, 6, 7, 8, 14} {
+		for _, value := range f.values[number] {
+			if value.Wire != 2 || !utf8.Valid(value.Bytes) {
+				return PlanStart{}, fmt.Errorf("invalid plan start text")
+			}
+		}
+	}
+	for _, number := range []int{9, 10} {
+		values := f.values[number]
+		if len(values) > 1 || (len(values) == 1 && (values[0].Wire != 0 || values[0].Uint > 1)) {
+			return PlanStart{}, fmt.Errorf("invalid plan start flag")
+		}
+	}
 	appID := f.Uint(3)
 	if appID == 0 || appID > uint64(^uint32(0)) {
 		return PlanStart{}, fmt.Errorf("invalid plan AppID")
@@ -122,6 +147,9 @@ func DecodePlanStart(data []byte) (PlanStart, error) {
 	var warnings []string
 	for _, value := range f.Messages(14) {
 		warnings = append(warnings, string(value))
+	}
+	if f.Uint(11) > uint64(^uint(0)>>1) || f.Uint(12) > uint64(^uint(0)>>1) || f.Uint(13) > uint64(^uint(0)>>1) {
+		return PlanStart{}, fmt.Errorf("plan start count overflows int")
 	}
 	return PlanStart{
 		PlanID:            f.String(1),
@@ -158,6 +186,9 @@ func EncodePlanFile(file model.PlanFile) []byte {
 		nested.Uint(3, uint64(ref.Size))
 		p.Message(9, nested.Result())
 	}
+	p.Bool(10, file.SourceUnverified)
+	p.Uint(11, uint64(file.ExpectedSize))
+	p.String(12, file.PatchReason)
 	return p.Result()
 }
 
@@ -166,15 +197,52 @@ func DecodePlanFile(data []byte) (model.PlanFile, error) {
 	if err != nil {
 		return model.PlanFile{}, err
 	}
+	for _, number := range []int{1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12} {
+		if len(f.values[number]) != 1 {
+			return model.PlanFile{}, fmt.Errorf("invalid plan file field count")
+		}
+	}
+	for _, number := range []int{3, 8, 11} {
+		for _, field := range f.values[number] {
+			if field.Wire != 0 || field.Uint > math.MaxInt64 {
+				return model.PlanFile{}, fmt.Errorf("invalid plan file count")
+			}
+		}
+	}
+	for _, number := range []int{7, 10} {
+		for _, field := range f.values[number] {
+			if field.Wire != 0 || field.Uint > 1 {
+				return model.PlanFile{}, fmt.Errorf("invalid plan file flag")
+			}
+		}
+	}
+	for _, number := range []int{1, 2, 4, 5, 6, 12} {
+		for _, field := range f.values[number] {
+			if field.Wire != 2 || !utf8.Valid(field.Bytes) {
+				return model.PlanFile{}, fmt.Errorf("invalid plan file text")
+			}
+		}
+	}
+	if len(f.String(12)) > 128 {
+		return model.PlanFile{}, fmt.Errorf("invalid plan file patch reason")
+	}
+	for _, field := range f.values[9] {
+		if field.Wire != 2 {
+			return model.PlanFile{}, fmt.Errorf("invalid plan chunk reference")
+		}
+	}
 	file := model.PlanFile{
-		ID:             f.String(1),
-		RelativePath:   f.String(2),
-		Size:           int64(f.Uint(3)),
-		SHA1:           f.String(4),
-		SHA256:         f.String(5),
-		Category:       f.String(6),
-		Selected:       f.Bool(7),
-		SourceModified: int64(f.Uint(8)),
+		ID:               f.String(1),
+		RelativePath:     f.String(2),
+		Size:             int64(f.Uint(3)),
+		SHA1:             f.String(4),
+		SHA256:           f.String(5),
+		Category:         f.String(6),
+		Selected:         f.Bool(7),
+		SourceModified:   int64(f.Uint(8)),
+		SourceUnverified: f.Bool(10),
+		ExpectedSize:     int64(f.Uint(11)),
+		PatchReason:      f.String(12),
 	}
 	for _, raw := range f.Messages(9) {
 		refFields, err := ParseFields(raw)
@@ -182,6 +250,13 @@ func DecodePlanFile(data []byte) (model.PlanFile, error) {
 			return model.PlanFile{}, err
 		}
 		index := refFields.Uint(1)
+		for _, number := range []int{1, 2, 3} {
+			for _, field := range refFields.values[number] {
+				if field.Wire != 0 || field.Uint > math.MaxInt64 {
+					return model.PlanFile{}, fmt.Errorf("invalid chunk reference count")
+				}
+			}
+		}
 		if index > uint64(^uint32(0)) {
 			return model.PlanFile{}, fmt.Errorf("invalid chunk index")
 		}
@@ -267,19 +342,60 @@ func DecodePlanChunks(data []byte) ([]model.Chunk, error) {
 }
 
 func EncodeChunkData(index uint32, data []byte) []byte {
-	payload := make([]byte, 4+len(data))
-	payload[0] = byte(index)
-	payload[1] = byte(index >> 8)
-	payload[2] = byte(index >> 16)
-	payload[3] = byte(index >> 24)
-	copy(payload[4:], data)
+	payload := make([]byte, ChunkHeaderSize+len(data))
+	SetChunkMetadata(payload, index, EncodingRaw, len(data), len(data))
+	copy(payload[ChunkHeaderSize:], data)
 	return payload
 }
 
 func DecodeChunkData(payload []byte) (uint32, []byte, error) {
-	if len(payload) < 4 {
-		return 0, nil, fmt.Errorf("truncated chunk frame")
+	chunk, err := DecodeEncodedChunkData(payload)
+	if err != nil {
+		return 0, nil, err
 	}
-	index := uint32(payload[0]) | uint32(payload[1])<<8 | uint32(payload[2])<<16 | uint32(payload[3])<<24
-	return index, payload[4:], nil
+	if chunk.Encoding != EncodingRaw {
+		return 0, nil, fmt.Errorf("expected raw chunk data")
+	}
+	return chunk.Index, chunk.Data, nil
+}
+
+const (
+	EncodingRaw uint8 = iota
+	EncodingLZ4
+)
+
+type EncodedChunk struct {
+	Index    uint32
+	Encoding uint8
+	RawSize  int
+	Data     []byte
+}
+
+func SetChunkMetadata(output []byte, index uint32, encoding uint8, rawSize, encodedSize int) {
+	binary.LittleEndian.PutUint32(output[:4], index)
+	output[4] = encoding
+	binary.LittleEndian.PutUint32(output[5:9], uint32(rawSize))
+	binary.LittleEndian.PutUint32(output[9:13], uint32(encodedSize))
+}
+
+func DecodeEncodedChunkData(payload []byte) (EncodedChunk, error) {
+	if len(payload) < ChunkHeaderSize {
+		return EncodedChunk{}, fmt.Errorf("truncated chunk frame")
+	}
+	rawSize := binary.LittleEndian.Uint32(payload[5:9])
+	encodedSize := binary.LittleEndian.Uint32(payload[9:13])
+	encoding := payload[4]
+	if rawSize > MaxChunkSize || int(encodedSize) != len(payload)-ChunkHeaderSize {
+		return EncodedChunk{}, fmt.Errorf("invalid chunk lengths")
+	}
+	if encoding != EncodingRaw && encoding != EncodingLZ4 {
+		return EncodedChunk{}, fmt.Errorf("unknown chunk encoding %d", encoding)
+	}
+	if encoding == EncodingRaw && rawSize != encodedSize {
+		return EncodedChunk{}, fmt.Errorf("raw chunk length mismatch")
+	}
+	if encoding == EncodingLZ4 && (rawSize == 0 || encodedSize == 0 || encodedSize >= rawSize) {
+		return EncodedChunk{}, fmt.Errorf("invalid compressed chunk lengths")
+	}
+	return EncodedChunk{Index: binary.LittleEndian.Uint32(payload[:4]), Encoding: encoding, RawSize: int(rawSize), Data: payload[ChunkHeaderSize:]}, nil
 }

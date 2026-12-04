@@ -48,16 +48,20 @@ type FileChunkRef struct {
 }
 
 type PlanFile struct {
-	ID             string         `json:"id"`
-	RelativePath   string         `json:"relativePath"`
-	Size           int64          `json:"size"`
-	SHA1           string         `json:"sha1"`
-	SHA256         string         `json:"sha256"`
-	Category       string         `json:"category"`
-	Selected       bool           `json:"selected"`
-	SourceModified int64          `json:"sourceModified"`
-	Chunks         []FileChunkRef `json:"-"`
-	SourcePath     string         `json:"-"`
+	ID               string         `json:"id"`
+	RelativePath     string         `json:"relativePath"`
+	Size             int64          `json:"size"`
+	SHA1             string         `json:"sha1"`
+	SHA256           string         `json:"sha256"`
+	Category         string         `json:"category"`
+	Selected         bool           `json:"selected"`
+	SourceModified   int64          `json:"sourceModified"`
+	HashPending      bool           `json:"hashPending,omitempty"`
+	SourceUnverified bool           `json:"sourceUnverified,omitempty"`
+	ExpectedSize     int64          `json:"expectedSize,omitempty"`
+	PatchReason      string         `json:"patchReason,omitempty"`
+	Chunks           []FileChunkRef `json:"-"`
+	SourcePath       string         `json:"-"`
 }
 
 type Chunk struct {
@@ -89,6 +93,9 @@ type FileSummary struct {
 	RelativePath string `json:"relativePath"`
 	Size         int64  `json:"size"`
 	Category     string `json:"category"`
+	ExpectedSize int64  `json:"expectedSize,omitempty"`
+	ActualSize   int64  `json:"actualSize,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 type PlanSummary struct {
@@ -109,6 +116,8 @@ type PlanSummary struct {
 	ChunkCount        int           `json:"chunkCount"`
 	Warnings          []string      `json:"warnings"`
 	OptionalFiles     []FileSummary `json:"optionalFiles"`
+	PatchedBytes      int64         `json:"patchedBytes"`
+	PatchedFiles      []FileSummary `json:"patchedFiles"`
 }
 
 type OfferSummary struct {
@@ -131,35 +140,60 @@ type OfferSummary struct {
 }
 
 type Session struct {
-	ID               string  `json:"id"`
-	BundleID         string  `json:"bundleId"`
-	AppID            uint32  `json:"appId"`
-	GameName         string  `json:"gameName"`
-	CoverURL         string  `json:"coverUrl"`
-	Direction        string  `json:"direction"`
-	PeerID           string  `json:"peerId"`
-	PeerAlias        string  `json:"peerAlias"`
-	PeerAddress      string  `json:"peerAddress"`
-	PeerFingerprint  string  `json:"peerFingerprint"`
-	Status           string  `json:"status"`
-	TotalBytes       int64   `json:"totalBytes"`
-	TransferredBytes int64   `json:"transferredBytes"`
-	NetworkBytes     int64   `json:"networkBytes"`
-	DiskBytes        int64   `json:"diskBytes"`
-	DiskSpeed        float64 `json:"diskSpeed"`
-	InstalledBytes   int64   `json:"installedBytes"`
-	InstalledFiles   int     `json:"installedFiles"`
-	TotalFiles       int     `json:"totalFiles"`
-	Speed            float64 `json:"speed"`
-	PeakSpeed        float64 `json:"peakSpeed"`
-	Message          string  `json:"message"`
-	Error            string  `json:"error,omitempty"`
-	TargetLibrary    string  `json:"targetLibrary,omitempty"`
-	CanPause         bool    `json:"canPause"`
-	TotalChunks      int     `json:"totalChunks"`
-	CompletedChunks  int     `json:"completedChunks"`
-	CachedChunks     int     `json:"cachedChunks"`
-	CreatedAt        int64   `json:"createdAt"`
+	ID                 string        `json:"id"`
+	Revision           uint64        `json:"revision"`
+	BatchID            string        `json:"batchId,omitempty"`
+	BatchSize          int           `json:"batchSize,omitempty"`
+	CompressionEnabled bool          `json:"compressionEnabled"`
+	BundleID           string        `json:"bundleId"`
+	AppID              uint32        `json:"appId"`
+	GameName           string        `json:"gameName"`
+	CoverURL           string        `json:"coverUrl"`
+	Direction          string        `json:"direction"`
+	PeerID             string        `json:"peerId"`
+	PeerAlias          string        `json:"peerAlias"`
+	PeerAddress        string        `json:"peerAddress"`
+	PeerFingerprint    string        `json:"peerFingerprint"`
+	Status             string        `json:"status"`
+	TotalBytes         int64         `json:"totalBytes"`
+	TransferredBytes   int64         `json:"transferredBytes"`
+	NetworkBytes       int64         `json:"networkBytes"`
+	RawNetworkBytes    int64         `json:"rawNetworkBytes"`
+	DiskBytes          int64         `json:"diskBytes"`
+	DiskSpeed          float64       `json:"diskSpeed"`
+	InstalledBytes     int64         `json:"installedBytes"`
+	InstalledFiles     int           `json:"installedFiles"`
+	TotalFiles         int           `json:"totalFiles"`
+	Speed              float64       `json:"speed"`
+	PeakSpeed          float64       `json:"peakSpeed"`
+	Message            string        `json:"message"`
+	CalculationFile    string        `json:"calculationFile,omitempty"`
+	PatchFiles         []FileSummary `json:"patchFiles,omitempty"`
+	PatchedBytes       int64         `json:"patchedBytes,omitempty"`
+	Error              string        `json:"error,omitempty"`
+	TargetLibrary      string        `json:"targetLibrary,omitempty"`
+	CanPause           bool          `json:"canPause"`
+	TotalChunks        int           `json:"totalChunks"`
+	CompletedChunks    int           `json:"completedChunks"`
+	CachedChunks       int           `json:"cachedChunks"`
+	CreatedAt          int64         `json:"createdAt"`
+}
+
+type SendBatchResult struct {
+	BatchID  string    `json:"batchId"`
+	BundleID string    `json:"bundleId"`
+	Sessions []Session `json:"sessions"`
+}
+
+type BatchSessionError struct {
+	SessionID string `json:"sessionId"`
+	Error     string `json:"error"`
+}
+
+type BatchActionResult struct {
+	BatchID  string              `json:"batchId"`
+	Sessions []Session           `json:"sessions"`
+	Errors   []BatchSessionError `json:"errors"`
 }
 
 type CacheStats struct {

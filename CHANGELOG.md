@@ -3,6 +3,64 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.29] - 2026-12-05
+
+### 中文
+
+#### 新增
+
+- 局域网传输支持一次向多台设备发送同一游戏，共用内容选择，每台接收设备独立确认目标游戏库；最多同时向 4 台设备传输，其余设备自动排队。
+- 新增多设备传输详情和批次任务入口，可查看总进度、总网速及各设备结果，支持逐设备控制、批量暂停、继续暂停的设备、取消未完成传输，以及仅重试失败或拒绝的设备。
+- 新增可选的 LZ4 传输压缩，默认关闭；开启后仅压缩能有效减少传输量的数据块，其余数据保持原样传输。
+
+#### 改进
+
+- 发送与接收端安装独立处理：接收端收齐并校验文件后，发送任务即可完成；后续等待 Steam 退出和安装由接收端继续执行，发送端可退出应用，接收端安装失败也不会改变已完成的发送结果。
+- 优化发送预读、网络读写与接收端校验写盘，减少重复磁盘读取、内存分配和小批次写入开销；多设备共享内容块的读取与压缩结果，等待确认、暂停或失败的设备不阻塞其他设备传输。
+- 优化暂存复用和断点扫描，暂存内容经校验已完整时跳过不必要的本地文件扫描；重启后保留批次成员和各设备结果，未完成的发送可分别继续。
+- 加快局域网发送准备，只扫描清单、文件结构和大小；传输时自动处理已修改的游戏文件，并按实际内容校验和重传，支持补丁文件及所选附加文件传输。
+- 局域网传输优先使用当前已安装的 depot 清单，避免 Lua 中其他版本、平台或共享运行库的引用影响游戏文件识别。
+- 游戏库和补丁卸载后的“验证游戏文件”统一交由 Steam 执行，并提供相同的确认与反馈。
+- 完善发送完成和等待 Steam 退出的状态提示；发送完成后收起暂停、继续和取消操作，接收端持续显示退出 Steam 后自动安装的说明。
+
+#### 修复
+
+- 修复进度刷新反复触发开始、暂停按钮动画，以及暂停、校验或等待安装时速度曲线继续滚动的问题。
+- 修复旧状态消息覆盖较新传输状态、已完成任务回退，以及批次尚未收到全部设备状态就提前显示完成的问题。
+- 修正网络速度与传输进度统计：网速按实际发送的数据量更新，区分压缩后的网络流量、接收确认进度与本地文件写入，避免接收端写盘或确认延迟造成网速误判。
+
+#### 版本兼容
+
+- 局域网传输协议升级为 v8，与旧协议版本不互通；发送端和接收端均需更新应用及内置传输引擎。
+
+### English
+
+#### Added
+
+- LAN transfers can send the same game to multiple devices in one operation, sharing the content selection while each recipient confirms its own destination library. Up to four recipients transfer data concurrently; additional recipients queue automatically.
+- Added batch details and a shared task entry with overall progress, total network speed and per-device results. Control devices individually, pause active transfers, resume paused devices, cancel unfinished transfers, or retry only failed or rejected devices.
+- Added optional LZ4 transfer compression, disabled by default. When enabled, only blocks that benefit from compression are compressed; other blocks are sent unchanged.
+
+#### Improved
+
+- Separated sending from installation on the recipient. Once the recipient has received and verified all files, the send task completes and the sender can exit the application. Waiting for Steam to exit and installing the game continue on the recipient; installation errors do not change a completed send result.
+- Improved sender read-ahead, network reads and writes, and verification and disk writes on the recipient, reducing repeated disk reads, memory allocations and small writes. Recipients share prepared block data and compression results; devices awaiting approval, paused or failed do not block other recipients.
+- Improved staging reuse and resume scans. Fully verified staging content skips unnecessary local file scans. Batch membership and per-device results survive restarts, and unfinished sends can resume individually.
+- Faster LAN send preparation scans manifests, file structure and sizes. Transfers automatically handle modified game files, verify their actual contents and resend when needed, supporting patched files and selected attachments.
+- LAN transfers prioritize currently installed depot manifests, preventing references to other versions, platforms or shared runtimes in Lua scripts from affecting game-file selection.
+- Game Library and patch-uninstall file validation now use Steam's validation with shared confirmation and feedback.
+- Clarified send-completion and Steam-exit notices. Completed sends hide pause, resume and cancel actions, while recipients keep the instruction to exit Steam before automatic installation visible.
+
+#### Fixed
+
+- Fixed progress updates repeatedly triggering play/pause animations and speed charts continuing to scroll while paused, verifying or waiting for installation.
+- Fixed older state messages overwriting newer transfer state, completed tasks reverting to an earlier state, and batches appearing complete before all device states arrive.
+- Corrected network speed and progress accounting. Network speed follows bytes actually sent, while compressed network traffic, acknowledged progress and local file writes are tracked separately, avoiding misleading speed readings caused by recipient disk-write or acknowledgement delays.
+
+#### Compatibility
+
+- Upgraded the LAN transfer protocol to v8. It cannot communicate with earlier protocol versions; both sender and recipient must update the application and its bundled transfer engine.
+
 ## [0.1.28] - 2026-12-04
 
 ### 中文

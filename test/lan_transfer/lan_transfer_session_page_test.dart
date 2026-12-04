@@ -43,8 +43,20 @@ void main() {
         fingerprint: 'PEER',
         trusted: true,
       ),
-      status: TransferSessionStatus.transferring,
+      status: TransferSessionStatus.preparing,
       totalBytes: 100,
+      patchedBytes: 120,
+      patchFiles: const [
+        LanTransferPatchedFile(
+          id: 'patch',
+          relativePath: 'bin/patch.dll',
+          size: 120,
+          expectedSize: 100,
+          actualSize: 120,
+          reason: 'size',
+        ),
+      ],
+      calculationFile: 'bin/patch.dll',
       createdAt: DateTime.now(),
     );
 
@@ -78,6 +90,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(LanTransferSessionPage), findsOneWidget);
       expect(find.text('Fixture Game'), findsWidgets);
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -420));
+      await tester.pump();
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, -420));
+      await tester.pump();
+      expect(find.text('Patched game files'), findsOneWidget);
+      expect(find.text('bin/patch.dll'), findsOneWidget);
+      expect(find.textContaining('File size differs'), findsOneWidget);
+      expect(
+        find.text('Calculating file differences: bin/patch.dll'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byType(BackButton));
       await tester.pump();

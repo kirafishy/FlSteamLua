@@ -1856,12 +1856,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patchToolsDescription => '校验游戏文件、下载网络补丁，并在绑定游戏的补丁清单中安装或卸载。';
 
   @override
-  String get gameFileVerification => '游戏文件校验';
-
-  @override
-  String get gameFileVerificationDescription => '按 Steam 记录的清单比对已安装文件。';
-
-  @override
   String get gamePatchDownload => '游戏补丁下载';
 
   @override
@@ -2146,117 +2140,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noDownloadedPatchesDescription => '请先在此游戏的补丁下载页下载补丁归档。';
 
   @override
-  String get searchFiles => '搜索文件';
-
-  @override
-  String get verifyGameFiles => '校验游戏文件';
-
-  @override
-  String get verificationTarget => '校验目标';
-
-  @override
   String get gameDirectoryUnavailable => '游戏目录不可用。';
-
-  @override
-  String get verificationEmptyDescription =>
-      '校验依据 appmanifest 和本地 depotcache 清单。异常文件仅作为建议，不会自动删除。';
-
-  @override
-  String get startVerification => '开始校验';
-
-  @override
-  String get filesMatchManifests => '文件与已安装清单一致';
-
-  @override
-  String filesNeedAttention(String count) {
-    return '$count 个文件需要注意';
-  }
-
-  @override
-  String verifiedCount(String count) {
-    return '一致 $count';
-  }
-
-  @override
-  String missingCount(String count) {
-    return '缺失 $count';
-  }
-
-  @override
-  String changedCount(String count) {
-    return '已修改 $count';
-  }
-
-  @override
-  String unexpectedCount(String count) {
-    return '非清单 $count';
-  }
-
-  @override
-  String unverifiedCount(String count) {
-    return '未校验 $count';
-  }
-
-  @override
-  String manifestSummary(String depots, String manifests) {
-    return '共 $depots 个仓库 · 已解析 $manifests 个清单';
-  }
-
-  @override
-  String get manifestNotes => '清单说明';
-
-  @override
-  String get manifestVerificationWarning =>
-      '加密清单需要游戏 Lua 文件中的仓库密钥；无法比对的文件会在此说明。';
-
-  @override
-  String get manifestInventoryOnly => '缺少清单数据，当前仅显示游戏文件清单';
-
-  @override
-  String get manifestPartialSummary => '已校验部分仓库，未匹配文件需要手动确认';
-
-  @override
-  String get allFiles => '全部文件';
-
-  @override
-  String get issuesOnly => '问题文件';
-
-  @override
-  String get unexpectedFiles => '非清单文件';
-
-  @override
-  String get noMatchingFiles => '没有匹配的文件';
-
-  @override
-  String get verificationResults => '校验结果';
-
-  @override
-  String get unexpectedFilesHint => '非清单文件仅为建议，修改或删除前请自行确认。';
-
-  @override
-  String get unverifiedFilesHint => '缺少可读清单的仓库文件无法判断是否为非游戏文件。';
-
-  @override
-  String get verified => '一致';
-
-  @override
-  String get changed => '已修改';
-
-  @override
-  String get unexpected => '非清单';
-
-  @override
-  String get unverified => '未校验';
-
-  @override
-  String expectedSize(String size) {
-    return '预期 $size 字节';
-  }
-
-  @override
-  String actualSize(String size) {
-    return '实际 $size 字节';
-  }
 
   @override
   String get emulatorNotDownloaded => '尚未缓存 Goldberg 发行版。';
@@ -5450,6 +5334,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lanPreparing => '正在准备文件';
 
   @override
+  String lanCalculatingFileDifferences(Object file) {
+    return '正在计算文件差异：$file';
+  }
+
+  @override
+  String get lanPatchedCandidateHint => '准备阶段只标记明显大小差异；开始传输后才计算实际摘要。';
+
+  @override
+  String get lanFileSizeDiffers => '文件大小不同';
+
+  @override
+  String get lanContentDiffers => '内容可能不同';
+
+  @override
+  String get lanPatchedFiles => '补丁文件';
+
+  @override
   String get lanVerifying => '正在校验文件';
 
   @override
@@ -7854,4 +7755,69 @@ class AppLocalizationsZh extends AppLocalizations {
   String scrapeInvalidResponse(String source) {
     return '$source返回的游戏信息格式无效。';
   }
+
+  @override
+  String get lanQueued => '等待传输';
+
+  @override
+  String get lanChooseDevices => '接收设备';
+
+  @override
+  String lanSelectedDevices(int count) {
+    return '已选择 $count 台设备';
+  }
+
+  @override
+  String lanBatchTitle(String game, int count) {
+    return '$game · $count 台设备';
+  }
+
+  @override
+  String lanBatchSummary(
+    int completed,
+    int active,
+    int failed,
+    int rejected,
+    int cancelled,
+  ) {
+    return '$completed 已收齐 · $active 进行中 · $failed 失败 · $rejected 拒绝 · $cancelled 取消';
+  }
+
+  @override
+  String get lanBatchDevices => '设备传输';
+
+  @override
+  String get lanBatchTotalSpeed => '总网络速率';
+
+  @override
+  String get lanPauseBatch => '全部暂停';
+
+  @override
+  String get lanResumeBatch => '继续暂停的设备';
+
+  @override
+  String get lanCancelBatch => '取消未完成传输';
+
+  @override
+  String get lanRetryFailedDevices => '重试失败或拒绝的设备';
+
+  @override
+  String get lanBatchDetails => '查看全部设备';
+
+  @override
+  String get lanDeviceDetails => '查看设备传输';
+
+  @override
+  String lanBatchActionError(String device, String error) {
+    return '$device：$error';
+  }
+
+  @override
+  String get lanCompressionEnabled => '压缩可压缩数据';
+
+  @override
+  String get lanCompressionDescription => '可选。对易压缩文件减少网络传输量，同时增加 CPU 开销。';
+
+  @override
+  String get lanRejected => '已拒绝';
 }

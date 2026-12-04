@@ -34,6 +34,8 @@ class LanTransferService extends ChangeNotifier {
   final List<TransferSession> _sessions = [];
   final List<LanTransferOffer> _offers = [];
   final Map<String, TaskContext> _sessionTasks = {};
+  final Map<String, int> _acceptedSessionRevisions = {};
+  static const _batchTaskPrefix = 'batch:';
   Future<void>? _initFuture;
   bool _initialized = false;
   bool _discovering = false;
@@ -57,9 +59,83 @@ class LanTransferService extends ChangeNotifier {
   }
 
   List<LanTransferOffer> get offers => List.unmodifiable(_offers);
+  List<TransferSession> batchSessions(String batchId) => List.unmodifiable(
+    _sessions.where(
+      (session) => session.belongsToSendBatch && session.batchId == batchId,
+    ),
+  );
+
+  List<SessionBatch> get sendBatches {
+    final groups = <String, List<TransferSession>>{};
+    for (final session in sessions.where(
+      (session) => session.belongsToSendBatch,
+    )) {
+      groups.putIfAbsent(session.batchId!, () => []).add(session);
+    }
+    return [
+      for (final entry in groups.entries)
+        SessionBatch(id: entry.key, sessions: entry.value),
+    ];
+  }
+
+  SessionBatch? batch(String batchId) {
+    final children = batchSessions(batchId);
+    return children.isEmpty
+        ? null
+        : SessionBatch(id: batchId, sessions: children);
+  }
+
+  TransferSession? sessionForTask(String actionId) {
+    final batchId = _batchIdForTask(actionId);
+    return batchId == null
+        ? _sessions.where((session) => session.id == actionId).firstOrNull
+        : batchSessions(batchId).firstOrNull;
+  }
+
+  static String? _batchIdForTask(String actionId) =>
+      actionId.startsWith(_batchTaskPrefix)
+      ? actionId.substring(_batchTaskPrefix.length)
+      : null;
+
+  Future<void> cancelTask(String actionId) async {
+    try {
+      final batchId = _batchIdForTask(actionId);
+      if (batchId == null) {
+        await cancel(actionId);
+        return;
+      }
+      final result = await cancelBatch(batchId);
+      if (result.errors.isNotEmpty) {
+        final names = {
+          for (final session in batchSessions(batchId))
+            session.id: session.peer.alias,
+        };
+        final texts = localizationsFor(settings.language);
+        throw StateError(
+          result.errors
+              .map(
+                (error) => texts.lanBatchActionError(
+                  names[error.sessionId] ?? error.sessionId,
+                  error.error,
+                ),
+              )
+              .join('\n'),
+        );
+      }
+    } catch (_) {
+      final context = _sessionTasks[actionId];
+      if (context != null) {
+        context.task.cancellationRequested = false;
+        context.reportProgress(context.task.message, context.task.progress);
+      }
+      rethrow;
+    }
+  }
+
   List<TransferSession> get activeSessions => List.unmodifiable(
     _sessions.where(
       (session) => switch (session.status) {
+        TransferSessionStatus.queued ||
         TransferSessionStatus.preparing ||
         TransferSessionStatus.waitingForApproval ||
         TransferSessionStatus.transferring ||
@@ -86,6 +162,7 @@ class LanTransferService extends ChangeNotifier {
   Future<void> _initialize() async {
     await paths.initialize();
     _engineEvents ??= _engine.events.listen(_engineEvent);
+    _acceptedSessionRevisions.clear();
     await _engine.start(paths.file(p.join('data', 'lan_transfer_engine')));
     await _configure();
     await _syncSessions();
@@ -153,17 +230,19 @@ class LanTransferService extends ChangeNotifier {
   Future<TransferSession> send(
     LanPeer peer,
     LanTransferPlanSummary plan,
-    Set<String> selectedOptionalIds,
-  ) async {
+    Set<String> selectedOptionalIds, {
+    bool compressionEnabled = false,
+  }) async {
     if (!_initialized) await initialize();
     final result = await _engine.request('send.start', {
       'planId': plan.planId,
       'peerId': peer.fingerprint,
       'selectedOptionalIds': selectedOptionalIds.toList(),
+      if (compressionEnabled) 'compressionEnabled': true,
     });
     final session = transferSessionFromEngine(_map(result));
     _upsertSession(session);
-    return session;
+    return _sessions.firstWhere((value) => value.id == session.id);
   }
 
   Future<void> pause(String sessionId) async {
@@ -171,6 +250,73 @@ class LanTransferService extends ChangeNotifier {
       'sessionId': sessionId,
     });
     _upsertSession(transferSessionFromEngine(_map(result)));
+  }
+
+  Future<SessionBatch> sendBatch(
+    List<LanPeer> peers,
+    LanTransferPlanSummary plan,
+    Set<String> selectedOptionalIds, {
+    bool compressionEnabled = false,
+  }) async {
+    if (!_initialized) await initialize();
+    final result = BatchActionResult.fromEngineJson(
+      _map(
+        await _engine.request('send.batch.start', {
+          'planId': plan.planId,
+          'peerIds': peers.map((peer) => peer.fingerprint).toSet().toList(),
+          'selectedOptionalIds': selectedOptionalIds.toList(),
+          if (compressionEnabled) 'compressionEnabled': true,
+        }),
+      ),
+    );
+    _upsertSessions(result.sessions);
+    return SessionBatch(
+      id: result.batchId,
+      sessions: batchSessions(result.batchId),
+    );
+  }
+
+  Future<BatchActionResult> pauseBatch(String batchId) =>
+      _controlBatch('batch.pause', batchId);
+
+  Future<BatchActionResult> resumeBatch(String batchId) =>
+      _controlBatch('batch.resume', batchId);
+
+  Future<BatchActionResult> cancelBatch(String batchId) =>
+      _controlBatch('batch.cancel', batchId);
+
+  Future<BatchActionResult> _controlBatch(String method, String batchId) async {
+    final result = BatchActionResult.fromEngineJson(
+      _map(await _engine.request(method, {'batchId': batchId})),
+    );
+    _upsertSessions(result.sessions);
+    return BatchActionResult(
+      batchId: result.batchId,
+      sessions: [
+        for (final session in result.sessions)
+          _sessions.firstWhere((value) => value.id == session.id),
+      ],
+      errors: result.errors,
+    );
+  }
+
+  Future<BatchActionResult> retryFailedBatch(String batchId) async {
+    final failed = batchSessions(
+      batchId,
+    ).where((session) => session.canRetry).toList(growable: false);
+    final errors = <BatchSessionError>[];
+    for (final session in failed) {
+      try {
+        await resume(session.id);
+      } catch (error) {
+        errors.add(BatchSessionError(sessionId: session.id, error: '$error'));
+      }
+    }
+    return BatchActionResult(
+      batchId: batchId,
+      sessions: batchSessions(batchId),
+      errors: errors,
+    );
   }
 
   Future<void> resume(String sessionId) async {
@@ -366,6 +512,7 @@ class LanTransferService extends ChangeNotifier {
         _networkError = '${event.data['message'] ?? event.data}';
         _failActiveTasks(_networkError!);
       case 'engine.exit':
+        _acceptedSessionRevisions.clear();
         _networkError = '${event.data['message'] ?? 'LAN engine exited'}';
         _initialized = false;
         _discovering = false;
@@ -385,7 +532,12 @@ class LanTransferService extends ChangeNotifier {
     _emit();
   }
 
-  void _upsertSession(TransferSession session) {
+  bool _upsertSession(TransferSession session, {bool syncTask = true}) {
+    // Native RPC snapshots and events may arrive in either order. A revision
+    // belongs to one engine process; restarts clear this accepted-revision map.
+    final accepted = _acceptedSessionRevisions[session.id];
+    if (accepted != null && session.revision <= accepted) return false;
+    _acceptedSessionRevisions[session.id] = session.revision;
     if (session.status != TransferSessionStatus.waitingForApproval) {
       _offers.removeWhere((item) => item.sessionId == session.id);
     }
@@ -418,14 +570,34 @@ class LanTransferService extends ChangeNotifier {
     } else {
       _sessions[index] = session;
     }
-    _syncTask(session);
+    if (syncTask) _syncTask(session);
     _emit();
+    return true;
+  }
+
+  void _upsertSessions(List<TransferSession> values) {
+    final accepted = <TransferSession>[];
+    for (final session in values) {
+      if (_upsertSession(session, syncTask: false)) accepted.add(session);
+    }
+    final syncedBatches = <String>{};
+    for (final session in accepted) {
+      if (session.belongsToSendBatch && !syncedBatches.add(session.batchId!)) {
+        continue;
+      }
+      _syncTask(session);
+    }
   }
 
   void _syncTask(TransferSession session) {
+    if (session.belongsToSendBatch) {
+      _syncBatchTask(batch(session.batchId!)!);
+      return;
+    }
     final active = switch (session.status) {
       TransferSessionStatus.completed ||
       TransferSessionStatus.failed ||
+      TransferSessionStatus.rejected ||
       TransferSessionStatus.cancelled => false,
       _ => true,
     };
@@ -441,7 +613,13 @@ class LanTransferService extends ChangeNotifier {
     if (context == null) return;
     context.task
       ..progress = session.progress
-      ..message = session.message.isNotEmpty
+      ..message =
+          session.status == TransferSessionStatus.preparing &&
+              session.calculationFile.isNotEmpty
+          ? localizationsFor(
+              settings.language,
+            ).lanCalculatingFileDifferences(session.calculationFile)
+          : session.message.isNotEmpty
           ? session.message
           : switch (session.status) {
               TransferSessionStatus.waitingForSteamExit => localizationsFor(
@@ -450,9 +628,15 @@ class LanTransferService extends ChangeNotifier {
               TransferSessionStatus.completed
                   when session.direction == TransferDirection.send =>
                 localizationsFor(settings.language).lanSendCompleted,
+              TransferSessionStatus.rejected => localizationsFor(
+                settings.language,
+              ).lanRejected,
               _ => '${session.completedChunks}/${session.totalChunks}',
             };
-    if (session.error?.toString().isNotEmpty == true) {
+    if (session.status == TransferSessionStatus.rejected) {
+      tasks.fail(context, StateError(context.task.message));
+      _sessionTasks.remove(session.id);
+    } else if (session.error?.toString().isNotEmpty == true) {
       tasks.fail(context, StateError(session.error.toString()));
       _sessionTasks.remove(session.id);
     } else if (session.status == TransferSessionStatus.cancelled) {
@@ -463,6 +647,51 @@ class LanTransferService extends ChangeNotifier {
       _sessionTasks.remove(session.id);
     } else {
       context.reportProgress(context.task.message, context.task.progress);
+    }
+  }
+
+  void _syncBatchTask(SessionBatch batch) {
+    final key = '$_batchTaskPrefix${batch.id}';
+    final texts = localizationsFor(settings.language);
+    var context = _sessionTasks[key];
+    if (context == null && !batch.isFinished) {
+      context = tasks.begin(
+        texts.lanTransferTask(batch.gameName),
+        appId: batch.appId,
+        actionId: key,
+      );
+      _sessionTasks[key] = context;
+    }
+    if (context == null) return;
+    final summary = texts.lanBatchSummary(
+      batch.completedCount,
+      batch.activeCount,
+      batch.failedCount,
+      batch.rejectedCount,
+      batch.cancelledCount,
+    );
+    context.task
+      ..progress = batch.progress
+      ..message = batch.deviceCount == 1
+          ? switch (batch.sessions.single.status) {
+              TransferSessionStatus.queued => texts.lanQueued,
+              TransferSessionStatus.completed => texts.lanSendCompleted,
+              TransferSessionStatus.paused => texts.lanPaused,
+              TransferSessionStatus.rejected => texts.lanRejected,
+              _ => summary,
+            }
+          : summary;
+    if (!batch.isFinished) {
+      context.reportProgress(context.task.message, context.task.progress);
+    } else {
+      if (batch.failedCount > 0 || batch.rejectedCount > 0) {
+        tasks.fail(context, StateError(summary));
+      } else if (batch.cancelledCount > 0) {
+        tasks.cancelManual(context);
+      } else {
+        tasks.complete(context);
+      }
+      _sessionTasks.remove(key);
     }
   }
 
@@ -501,9 +730,10 @@ class LanTransferService extends ChangeNotifier {
     final result = _map(await _engine.request('session.list', const {}));
     final values = result['sessions'];
     if (values is! List) return;
-    for (final value in values.whereType<Map>()) {
-      _upsertSession(transferSessionFromEngine(value.cast<String, dynamic>()));
-    }
+    _upsertSessions([
+      for (final value in values.whereType<Map>())
+        transferSessionFromEngine(value.cast<String, dynamic>()),
+    ]);
   }
 
   void _upsertPeer(LanPeer peer) {

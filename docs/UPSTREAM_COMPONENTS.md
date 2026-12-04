@@ -124,7 +124,7 @@ directory has no management menu. No additional presentation component is needed
 Page operations use the existing `CommonScaffold.isLoading` overlay and
 `CommonProgressBar`, following FlClash's separate body/header presentation.
 The Lua/JS editors, preferences, achievements, account manager, ticket/Goldberg
-tools, extraction, verification and library pages no longer insert temporary
+tools, extraction and library pages no longer insert temporary
 progress rows into their content. Task cards retain their measured progress.
 
 `generateSection` continues to receive rows only, as upstream `ui/list.dart`
@@ -596,3 +596,20 @@ asynchronously resolved game name while preserving manual edits on ordinary
 parent rebuilds. This extends the pinned FlClash search state synchronization
 without changing its layout or motion. Game binding, archive selection and
 installation remain business logic in the patch feature.
+
+## LAN multi-device sending
+
+The LAN send sheet follows FlClash's `features/form/selection_sheet.dart` at
+the pinned reference, composing `SideSheetScaffold`, `DecorationListItem`,
+`SelectionCheck`, `CommonSwitch` and the existing attachment sheet. Device
+selection is a set of certificate identities; content and attachment choices
+are shared by the batch. The upstream has no Steam transfer batch workflow,
+so the feature adapter supplies session membership and independent operations.
+
+Batch details use `CommonScaffold`, grouped rows, `CommonProgressBar`,
+`TonalButtonGroup` and the existing stable `TransferPauseButton`. Each device
+opens the original single-session detail and `TransferHero`; the batch does not
+copy its chart or control presentation. TaskCenter resolves a batch to this
+same page and applies cancellation through the LAN service, which retains
+per-device errors. Batch results derive from child sessions, including expected
+members whose first event has not yet arrived.

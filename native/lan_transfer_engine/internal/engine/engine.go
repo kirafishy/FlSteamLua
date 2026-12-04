@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"flsteamlua/lan_transfer_engine/internal/discovery"
@@ -30,45 +31,60 @@ type Event struct {
 }
 
 type Engine struct {
-	dataDir string
+	dataDir         string
+	lifecycleCtx    context.Context
+	lifecycleCancel context.CancelFunc
+	prepareFile     func(context.Context, model.PlanFile) (plan.PreparedFile, error)
 
-	mu        sync.Mutex
-	events    chan Event
-	config    model.Config
-	identity  *identity.Identity
-	discovery *discovery.Service
-	server    *transferServer
-	plans     map[string]*model.Plan
-	peers     map[string]model.Peer
-	trusted   map[string]model.TrustedPeer
-	pending   map[string]*pendingOffer
-	sessions  map[string]*sessionRuntime
-	closed    bool
-	storeMu   sync.Mutex
+	mu               sync.Mutex
+	events           chan Event
+	config           model.Config
+	identity         *identity.Identity
+	discovery        *discovery.Service
+	server           *transferServer
+	plans            map[string]*model.Plan
+	batches          map[string]*sendBatch
+	scheduler        *sendScheduler
+	chunks           *sharedChunkStore
+	encoder          *chunkEncoder
+	peers            map[string]model.Peer
+	trusted          map[string]model.TrustedPeer
+	pending          map[string]*pendingOffer
+	sessions         map[string]*sessionRuntime
+	closed           bool
+	storeMu          sync.Mutex
+	startMu          sync.Mutex
+	snapshotRevision atomic.Uint64
 }
 
 type sessionRuntime struct {
-	mu            sync.Mutex
-	emitMu        sync.Mutex
-	data          model.Session
-	cancel        context.CancelFunc
-	conn          *peerConn
-	lastEmit      time.Time
-	lastBytes     int64
-	lastDiskBytes int64
-	lastAt        time.Time
-	speed         float64
-	peakSpeed     float64
-	plan          *model.Plan
-	peer          model.Peer
-	done          chan struct{}
-	sendProgress  bool
+	mu               sync.Mutex
+	emitMu           sync.Mutex
+	data             model.Session
+	cancel           context.CancelFunc
+	conn             *peerConn
+	lastEmit         time.Time
+	lastBytes        int64
+	lastDiskBytes    int64
+	lastAt           time.Time
+	speed            float64
+	peakSpeed        float64
+	plan             *model.Plan
+	basePlan         *model.Plan
+	preparedBasePlan *model.Plan
+	peer             model.Peer
+	batchMembers     []persistedBatchMember
+	done             chan struct{}
+	sendProgress     bool
 }
 
 type persistedSession struct {
-	Data model.Session
-	Plan *model.Plan
-	Peer model.Peer
+	Data             model.Session
+	Plan             *model.Plan
+	BasePlan         *model.Plan
+	PreparedBasePlan *model.Plan
+	Peer             model.Peer
+	BatchMembers     []persistedBatchMember
 }
 
 type pendingOffer struct {
@@ -95,14 +111,22 @@ func New(dataDir string) (*Engine, error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, err
 	}
+	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
 	e := &Engine{
-		dataDir:  dataDir,
-		events:   make(chan Event, 256),
-		plans:    make(map[string]*model.Plan),
-		peers:    make(map[string]model.Peer),
-		trusted:  make(map[string]model.TrustedPeer),
-		pending:  make(map[string]*pendingOffer),
-		sessions: make(map[string]*sessionRuntime),
+		dataDir:         dataDir,
+		lifecycleCtx:    lifecycleCtx,
+		lifecycleCancel: lifecycleCancel,
+		prepareFile:     plan.PrepareFile,
+		events:          make(chan Event, 256),
+		plans:           make(map[string]*model.Plan),
+		batches:         make(map[string]*sendBatch),
+		scheduler:       newSendScheduler(),
+		chunks:          newSharedChunkStore(64 * 1024 * 1024),
+		encoder:         newChunkEncoder(),
+		peers:           make(map[string]model.Peer),
+		trusted:         make(map[string]model.TrustedPeer),
+		pending:         make(map[string]*pendingOffer),
+		sessions:        make(map[string]*sessionRuntime),
 	}
 	e.discovery = discovery.New(e.onPeersChanged)
 	if err := e.loadTrusted(); err != nil {
@@ -181,14 +205,28 @@ func (e *Engine) Execute(method string, params json.RawMessage) (any, error) {
 		return e.listSessions(), nil
 	case "send.start":
 		var input struct {
-			PlanID           string   `json:"planId"`
-			PeerID           string   `json:"peerId"`
-			SelectedOptional []string `json:"selectedOptionalIds"`
+			PlanID             string   `json:"planId"`
+			PeerID             string   `json:"peerId"`
+			SelectedOptional   []string `json:"selectedOptionalIds"`
+			CompressionEnabled bool     `json:"compressionEnabled"`
 		}
 		if err := json.Unmarshal(params, &input); err != nil {
 			return nil, err
 		}
-		return e.startSend(input.PlanID, input.PeerID, input.SelectedOptional)
+		return e.startSendWithOptions(input.PlanID, input.PeerID, input.SelectedOptional, input.CompressionEnabled)
+	case "send.batch.start":
+		var input struct {
+			PlanID             string   `json:"planId"`
+			PeerIDs            []string `json:"peerIds"`
+			SelectedOptional   []string `json:"selectedOptionalIds"`
+			CompressionEnabled bool     `json:"compressionEnabled"`
+		}
+		if err := json.Unmarshal(params, &input); err != nil {
+			return nil, err
+		}
+		return e.startSendBatchWithOptions(input.PlanID, input.PeerIDs, input.SelectedOptional, input.CompressionEnabled)
+	case "batch.pause", "batch.resume", "batch.cancel":
+		return e.controlBatch(stringParam(params, "batchId"), strings.TrimPrefix(method, "batch."))
 	case "offer.accept":
 		var input struct {
 			SessionID     string `json:"sessionId"`
@@ -323,6 +361,9 @@ func (e *Engine) preparePlan(game model.GameInput) (model.PlanSummary, error) {
 	if err != nil {
 		return model.PlanSummary{}, err
 	}
+	if err := plan.ValidateDraft(value); err != nil {
+		return model.PlanSummary{}, err
+	}
 	summary := plan.Summary(value)
 	e.mu.Lock()
 	e.plans[value.ID] = value
@@ -332,57 +373,15 @@ func (e *Engine) preparePlan(game model.GameInput) (model.PlanSummary, error) {
 }
 
 func (e *Engine) startSend(planID, peerID string, selectedOptional []string) (any, error) {
-	e.mu.Lock()
-	base := e.plans[planID]
-	peer, exists := e.peers[peerID]
-	e.mu.Unlock()
-	if base == nil {
-		return nil, fmt.Errorf("unknown transfer plan")
-	}
-	if !exists {
-		return nil, fmt.Errorf("unknown transfer peer")
-	}
-	selected := make(map[string]bool, len(selectedOptional))
-	for _, id := range selectedOptional {
-		selected[id] = true
-	}
-	filtered := plan.Filter(base, selected)
-	if err := plan.Validate(filtered); err != nil {
+	return e.startSendWithOptions(planID, peerID, selectedOptional, false)
+}
+
+func (e *Engine) startSendWithOptions(planID, peerID string, selectedOptional []string, compressionEnabled bool) (any, error) {
+	result, err := e.startSendBatchWithOptions(planID, []string{peerID}, selectedOptional, compressionEnabled)
+	if err != nil {
 		return nil, err
 	}
-	sessionID := "send:" + filtered.ID
-	e.mu.Lock()
-	existing := e.sessions[sessionID]
-	e.mu.Unlock()
-	if existing != nil {
-		existing.mu.Lock()
-		busy := existing.done != nil
-		existing.mu.Unlock()
-		if busy {
-			return nil, fmt.Errorf("this transfer is already running")
-		}
-	}
-	session := &sessionRuntime{plan: filtered, peer: peer, data: model.Session{
-		ID: sessionID, BundleID: filtered.ID, AppID: filtered.AppID,
-		GameName: filtered.GameName, CoverURL: filtered.CoverURL,
-		Direction: "send", PeerID: peer.ID, PeerAlias: peer.Alias,
-		PeerAddress: peer.Address, PeerFingerprint: peer.Fingerprint,
-		Status: "preparing", TotalBytes: selectedBytes(filtered),
-		CanPause: true, TotalChunks: len(filtered.Chunks), CreatedAt: time.Now().Unix(),
-		TotalFiles: len(filtered.Files),
-	}}
-	session.lastAt = time.Now()
-	e.mu.Lock()
-	e.sessions[sessionID] = session
-	e.mu.Unlock()
-	if err := e.persistSession(session); err != nil {
-		return nil, fmt.Errorf("persist transfer session: %w", err)
-	}
-	e.mu.Lock()
-	delete(e.plans, planID)
-	e.mu.Unlock()
-	e.launchSend(session, peer, filtered)
-	return e.sessionSnapshot(sessionID), nil
+	return result.Sessions[0], nil
 }
 
 func selectedBytes(value *model.Plan) int64 {
@@ -447,6 +446,14 @@ func (e *Engine) pauseSession(sessionID string) (any, error) {
 }
 
 func (e *Engine) resumeSession(sessionID string) (any, error) {
+	e.startMu.Lock()
+	defer e.startMu.Unlock()
+	e.mu.Lock()
+	closed := e.closed
+	e.mu.Unlock()
+	if closed {
+		return nil, fmt.Errorf("engine is closed")
+	}
 	runtime := e.session(sessionID)
 	if runtime == nil {
 		return nil, fmt.Errorf("unknown session")
@@ -456,7 +463,7 @@ func (e *Engine) resumeSession(sessionID string) (any, error) {
 		runtime.mu.Unlock()
 		return nil, fmt.Errorf("resume this transfer from the sending device")
 	}
-	if runtime.data.Status != "paused" && runtime.data.Status != "failed" {
+	if runtime.data.Status != "paused" && runtime.data.Status != "failed" && runtime.data.Status != "rejected" {
 		runtime.mu.Unlock()
 		return e.sessionSnapshot(sessionID), nil
 	}
@@ -465,15 +472,23 @@ func (e *Engine) resumeSession(sessionID string) (any, error) {
 		return nil, fmt.Errorf("transfer is still stopping")
 	}
 	planValue := runtime.plan
+	if planValue == nil {
+		planValue = runtime.basePlan
+	}
+	if planValue == nil {
+		planValue = runtime.preparedBasePlan
+	}
 	peer := runtime.peer
 	if planValue == nil || peer.ID == "" {
 		runtime.mu.Unlock()
 		return nil, fmt.Errorf("session cannot be resumed")
 	}
-	runtime.data.Status = "preparing"
+	previous := runtime.data
+	runtime.data.Status = "queued"
 	runtime.data.Error = ""
 	runtime.data.Message = ""
 	runtime.data.NetworkBytes = 0
+	runtime.data.RawNetworkBytes = 0
 	runtime.data.DiskBytes = 0
 	runtime.data.DiskSpeed = 0
 	runtime.data.InstalledBytes = 0
@@ -483,6 +498,9 @@ func (e *Engine) resumeSession(sessionID string) (any, error) {
 	runtime.lastAt = time.Now()
 	runtime.mu.Unlock()
 	if err := e.persistSession(runtime); err != nil {
+		runtime.mu.Lock()
+		runtime.data = previous
+		runtime.mu.Unlock()
 		return nil, err
 	}
 	e.launchSend(runtime, peer, planValue)
@@ -502,8 +520,8 @@ func (e *Engine) stopSession(sessionID, status string) (any, error) {
 	pending := e.pending[sessionID]
 	e.mu.Unlock()
 	runtime.mu.Lock()
-	if runtime.data.Status == "completed" || runtime.data.Status == "committing" {
-		value := runtime.data
+	if runtime.data.Status == "completed" || runtime.data.Status == "rejected" || runtime.data.Status == "committing" {
+		value := e.sessionSnapshotLocked(runtime)
 		runtime.mu.Unlock()
 		return value, nil
 	}
@@ -512,6 +530,7 @@ func (e *Engine) stopSession(sessionID, status string) (any, error) {
 	runtime.data.Message = ""
 	runtime.data.Speed = 0
 	cancel, conn, done := runtime.cancel, runtime.conn, runtime.done
+	batchID := runtime.data.BatchID
 	runtime.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -525,8 +544,16 @@ func (e *Engine) stopSession(sessionID, status string) (any, error) {
 	if conn != nil {
 		conn.stop(status)
 	}
+	e.cancelBatchPreparationIfIdle(batchID)
 	if done != nil {
 		<-done
+	}
+	if status == "cancelled" {
+		runtime.mu.Lock()
+		runtime.plan = nil
+		batchID := runtime.data.BatchID
+		runtime.mu.Unlock()
+		e.releaseBatchPlan(batchID)
 	}
 	if err := e.persistSession(runtime); err != nil {
 		return nil, err
@@ -638,6 +665,7 @@ func (e *Engine) clearCache() (any, error) {
 		runtime.mu.Lock()
 		active := runtime.done != nil || (runtime.data.Status != "completed" &&
 			runtime.data.Status != "failed" &&
+			runtime.data.Status != "rejected" &&
 			runtime.data.Status != "cancelled")
 		runtime.mu.Unlock()
 		if active {
@@ -683,6 +711,14 @@ func (e *Engine) sessionSnapshot(id string) model.Session {
 	}
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
+	return e.sessionSnapshotLocked(runtime)
+}
+
+// The caller holds runtime.mu so the revision and its actual state copy share
+// one ordering point. The engine counter also covers a replacement runtime
+// with the same session ID; it resets only when the engine process restarts.
+func (e *Engine) sessionSnapshotLocked(runtime *sessionRuntime) model.Session {
+	runtime.data.Revision = e.snapshotRevision.Add(1)
 	return runtime.data
 }
 
@@ -696,7 +732,7 @@ func (e *Engine) listSessions() map[string]any {
 	values := make([]model.Session, 0, len(runtimes))
 	for _, runtime := range runtimes {
 		runtime.mu.Lock()
-		values = append(values, runtime.data)
+		values = append(values, e.sessionSnapshotLocked(runtime))
 		runtime.mu.Unlock()
 	}
 	sort.Slice(values, func(i, j int) bool { return values[i].CreatedAt > values[j].CreatedAt })
@@ -711,34 +747,32 @@ func (e *Engine) emitSession(runtime *sessionRuntime) {
 	defer runtime.emitMu.Unlock()
 	runtime.mu.Lock()
 	now := time.Now()
-	snapshot := runtime.data
-	if snapshot.Direction == "send" || snapshot.Direction == "receive" {
+	data := &runtime.data
+	if data.Direction == "send" || data.Direction == "receive" {
 		elapsed := now.Sub(runtime.lastAt).Seconds()
 		if elapsed >= 0.2 {
-			runtime.speed = float64(snapshot.NetworkBytes-runtime.lastBytes) / elapsed
-			if snapshot.Direction == "receive" {
-				snapshot.DiskSpeed = float64(snapshot.DiskBytes-runtime.lastDiskBytes) / elapsed
+			runtime.speed = float64(data.NetworkBytes-runtime.lastBytes) / elapsed
+			if data.Direction == "receive" {
+				data.DiskSpeed = float64(data.DiskBytes-runtime.lastDiskBytes) / elapsed
 			}
-			runtime.lastBytes = snapshot.NetworkBytes
-			runtime.lastDiskBytes = snapshot.DiskBytes
+			runtime.lastBytes = data.NetworkBytes
+			runtime.lastDiskBytes = data.DiskBytes
 			runtime.lastAt = now
 		}
-		if snapshot.Status != "transferring" || runtime.speed < 0 {
+		if data.Status != "transferring" || runtime.speed < 0 {
 			runtime.speed = 0
 		}
-		snapshot.Speed = runtime.speed
-		if snapshot.Speed > runtime.peakSpeed {
-			runtime.peakSpeed = snapshot.Speed
+		data.Speed = runtime.speed
+		if data.Speed > runtime.peakSpeed {
+			runtime.peakSpeed = data.Speed
 		}
-		snapshot.PeakSpeed = runtime.peakSpeed
-		runtime.data.Speed = snapshot.Speed
-		runtime.data.PeakSpeed = snapshot.PeakSpeed
-		if snapshot.Status == "paused" || snapshot.Status == "cancelled" || snapshot.Status == "failed" || snapshot.Status == "completed" || snapshot.Status == "waitingForSteamExit" {
-			snapshot.DiskSpeed = 0
+		data.PeakSpeed = runtime.peakSpeed
+		if data.Status == "paused" || data.Status == "cancelled" || data.Status == "rejected" || data.Status == "failed" || data.Status == "completed" || data.Status == "waitingForSteamExit" {
+			data.DiskSpeed = 0
 		}
-		runtime.data.DiskSpeed = snapshot.DiskSpeed
 	}
 	runtime.lastEmit = now
+	snapshot := e.sessionSnapshotLocked(runtime)
 	conn := runtime.conn
 	progress := runtime.sendProgress && snapshot.Direction == "receive" && conn != nil
 	runtime.mu.Unlock()
@@ -756,7 +790,7 @@ func (e *Engine) updateSession(runtime *sessionRuntime, update func(*model.Sessi
 		return
 	}
 	runtime.mu.Lock()
-	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" || runtime.data.Status == "completed" {
+	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" || runtime.data.Status == "rejected" || runtime.data.Status == "completed" {
 		runtime.mu.Unlock()
 		return
 	}
@@ -798,12 +832,15 @@ func (e *Engine) startServer() error {
 }
 
 func (e *Engine) Close() {
+	e.startMu.Lock()
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
+		e.startMu.Unlock()
 		return
 	}
 	e.closed = true
+	e.lifecycleCancel()
 	server := e.server
 	e.server = nil
 	sessions := make([]*sessionRuntime, 0, len(e.sessions))
@@ -811,6 +848,8 @@ func (e *Engine) Close() {
 		sessions = append(sessions, runtime)
 	}
 	e.mu.Unlock()
+	e.startMu.Unlock()
+	e.cancelAllBatchPreparations()
 	e.discovery.Stop()
 	for _, runtime := range sessions {
 		runtime.mu.Lock()
@@ -834,6 +873,7 @@ func (e *Engine) Close() {
 			<-done
 		}
 	}
+	e.encoder.close()
 }
 
 func (e *Engine) probePeer(address string, port int) (model.Peer, error) {
@@ -885,7 +925,7 @@ func (e *Engine) markSessionError(runtime *sessionRuntime, err error) {
 		return
 	}
 	runtime.mu.Lock()
-	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" || runtime.data.Status == "completed" {
+	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" || runtime.data.Status == "rejected" || runtime.data.Status == "completed" {
 		runtime.data.Speed = 0
 		runtime.mu.Unlock()
 		e.emitSession(runtime)
@@ -904,7 +944,7 @@ func (e *Engine) markSessionCompleted(runtime *sessionRuntime) {
 		return
 	}
 	runtime.mu.Lock()
-	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" {
+	if runtime.data.Status == "paused" || runtime.data.Status == "cancelled" || runtime.data.Status == "rejected" {
 		runtime.mu.Unlock()
 		return
 	}
@@ -928,7 +968,10 @@ func (e *Engine) persistSession(value *sessionRuntime) error {
 	e.storeMu.Lock()
 	defer e.storeMu.Unlock()
 	value.mu.Lock()
-	persisted := persistedSession{Data: value.data, Plan: value.plan, Peer: value.peer}
+	persisted := persistedSession{
+		Data: value.data, Plan: value.plan, BasePlan: value.basePlan,
+		PreparedBasePlan: value.preparedBasePlan, Peer: value.peer, BatchMembers: value.batchMembers,
+	}
 	value.mu.Unlock()
 	if persisted.Data.Status == "completed" || persisted.Data.Status == "cancelled" {
 		persisted.Plan = nil
@@ -985,22 +1028,40 @@ func (e *Engine) loadSessions() error {
 		if persisted.Data.ID == "" || (persisted.Data.Direction != "send" && persisted.Data.Direction != "receive") {
 			return fmt.Errorf("invalid persisted transfer session %s", entry.Name())
 		}
-		if persisted.Plan != nil {
-			if err := plan.Validate(persisted.Plan); err != nil {
-				return fmt.Errorf("invalid saved transfer plan: %w", err)
+		for name, savedPlan := range map[string]*model.Plan{
+			"transfer":      persisted.Plan,
+			"base":          persisted.BasePlan,
+			"prepared base": persisted.PreparedBasePlan,
+		} {
+			if savedPlan == nil {
+				continue
 			}
-			if persisted.Data.BundleID != persisted.Plan.ID {
-				return fmt.Errorf("saved transfer plan does not match session")
+			validate := plan.Validate
+			for _, plannedFile := range savedPlan.Files {
+				if plannedFile.HashPending {
+					validate = plan.ValidateDraft
+					break
+				}
 			}
-			for _, file := range persisted.Plan.Files {
+			if err := validate(savedPlan); err != nil {
+				return fmt.Errorf("invalid saved %s plan: %w", name, err)
+			}
+			if err := plan.SafeName(persisted.Data.BundleID); err != nil {
+				return fmt.Errorf("invalid saved transfer bundle ID")
+			}
+			for _, file := range savedPlan.Files {
 				if !filepath.IsAbs(file.SourcePath) {
 					return fmt.Errorf("invalid saved source path")
 				}
 			}
 		}
-		runtime := &sessionRuntime{data: persisted.Data, plan: persisted.Plan, peer: persisted.Peer}
+		runtime := &sessionRuntime{
+			data: persisted.Data, plan: persisted.Plan, basePlan: persisted.BasePlan,
+			preparedBasePlan: persisted.PreparedBasePlan, peer: persisted.Peer,
+			batchMembers: persisted.BatchMembers,
+		}
 		runtime.lastAt = time.Now()
-		if runtime.data.Status == "preparing" || runtime.data.Status == "waitingForApproval" ||
+		if runtime.data.Status == "queued" || runtime.data.Status == "preparing" || runtime.data.Status == "waitingForApproval" ||
 			runtime.data.Status == "transferring" || runtime.data.Status == "verifying" ||
 			runtime.data.Status == "waitingForSteamExit" || runtime.data.Status == "committing" {
 			runtime.data.Status = "failed"
@@ -1020,7 +1081,7 @@ func (e *Engine) loadSessions() error {
 			}
 		}
 	}
-	return nil
+	return e.restoreBatches()
 }
 
 func (e *Engine) launchSend(runtime *sessionRuntime, peer model.Peer, value *model.Plan) {
@@ -1043,7 +1104,9 @@ func (e *Engine) launchSend(runtime *sessionRuntime, peer model.Peer, value *mod
 			if runtime.data.Status == "completed" || runtime.data.Status == "cancelled" {
 				runtime.plan = nil
 			}
+			batchID := runtime.data.BatchID
 			runtime.mu.Unlock()
+			e.releaseBatchPlan(batchID)
 			close(done)
 		}()
 		e.runSend(ctx, runtime, peer, value)

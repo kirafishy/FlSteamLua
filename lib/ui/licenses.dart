@@ -9,6 +9,8 @@ void registerAppLicenses() {
         'assets/licenses/SteamAchievementManager-zlib.txt',
     'SteamKit2': 'assets/licenses/SteamKit2-LGPL-2.1.txt',
     'CloudRedirect': 'assets/licenses/CloudRedirect-MIT.txt',
+    'Go runtime': 'assets/licenses/Go-BSD-3-Clause.txt',
+    'LZ4 for Go': 'assets/licenses/LZ4-Go-BSD-3-Clause.txt',
     'JetBrains Mono': 'assets/fonts/JetBrainsMono-OFL.txt',
     'Twemoji Mozilla': 'assets/fonts/Twemoji-Mozilla-LICENSE.md',
   };

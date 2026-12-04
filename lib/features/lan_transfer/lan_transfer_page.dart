@@ -41,12 +41,14 @@ Future<void> openLanTransferSessionPage(
   required LanTransferService service,
   required SettingsStore settings,
   required TransferSession session,
+  bool singleDevice = false,
 }) => Navigator.of(context).push(
   ui.buildAppPageRoute<void>(
     builder: (_) => LanTransferSessionPage(
       service: service,
       settings: settings,
       session: session,
+      singleDevice: singleDevice,
     ),
     reduceMotion: MediaQuery.disableAnimationsOf(context),
   ),
@@ -58,11 +60,13 @@ class LanTransferSessionPage extends StatelessWidget {
     required this.service,
     required this.settings,
     required this.session,
+    this.singleDevice = false,
   });
 
   final LanTransferService service;
   final SettingsStore settings;
   final TransferSession session;
+  final bool singleDevice;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -73,7 +77,18 @@ class LanTransferSessionPage extends StatelessWidget {
               .where((value) => value.id == session.id)
               .firstOrNull ??
           session;
+      final batch = live.belongsToSendBatch
+          ? service.batch(live.batchId!)
+          : null;
+      if (!singleDevice && batch != null && batch.deviceCount > 1) {
+        return LanTransferBatchPage(
+          service: service,
+          settings: settings,
+          batchId: batch.id,
+        );
+      }
       final running =
+          live.status == TransferSessionStatus.queued ||
           live.status == TransferSessionStatus.preparing ||
           live.status == TransferSessionStatus.transferring ||
           live.status == TransferSessionStatus.paused ||
@@ -83,10 +98,23 @@ class LanTransferSessionPage extends StatelessWidget {
       return ui.CommonScaffold(
         title: live.gameName,
         actions: [
+          if (singleDevice && batch != null && batch.deviceCount > 1)
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.devices,
+              tooltip: context.l10n.lanBatchDetails,
+              onPressed: () => openLanTransferSessionPage(
+                context,
+                service: service,
+                settings: settings,
+                session: live,
+              ),
+            ),
           if (live.direction == TransferDirection.send &&
-              (live.status == TransferSessionStatus.transferring ||
+              (live.status == TransferSessionStatus.queued ||
+                  live.status == TransferSessionStatus.preparing ||
+                  live.status == TransferSessionStatus.transferring ||
                   live.status == TransferSessionStatus.paused ||
-                  live.status == TransferSessionStatus.failed))
+                  live.canRetry))
             TransferPauseButton(
               session: live,
               onPause: () => service.pause(live.id),
@@ -164,11 +192,263 @@ class LanTransferSessionPage extends StatelessWidget {
                   ? context.l10n.lanSteamRestartNotice
                   : null,
             ),
+            if (live.patchFiles.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              ui.generateSection(
+                title: context.l10n.lanPatchedFiles,
+                items: [
+                  for (final file in live.patchFiles)
+                    ui.DecorationListItem(
+                      leading: const ui.GlyphIcon(
+                        ui.AppGlyphs.warning,
+                        size: 20,
+                      ),
+                      title: Text(file.relativePath),
+                      subtitle: Text(
+                        '${formatTransferBytes(file.actualSize)} · ${file.reason == 'size' ? context.l10n.lanFileSizeDiffers : context.l10n.lanContentDiffers}',
+                      ),
+                      trailing: Text(formatTransferBytes(file.expectedSize)),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       );
     },
   );
+}
+
+class LanTransferBatchPage extends StatefulWidget {
+  const LanTransferBatchPage({
+    super.key,
+    required this.service,
+    required this.settings,
+    required this.batchId,
+  });
+
+  final LanTransferService service;
+  final SettingsStore settings;
+  final String batchId;
+
+  @override
+  State<LanTransferBatchPage> createState() => _LanTransferBatchPageState();
+}
+
+class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
+  static final _pauseGlyph = ui.AppGlyphs.playPause(1);
+  static final _resumeGlyph = ui.AppGlyphs.playPause(0);
+  bool _busy = false;
+
+  Future<void> _control(Future<BatchActionResult> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      final result = await action();
+      if (!mounted || result.errors.isEmpty) return;
+      final names = {
+        for (final session in widget.service.batchSessions(widget.batchId))
+          session.id: session.peer.alias,
+      };
+      ui.showAppError(
+        context,
+        result.errors
+            .map(
+              (error) => context.l10n.lanBatchActionError(
+                names[error.sessionId] ?? error.sessionId,
+                error.error,
+              ),
+            )
+            .join('\n'),
+      );
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.service,
+    builder: (context, _) {
+      final batch = widget.service.batch(widget.batchId);
+      if (batch == null) {
+        return ui.CommonScaffold(
+          title: context.l10n.lanTransfer,
+          body: ui.NullStatus(label: context.l10n.lanHistoryEmpty),
+        );
+      }
+      return ui.CommonScaffold(
+        title: context.l10n.lanBatchTitle(batch.gameName, batch.deviceCount),
+        actions: [
+          if (!batch.isFinished) ...[
+            ui.DashboardIconButton(
+              glyph: _pauseGlyph,
+              tooltip: context.l10n.lanPauseBatch,
+              onPressed: !_busy && batch.canPause
+                  ? () => _control(() => widget.service.pauseBatch(batch.id))
+                  : null,
+            ),
+            ui.DashboardIconButton(
+              glyph: _resumeGlyph,
+              tooltip: context.l10n.lanResumeBatch,
+              onPressed: !_busy && batch.canResume
+                  ? () => _control(() => widget.service.resumeBatch(batch.id))
+                  : null,
+            ),
+          ],
+          if (batch.failedCount > 0 || batch.rejectedCount > 0)
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.refresh,
+              tooltip: context.l10n.lanRetryFailedDevices,
+              onPressed: _busy
+                  ? null
+                  : () => _control(
+                      () => widget.service.retryFailedBatch(batch.id),
+                    ),
+            ),
+          if (!batch.isFinished)
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.close,
+              tooltip: context.l10n.lanCancelBatch,
+              onPressed: _busy
+                  ? null
+                  : () => _control(() => widget.service.cancelBatch(batch.id)),
+            ),
+        ],
+        body: ListView(
+          padding: ui.CommonScrollBar.pageContentPadding(
+            context,
+            horizontal: 16,
+            top: ui.pageContentTopInset,
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            ui.generateSection(
+              items: [
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.wifi, size: 20),
+                  title: Text(context.l10n.lanBatchTotalSpeed),
+                  trailing: Text(formatTransferSpeed(batch.speed)),
+                ),
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+                  title: Text(
+                    context.l10n.lanBatchSummary(
+                      batch.completedCount,
+                      batch.activeCount,
+                      batch.failedCount,
+                      batch.rejectedCount,
+                      batch.cancelledCount,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: ui.CommonProgressBar(
+                      value: batch.progress,
+                      height: 5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            ui.generateSection(
+              title: context.l10n.lanBatchDevices,
+              items: [
+                for (final session in batch.sessions)
+                  _BatchDeviceRow(
+                    session: session,
+                    service: widget.service,
+                    settings: widget.settings,
+                    enabled: !_busy,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _BatchDeviceRow extends StatelessWidget {
+  const _BatchDeviceRow({
+    required this.session,
+    required this.service,
+    required this.settings,
+    required this.enabled,
+  });
+
+  final TransferSession session;
+  final LanTransferService service;
+  final SettingsStore settings;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final showToggle =
+        session.status == TransferSessionStatus.queued ||
+        session.status == TransferSessionStatus.preparing ||
+        session.status == TransferSessionStatus.transferring ||
+        session.status == TransferSessionStatus.paused ||
+        session.canRetry;
+    void open() => unawaited(
+      openLanTransferSessionPage(
+        context,
+        service: service,
+        settings: settings,
+        session: session,
+        singleDevice: true,
+      ),
+    );
+    return ui.DecorationListItem(
+      key: ValueKey('lan-batch-device-${session.id}'),
+      leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+      title: Text(session.peer.alias),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(TransferHero.statusLabel(context, session)),
+          if (session.error case final error?)
+            Text('$error', maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(
+            '${formatTransferBytes(session.transferredBytes)} / ${formatTransferBytes(session.totalBytes)} · ${formatTransferSpeed(session.speed)}',
+          ),
+        ],
+      ),
+      onPressed: open,
+      trailing: ui.TonalButtonGroup(
+        children: [
+          if (showToggle)
+            TransferPauseButton(
+              session: session,
+              onPause: enabled ? () => service.pause(session.id) : null,
+              onResume: enabled ? () => service.resume(session.id) : null,
+            ),
+          if (!session.isTerminal)
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.close,
+              tooltip: context.l10n.lanCancelTransfer,
+              onPressed: enabled
+                  ? () async {
+                      try {
+                        await service.cancel(session.id);
+                      } catch (error) {
+                        if (context.mounted) ui.showAppError(context, error);
+                      }
+                    }
+                  : null,
+            ),
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.chevronForward,
+            tooltip: context.l10n.lanDeviceDetails,
+            onPressed: open,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class LanTransferPage extends StatefulWidget {
@@ -301,14 +581,25 @@ class _LanTransferPageState extends State<LanTransferPage> {
 
   @override
   Widget build(BuildContext context) {
-    final active = service.activeSessions;
+    final batches = service.sendBatches
+        .where((batch) => batch.deviceCount > 1)
+        .toList();
+    final batchIds = batches.map((batch) => batch.id).toSet();
+    final activeBatches = batches.where((batch) => !batch.isFinished).toList();
+    final active = service.activeSessions
+        .where(
+          (session) =>
+              !session.belongsToSendBatch ||
+              !batchIds.contains(session.batchId),
+        )
+        .toList();
     final pending = service.offers;
     final recent = service.sessions
         .where(
           (session) =>
-              session.status == TransferSessionStatus.completed ||
-              session.status == TransferSessionStatus.failed ||
-              session.status == TransferSessionStatus.cancelled,
+              (!session.belongsToSendBatch ||
+                  !batchIds.contains(session.batchId)) &&
+              session.isTerminal,
         )
         .take(8)
         .toList();
@@ -371,11 +662,17 @@ class _LanTransferPageState extends State<LanTransferPage> {
               _ChunkCacheRow(service: service),
             ],
           ),
-          if (active.isNotEmpty) ...[
+          if (active.isNotEmpty || activeBatches.isNotEmpty) ...[
             const SizedBox(height: 18),
             ui.generateSection(
               title: context.l10n.lanActiveTransfer,
               items: [
+                for (final batch in activeBatches)
+                  _BatchSummaryRow(
+                    batch: batch,
+                    service: service,
+                    settings: widget.settings,
+                  ),
                 for (final session in active)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -450,7 +747,13 @@ class _LanTransferPageState extends State<LanTransferPage> {
             child: PageView(
               controller: _sectionController,
               onPageChanged: (value) => setState(() => _section = value),
-              children: [_buildNearbyPage(), _buildHistoryPage(recent)],
+              children: [
+                _buildNearbyPage(),
+                _buildHistoryPage(
+                  recent,
+                  batches.where((batch) => batch.isFinished).take(8).toList(),
+                ),
+              ],
             ),
           ),
         ],
@@ -517,15 +820,24 @@ class _LanTransferPageState extends State<LanTransferPage> {
           ],
         );
 
-  Widget _buildHistoryPage(List<TransferSession> recent) => ListView(
+  Widget _buildHistoryPage(
+    List<TransferSession> recent,
+    List<SessionBatch> batches,
+  ) => ListView(
     padding: EdgeInsets.zero,
     children: [
       ui.generateSection(
         items: [
-          if (recent.isEmpty)
+          if (recent.isEmpty && batches.isEmpty)
             ui.DecorationListItem(
               leading: const ui.GlyphIcon(ui.AppGlyphs.clock, size: 20),
               title: Text(context.l10n.lanHistoryEmpty),
+            ),
+          for (final batch in batches)
+            _BatchSummaryRow(
+              batch: batch,
+              service: service,
+              settings: widget.settings,
             ),
           for (final session in recent)
             ui.DecorationListItem(
@@ -542,6 +854,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
               trailing: ui.MetaChip(
                 label: switch (session.status) {
                   TransferSessionStatus.completed => context.l10n.lanCompleted,
+                  TransferSessionStatus.rejected => context.l10n.lanRejected,
                   TransferSessionStatus.cancelled => context.l10n.lanCancelled,
                   _ => context.l10n.lanFailed,
                 },
@@ -557,6 +870,40 @@ class _LanTransferPageState extends State<LanTransferPage> {
         footer: context.l10n.lanSteamRestartNotice,
       ),
     ],
+  );
+}
+
+class _BatchSummaryRow extends StatelessWidget {
+  const _BatchSummaryRow({
+    required this.batch,
+    required this.service,
+    required this.settings,
+  });
+
+  final SessionBatch batch;
+  final LanTransferService service;
+  final SettingsStore settings;
+
+  @override
+  Widget build(BuildContext context) => ui.DecorationListItem(
+    leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+    title: Text(context.l10n.lanBatchTitle(batch.gameName, batch.deviceCount)),
+    subtitle: Text(
+      context.l10n.lanBatchSummary(
+        batch.completedCount,
+        batch.activeCount,
+        batch.failedCount,
+        batch.rejectedCount,
+        batch.cancelledCount,
+      ),
+    ),
+    trailing: Text(formatTransferSpeed(batch.speed)),
+    onPressed: () => openLanTransferSessionPage(
+      context,
+      service: service,
+      settings: settings,
+      session: batch.sessions.first,
+    ),
   );
 }
 
@@ -666,18 +1013,20 @@ class _SendGameSheet extends StatefulWidget {
 class _SendGameSheetState extends State<_SendGameSheet> {
   LanTransferPlanSummary? _plan;
   Object? _error;
-  String? _peerId;
+  final Set<String> _peerIds = {};
   final Set<String> _extraIds = {};
   bool _sending = false;
   bool _sent = false;
+  bool _compressionEnabled = false;
 
   LanTransferService get service => widget.service;
 
   @override
   void initState() {
     super.initState();
-    _peerId = widget.initialPeerId;
+    if (widget.initialPeerId case final peerId?) _peerIds.add(peerId);
     service.tasks.addListener(_taskChanged);
+    service.addListener(_taskChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_prepare());
     });
@@ -690,6 +1039,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
   @override
   void dispose() {
     service.tasks.removeListener(_taskChanged);
+    service.removeListener(_taskChanged);
     final plan = _plan;
     if (plan != null && !_sent && !_sending) {
       unawaited(service.discardPlan(plan.planId));
@@ -719,19 +1069,32 @@ class _SendGameSheetState extends State<_SendGameSheet> {
 
   Future<void> _send() async {
     final plan = _plan;
-    final peer = service.peers
-        .where((value) => value.fingerprint == _peerId)
-        .firstOrNull;
-    if (plan == null || peer == null || _sending) return;
+    final peers = service.peers
+        .where((value) => _peerIds.contains(value.fingerprint))
+        .toList();
+    if (plan == null || peers.isEmpty || _sending) return;
     final noSelectedFiles = context.l10n.lanNoSelectedFiles;
     setState(() => _sending = true);
     try {
       if (plan.officialFiles == 0 &&
+          plan.patchedFiles.isEmpty &&
           plan.manifestFiles == 0 &&
           _extraIds.isEmpty) {
         throw StateError(noSelectedFiles);
       }
-      final session = await service.send(peer, plan, _extraIds);
+      final session = peers.length == 1
+          ? await service.send(
+              peers.single,
+              plan,
+              _extraIds,
+              compressionEnabled: _compressionEnabled,
+            )
+          : (await service.sendBatch(
+              peers,
+              plan,
+              _extraIds,
+              compressionEnabled: _compressionEnabled,
+            )).sessions.first;
       _sent = true;
       if (mounted) Navigator.pop(context, session);
     } catch (error) {
@@ -750,9 +1113,9 @@ class _SendGameSheetState extends State<_SendGameSheet> {
     final plan = _plan;
     final peers = service.peers;
     final task = service.tasks.tasks.firstOrNull;
-    final selectedPeer = peers
-        .where((peer) => peer.fingerprint == _peerId)
-        .firstOrNull;
+    final selectedPeers = peers
+        .where((peer) => _peerIds.contains(peer.fingerprint))
+        .toList();
     final extraEntries =
         plan?.optionalFiles ?? const <LanTransferOptionalFile>[];
     return ui.SideSheetScaffold(
@@ -795,19 +1158,32 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   ui.generateSection(
-                    title: context.l10n.lanNearbyDevices,
+                    title: context.l10n.lanChooseDevices,
                     items: [
-                      ui.FormRowSelect<String>(
-                        title: context.l10n.lanChooseDevice,
-                        value: selectedPeer?.fingerprint,
-                        options: [
-                          for (final peer in peers)
-                            (peer.fingerprint, peer.alias),
-                        ],
-                        onChanged: peers.isEmpty
-                            ? null
-                            : (value) => setState(() => _peerId = value),
-                      ),
+                      for (final peer in peers)
+                        ui.DecorationListItem(
+                          key: ValueKey('lan-peer-${peer.fingerprint}'),
+                          leading: const ui.GlyphIcon(
+                            ui.AppGlyphs.devices,
+                            size: 20,
+                          ),
+                          title: Text(peer.alias),
+                          subtitle: Text(peer.address),
+                          isSelected: _peerIds.contains(peer.fingerprint),
+                          trailing: SizedBox.square(
+                            dimension: ui.SelectionCheck.size,
+                            child: _peerIds.contains(peer.fingerprint)
+                                ? const ui.SelectionCheck()
+                                : null,
+                          ),
+                          onPressed: _sending
+                              ? null
+                              : () => setState(() {
+                                  if (!_peerIds.add(peer.fingerprint)) {
+                                    _peerIds.remove(peer.fingerprint);
+                                  }
+                                }),
+                        ),
                       if (peers.isEmpty)
                         ui.DecorationListItem(
                           leading: const ui.GlyphIcon(
@@ -818,11 +1194,43 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                           subtitle: Text(context.l10n.lanNoDevicesDescription),
                         ),
                     ],
+                    footer: peers.isEmpty
+                        ? null
+                        : context.l10n.lanSelectedDevices(selectedPeers.length),
                   ),
                   const SizedBox(height: 18),
                   ui.generateSection(
                     title: context.l10n.lanContentToTransfer,
                     items: [
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.layers,
+                          size: 20,
+                        ),
+                        title: Text(context.l10n.lanCompressionEnabled),
+                        subtitle: Text(context.l10n.lanCompressionDescription),
+                        trailing: ui.CommonSwitch(
+                          value: _compressionEnabled,
+                          semanticLabel: context.l10n.lanCompressionEnabled,
+                          onChanged: _sending
+                              ? null
+                              : (value) =>
+                                    setState(() => _compressionEnabled = value),
+                        ),
+                      ),
+                      if (plan.patchedFiles.isNotEmpty)
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(
+                            ui.AppGlyphs.warning,
+                            size: 20,
+                          ),
+                          title: Text(context.l10n.lanPatchedFiles),
+                          subtitle: Text(context.l10n.lanPatchedCandidateHint),
+                          trailing: Text(
+                            '${plan.patchedFiles.length} · ${formatTransferBytes(plan.patchedBytes)}',
+                          ),
+                          onPressed: () => _showPatchedFiles(plan.patchedFiles),
+                        ),
                       _ComponentRow(
                         glyph: ui.AppGlyphs.verified,
                         title: context.l10n.lanOfficialFiles,
@@ -896,7 +1304,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                     label: _sending
                         ? context.l10n.lanPreparing
                         : context.l10n.lanSendGame,
-                    onPressed: selectedPeer == null || _sending ? null : _send,
+                    onPressed: selectedPeers.isEmpty || _sending ? null : _send,
                   ),
                 ],
               ),
@@ -917,6 +1325,50 @@ class _SendGameSheetState extends State<_SendGameSheet> {
         ..addAll(selected),
     );
   }
+
+  Future<void> _showPatchedFiles(List<LanTransferPatchedFile> files) async {
+    await ui.showModalSideSheet<void>(
+      context: context,
+      builder: (_) => _PatchedFilesSheet(files: files),
+    );
+  }
+}
+
+class _PatchedFilesSheet extends StatelessWidget {
+  const _PatchedFilesSheet({required this.files});
+
+  final List<LanTransferPatchedFile> files;
+
+  @override
+  Widget build(BuildContext context) => ui.SideSheetScaffold(
+    title: context.l10n.lanPatchedFiles,
+    body: Padding(
+      padding: EdgeInsets.only(
+        top: ui.SideSheetScaffold.headerHeight + 16,
+        bottom: 16 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          ui.generateSection(
+            title: context.l10n.lanPatchedFiles,
+            items: [
+              for (final file in files)
+                ui.DecorationListItem(
+                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                  title: Text(file.relativePath),
+                  subtitle: Text(
+                    '${formatTransferBytes(file.actualSize)} · ${file.reason == 'size' ? context.l10n.lanFileSizeDiffers : context.l10n.lanContentDiffers}',
+                  ),
+                  trailing: Text(formatTransferBytes(file.expectedSize)),
+                ),
+            ],
+            footer: context.l10n.lanPatchedCandidateHint,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _OptionalFilesSheet extends StatefulWidget {

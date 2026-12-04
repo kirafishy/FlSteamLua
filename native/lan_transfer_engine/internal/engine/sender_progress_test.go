@@ -29,20 +29,13 @@ func TestSenderReportsPayloadWrittenBeforeAcknowledgement(t *testing.T) {
 			TotalBytes: selectedBytes(value), TotalChunks: len(value.Chunks), TotalFiles: len(value.Files),
 		},
 	}
-	sources := outboundSources(value)
-	reader := &outboundReader{
-		sources: sources, files: make(map[string]*outboundFile),
-		remaining: map[string]int{sources[0].Path: 1},
-	}
-	reader.pool.New = func() any { return make([]byte, 4*1024*1024) }
-	defer reader.close()
 	frames := make(chan peerRead, 2)
 	go readPeerFrames(ctx, conn, frames)
 	transferResult := make(chan error, 1)
 	transferDone := make(chan struct{})
 	go func() {
 		defer close(transferDone)
-		transferResult <- sendMissingChunks(ctx, sender, runtime, conn, value, []uint32{0}, reader, 1, frames)
+		transferResult <- sendMissingChunks(ctx, sender, runtime, conn, value, []uint32{0}, protocol.PlanReady{Window: 1, InFlightBytes: uint64(sendSessionBytes), Encodings: 1}, frames)
 	}()
 	defer func() {
 		cancel()
@@ -159,6 +152,7 @@ func TestMissingChunksUseFileOffsetOrder(t *testing.T) {
 
 func TestSenderStreamsChunksInFileOffsetOrder(t *testing.T) {
 	sender, receiver, _, _ := newTransferPair(t)
+	defer sender.Close()
 	value, expected, payloads := senderOrderedFixture(t)
 	missing, _, _ := missingChunks(value, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -171,22 +165,13 @@ func TestSenderStreamsChunksInFileOffsetOrder(t *testing.T) {
 			TotalBytes: selectedBytes(value), TotalChunks: len(value.Chunks), TotalFiles: len(value.Files),
 		},
 	}
-	sources := outboundSources(value)
-	reader := &outboundReader{
-		sources: sources, files: make(map[string]*outboundFile), remaining: make(map[string]int),
-	}
-	for _, index := range missing {
-		reader.remaining[sources[index].Path]++
-	}
-	reader.pool.New = func() any { return make([]byte, 4*1024*1024) }
-	defer reader.close()
 	frames := make(chan peerRead, 128)
 	go readPeerFrames(ctx, conn, frames)
 	transferResult := make(chan error, 1)
 	transferDone := make(chan struct{})
 	go func() {
 		defer close(transferDone)
-		transferResult <- sendMissingChunks(ctx, sender, runtime, conn, value, missing, reader, 16, frames)
+		transferResult <- sendMissingChunks(ctx, sender, runtime, conn, value, missing, protocol.PlanReady{Window: 16, InFlightBytes: uint64(sendSessionBytes), Encodings: 1}, frames)
 	}()
 	defer func() {
 		cancel()

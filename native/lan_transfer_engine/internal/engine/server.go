@@ -247,7 +247,7 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 			}),
 		})
 		s.engine.updateSession(session, func(value *model.Session) {
-			value.Status = "cancelled"
+			value.Status = "rejected"
 			value.Message = decision.message
 		})
 		return nil

@@ -72,10 +72,12 @@ test/platform/store_extension_installer_test.dart
 test/platform/store_integration_test.dart
 test/lan_transfer/engine_client_test.dart
 test/lan_transfer/lan_transfer_service_test.dart
+test/lan_transfer/lan_transfer_session_page_test.dart
 test/lan_transfer/lan_transfer_widgets_test.dart
 test/lan_transfer/lan_transfer_receive_sheet_test.dart
 test/lan_transfer/lan_transfer_send_sheet_test.dart
 test/library/library_service_test.dart
+test/library/game_file_validation_test.dart
 test/library/lua_directories_test.dart
 test/library/local_game_picker_test.dart
 test/preferences/preferences_page_test.dart
@@ -88,6 +90,8 @@ test/tools/custom_status_sheet_test.dart
 test/tools/ks_lua_converter_test.dart
 
 # Shared layouts used by changed forms, dialogs, scrolling, and fades.
+test/ui/lan_action_animation_stability_test.dart
+test/ui/lan_transfer_batch_page_test.dart
 test/ui/paged_form_sheet_test.dart
 test/ui/scrollbar_layout_test.dart
 test/ui/scroll_behavior_test.dart

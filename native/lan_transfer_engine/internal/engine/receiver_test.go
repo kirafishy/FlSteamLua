@@ -95,7 +95,9 @@ func newReceiverFixture(t *testing.T, actual, expected string, parts []fixtureCh
 	f.engine = e
 	t.Cleanup(func() { e.Close() })
 	e.config = model.Config{SteamPath: f.steam, LuaRoot: f.luaRoot, LibraryRoots: []string{f.library}, SkipSteamRunningCheck: true}
-	builder := plan.Builder{Config: e.config}
+	// Receiver fixtures model the remote manifest's expected bytes; the local
+	// installed file may deliberately differ to exercise reuse verification.
+	builder := plan.Builder{Config: e.config, AllowMissingOfficial: true}
 	f.local, err = builder.Build(model.GameInput{AppID: 991, Name: "Fixture", InstallPath: f.gameDir, LibraryPath: f.library})
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +168,13 @@ func TestReceiverExtraSameSizeDifferentContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := prepareReceiverFixture(t, f, plan.Filter(remote, map[string]bool{remote.Files[0].ID: true}))
+	draft := plan.Filter(remote, map[string]bool{remote.Files[0].ID: true})
+	prepared, err := plan.PrepareFile(context.Background(), draft.Files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	materialized := plan.ReplaceFiles(draft, []plan.PreparedFile{prepared})
+	r := prepareReceiverFixture(t, f, materialized)
 	if r.has(0) {
 		t.Fatal("different extra bytes were marked cached")
 	}
@@ -485,6 +493,9 @@ func prepareNewInstallFixture(t *testing.T) (receiverFixture, *incomingTransfer)
 	value.InstallDir = "FreshFixture"
 	r := prepareReceiverFixture(t, f, value)
 	for index, source := range outboundSources(value) {
+		if r.has(int(index)) {
+			continue
+		}
 		data, err := readChunkSource(chunkSource{Path: source.Path, Offset: source.Offset, Size: source.Size})
 		if err != nil {
 			t.Fatal(err)

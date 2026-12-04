@@ -9,6 +9,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,6 +45,7 @@ type incomingTransfer struct {
 	committed     bool
 	steamCheck    func() (bool, error)
 	received      bool
+	pendingRehash map[string]bool
 }
 
 type chunkSource struct {
@@ -79,8 +82,9 @@ func (e *Engine) prepareIncoming(
 		targetLibrary: targetLibrary, luaRoot: filepath.Clean(luaRoot),
 		files: make(map[string]*os.File), filePaths: make(map[string]string),
 		targetPaths: make(map[string]string), fileMap: make(map[string]model.PlanFile),
-		chunkRefs:  make(map[uint32][]incomingChunkRef),
-		steamCheck: steamRunning,
+		chunkRefs:     make(map[uint32][]incomingChunkRef),
+		pendingRehash: make(map[string]bool),
+		steamCheck:    steamRunning,
 	}
 	if session != nil {
 		session.mu.Lock()
@@ -122,7 +126,7 @@ func (r *incomingTransfer) run(ctx context.Context) error {
 		start.ChunkCount < 0 || start.ChunkCount > 10_000_000 {
 		return fmt.Errorf("transfer plan is too large")
 	}
-	if start.PlanID != r.offer.BundleID || start.BundleID != r.offer.BundleID || start.AppID != r.offer.AppID ||
+	if start.PlanID == "" || start.BundleID != r.offer.BundleID || start.AppID != r.offer.AppID ||
 		start.FileCount != r.offer.FileCount || start.ChunkCount != r.offer.ChunkCount {
 		return fmt.Errorf("transfer plan does not match accepted offer")
 	}
@@ -177,6 +181,9 @@ planComplete:
 	if err := r.validatePlan(); err != nil {
 		return err
 	}
+	if start.TotalBytes != selectedBytes(r.plan) {
+		return fmt.Errorf("transfer plan byte count mismatch")
+	}
 	if err := r.prepareStaging(); err != nil {
 		r.engine.markSessionError(r.session, err)
 		return err
@@ -192,15 +199,22 @@ planComplete:
 	r.presentCount = presentCount
 	r.engine.updateSession(r.session, func(data *model.Session) {
 		data.Status = "transferring"
+		data.TotalBytes = selectedBytes(r.plan)
 		data.TotalChunks = len(r.plan.Chunks)
+		data.TotalFiles = len(r.plan.Files)
 		data.CompletedChunks = presentCount
 		data.CachedChunks = presentCount
 		data.TransferredBytes = r.bytesForPresent()
+		summary := plan.Summary(r.plan)
+		data.PatchFiles = append([]model.FileSummary(nil), summary.PatchedFiles...)
+		data.PatchedBytes = summary.PatchedBytes
+		data.CalculationFile = ""
 	})
 	if err := r.peer.write(protocol.Frame{
 		Type: protocol.FramePlanReady,
 		Payload: protocol.EncodePlanReady(protocol.PlanReady{
-			Window: 16, Bitmap: r.present, PresentChunks: uint64(presentCount),
+			Window: sendSessionChunks, Bitmap: r.present, PresentChunks: uint64(presentCount),
+			InFlightBytes: uint64(sendSessionBytes), Encodings: 3,
 		}),
 	}); err != nil {
 		return err
@@ -229,7 +243,111 @@ planComplete:
 }
 
 func (r *incomingTransfer) validatePlan() error {
-	return plan.Validate(r.plan)
+	return validateNetworkPlan(r.plan)
+}
+
+func validateNetworkPlan(value *model.Plan) error {
+	if err := plan.Validate(value); err != nil {
+		return err
+	}
+	for _, file := range value.Files {
+		if file.HashPending {
+			return fmt.Errorf("pending file hash is not allowed in a network plan")
+		}
+		if file.SourceUnverified &&
+			(file.Category != "official" || file.ExpectedSize < 0 || file.Size != file.ExpectedSize || file.SHA1 == "") {
+			return fmt.Errorf("invalid unverified source file")
+		}
+	}
+	return nil
+}
+
+func validatePlanRevision(previous, next *model.Plan, requested map[string]bool) error {
+	if previous == nil || next == nil || previous.AppID != next.AppID ||
+		previous.GameName != next.GameName || previous.CoverURL != next.CoverURL ||
+		previous.InstallDir != next.InstallDir || previous.SourceAppManifest != next.SourceAppManifest ||
+		previous.LuaContent != next.LuaContent || previous.LuaEnabled != next.LuaEnabled ||
+		previous.ManifestAvailable != next.ManifestAvailable || !reflect.DeepEqual(previous.Warnings, next.Warnings) ||
+		len(previous.Files) != len(next.Files) {
+		return fmt.Errorf("revised transfer plan changed immutable metadata")
+	}
+	if err := validateNetworkPlan(next); err != nil {
+		return err
+	}
+	oldFiles := make(map[string]model.PlanFile, len(previous.Files))
+	for _, file := range previous.Files {
+		oldFiles[file.ID] = file
+	}
+	newFiles := make(map[string]model.PlanFile, len(next.Files))
+	for _, file := range next.Files {
+		newFiles[file.ID] = file
+	}
+	for id, oldFile := range oldFiles {
+		newFile, ok := newFiles[id]
+		if !ok {
+			return fmt.Errorf("revised plan removed file %s", id)
+		}
+		if requested[id] {
+			if oldFile.Category != "official" || !oldFile.SourceUnverified ||
+				newFile.RelativePath != oldFile.RelativePath || newFile.Selected != oldFile.Selected ||
+				newFile.ExpectedSize != oldFile.ExpectedSize || newFile.SourceModified != oldFile.SourceModified ||
+				newFile.SourceUnverified || newFile.HashPending || newFile.SHA1 == "" || newFile.SHA256 == "" ||
+				(newFile.Category != "patched" && newFile.Category != "official") {
+				return fmt.Errorf("invalid revised category for file %s", id)
+			}
+			continue
+		}
+		if oldFile.RelativePath != newFile.RelativePath || oldFile.Size != newFile.Size ||
+			oldFile.SHA1 != newFile.SHA1 || oldFile.SHA256 != newFile.SHA256 || oldFile.Category != newFile.Category ||
+			oldFile.Selected != newFile.Selected || oldFile.SourceUnverified != newFile.SourceUnverified ||
+			oldFile.ExpectedSize != newFile.ExpectedSize || oldFile.PatchReason != newFile.PatchReason ||
+			oldFile.SourceModified != newFile.SourceModified || newFile.HashPending ||
+			!sameChunkRefs(previous, oldFile, next, newFile) {
+			return fmt.Errorf("revised plan changed an unrequested file")
+		}
+	}
+	for id := range requested {
+		if _, ok := oldFiles[id]; !ok {
+			return fmt.Errorf("revised plan omitted requested file %s", id)
+		}
+	}
+	return nil
+}
+
+func (r *incomingTransfer) updateCalculationStatus() {
+	paths := make([]string, 0, len(r.pendingRehash))
+	for id := range r.pendingRehash {
+		if file, ok := r.fileMap[id]; ok {
+			paths = append(paths, file.RelativePath)
+		}
+	}
+	sort.Strings(paths)
+	r.engine.updateSession(r.session, func(session *model.Session) {
+		session.Status = "preparing"
+		session.CalculationFile = strings.Join(paths, ", ")
+	})
+}
+
+func sameChunkRefs(left *model.Plan, leftFile model.PlanFile, right *model.Plan, rightFile model.PlanFile) bool {
+	if len(leftFile.Chunks) != len(rightFile.Chunks) {
+		return false
+	}
+	leftRefs := append([]model.FileChunkRef(nil), leftFile.Chunks...)
+	rightRefs := append([]model.FileChunkRef(nil), rightFile.Chunks...)
+	sort.Slice(leftRefs, func(i, j int) bool { return leftRefs[i].Offset < leftRefs[j].Offset })
+	sort.Slice(rightRefs, func(i, j int) bool { return rightRefs[i].Offset < rightRefs[j].Offset })
+	for index, leftRef := range leftRefs {
+		rightRef := rightRefs[index]
+		if leftRef.Offset != rightRef.Offset || leftRef.Size != rightRef.Size ||
+			int(leftRef.ChunkIndex) >= len(left.Chunks) || int(rightRef.ChunkIndex) >= len(right.Chunks) {
+			return false
+		}
+		leftChunk, rightChunk := left.Chunks[leftRef.ChunkIndex], right.Chunks[rightRef.ChunkIndex]
+		if leftChunk != rightChunk {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *incomingTransfer) prepareStaging() error {
@@ -285,6 +403,16 @@ func (r *incomingTransfer) buildPresent(ctx context.Context) (int, error) {
 		}
 	}
 	r.present = bits
+	// Initial manifest chunks cannot be inferred from an installed target or an
+	// old bitmap: either may describe official bytes while the sender has a
+	// same-size patch. They become reusable only after a revised plan supplies
+	// the sender's actual digest. Chunk bitmap reuse remains enabled for verified
+	// files and for subsequent revised plans.
+	for index := range r.plan.Chunks {
+		if r.chunkSourceUnverified(index) {
+			r.clear(index)
+		}
+	}
 	// A persisted bit is only a hint. Re-read the referenced bytes before
 	// trusting it; the target or staging file may have changed while paused.
 	for index := range r.plan.Chunks {
@@ -298,31 +426,35 @@ func (r *incomingTransfer) buildPresent(ctx context.Context) (int, error) {
 			r.clear(index)
 		}
 	}
-	sources, err := r.localChunkSources(ctx)
-	if err != nil {
-		log.Printf("local chunk index unavailable: %v", err)
-	}
-	for index, chunk := range r.plan.Chunks {
-		if err := ctx.Err(); err != nil {
-			return 0, err
+	if !r.complete() {
+		sources, err := r.localChunkSources(ctx)
+		if err != nil {
+			log.Printf("local chunk index unavailable: %v", err)
 		}
-		if r.has(index) {
-			continue
-		}
-		source, ok := sources[chunk.ID]
-		if !ok || source.Size != chunk.Size {
-			continue
-		}
-		data, err := readChunkSource(source)
-		if err != nil || !chunkDigestMatches(chunk, data) {
-			continue
-		}
-		if r.chunkNeedsStaging(index, source) {
-			if err := r.writeChunk(index, data); err != nil {
+		for index, chunk := range r.plan.Chunks {
+			if err := ctx.Err(); err != nil {
 				return 0, err
 			}
+			if r.has(index) {
+				continue
+			}
+			for _, source := range sources[chunk.ID] {
+				if source.Size != chunk.Size {
+					continue
+				}
+				data, err := readChunkSource(source)
+				if err != nil || !chunkDigestMatches(chunk, data) {
+					continue
+				}
+				if r.chunkNeedsStaging(index, source) {
+					if err := r.writeChunk(index, data); err != nil {
+						return 0, err
+					}
+				}
+				r.set(index)
+				break
+			}
 		}
-		r.set(index)
 	}
 	if err := r.saveState(); err != nil {
 		return 0, err
@@ -371,38 +503,84 @@ func (r *incomingTransfer) buildPresent(ctx context.Context) (int, error) {
 	return r.presentCount, nil
 }
 
-func (r *incomingTransfer) localChunkSources(ctx context.Context) (map[string]chunkSource, error) {
-	result := make(map[string]chunkSource)
-	common := filepath.Join(r.targetLibrary, "steamapps", "common", r.plan.InstallDir)
-	if info, err := os.Stat(common); err != nil || !info.IsDir() {
-		return result, nil
-	}
+func (r *incomingTransfer) localChunkSources(ctx context.Context) (map[string][]chunkSource, error) {
+	result := make(map[string][]chunkSource)
 	config := r.engine.currentConfig()
+	// Staging is always a trusted source: its bytes were accepted by this
+	// receiver in an earlier session. Staging and target are both candidates;
+	// every candidate is read and checked against the chunk digest before reuse.
+	// This also lets the receiver skip stock data while detecting same-size
+	// patches instead of trusting target path/size alone.
+	for _, file := range r.plan.Files {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		addSource := func(path string, allow bool) {
+			if !allow {
+				return
+			}
+			info, err := os.Stat(path)
+			if err != nil || info.IsDir() {
+				return
+			}
+			for _, ref := range file.Chunks {
+				if info.Size() < ref.Offset+ref.Size {
+					continue
+				}
+				id := r.plan.Chunks[ref.ChunkIndex].ID
+				result[id] = append(result[id], chunkSource{Path: path, Offset: ref.Offset, Size: ref.Size})
+			}
+		}
+		allowCachedContent := file.Category != "official" || !file.SourceUnverified
+		addSource(r.filePaths[file.ID], allowCachedContent)
+		addSource(r.targetPaths[file.ID], allowCachedContent)
+		if file.Category == "depotManifest" && config.SteamPath != "" {
+			addSource(filepath.Join(config.SteamPath, "depotcache", filepath.Base(file.RelativePath)), true)
+		}
+	}
+	// Reuse manifest-declared offsets from locally installed files. The planner
+	// now indexes these from metadata only; each candidate is still read and
+	// checked against the incoming chunk digest before it can be reused. This
+	// preserves moved/renamed-file reuse without hashing the receiver's game in
+	// advance.
 	keys, err := plan.LoadDepotKeys(config.KeyCacheRoot)
 	if err != nil {
 		return result, err
 	}
-	game := model.GameInput{
+	common := filepath.Join(r.targetLibrary, "steamapps", "common", r.plan.InstallDir)
+	local, err := (&plan.Builder{
+		Config: config, Keys: keys, AllowMissingOfficial: true, Context: ctx,
+	}).Build(model.GameInput{
 		AppID: r.plan.AppID, Name: r.plan.GameName, InstallPath: common,
 		LibraryPath: r.targetLibrary,
 		LuaPath:     filepath.Join(r.luaRoot, fmt.Sprintf("%d.lua", r.plan.AppID)),
-	}
-	builder := plan.Builder{Config: config, Keys: keys, AllowMissingOfficial: true, Context: ctx}
-	local, err := builder.Build(game)
+	})
 	if err != nil {
 		return result, err
+	}
+	incomingByDigest := make(map[string][]uint32, len(r.plan.Chunks))
+	for index, chunk := range r.plan.Chunks {
+		if !r.chunkSourceUnverified(index) {
+			key := fmt.Sprintf("%d:%s", chunk.Size, chunk.SHA1)
+			incomingByDigest[key] = append(incomingByDigest[key], uint32(index))
+		}
 	}
 	for _, file := range local.Files {
 		for _, ref := range file.Chunks {
 			if int(ref.ChunkIndex) >= len(local.Chunks) {
 				continue
 			}
-			id := local.Chunks[ref.ChunkIndex].ID
-			info, err := os.Stat(file.SourcePath)
-			if err != nil || info.Size() < ref.Offset+ref.Size {
+			candidate := local.Chunks[ref.ChunkIndex]
+			path := file.SourcePath
+			if path == "" {
 				continue
 			}
-			result[id] = chunkSource{Path: file.SourcePath, Offset: ref.Offset, Size: ref.Size}
+			key := fmt.Sprintf("%d:%s", candidate.Size, candidate.SHA1)
+			for _, index := range incomingByDigest[key] {
+				result[r.plan.Chunks[index].ID] = append(result[r.plan.Chunks[index].ID], chunkSource{
+					Path: path, Offset: ref.Offset, Size: ref.Size,
+				})
+			}
 		}
 	}
 	select {
@@ -411,6 +589,16 @@ func (r *incomingTransfer) localChunkSources(ctx context.Context) (map[string]ch
 	default:
 	}
 	return result, nil
+}
+
+func (r *incomingTransfer) chunkSourceUnverified(index int) bool {
+	for _, ref := range r.chunkRefs[uint32(index)] {
+		file := r.fileMap[ref.FileID]
+		if file.Category == "official" && file.SourceUnverified {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *incomingTransfer) readFrame(ctx context.Context) (protocol.Frame, error) {
@@ -520,12 +708,12 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 		<-readDone
 	}()
 	var currentReader *protocol.FrameReader
-	for {
+	var decodedBuffer []byte
+	nextFrame := func() (protocol.Frame, error) {
 		if currentReader != nil {
 			available <- currentReader
 			currentReader = nil
 		}
-		var frame protocol.Frame
 		select {
 		case received := <-frames:
 			currentReader = received.reader
@@ -533,37 +721,76 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 				if ctx.Err() == nil {
 					r.engine.markSessionError(r.session, received.err)
 				}
-				return received.err
+				return protocol.Frame{}, received.err
 			}
-			frame = received.frame
+			return received.frame, nil
 		case <-ctx.Done():
-			return ctx.Err()
+			return protocol.Frame{}, ctx.Err()
+		}
+	}
+	for {
+		frame, frameErr := nextFrame()
+		if frameErr != nil {
+			return frameErr
 		}
 		switch frame.Type {
 		case protocol.FrameChunkData:
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			index, data, err := protocol.DecodeChunkData(frame.Payload)
+			encoded, err := protocol.DecodeEncodedChunkData(frame.Payload)
 			if err != nil {
 				return err
 			}
+			index := encoded.Index
 			if int(index) >= len(r.plan.Chunks) {
 				return fmt.Errorf("chunk index out of range")
 			}
 			chunk := r.plan.Chunks[index]
-			if int64(len(data)) != chunk.Size {
-				return fmt.Errorf("chunk size mismatch")
+			data, buffer, err := decodeChunkPayload(encoded, chunk.Size, decodedBuffer)
+			decodedBuffer = buffer
+			if err != nil {
+				return err
 			}
 			r.engine.updateSession(r.session, func(session *model.Session) {
-				session.NetworkBytes += chunk.Size
+				session.NetworkBytes += int64(len(encoded.Data))
+				session.RawNetworkBytes += chunk.Size
 			})
 			if chunk.SHA1 != "" {
 				sum := sha1.Sum(data)
 				if !strings.EqualFold(hex.EncodeToString(sum[:]), chunk.SHA1) {
-					_ = r.peer.write(protocol.Frame{Type: protocol.FrameChunkAck, Payload: protocol.EncodeChunkAck(protocol.ChunkAck{
-						Index: index, OK: false, Message: "chunk checksum mismatch",
-					})})
+					fileIDs := make([]string, 0)
+					seenFiles := make(map[string]bool)
+					for _, ref := range r.chunkRefs[index] {
+						file := r.fileMap[ref.FileID]
+						if file.SourceUnverified && file.Category == "official" && !seenFiles[ref.FileID] {
+							seenFiles[ref.FileID] = true
+							fileIDs = append(fileIDs, ref.FileID)
+							r.pendingRehash[ref.FileID] = true
+						}
+					}
+					message := "chunk checksum mismatch"
+					if len(fileIDs) != 0 {
+						// The request establishes why the following negative ACK is
+						// recoverable. Each failed in-flight index gets its own pair,
+						// even when another chunk already requested the same file.
+						if err := r.peer.write(protocol.Frame{Type: protocol.FrameRehashRequest, Payload: protocol.EncodeFileRehashRequest(protocol.FileRehashRequest{
+							Index: index, FileIDs: fileIDs,
+						})}); err != nil {
+							return err
+						}
+						message = "rehash requested"
+					}
+					if err := r.peer.write(protocol.Frame{Type: protocol.FrameChunkAck, Payload: protocol.EncodeChunkAck(protocol.ChunkAck{
+						Index: index, OK: false, Message: message,
+					})}); err != nil {
+						return err
+					}
+					if len(fileIDs) != 0 {
+						// Keep the request and its matching NAK adjacent on the wire;
+						// progress uses the same ordered connection.
+						r.updateCalculationStatus()
+					}
 					continue
 				}
 			}
@@ -599,7 +826,9 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 					data.InstalledBytes += writtenBytes
 					data.InstalledFiles += readyFiles
 					data.CompletedChunks = r.presentCount
-					data.Status = "transferring"
+					if len(r.pendingRehash) == 0 {
+						data.Status = "transferring"
+					}
 				})
 			}
 			if err := r.peer.write(protocol.Frame{Type: protocol.FrameChunkAck, Payload: protocol.EncodeChunkAck(protocol.ChunkAck{
@@ -608,6 +837,105 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 				return err
 			}
 		case protocol.FrameCredit:
+			continue
+		case protocol.FramePlanStart:
+			if len(r.pendingRehash) == 0 {
+				return fmt.Errorf("unexpected plan revision")
+			}
+			start, err := protocol.DecodePlanStart(frame.Payload)
+			if err != nil {
+				return err
+			}
+			if start.PlanID == "" || start.BundleID != r.offer.BundleID || start.AppID != r.offer.AppID {
+				return fmt.Errorf("invalid revised transfer plan")
+			}
+			if start.FileCount <= 0 || start.FileCount > 2_000_000 || start.ChunkCount < 0 || start.ChunkCount > 10_000_000 {
+				return fmt.Errorf("revised transfer plan is too large")
+			}
+			files := make([]model.PlanFile, 0, start.FileCount)
+			chunks := make([]model.Chunk, 0, start.ChunkCount)
+			for {
+				next, err := nextFrame()
+				if err != nil {
+					return err
+				}
+				switch next.Type {
+				case protocol.FramePlanFiles:
+					batch, err := protocol.DecodePlanFiles(next.Payload)
+					if err != nil {
+						return err
+					}
+					files = append(files, batch...)
+					if len(files) > start.FileCount {
+						return fmt.Errorf("revised transfer plan exceeds file count")
+					}
+				case protocol.FramePlanChunks:
+					batch, err := protocol.DecodePlanChunks(next.Payload)
+					if err != nil {
+						return err
+					}
+					chunks = append(chunks, batch...)
+					if len(chunks) > start.ChunkCount {
+						return fmt.Errorf("revised transfer plan exceeds chunk count")
+					}
+				case protocol.FramePlanEnd:
+					goto revisionComplete
+				default:
+					return fmt.Errorf("unexpected revised plan frame %d", next.Type)
+				}
+			}
+		revisionComplete:
+			if len(files) != start.FileCount || len(chunks) != start.ChunkCount {
+				return fmt.Errorf("revised plan metadata count mismatch")
+			}
+			revised := &model.Plan{ID: start.PlanID, AppID: start.AppID, GameName: start.GameName, InstallDir: start.InstallDir,
+				CoverURL: start.CoverURL, SourceAppManifest: start.SourceAppManifest, LuaContent: start.LuaContent,
+				LuaEnabled: start.LuaEnabled, ManifestAvailable: start.ManifestAvailable, Warnings: start.Warnings,
+				Files: files, Chunks: chunks, CreatedAt: time.Now().Unix()}
+			if start.TotalBytes != selectedBytes(revised) {
+				return fmt.Errorf("revised plan byte count mismatch")
+			}
+			if err := validatePlanRevision(r.plan, revised, r.pendingRehash); err != nil {
+				return err
+			}
+			r.closeFiles()
+			// Do not persist old bitmap indexes under the revised plan ID if
+			// staging setup fails partway through the replacement.
+			r.present = nil
+			r.plan = revised
+			r.filePaths = make(map[string]string)
+			r.targetPaths = make(map[string]string)
+			r.fileMap = make(map[string]model.PlanFile)
+			r.chunkRefs = make(map[uint32][]incomingChunkRef)
+			if err := r.prepareStaging(); err != nil {
+				return err
+			}
+			for id := range r.pendingRehash {
+				delete(r.pendingRehash, id)
+			}
+			present, err := r.buildPresent(ctx)
+			if err != nil {
+				return err
+			}
+			r.presentCount = present
+			summary := plan.Summary(revised)
+			r.engine.updateSession(r.session, func(data *model.Session) {
+				data.Status = "transferring"
+				data.TotalBytes = selectedBytes(revised)
+				data.TotalChunks = len(revised.Chunks)
+				data.TotalFiles = len(revised.Files)
+				data.CompletedChunks = present
+				data.CachedChunks = present
+				data.TransferredBytes = r.bytesForPresent()
+				data.PatchFiles = append([]model.FileSummary(nil), summary.PatchedFiles...)
+				data.PatchedBytes = summary.PatchedBytes
+				data.CalculationFile = ""
+			})
+			if err := r.peer.write(protocol.Frame{Type: protocol.FramePlanReady, Payload: protocol.EncodePlanReady(protocol.PlanReady{
+				Window: sendSessionChunks, Bitmap: r.present, PresentChunks: uint64(present), InFlightBytes: uint64(sendSessionBytes), Encodings: 3,
+			})}); err != nil {
+				return err
+			}
 			continue
 		case protocol.FrameCancel:
 			return r.cancelled(protocol.DecodeError(frame.Payload))

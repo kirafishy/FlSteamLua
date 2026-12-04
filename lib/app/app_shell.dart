@@ -18,10 +18,10 @@ import '../features/family_sharing/family_sharing_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/lan_transfer/lan_transfer_models.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
+import '../features/library/game_file_validation.dart';
 import '../features/patching/patching_page.dart';
 import '../features/patching/goldberg_page.dart';
 import '../features/patching/game_patch_navigation_page.dart';
-import '../features/patching/game_file_verification_page.dart';
 import '../features/steam_protocol/steam_account_page.dart';
 import '../features/steam_protocol/steam_avatar.dart';
 import '../features/steam/steam_close_action.dart';
@@ -506,11 +506,9 @@ class _AppShellState extends State<AppShell> {
           unawaited(_openTaskOutput(path));
           return;
         }
-        final sessionId = task.actionId;
-        if (sessionId == null) return;
-        final session = services.lanTransfer.sessions
-            .where((value) => value.id == sessionId)
-            .firstOrNull;
+        final actionId = task.actionId;
+        if (actionId == null) return;
+        final session = services.lanTransfer.sessionForTask(actionId);
         if (session == null) return;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
@@ -524,9 +522,14 @@ class _AppShellState extends State<AppShell> {
         });
       },
       onCancelTask: (task) {
-        final sessionId = task.actionId;
-        if (sessionId != null) {
-          unawaited(services.lanTransfer.cancel(sessionId));
+        final actionId = task.actionId;
+        if (actionId != null) {
+          unawaited(
+            showAction(
+              context,
+              () => services.lanTransfer.cancelTask(actionId),
+            ),
+          );
         }
       },
     ),
@@ -622,7 +625,7 @@ class _AppShellState extends State<AppShell> {
           patching: services.patching,
           game: game,
           games: services.library.games,
-          onVerifyFiles: _openFileVerification,
+          onVerifyFiles: _validateGameFiles,
           currentAccountReader: () async =>
               (await services.library.listAccounts())
                   .where((account) => account.mostRecent)
@@ -645,12 +648,11 @@ class _AppShellState extends State<AppShell> {
     ),
   );
 
-  void _openFileVerification(GameEntry game) => _push(
-    GameFileVerificationPage(
-      game: game,
-      tools: services.tools.service,
-      tasks: services.tasks,
-    ),
+  Future<void> _validateGameFiles(GameEntry game) => requestGameFileValidation(
+    context,
+    game: game,
+    library: services.library,
+    tasks: services.tasks,
   );
 
   void _openFeature(String feature) {

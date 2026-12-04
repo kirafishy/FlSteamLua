@@ -145,6 +145,7 @@ void main() {
   PatchManagerPage managerPage({
     GameEntry? game,
     List<GameEntry>? availableGames,
+    ValueChanged<GameEntry>? onVerifyFiles,
   }) => PatchManagerPage(
     paths: paths,
     settings: settings,
@@ -154,7 +155,7 @@ void main() {
     patching: patching,
     game: game,
     games: availableGames ?? games,
-    onVerifyFiles: (_) {},
+    onVerifyFiles: onVerifyFiles ?? (_) {},
   );
 
   void view(WidgetTester tester, [double width = 1100]) {
@@ -440,6 +441,88 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'incomplete uninstall offers Steam verification for the affected game',
+    (tester) async {
+      view(tester);
+      late GameEntry game;
+      late File original;
+      final verificationRequests = <GameEntry>[];
+      await tester.runAsync(() async {
+        final libraryRoot = Directory(p.join(directory.path, 'steam-library'));
+        final root = await Directory(
+          p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+        ).create(recursive: true);
+        await File(
+          p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+        ).writeAsString(
+          '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+        );
+        original = File(p.join(root.path, 'steam_api64.dll'));
+        await original.writeAsBytes([1, 2, 3]);
+        game = GameEntry(
+          appId: 123,
+          name: 'Game A',
+          installPath: root.path,
+          libraryPath: libraryRoot.path,
+        );
+        await patching.executeInstall(
+          await patching.prepareFiles(
+            await patching.resolveTarget(game),
+            {
+              'steam_api64.dll': Uint8List.fromList([7, 8, 9]),
+            },
+            downloadId: 'fixture-modified-patch',
+            kind: 'fix',
+            label: 'Modified fixture patch',
+          ),
+        );
+        await original.writeAsBytes([4, 5, 6]);
+      });
+      await tester.pumpWidget(
+        app(
+          page: ui.StatusManager(
+            child: managerPage(
+              game: game,
+              availableGames: [game],
+              onVerifyFiles: verificationRequests.add,
+            ),
+          ),
+        ),
+      );
+      await drain(tester);
+      await tester.pumpAndSettle();
+      final uninstall = find.widgetWithText(ui.TonalButton, 'Uninstall');
+      await tester.ensureVisible(uninstall);
+      await tester.tap(uninstall);
+      await drain(
+        tester,
+        ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Uninstall'));
+      await drain(
+        tester,
+        ready: () =>
+            tasks.tasks.length == 1 &&
+            tasks.tasks.single.status == TaskStatus.succeeded,
+      );
+      await drain(tester);
+      await tester.pumpAndSettle();
+
+      final texts = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(texts.patchRestoreIncomplete), findsOneWidget);
+      expect(verificationRequests, isEmpty);
+      expect(await tester.runAsync(original.readAsBytes), [4, 5, 6]);
+      await tester.tap(find.text(texts.validateGameFiles));
+      await tester.pumpAndSettle();
+      expect(verificationRequests, [game]);
+      expect(verificationRequests.single.appId, 123);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('locking patch manifests waits for confirmation', (tester) async {
     view(tester);

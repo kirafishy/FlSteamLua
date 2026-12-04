@@ -62,10 +62,14 @@ func (c *peerConn) write(frame protocol.Frame) error {
 }
 
 func (c *peerConn) writeChunk(index uint32, data []byte) error {
+	return c.writeEncodedChunk(index, protocol.EncodingRaw, len(data), data)
+}
+
+func (c *peerConn) writeEncodedChunk(index uint32, encoding uint8, rawSize int, data []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	c.chunkTransport.beginBatch()
-	err := protocol.WriteChunkFrame(c.conn, index, data)
+	err := protocol.WriteEncodedChunkFrame(c.conn, index, encoding, rawSize, data)
 	flushErr := c.chunkTransport.endBatch()
 	if err != nil {
 		return err

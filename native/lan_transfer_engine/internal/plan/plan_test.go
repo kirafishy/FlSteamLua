@@ -66,8 +66,19 @@ func TestExtraChunksIdentifyContent(t *testing.T) {
 		}
 		plans = append(plans, value)
 	}
-	if plans[0].Chunks[0].ID == plans[1].Chunks[0].ID || plans[0].Chunks[0].SHA1 == "" {
-		t.Fatal("same-size extra files need content-based chunk identities")
+	if !plans[0].Files[0].HashPending || len(plans[0].Chunks) != 0 {
+		t.Fatal("extra-file content was read before the transfer started")
+	}
+	first, err := PrepareFile(context.Background(), plans[0].Files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := PrepareFile(context.Background(), plans[1].Files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Chunks[0].ID == second.Chunks[0].ID || first.Chunks[0].SHA1 == "" {
+		t.Fatal("prepared extra files do not have content-based chunk identities")
 	}
 }
 

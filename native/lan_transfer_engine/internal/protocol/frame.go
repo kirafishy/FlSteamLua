@@ -9,11 +9,13 @@ import (
 )
 
 const (
-	LANProtocol  = "flsteamlua-lan/6"
-	FrameMagic   = 0x54534c46 // "FLST" little-endian.
-	FrameVersion = 6
-	HeaderSize   = 24
-	MaxPayload   = 16 * 1024 * 1024
+	LANProtocol     = "flsteamlua-lan/8"
+	FrameMagic      = 0x54534c46 // "FLST" little-endian.
+	FrameVersion    = 8
+	HeaderSize      = 24
+	MaxPayload      = 16 * 1024 * 1024
+	ChunkHeaderSize = 13
+	MaxChunkSize    = MaxPayload - ChunkHeaderSize
 )
 
 const (
@@ -33,13 +35,14 @@ const (
 	FrameCancel
 	FrameError
 	FrameProgress
+	FrameRehashRequest
 )
 
 var castagnoli = crc32.MakeTable(crc32.Castagnoli)
 
 const coalescedPayloadLimit = 64 * 1024
 
-type frameWriteBuffer [HeaderSize + 4 + coalescedPayloadLimit]byte
+type frameWriteBuffer [HeaderSize + ChunkHeaderSize + coalescedPayloadLimit]byte
 
 var frameWriteBuffers = sync.Pool{New: func() any { return new(frameWriteBuffer) }}
 
@@ -72,7 +75,11 @@ func WriteFrame(writer io.Writer, frame Frame) error {
 }
 
 func WriteChunkFrame(writer io.Writer, index uint32, data []byte) error {
-	size := 4 + len(data)
+	return WriteEncodedChunkFrame(writer, index, EncodingRaw, len(data), data)
+}
+
+func WriteEncodedChunkFrame(writer io.Writer, index uint32, encoding uint8, rawSize int, data []byte) error {
+	size := ChunkHeaderSize + len(data)
 	if size > MaxPayload {
 		return fmt.Errorf("chunk frame exceeds payload limit")
 	}
@@ -80,13 +87,13 @@ func WriteChunkFrame(writer io.Writer, index uint32, data []byte) error {
 		buffer := frameWriteBuffers.Get().(*frameWriteBuffer)
 		defer frameWriteBuffers.Put(buffer)
 		packet := buffer[:HeaderSize+size]
-		encodeChunkHeader(packet, index, data)
-		copy(packet[HeaderSize+4:], data)
+		encodeChunkHeader(packet, index, encoding, rawSize, data)
+		copy(packet[HeaderSize+ChunkHeaderSize:], data)
 		return writeBytes(writer, packet)
 	}
 	// Keep large payloads in their existing buffer; only combine the header and index.
-	var header [HeaderSize + 4]byte
-	encodeChunkHeader(header[:], index, data)
+	var header [HeaderSize + ChunkHeaderSize]byte
+	encodeChunkHeader(header[:], index, encoding, rawSize, data)
 	if err := writeBytes(writer, header[:]); err != nil {
 		return err
 	}
@@ -103,11 +110,11 @@ func encodeFrameHeader(header []byte, frameType uint16, flags, streamID uint32, 
 	binary.LittleEndian.PutUint32(header[20:24], checksum)
 }
 
-func encodeChunkHeader(header []byte, index uint32, data []byte) {
-	binary.LittleEndian.PutUint32(header[HeaderSize:HeaderSize+4], index)
-	checksum := crc32.Update(0, castagnoli, header[HeaderSize:HeaderSize+4])
+func encodeChunkHeader(header []byte, index uint32, encoding uint8, rawSize int, data []byte) {
+	SetChunkMetadata(header[HeaderSize:], index, encoding, rawSize, len(data))
+	checksum := crc32.Update(0, castagnoli, header[HeaderSize:HeaderSize+ChunkHeaderSize])
 	checksum = crc32.Update(checksum, castagnoli, data)
-	encodeFrameHeader(header, FrameChunkData, 0, 0, 4+len(data), checksum)
+	encodeFrameHeader(header, FrameChunkData, 0, 0, ChunkHeaderSize+len(data), checksum)
 }
 
 func writeBytes(writer io.Writer, data []byte) error {

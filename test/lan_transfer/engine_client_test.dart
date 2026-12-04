@@ -71,7 +71,7 @@ void main() {
       await concurrent;
       final hello = await client.request('hello', const {});
       expect(hello, isA<Map>());
-      expect((hello as Map)['lanProtocol'], 'flsteamlua-lan/6');
+      expect((hello as Map)['lanProtocol'], 'flsteamlua-lan/8');
       expect((hello)['engineProtocol'], 'flsteamlua-engine/1');
       await subscription.cancel();
     } finally {

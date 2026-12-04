@@ -3502,18 +3502,6 @@ abstract class AppLocalizations {
   /// **'Inspect game files, download network patches, and manage their installation from a game-bound patch inventory.'**
   String get patchToolsDescription;
 
-  /// No description provided for @gameFileVerification.
-  ///
-  /// In en, this message translates to:
-  /// **'Game file verification'**
-  String get gameFileVerification;
-
-  /// No description provided for @gameFileVerificationDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Compare installed files with the manifests recorded by Steam.'**
-  String get gameFileVerificationDescription;
-
   /// No description provided for @gamePatchDownload.
   ///
   /// In en, this message translates to:
@@ -4004,191 +3992,11 @@ abstract class AppLocalizations {
   /// **'Download a patch from this game\'s patch download page first.'**
   String get noDownloadedPatchesDescription;
 
-  /// No description provided for @searchFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Search files'**
-  String get searchFiles;
-
-  /// No description provided for @verifyGameFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Verify game files'**
-  String get verifyGameFiles;
-
-  /// No description provided for @verificationTarget.
-  ///
-  /// In en, this message translates to:
-  /// **'Verification target'**
-  String get verificationTarget;
-
   /// No description provided for @gameDirectoryUnavailable.
   ///
   /// In en, this message translates to:
   /// **'The game directory is unavailable.'**
   String get gameDirectoryUnavailable;
-
-  /// No description provided for @verificationEmptyDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'The verification uses appmanifest and local depotcache manifests. Unexpected files are suggestions and are never deleted automatically.'**
-  String get verificationEmptyDescription;
-
-  /// No description provided for @startVerification.
-  ///
-  /// In en, this message translates to:
-  /// **'Start verification'**
-  String get startVerification;
-
-  /// No description provided for @filesMatchManifests.
-  ///
-  /// In en, this message translates to:
-  /// **'Files match the installed manifests'**
-  String get filesMatchManifests;
-
-  /// No description provided for @filesNeedAttention.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} files need attention'**
-  String filesNeedAttention(String count);
-
-  /// No description provided for @verifiedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Verified {count}'**
-  String verifiedCount(String count);
-
-  /// No description provided for @missingCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Missing {count}'**
-  String missingCount(String count);
-
-  /// No description provided for @changedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Changed {count}'**
-  String changedCount(String count);
-
-  /// No description provided for @unexpectedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Unexpected {count}'**
-  String unexpectedCount(String count);
-
-  /// No description provided for @unverifiedCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Unverified {count}'**
-  String unverifiedCount(String count);
-
-  /// No description provided for @manifestSummary.
-  ///
-  /// In en, this message translates to:
-  /// **'{depots} depots · {manifests} manifests parsed'**
-  String manifestSummary(String depots, String manifests);
-
-  /// No description provided for @manifestNotes.
-  ///
-  /// In en, this message translates to:
-  /// **'Manifest notes'**
-  String get manifestNotes;
-
-  /// No description provided for @manifestVerificationWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'Encrypted manifests need the depot key from the game Lua file. Files that cannot be compared are reported here.'**
-  String get manifestVerificationWarning;
-
-  /// No description provided for @manifestInventoryOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Manifest data is unavailable; showing a file inventory only'**
-  String get manifestInventoryOnly;
-
-  /// No description provided for @manifestPartialSummary.
-  ///
-  /// In en, this message translates to:
-  /// **'Some depots were checked; unmatched files require manual review'**
-  String get manifestPartialSummary;
-
-  /// No description provided for @allFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'All files'**
-  String get allFiles;
-
-  /// No description provided for @issuesOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Issues'**
-  String get issuesOnly;
-
-  /// No description provided for @unexpectedFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Unexpected files'**
-  String get unexpectedFiles;
-
-  /// No description provided for @noMatchingFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching files'**
-  String get noMatchingFiles;
-
-  /// No description provided for @verificationResults.
-  ///
-  /// In en, this message translates to:
-  /// **'Verification results'**
-  String get verificationResults;
-
-  /// No description provided for @unexpectedFilesHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Unexpected files are suggestions only. Review them before changing anything.'**
-  String get unexpectedFilesHint;
-
-  /// No description provided for @unverifiedFilesHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Files from depots without readable manifests cannot be classified as unexpected.'**
-  String get unverifiedFilesHint;
-
-  /// No description provided for @verified.
-  ///
-  /// In en, this message translates to:
-  /// **'Verified'**
-  String get verified;
-
-  /// No description provided for @changed.
-  ///
-  /// In en, this message translates to:
-  /// **'Changed'**
-  String get changed;
-
-  /// No description provided for @unexpected.
-  ///
-  /// In en, this message translates to:
-  /// **'Unexpected'**
-  String get unexpected;
-
-  /// No description provided for @unverified.
-  ///
-  /// In en, this message translates to:
-  /// **'Unverified'**
-  String get unverified;
-
-  /// No description provided for @expectedSize.
-  ///
-  /// In en, this message translates to:
-  /// **'Expected {size} bytes'**
-  String expectedSize(String size);
-
-  /// No description provided for @actualSize.
-  ///
-  /// In en, this message translates to:
-  /// **'Actual {size} bytes'**
-  String actualSize(String size);
 
   /// No description provided for @emulatorNotDownloaded.
   ///
@@ -10123,6 +9931,36 @@ abstract class AppLocalizations {
   /// **'Preparing files'**
   String get lanPreparing;
 
+  /// No description provided for @lanCalculatingFileDifferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculating file differences: {file}'**
+  String lanCalculatingFileDifferences(Object file);
+
+  /// No description provided for @lanPatchedCandidateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparation only marks obvious size differences; actual hashes are calculated when transfer starts.'**
+  String get lanPatchedCandidateHint;
+
+  /// No description provided for @lanFileSizeDiffers.
+  ///
+  /// In en, this message translates to:
+  /// **'File size differs'**
+  String get lanFileSizeDiffers;
+
+  /// No description provided for @lanContentDiffers.
+  ///
+  /// In en, this message translates to:
+  /// **'Content may differ'**
+  String get lanContentDiffers;
+
+  /// No description provided for @lanPatchedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Patched game files'**
+  String get lanPatchedFiles;
+
   /// No description provided for @lanVerifying.
   ///
   /// In en, this message translates to:
@@ -14548,6 +14386,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{source} returned invalid game information.'**
   String scrapeInvalidResponse(String source);
+
+  /// No description provided for @lanQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a transfer slot'**
+  String get lanQueued;
+
+  /// No description provided for @lanChooseDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Receivers'**
+  String get lanChooseDevices;
+
+  /// No description provided for @lanSelectedDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected {count} devices'**
+  String lanSelectedDevices(int count);
+
+  /// No description provided for @lanBatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{game} · {count} devices'**
+  String lanBatchTitle(String game, int count);
+
+  /// No description provided for @lanBatchSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} completed · {active} active · {failed} failed · {rejected} rejected · {cancelled} cancelled'**
+  String lanBatchSummary(
+    int completed,
+    int active,
+    int failed,
+    int rejected,
+    int cancelled,
+  );
+
+  /// No description provided for @lanBatchDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Device transfers'**
+  String get lanBatchDevices;
+
+  /// No description provided for @lanBatchTotalSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Total network speed'**
+  String get lanBatchTotalSpeed;
+
+  /// No description provided for @lanPauseBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause all'**
+  String get lanPauseBatch;
+
+  /// No description provided for @lanResumeBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume paused devices'**
+  String get lanResumeBatch;
+
+  /// No description provided for @lanCancelBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel unfinished transfers'**
+  String get lanCancelBatch;
+
+  /// No description provided for @lanRetryFailedDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry failed or rejected devices'**
+  String get lanRetryFailedDevices;
+
+  /// No description provided for @lanBatchDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'View all devices'**
+  String get lanBatchDetails;
+
+  /// No description provided for @lanDeviceDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'View device transfer'**
+  String get lanDeviceDetails;
+
+  /// No description provided for @lanBatchActionError.
+  ///
+  /// In en, this message translates to:
+  /// **'{device}: {error}'**
+  String lanBatchActionError(String device, String error);
+
+  /// No description provided for @lanCompressionEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress compressible data'**
+  String get lanCompressionEnabled;
+
+  /// No description provided for @lanCompressionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. May reduce network traffic for compressible files; uses more CPU.'**
+  String get lanCompressionDescription;
+
+  /// No description provided for @lanRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get lanRejected;
 }
 
 class _AppLocalizationsDelegate
