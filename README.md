@@ -81,14 +81,14 @@ QQ 交流群：**745268752**。应用内也可从“设置 → 关于 FlSteamLua
 <a id="star-history"></a>
 ## Star History
 
-<a href="https://simrepo.dera.page/#loydgik001/FlSteamLua&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://simrepo.dera.page/svg?repos=loydgik001/FlSteamLua&amp;type=Date&amp;theme=dark">
-    <img src="https://simrepo.dera.page/svg?repos=loydgik001/FlSteamLua&amp;type=Date" alt="FlSteamLua 的 GitHub Star 增长趋势" width="560">
-  </picture>
+<a href="https://www.star-history.com/?repos=loydgik001%2Fflsteamlua&type=date&legend=top-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=loydgik001/flsteamlua&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=loydgik001/flsteamlua&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=loydgik001/flsteamlua&type=date&legend=top-left" />
+ </picture>
 </a>
 
-<a id="support-project"></a>
 ## 支持项目
 
 如果 FlSteamLua 对你有帮助，欢迎加入社区交流，或通过以下方式支持项目维护 ☕
@@ -99,6 +99,7 @@ QQ 交流群：**745268752**。应用内也可从“设置 → 关于 FlSteamLua
 </p>
 
 <a id="license"></a>
+
 ## 许可证
 
 本项目基于 [GPL-3.0](LICENSE) 开源。上游来源及第三方许可见 [第三方声明](THIRD-PARTY-NOTICES.md)。
