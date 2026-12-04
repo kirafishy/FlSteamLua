@@ -152,6 +152,13 @@ as proof that a game or core is running.
 
 ## LAN transfer activity card
 
+`TransferPauseButton` follows FlClash's
+`views/dashboard/widgets/current_outbound.dart` play/pause tween and reuses
+`DashboardIconButton` through its icon slot. Its tween is keyed by the control,
+so progress updates preserve the animation state and only a new pause/resume
+target starts motion. The receiver's Steam-exit prompt and the sender's completed
+handoff message use the existing `CommonNotice`, with no separate visual layer.
+
 `TransferHero` reuses FlClash's `ui/line_chart.dart` and dashboard
 `views/dashboard/widgets/traffic.dart` sampling pattern, with `CommonCard`,
 `DashboardIconButton`, `AppGlyphs`, theme surfaces and `CommonProgressBar`.

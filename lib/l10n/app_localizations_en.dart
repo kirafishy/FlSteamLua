@@ -5568,7 +5568,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lanWaitingSteam =>
-      'Downloaded. Close Steam on the receiving PC to finish installation.';
+      'Waiting for Steam to close before installation';
+
+  @override
+  String get lanWaitingSteamNotice =>
+      'Files have been received and verified. Exit Steam on this PC, including its tray icon; installation will continue automatically. The sender has finished and can leave.';
+
+  @override
+  String get lanSendCompleted => 'Sending completed';
+
+  @override
+  String get lanSendCompletedNotice =>
+      'The receiver has all files and has verified them. Installation continues independently on that PC. You can exit FlSteamLua.';
 
   @override
   String get lanCompleted => 'Completed';

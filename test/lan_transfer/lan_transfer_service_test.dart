@@ -119,6 +119,164 @@ void main() {
   });
 
   test(
+    'transfer chart history freezes while paused and in non-transfer states',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        const sessionId = 'send:chart';
+
+        Future<void> emitSample({
+          String id = sessionId,
+          String status = 'transferring',
+          double speed = 0,
+          double diskSpeed = 0,
+        }) async {
+          engine.emit('session.updated', {
+            ..._sessionJson(id),
+            'status': status,
+            'speed': speed,
+            'diskSpeed': diskSpeed,
+          });
+          await Future<void>.delayed(Duration.zero);
+        }
+
+        TransferSession current() =>
+            service.sessions.singleWhere((session) => session.id == sessionId);
+
+        await emitSample(speed: 10, diskSpeed: 6);
+        await emitSample(speed: 20, diskSpeed: 12);
+        expect(current().speedSamples, [10, 20]);
+        expect(current().diskSpeedSamples, [6, 12]);
+        expect(current().sampleRevision, 2);
+
+        final networkHistory = List<double>.of(current().speedSamples);
+        final diskHistory = List<double>.of(current().diskSpeedSamples);
+        final revision = current().sampleRevision;
+        void expectFrozenHistory(String reason) {
+          expect(current().speedSamples, networkHistory, reason: reason);
+          expect(current().diskSpeedSamples, diskHistory, reason: reason);
+          expect(current().sampleRevision, revision, reason: reason);
+        }
+
+        await emitSample(status: 'paused');
+        expect(current().status, TransferSessionStatus.paused);
+        expectFrozenHistory('entering pause must keep the current chart');
+
+        await emitSample(status: 'paused');
+        expectFrozenHistory('repeated paused telemetry must keep the chart');
+
+        await emitSample(id: 'send:other', speed: 40, diskSpeed: 32);
+        expect(current().status, TransferSessionStatus.paused);
+        expectFrozenHistory('another session must not advance a paused chart');
+
+        await emitSample(speed: 30, diskSpeed: 18);
+        expect(current().status, TransferSessionStatus.transferring);
+        expect(current().speedSamples, [...networkHistory, 30]);
+        expect(current().diskSpeedSamples, [...diskHistory, 18]);
+        expect(current().sampleRevision, revision + 1);
+
+        for (final status in [
+          'verifying',
+          'waitingForSteamExit',
+          'committing',
+          'completed',
+        ]) {
+          await emitSample(status: status);
+          expect(current().speedSamples, [
+            ...networkHistory,
+            30,
+          ], reason: '$status must not append zero samples');
+          expect(
+            current().diskSpeedSamples,
+            [...diskHistory, 18],
+            reason: '$status must not append zero samples',
+          );
+          expect(current().sampleRevision, revision + 1, reason: status);
+        }
+      });
+    },
+  );
+
+  test(
+    'completed send task stays successful while the receive task waits and fails',
+    () async {
+      await _withService((service, settings, engine) async {
+        await service.initialize();
+        engine.emit('session.updated', {
+          ..._sessionJson('send:bundle'),
+          'status': 'transferring',
+        });
+        engine.emit('session.updated', {
+          ..._sessionJson('receive:bundle'),
+          'direction': 'receive',
+          'status': 'waitingForSteamExit',
+          'transferredBytes': 100,
+          'completedChunks': 3,
+        });
+        await Future<void>.delayed(Duration.zero);
+
+        final sendTask = service.tasks.tasks.singleWhere(
+          (task) => task.actionId == 'send:bundle',
+        );
+        final receiveTask = service.tasks.tasks.singleWhere(
+          (task) => task.actionId == 'receive:bundle',
+        );
+        expect(service.tasks.tasks, hasLength(2));
+        expect(sendTask.status, TaskStatus.running);
+        expect(receiveTask.status, TaskStatus.running);
+        expect(service.tasks.runningCount, 2);
+
+        engine.emit('session.updated', {
+          ..._sessionJson('send:bundle'),
+          'status': 'completed',
+          'transferredBytes': 100,
+          'completedChunks': 3,
+        });
+        await Future<void>.delayed(Duration.zero);
+
+        expect(sendTask.status, TaskStatus.succeeded);
+        expect(sendTask.progress, 1);
+        expect(sendTask.error, isNull);
+        expect(receiveTask.status, TaskStatus.running);
+        expect(service.tasks.runningCount, 1);
+        expect(service.activeSessions.single.id, 'receive:bundle');
+        expect(
+          service.activeSessions.single.status,
+          TransferSessionStatus.waitingForSteamExit,
+        );
+
+        engine.emit('session.updated', {
+          ..._sessionJson('receive:bundle'),
+          'direction': 'receive',
+          'status': 'failed',
+          'transferredBytes': 100,
+          'completedChunks': 3,
+          'error': 'fixture installation failed',
+        });
+        await Future<void>.delayed(Duration.zero);
+
+        expect(receiveTask.status, TaskStatus.failed);
+        expect(
+          receiveTask.error.toString(),
+          contains('fixture installation failed'),
+        );
+        expect(sendTask.status, TaskStatus.succeeded);
+        expect(sendTask.progress, 1);
+        expect(sendTask.error, isNull);
+        expect(
+          service.sessions
+              .singleWhere((session) => session.id == 'send:bundle')
+              .status,
+          TransferSessionStatus.completed,
+        );
+        expect(service.activeSessions, isEmpty);
+        expect(service.tasks.runningCount, 0);
+        expect(service.tasks.tasks, hasLength(2));
+      });
+    },
+  );
+
+  test(
     'registered libraries remain selectable for trusted transfers',
     () async {
       await _withService((service, settings, engine) async {

@@ -390,20 +390,16 @@ class LanTransferService extends ChangeNotifier {
       _offers.removeWhere((item) => item.sessionId == session.id);
     }
     final index = _sessions.indexWhere((item) => item.id == session.id);
-    if (index < 0) {
+    if (index >= 0) {
+      final previous = _sessions[index];
+      session.speedSamples.addAll(previous.speedSamples);
+      session.diskSpeedSamples.addAll(previous.diskSpeedSamples);
+      session.sampleRevision = previous.sampleRevision;
+    }
+    if (session.status == TransferSessionStatus.transferring) {
       session.speedSamples.add(session.speed);
       session.diskSpeedSamples.add(session.diskSpeed);
-      session.sampleRevision = 1;
-      _sessions.add(session);
-    } else {
-      final previous = _sessions[index];
-      session.speedSamples
-        ..addAll(previous.speedSamples)
-        ..add(session.speed);
-      session.diskSpeedSamples
-        ..addAll(previous.diskSpeedSamples)
-        ..add(session.diskSpeed);
-      session.sampleRevision = previous.sampleRevision + 1;
+      session.sampleRevision++;
       if (session.speedSamples.length > lanTransferHistoryCapacity) {
         session.speedSamples.removeRange(
           0,
@@ -416,6 +412,10 @@ class LanTransferService extends ChangeNotifier {
           session.diskSpeedSamples.length - lanTransferHistoryCapacity,
         );
       }
+    }
+    if (index < 0) {
+      _sessions.add(session);
+    } else {
       _sessions[index] = session;
     }
     _syncTask(session);
@@ -443,7 +443,15 @@ class LanTransferService extends ChangeNotifier {
       ..progress = session.progress
       ..message = session.message.isNotEmpty
           ? session.message
-          : '${session.completedChunks}/${session.totalChunks}';
+          : switch (session.status) {
+              TransferSessionStatus.waitingForSteamExit => localizationsFor(
+                settings.language,
+              ).lanWaitingSteam,
+              TransferSessionStatus.completed
+                  when session.direction == TransferDirection.send =>
+                localizationsFor(settings.language).lanSendCompleted,
+              _ => '${session.completedChunks}/${session.totalChunks}',
+            };
     if (session.error?.toString().isNotEmpty == true) {
       tasks.fail(context, StateError(session.error.toString()));
       _sessionTasks.remove(session.id);

@@ -1,4 +1,4 @@
-const lanTransferProtocol = 'flsteamlua-lan/5';
+const lanTransferProtocol = 'flsteamlua-lan/6';
 const lanTransferPort = 47821;
 const lanTransferMulticastAddress = '239.255.42.99';
 const lanTransferHistoryCapacity = 120;

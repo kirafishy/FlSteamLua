@@ -41,6 +41,8 @@ type incomingTransfer struct {
 	presentCount  int
 	lastStateSave time.Time
 	committed     bool
+	steamCheck    func() (bool, error)
+	received      bool
 }
 
 type chunkSource struct {
@@ -53,6 +55,11 @@ type incomingChunkRef struct {
 	FileID string
 	Offset int64
 	Size   int64
+}
+
+type incomingFrame struct {
+	peerRead
+	reader *protocol.FrameReader
 }
 
 func (e *Engine) prepareIncoming(
@@ -72,7 +79,8 @@ func (e *Engine) prepareIncoming(
 		targetLibrary: targetLibrary, luaRoot: filepath.Clean(luaRoot),
 		files: make(map[string]*os.File), filePaths: make(map[string]string),
 		targetPaths: make(map[string]string), fileMap: make(map[string]model.PlanFile),
-		chunkRefs: make(map[uint32][]incomingChunkRef),
+		chunkRefs:  make(map[uint32][]incomingChunkRef),
+		steamCheck: steamRunning,
 	}
 	if session != nil {
 		session.mu.Lock()
@@ -201,7 +209,23 @@ planComplete:
 	r.session.sendProgress = true
 	r.session.mu.Unlock()
 	r.engine.emitSession(r.session)
-	return r.receiveData(ctx)
+	if err := r.receiveData(ctx); err != nil {
+		return err
+	}
+	if !r.received {
+		return nil
+	}
+	// Receipt has ended the verified data exchange. Installation now
+	// belongs to this receive task and must survive the sender disconnecting.
+	r.session.mu.Lock()
+	r.session.sendProgress = false
+	if r.session.conn == r.peer {
+		r.session.conn = nil
+	}
+	r.session.mu.Unlock()
+	r.peer.close()
+	r.closeFiles()
+	return r.finishInstallation(ctx)
 }
 
 func (r *incomingTransfer) validatePlan() error {
@@ -390,11 +414,16 @@ func (r *incomingTransfer) localChunkSources(ctx context.Context) (map[string]ch
 }
 
 func (r *incomingTransfer) readFrame(ctx context.Context) (protocol.Frame, error) {
+	var reader protocol.FrameReader
+	return r.readFrameInto(ctx, &reader)
+}
+
+func (r *incomingTransfer) readFrameInto(ctx context.Context, reader *protocol.FrameReader) (protocol.Frame, error) {
+	_ = r.peer.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 	if err := ctx.Err(); err != nil {
 		return protocol.Frame{}, err
 	}
-	_ = r.peer.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
-	frame, err := r.peer.read()
+	frame, err := r.peer.readInto(reader)
 	if ctx.Err() != nil {
 		return protocol.Frame{}, ctx.Err()
 	}
@@ -452,13 +481,63 @@ func (r *incomingTransfer) chunkNeedsStaging(index int, source chunkSource) bool
 }
 
 func (r *incomingTransfer) receiveData(ctx context.Context) error {
-	for {
-		frame, err := r.readFrame(ctx)
-		if err != nil {
-			if ctx.Err() == nil {
-				r.engine.markSessionError(r.session, err)
+	readCtx, cancelRead := context.WithCancel(ctx)
+	frames := make(chan incomingFrame, 2)
+	// Each reader owns its payload until the consumer returns it. Four slots
+	// cover the current frame, two queued frames and the next TLS read.
+	var readers [4]protocol.FrameReader
+	available := make(chan *protocol.FrameReader, len(readers))
+	for index := range readers {
+		available <- &readers[index]
+	}
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		for {
+			var reader *protocol.FrameReader
+			select {
+			case reader = <-available:
+			case <-readCtx.Done():
+				return
 			}
-			return err
+			frame, err := r.readFrameInto(readCtx, reader)
+			select {
+			case frames <- incomingFrame{peerRead: peerRead{frame: frame, err: err}, reader: reader}:
+			case <-readCtx.Done():
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		cancelRead()
+		// Unblock an idle TLS read, then join it before the session closes.
+		// readFrame checks cancellation after setting its own deadline so it
+		// cannot replace this deadline and start another blocking read.
+		_ = r.peer.conn.SetReadDeadline(time.Now())
+		<-readDone
+	}()
+	var currentReader *protocol.FrameReader
+	for {
+		if currentReader != nil {
+			available <- currentReader
+			currentReader = nil
+		}
+		var frame protocol.Frame
+		select {
+		case received := <-frames:
+			currentReader = received.reader
+			if received.err != nil {
+				if ctx.Err() == nil {
+					r.engine.markSessionError(r.session, received.err)
+				}
+				return received.err
+			}
+			frame = received.frame
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 		switch frame.Type {
 		case protocol.FrameChunkData:
@@ -536,28 +615,14 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			finish, _ := protocol.DecodeFinish(frame.Payload)
+			if _, err := protocol.DecodeFinish(frame.Payload); err != nil {
+				return err
+			}
 			if !r.complete() {
 				_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
 					Status: "failed", Message: "transfer is incomplete",
 				})})
 				continue
-			}
-			if !r.engine.currentConfig().SkipSteamRunningCheck {
-				running, err := steamRunning()
-				if err != nil {
-					return err
-				}
-				if running {
-					r.engine.updateSession(r.session, func(data *model.Session) {
-						data.Status = "waitingForSteamExit"
-						data.Message = ""
-					})
-					_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
-						Status: "waitingForSteamExit",
-					})})
-					continue
-				}
 			}
 			r.engine.updateSession(r.session, func(data *model.Session) {
 				data.Status = "verifying"
@@ -568,23 +633,21 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 				})})
 				return err
 			}
-			r.engine.updateSession(r.session, func(data *model.Session) {
-				data.Status = "committing"
-			})
+			if err := r.saveState(); err != nil {
+				return err
+			}
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			if err := r.install(ctx); err != nil {
-				r.engine.markSessionError(r.session, err)
-				_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
-					Status: "failed", Message: err.Error(),
-				})})
+			// Send the actual final preparation counters before the receipt so
+			// the sender need not invent receiver installation progress.
+			r.engine.emitSession(r.session)
+			if err := r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
+				Status: "received",
+			})}); err != nil {
 				return err
 			}
-			r.engine.markSessionCompleted(r.session)
-			_ = r.peer.write(protocol.Frame{Type: protocol.FrameFinishResult, Payload: protocol.EncodeFinish(protocol.Finish{
-				Status: "completed", Message: finish.Message,
-			})})
+			r.received = true
 			return nil
 		case protocol.FrameError:
 			return fmt.Errorf("%s", protocol.DecodeError(frame.Payload))
@@ -592,6 +655,55 @@ func (r *incomingTransfer) receiveData(ctx context.Context) error {
 			return fmt.Errorf("unexpected transfer frame %d", frame.Type)
 		}
 	}
+}
+
+func (r *incomingTransfer) finishInstallation(ctx context.Context) error {
+	if !r.engine.currentConfig().SkipSteamRunningCheck {
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			running, err := r.steamCheck()
+			if err != nil {
+				return err
+			}
+			if !running {
+				break
+			}
+			r.engine.updateSession(r.session, func(data *model.Session) {
+				data.Status = "waitingForSteamExit"
+				data.Message = ""
+			})
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-ticker.C:
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.engine.updateSession(r.session, func(data *model.Session) {
+		data.Status = "verifying"
+	})
+	// Installed files reused in place may have changed while Steam was open.
+	if err := r.verifyFiles(ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.engine.updateSession(r.session, func(data *model.Session) {
+		data.Status = "committing"
+	})
+	if err := r.install(ctx); err != nil {
+		return err
+	}
+	r.engine.markSessionCompleted(r.session)
+	return nil
 }
 
 func (r *incomingTransfer) writeChunk(index int, data []byte) error {

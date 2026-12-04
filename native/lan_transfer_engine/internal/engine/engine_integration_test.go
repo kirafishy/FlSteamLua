@@ -226,7 +226,7 @@ func TestDeltaUsesExistingInstalledChunks(t *testing.T) {
 	}
 }
 
-func startIsolatedReceiver(t *testing.T, instance *Engine) int {
+func startIsolatedReceiver(t testing.TB, instance *Engine) int {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -241,7 +241,7 @@ func startIsolatedReceiver(t *testing.T, instance *Engine) int {
 	return listener.Addr().(*net.TCPAddr).Port
 }
 
-func waitForOffer(t *testing.T, instance *Engine) model.OfferSummary {
+func waitForOffer(t testing.TB, instance *Engine) model.OfferSummary {
 	t.Helper()
 	deadline := time.After(10 * time.Second)
 	for {
@@ -291,7 +291,7 @@ func waitForSession(t *testing.T, instance *Engine, status string) {
 	}
 }
 
-func mustJSON(t *testing.T, value any) json.RawMessage {
+func mustJSON(t testing.TB, value any) json.RawMessage {
 	t.Helper()
 	data, err := json.Marshal(value)
 	if err != nil {

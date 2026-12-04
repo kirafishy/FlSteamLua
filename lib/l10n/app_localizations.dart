@@ -10006,8 +10006,26 @@ abstract class AppLocalizations {
   /// No description provided for @lanWaitingSteam.
   ///
   /// In en, this message translates to:
-  /// **'Downloaded. Close Steam on the receiving PC to finish installation.'**
+  /// **'Waiting for Steam to close before installation'**
   String get lanWaitingSteam;
+
+  /// No description provided for @lanWaitingSteamNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Files have been received and verified. Exit Steam on this PC, including its tray icon; installation will continue automatically. The sender has finished and can leave.'**
+  String get lanWaitingSteamNotice;
+
+  /// No description provided for @lanSendCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending completed'**
+  String get lanSendCompleted;
+
+  /// No description provided for @lanSendCompletedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The receiver has all files and has verified them. Installation continues independently on that PC. You can exit FlSteamLua.'**
+  String get lanSendCompletedNotice;
 
   /// No description provided for @lanCompleted.
   ///

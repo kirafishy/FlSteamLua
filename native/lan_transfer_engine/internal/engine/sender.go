@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -36,6 +37,12 @@ type outboundFile struct {
 
 type peerRead struct {
 	frame protocol.Frame
+	err   error
+}
+
+type outboundChunk struct {
+	index uint32
+	data  []byte
 	err   error
 }
 
@@ -77,14 +84,24 @@ func (e *Engine) runSend(ctx context.Context, runtime *sessionRuntime, peer mode
 	if peer.Port == 0 {
 		address = net.JoinHostPort(peer.Address, fmt.Sprint(discovery.Port))
 	}
-	dialer := tls.Dialer{NetDialer: &net.Dialer{Timeout: 8 * time.Second}, Config: id.ClientConfig(peer.Fingerprint)}
-	connection, err := dialer.DialContext(ctx, "tcp", address)
+	dialCtx, cancelDial := context.WithTimeout(ctx, 8*time.Second)
+	dialer := net.Dialer{}
+	connection, err := dialer.DialContext(dialCtx, "tcp", address)
 	if err != nil {
+		cancelDial()
 		e.markSessionError(runtime, err)
 		return
 	}
-	raw := connection.(*tls.Conn)
-	conn := &peerConn{conn: raw, fingerprint: identity.PeerFingerprint(raw.ConnectionState())}
+	transport := newBatchedConn(connection)
+	raw := tls.Client(transport, id.ClientConfig(peer.Fingerprint))
+	err = raw.HandshakeContext(dialCtx)
+	cancelDial()
+	if err != nil {
+		_ = raw.Close()
+		e.markSessionError(runtime, err)
+		return
+	}
+	conn := &peerConn{conn: raw, chunkTransport: transport, fingerprint: identity.PeerFingerprint(raw.ConnectionState())}
 	runtime.mu.Lock()
 	runtime.conn = conn
 	runtime.mu.Unlock()
@@ -197,15 +214,11 @@ func (e *Engine) runSend(ctx context.Context, runtime *sessionRuntime, peer mode
 		e.markSessionError(runtime, err)
 		return
 	}
-	finishRequested := false
+	if err := conn.write(protocol.Frame{Type: protocol.FrameFinish, Payload: protocol.EncodeFinish(protocol.Finish{Status: "finish"})}); err != nil {
+		e.markSessionError(runtime, err)
+		return
+	}
 	for {
-		if !finishRequested {
-			if err := conn.write(protocol.Frame{Type: protocol.FrameFinish, Payload: protocol.EncodeFinish(protocol.Finish{Status: "finish"})}); err != nil {
-				e.markSessionError(runtime, err)
-				return
-			}
-			finishRequested = true
-		}
 		select {
 		case received := <-frames:
 			if received.err != nil {
@@ -220,22 +233,15 @@ func (e *Engine) runSend(ctx context.Context, runtime *sessionRuntime, peer mode
 					return
 				}
 			case protocol.FrameFinishResult:
-				result, _ := protocol.DecodeFinish(frame.Payload)
+				result, err := protocol.DecodeFinish(frame.Payload)
+				if err != nil {
+					e.markSessionError(runtime, err)
+					return
+				}
 				switch result.Status {
-				case "completed":
+				case "received":
 					e.markSessionCompleted(runtime)
 					return
-				case "waitingForSteamExit":
-					e.updateSession(runtime, func(data *model.Session) {
-						data.Status = "waitingForSteamExit"
-						data.Message = result.Message
-					})
-					select {
-					case <-ctx.Done():
-						return
-					case <-time.After(2 * time.Second):
-					}
-					finishRequested = false
 				case "cancelled", "paused":
 					runtime.mu.Lock()
 					runtime.data.Status = result.Status
@@ -317,19 +323,25 @@ func missingChunks(value *model.Plan, bitmap []byte) ([]uint32, int64, int) {
 	var missing []uint32
 	var presentBytes int64
 	cached := 0
+	seen := make([]bool, len(value.Chunks))
 	for index := range value.Chunks {
 		present := index/8 < len(bitmap) && bitmap[index/8]&(1<<uint(index%8)) != 0
 		if present {
 			cached++
-		} else {
-			missing = append(missing, uint32(index))
 		}
 	}
 	for _, file := range value.Files {
-		for _, ref := range file.Chunks {
+		// Steam manifests do not guarantee chunk order. Schedule each file by
+		// offset so both disks can stream instead of seeking across the file.
+		refs := append([]model.FileChunkRef(nil), file.Chunks...)
+		sort.Slice(refs, func(i, j int) bool { return refs[i].Offset < refs[j].Offset })
+		for _, ref := range refs {
 			if int(ref.ChunkIndex)/8 < len(bitmap) && bitmap[ref.ChunkIndex/8]&(1<<uint(ref.ChunkIndex%8)) != 0 {
 				presentBytes += ref.Size
+			} else if !seen[ref.ChunkIndex] {
+				missing = append(missing, ref.ChunkIndex)
 			}
+			seen[ref.ChunkIndex] = true
 		}
 	}
 	return missing, presentBytes, cached
@@ -342,6 +354,9 @@ func outboundSources(value *model.Plan) map[uint32]outboundChunkSource {
 			continue
 		}
 		for _, ref := range file.Chunks {
+			if _, exists := result[ref.ChunkIndex]; exists {
+				continue
+			}
 			result[ref.ChunkIndex] = outboundChunkSource{
 				Path: file.SourcePath, Offset: ref.Offset, Size: ref.Size,
 			}
@@ -379,43 +394,71 @@ func sendMissingChunks(
 			logicalBytes[ref.ChunkIndex] += ref.Size
 		}
 	}
-	workers := sync.WaitGroup{}
-	sendErrors := make(chan error, window)
+	readCtx, cancelRead := context.WithCancel(ctx)
+	// One reader feeds one ordered writer. Keep just two chunks read ahead,
+	// overlapping source I/O with TLS without retaining the whole window.
+	prepared := make(chan outboundChunk, 2)
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		defer close(prepared)
+		for _, index := range missing {
+			if readCtx.Err() != nil {
+				return
+			}
+			data, err := reader.read(index, value.Chunks[index])
+			select {
+			case prepared <- outboundChunk{index: index, data: data, err: err}:
+			case <-readCtx.Done():
+				reader.release(data)
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
 	inFlightChunks := make(map[uint32]bool, window)
 	defer func() {
-		// Unblock writers before closing their file handles on cancellation/error.
+		cancelRead()
 		if len(inFlightChunks) != 0 {
 			conn.close()
 		}
-		workers.Wait()
+		<-readDone
+		for chunk := range prepared {
+			reader.release(chunk.data)
+		}
 	}()
-	send := func(index uint32) {
-		inFlightChunks[index] = true
-		workers.Add(1)
-		go func() {
-			defer workers.Done()
-			if err := sendChunkFrame(conn, value, index, reader); err != nil {
-				select {
-				case sendErrors <- err:
-				default:
-				}
-			}
-		}()
-	}
-	next := 0
-	inFlight := 0
-	for next < len(missing) && inFlight < window {
-		send(missing[next])
-		next++
-		inFlight++
-	}
+	sent := 0
 	completed := 0
 	for completed < len(missing) {
+		var nextChunk <-chan outboundChunk
+		if sent < len(missing) && len(inFlightChunks) < window {
+			nextChunk = prepared
+		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case err := <-sendErrors:
-			return err
+		case chunk := <-nextChunk:
+			if err := ctx.Err(); err != nil {
+				reader.release(chunk.data)
+				return err
+			}
+			if chunk.err != nil {
+				return chunk.err
+			}
+			err := conn.writeChunk(chunk.index, chunk.data)
+			reader.release(chunk.data)
+			if err != nil {
+				return err
+			}
+			inFlightChunks[chunk.index] = true
+			sent++
+			// Network bytes measure successful payload writes. ACKs track
+			// verified installation and may be delayed by the receiver's disk.
+			engine.updateSession(runtime, func(data *model.Session) {
+				data.NetworkBytes += value.Chunks[chunk.index].Size
+			})
 		case received := <-frames:
 			if received.err != nil {
 				return received.err
@@ -448,18 +491,10 @@ func sendMissingChunks(
 			}
 			delete(inFlightChunks, ack.Index)
 			completed++
-			inFlight--
-			chunk := value.Chunks[ack.Index]
 			engine.updateSession(runtime, func(data *model.Session) {
 				data.TransferredBytes += logicalBytes[ack.Index]
-				data.NetworkBytes += chunk.Size
 				data.CompletedChunks++
 			})
-			if next < len(missing) {
-				send(missing[next])
-				next++
-				inFlight++
-			}
 		}
 	}
 	return nil
@@ -492,15 +527,6 @@ func (e *Engine) applyPeerProgress(runtime *sessionRuntime, payload []byte) erro
 		}
 	})
 	return nil
-}
-
-func sendChunkFrame(conn *peerConn, value *model.Plan, index uint32, reader *outboundReader) error {
-	data, err := reader.read(index, value.Chunks[index])
-	if err != nil {
-		return err
-	}
-	defer reader.release(data)
-	return conn.writeChunk(index, data)
 }
 
 func (r *outboundReader) read(index uint32, chunk model.Chunk) ([]byte, error) {

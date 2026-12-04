@@ -105,6 +105,12 @@ func approveAndVerifyFixture(t *testing.T, sender, receiver *Engine, library, lu
 	if final.Status != "completed" {
 		t.Fatalf("new offer failed after previous approval stopped: %+v", final)
 	}
+	installed := awaitTransfer(t, receiver, offer.SessionID, func(value model.Session) bool {
+		return value.Status == "completed" || value.Status == "failed"
+	})
+	if installed.Status != "completed" {
+		t.Fatalf("receiver did not install the accepted offer: %+v", installed)
+	}
 	got, err := os.ReadFile(filepath.Join(library, "steamapps", "common", "Fixture", "payload.bin"))
 	if err != nil {
 		t.Fatal(err)

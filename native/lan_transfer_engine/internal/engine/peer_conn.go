@@ -11,11 +11,12 @@ import (
 )
 
 type peerConn struct {
-	conn        *tls.Conn
-	fingerprint string
-	readMu      sync.Mutex
-	writeMu     sync.Mutex
-	readAhead   *peerFrameRead
+	conn           *tls.Conn
+	fingerprint    string
+	readMu         sync.Mutex
+	writeMu        sync.Mutex
+	readAhead      *peerFrameRead
+	chunkTransport *batchedConn
 }
 
 type peerFrameRead struct {
@@ -25,6 +26,11 @@ type peerFrameRead struct {
 }
 
 func (c *peerConn) read() (protocol.Frame, error) {
+	var reader protocol.FrameReader
+	return c.readInto(&reader)
+}
+
+func (c *peerConn) readInto(reader *protocol.FrameReader) (protocol.Frame, error) {
 	c.readMu.Lock()
 	defer c.readMu.Unlock()
 	if ahead := c.readAhead; ahead != nil {
@@ -32,7 +38,7 @@ func (c *peerConn) read() (protocol.Frame, error) {
 		<-ahead.done
 		return ahead.frame, ahead.err
 	}
-	return protocol.ReadFrame(c.conn)
+	return reader.Read(c.conn)
 }
 
 // Read one frame while an offer awaits a decision. The next read consumes the
@@ -58,10 +64,22 @@ func (c *peerConn) write(frame protocol.Frame) error {
 func (c *peerConn) writeChunk(index uint32, data []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
-	return protocol.WriteChunkFrame(c.conn, index, data)
+	c.chunkTransport.beginBatch()
+	err := protocol.WriteChunkFrame(c.conn, index, data)
+	flushErr := c.chunkTransport.endBatch()
+	if err != nil {
+		return err
+	}
+	return flushErr
 }
 
 func (c *peerConn) close() {
+	if c.chunkTransport != nil {
+		// A chunk flush happens after TLS Write returns. Close the owned
+		// transport directly so TLS close-notify cannot wait on that flush.
+		_ = c.chunkTransport.Close()
+		return
+	}
 	_ = c.conn.Close()
 }
 

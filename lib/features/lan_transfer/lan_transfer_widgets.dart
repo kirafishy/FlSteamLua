@@ -46,6 +46,71 @@ String formatRemaining(TransferSession session) {
   return '${duration.inSeconds}s';
 }
 
+class TransferPauseButton extends StatelessWidget {
+  const TransferPauseButton({
+    super.key,
+    required this.session,
+    this.onPause,
+    this.onResume,
+    this.selected = false,
+  });
+
+  final TransferSession session;
+  final Future<void> Function()? onPause;
+  final Future<void> Function()? onResume;
+  final bool selected;
+
+  static final _glyph = ui.AppGlyphs.playPause(0);
+
+  @override
+  Widget build(BuildContext context) {
+    final resumable =
+        session.status == TransferSessionStatus.paused ||
+        session.status == TransferSessionStatus.failed;
+    final failed = session.status == TransferSessionStatus.failed;
+    final action = resumable
+        ? onResume
+        : session.status == TransferSessionStatus.transferring &&
+              session.canPause
+        ? onPause
+        : null;
+    return ui.DashboardIconButton(
+      glyph: failed ? ui.AppGlyphs.refresh : _glyph,
+      tooltip: failed
+          ? context.l10n.lanRetryTransfer
+          : resumable
+          ? context.l10n.lanResume
+          : context.l10n.lanPause,
+      selected: selected,
+      icon: failed
+          ? const ui.GlyphIcon(
+              ui.AppGlyphs.refresh,
+              key: ValueKey('transfer-retry'),
+              size: 18,
+            )
+          : TweenAnimationBuilder<double>(
+              key: const ValueKey('transfer-play-pause'),
+              tween: Tween(end: resumable ? 0 : 1),
+              duration: context.motionDuration(
+                const Duration(milliseconds: 300),
+              ),
+              curve: Curves.easeOutBack,
+              builder: (_, progress, _) =>
+                  ui.GlyphIcon(ui.AppGlyphs.playPause(progress), size: 18),
+            ),
+      onPressed: action == null
+          ? null
+          : () async {
+              try {
+                await action();
+              } catch (error) {
+                if (context.mounted) ui.showAppError(context, error);
+              }
+            },
+    );
+  }
+}
+
 class TransferHero extends StatelessWidget {
   const TransferHero({
     super.key,
@@ -66,6 +131,37 @@ class TransferHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final waitingForSteam =
+        session.direction == TransferDirection.receive &&
+        session.status == TransferSessionStatus.waitingForSteamExit;
+    final sent =
+        session.direction == TransferDirection.send &&
+        session.status == TransferSessionStatus.completed;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (waitingForSteam || sent) ...[
+          Semantics(
+            liveRegion: true,
+            child: ui.CommonNotice(
+              key: const ValueKey('lan-transfer-status-notice'),
+              message: waitingForSteam
+                  ? context.l10n.lanWaitingSteamNotice
+                  : context.l10n.lanSendCompletedNotice,
+              level: waitingForSteam
+                  ? ui.MessageLevel.warning
+                  : ui.MessageLevel.success,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _buildCard(context),
+      ],
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
     return ui.CommonCard(
       inert: true,
       radius: 12,
@@ -110,8 +206,8 @@ class TransferHero extends StatelessWidget {
 
   static String _statusLabel(
     BuildContext context,
-    TransferSessionStatus status,
-  ) => switch (status) {
+    TransferSession session,
+  ) => switch (session.status) {
     TransferSessionStatus.preparing => context.l10n.lanPreparing,
     TransferSessionStatus.waitingForApproval => context.l10n.lanWaitingApproval,
     TransferSessionStatus.transferring => context.l10n.lanProgress,
@@ -119,7 +215,10 @@ class TransferHero extends StatelessWidget {
     TransferSessionStatus.verifying => context.l10n.lanVerifying,
     TransferSessionStatus.waitingForSteamExit => context.l10n.lanWaitingSteam,
     TransferSessionStatus.committing => context.l10n.lanCommitting,
-    TransferSessionStatus.completed => context.l10n.lanCompleted,
+    TransferSessionStatus.completed =>
+      session.direction == TransferDirection.send
+          ? context.l10n.lanSendCompleted
+          : context.l10n.lanCompleted,
     TransferSessionStatus.failed => context.l10n.lanFailed,
     TransferSessionStatus.cancelled => context.l10n.lanCancelled,
   };
@@ -225,7 +324,7 @@ class _TransferArtwork extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 session.message.isEmpty
-                    ? TransferHero._statusLabel(context, session.status)
+                    ? TransferHero._statusLabel(context, session)
                     : session.message,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -257,9 +356,6 @@ class _TransferStatistics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.colorScheme;
-    final resumable =
-        session.status == TransferSessionStatus.paused ||
-        session.status == TransferSessionStatus.failed;
     final active = switch (session.status) {
       TransferSessionStatus.completed ||
       TransferSessionStatus.failed ||
@@ -267,12 +363,12 @@ class _TransferStatistics extends StatelessWidget {
       TransferSessionStatus.committing => false,
       _ => true,
     };
-    final toggle = resumable
-        ? onResume
-        : session.status == TransferSessionStatus.transferring &&
-              session.canPause
-        ? onPause
-        : null;
+    final showToggle =
+        session.direction == TransferDirection.send &&
+        (session.status == TransferSessionStatus.transferring ||
+            session.status == TransferSessionStatus.paused ||
+            session.status == TransferSessionStatus.failed) &&
+        (onPause != null || onResume != null);
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -350,27 +446,19 @@ class _TransferStatistics extends StatelessWidget {
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
-              if (onPause != null || onResume != null)
-                ui.DashboardIconButton(
-                  glyph: session.status == TransferSessionStatus.failed
-                      ? ui.AppGlyphs.refresh
-                      : ui.AppGlyphs.playPause(resumable ? 0 : 1),
-                  tooltip: session.status == TransferSessionStatus.failed
-                      ? context.l10n.lanRetryTransfer
-                      : resumable
-                      ? context.l10n.lanResume
-                      : context.l10n.lanPause,
+              if (showToggle)
+                TransferPauseButton(
+                  session: session,
+                  onPause: onPause,
+                  onResume: onResume,
                   selected: true,
-                  onPressed: toggle == null
-                      ? null
-                      : () => _run(context, toggle),
                 ),
-              if (onCancel != null) ...[
+              if (onCancel != null && active) ...[
                 const SizedBox(width: 4),
                 ui.DashboardIconButton(
                   glyph: ui.AppGlyphs.close,
                   tooltip: context.l10n.lanCancelTransfer,
-                  onPressed: active ? () => _run(context, onCancel!) : null,
+                  onPressed: () => _run(context, onCancel!),
                 ),
               ],
             ],

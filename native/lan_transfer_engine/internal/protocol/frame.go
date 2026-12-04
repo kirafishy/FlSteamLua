@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	LANProtocol  = "flsteamlua-lan/5"
+	LANProtocol  = "flsteamlua-lan/6"
 	FrameMagic   = 0x54534c46 // "FLST" little-endian.
-	FrameVersion = 5
+	FrameVersion = 6
 	HeaderSize   = 24
 	MaxPayload   = 16 * 1024 * 1024
 )
@@ -118,8 +118,22 @@ func writeBytes(writer io.Writer, data []byte) error {
 	return err
 }
 
+// FrameReader reuses its header and payload storage between reads. A returned
+// frame's payload remains valid until the next Read on this same FrameReader.
+// Each concurrent in-flight frame therefore needs a separate FrameReader.
+type FrameReader struct {
+	header  [HeaderSize]byte
+	payload []byte
+}
+
+// ReadFrame returns a frame whose payload is independently owned by the caller.
 func ReadFrame(reader io.Reader) (Frame, error) {
-	header := make([]byte, HeaderSize)
+	var reusable FrameReader
+	return reusable.Read(reader)
+}
+
+func (r *FrameReader) Read(reader io.Reader) (Frame, error) {
+	header := r.header[:]
 	if _, err := io.ReadFull(reader, header); err != nil {
 		return Frame{}, err
 	}
@@ -133,7 +147,12 @@ func ReadFrame(reader io.Reader) (Frame, error) {
 	if size > MaxPayload {
 		return Frame{}, fmt.Errorf("frame payload exceeds limit")
 	}
-	payload := make([]byte, size)
+	if cap(r.payload) < int(size) {
+		r.payload = make([]byte, size)
+	} else {
+		r.payload = r.payload[:size]
+	}
+	payload := r.payload
 	if _, err := io.ReadFull(reader, payload); err != nil {
 		return Frame{}, err
 	}

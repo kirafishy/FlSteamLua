@@ -20,8 +20,9 @@ import (
 )
 
 type transferServer struct {
-	engine   *Engine
-	listener net.Listener
+	engine     *Engine
+	listener   net.Listener
+	steamCheck func() (bool, error)
 }
 
 func (s *transferServer) start(id *identity.Identity) error {
@@ -273,7 +274,17 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 	if err != nil {
 		return err
 	}
-	return incoming.run(ctx)
+	if s.steamCheck != nil {
+		incoming.steamCheck = s.steamCheck
+	}
+	err = incoming.run(ctx)
+	if incoming.received && err != nil {
+		// Receipt already ended the network exchange. Local installation
+		// failures belong to the receiver and cannot change the sender result.
+		s.engine.markSessionError(session, err)
+		return nil
+	}
+	return err
 }
 
 func (e *Engine) addIncomingSession(offer model.OfferSummary) (*sessionRuntime, error) {

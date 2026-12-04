@@ -80,42 +80,24 @@ class LanTransferSessionPage extends StatelessWidget {
           live.status == TransferSessionStatus.waitingForApproval ||
           live.status == TransferSessionStatus.verifying ||
           live.status == TransferSessionStatus.waitingForSteamExit;
-      final retryable =
-          live.status == TransferSessionStatus.paused ||
-          live.status == TransferSessionStatus.failed;
       return ui.CommonScaffold(
         title: live.gameName,
         actions: [
-          if (live.direction == TransferDirection.send)
-            ui.DashboardIconButton(
-              glyph: live.status == TransferSessionStatus.failed
-                  ? ui.AppGlyphs.refresh
-                  : ui.AppGlyphs.playPause(0),
-              tooltip: live.status == TransferSessionStatus.failed
-                  ? context.l10n.lanRetryTransfer
-                  : live.status == TransferSessionStatus.paused
-                  ? context.l10n.lanResume
-                  : context.l10n.lanPause,
-              onPressed:
-                  live.status == TransferSessionStatus.transferring || retryable
-                  ? () async {
-                      try {
-                        if (retryable) {
-                          await service.resume(live.id);
-                        } else {
-                          await service.pause(live.id);
-                        }
-                      } catch (error) {
-                        if (context.mounted) ui.showAppError(context, error);
-                      }
-                    }
-                  : null,
+          if (live.direction == TransferDirection.send &&
+              (live.status == TransferSessionStatus.transferring ||
+                  live.status == TransferSessionStatus.paused ||
+                  live.status == TransferSessionStatus.failed))
+            TransferPauseButton(
+              session: live,
+              onPause: () => service.pause(live.id),
+              onResume: () => service.resume(live.id),
             ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.close,
-            tooltip: context.l10n.lanCancelTransfer,
-            onPressed: running ? () => service.cancel(live.id) : null,
-          ),
+          if (running)
+            ui.DashboardIconButton(
+              glyph: ui.AppGlyphs.close,
+              tooltip: context.l10n.lanCancelTransfer,
+              onPressed: () => service.cancel(live.id),
+            ),
         ],
         body: ListView(
           padding: ui.CommonScrollBar.pageContentPadding(
@@ -176,7 +158,11 @@ class LanTransferSessionPage extends StatelessWidget {
                     ),
                   ),
               ],
-              footer: context.l10n.lanSteamRestartNotice,
+              footer:
+                  live.direction == TransferDirection.receive &&
+                      live.status == TransferSessionStatus.completed
+                  ? context.l10n.lanSteamRestartNotice
+                  : null,
             ),
           ],
         ),

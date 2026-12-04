@@ -5388,7 +5388,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lanWaitingApproval => '等待接收方确认';
 
   @override
-  String get lanWaitingSteam => '下载已完成，请关闭接收端 Steam 后完成入库。';
+  String get lanWaitingSteam => '等待关闭 Steam 后安装';
+
+  @override
+  String get lanWaitingSteamNotice =>
+      '文件已接收并校验完成。请在这台电脑上退出 Steam（包括托盘），随后会自动安装。发送方已完成任务，无需继续等待。';
+
+  @override
+  String get lanSendCompleted => '发送已完成';
+
+  @override
+  String get lanSendCompletedNotice =>
+      '接收方已收齐并校验文件。后续安装将在接收方独立进行，你可以退出 FlSteamLua。';
 
   @override
   String get lanCompleted => '已完成';

@@ -7,10 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -172,37 +170,19 @@ func TestStatusEventsKeepSpeedSampleUntilNextInterval(t *testing.T) {
 }
 
 func TestWaitingForSteamExitCanCancelAndClose(t *testing.T) {
-	executable, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	fixture := filepath.Join(t.TempDir(), "steam.exe")
-	if err := copyFile(executable, fixture); err != nil {
-		t.Fatal(err)
-	}
-	process := exec.Command(fixture, "-test.run=^TestSteamWaitFixture$")
-	process.Env = append(os.Environ(), "FL_LAN_STEAM_WAIT_FIXTURE=1")
-	input, err := process.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := process.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = input.Close(); _ = process.Wait() })
-	if running, err := steamRunning(); err != nil || !running {
-		t.Fatalf("Windows snapshot did not detect the owned Steam fixture: %v", err)
-	}
 	for _, action := range []string{"cancel", "close"} {
 		t.Run(action, func(t *testing.T) {
 			sender, receiver, library, lua := newTransferPair(t)
 			receiver.config.SkipSteamRunningCheck = false
+			receiver.server.steamCheck = func() (bool, error) { return true, nil }
 			value := transferFixturePlan(t, sender, 16)
 			id := startFixtureTransfer(t, sender, receiver, library, lua, value)
 			waiting := awaitTransfer(t, receiver, id, func(s model.Session) bool { return s.Status == "waitingForSteamExit" })
 			if waiting.InstalledBytes != waiting.TotalBytes || waiting.InstalledFiles != waiting.TotalFiles {
 				t.Fatalf("waiting receive still reports unfinished file preparation: %+v", waiting)
 			}
+			awaitTransfer(t, sender, id, func(s model.Session) bool { return s.Status == "completed" })
+			awaitSessionDetached(t, receiver, id)
 			stopped := make(chan struct{})
 			go func() {
 				defer close(stopped)
@@ -222,13 +202,10 @@ func TestWaitingForSteamExitCanCancelAndClose(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(library, "steamapps", "appmanifest_777.acf")); !os.IsNotExist(err) {
 				t.Fatal("stopped receive published an app manifest while Steam was running")
 			}
+			if sender.sessionSnapshot(id).Status != "completed" {
+				t.Fatal("stopping local installation changed the completed send")
+			}
 		})
-	}
-}
-
-func TestSteamWaitFixture(t *testing.T) {
-	if os.Getenv("FL_LAN_STEAM_WAIT_FIXTURE") == "1" {
-		_, _ = io.Copy(io.Discard, os.Stdin)
 	}
 }
 
@@ -274,6 +251,10 @@ eventsDrained:
 	final := awaitTransfer(t, restored, id, func(s model.Session) bool { return s.Status == "completed" || s.Status == "failed" })
 	if final.Status != "completed" || final.CachedChunks == 0 {
 		t.Fatalf("resume did not reuse staged data: %+v", final)
+	}
+	installed := awaitTransfer(t, receiver, id, func(s model.Session) bool { return s.Status == "completed" || s.Status == "failed" })
+	if installed.Status != "completed" {
+		t.Fatalf("resumed receive did not install: %+v", installed)
 	}
 	if target := receiver.sessionSnapshot(id).TargetLibrary; target != library {
 		t.Fatalf("resumed receive changed its selected library: %q", target)
