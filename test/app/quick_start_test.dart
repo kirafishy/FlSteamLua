@@ -42,9 +42,7 @@ void main() {
   Future<void> settle(WidgetTester tester) async {
     for (var frame = 0; frame < 4; frame++) {
       await tester.pump(const Duration(milliseconds: 200));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
+      await tester.runAsync(services.settings.flush);
     }
     await tester.pump(const Duration(milliseconds: 300));
   }
@@ -223,7 +221,7 @@ void main() {
             )
             .last
             .onSelect(0xff34c759);
-        await Future<void>.delayed(const Duration(milliseconds: 80));
+        await services.settings.flush();
       });
       await settle(tester);
       expect(services.settings.themeSeed, 0xff34c759);

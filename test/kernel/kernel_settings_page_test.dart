@@ -136,8 +136,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.runAsync(() async {
           await tester.tap(check);
-          await Future<void>.delayed(const Duration(milliseconds: 100));
         });
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (find.byType(ui.UpdateReleaseSheet).evaluate().isEmpty &&
+            DateTime.now().isBefore(deadline)) {
+          await tester.runAsync(settings.flush);
+          await tester.pump(const Duration(milliseconds: 50));
+        }
         await tester.pumpAndSettle();
         expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
         expect(find.byType(ui.CommonDialog), findsNothing);

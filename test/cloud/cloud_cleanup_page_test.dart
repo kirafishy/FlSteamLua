@@ -10,6 +10,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_local_cleanup.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
+import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -66,6 +67,14 @@ void main() {
         ),
       ),
     );
+    final covers = CoverCache(settings, client: service.client);
+    try {
+      for (final id in [440, 570]) {
+        await covers.first(['https://fixture.invalid/$id.png']);
+      }
+    } finally {
+      covers.dispose();
+    }
     for (final id in [440, 570]) {
       await write(
         p.join(settings.steamPath, 'config', 'stplug-in', '$id.lua'),
@@ -125,6 +134,7 @@ void main() {
 
   tearDown(() async {
     await service.shutdown();
+    await settings.flush();
     service.dispose();
     settings.dispose();
     await temp.delete(recursive: true);

@@ -3,6 +3,20 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.30] - 2026-12-05
+
+### 中文
+
+#### 修复
+
+- 修正首次设置、内核更新和云存档页面的发布回归检查，等待设置保存和面板打开完成，并提前准备测试封面，避免磁盘响应较慢时误报失败。
+
+### English
+
+#### Fixed
+
+- Fixed release regression checks for first-run setup, kernel updates and cloud saves. Checks wait for settings to save and the update sheet to open, and prepare cover fixtures before use, preventing failures caused by slower disk operations.
+
 ## [0.1.29] - 2026-12-05
 
 ### 中文
