@@ -168,7 +168,7 @@ class _CloudPageState extends State<CloudPage> {
             .contains(_query),
   );
 
-  void _backups([int? appId]) => ui.showModalSideSheet(
+  void _backups([int? appId]) => ui.showModalSideSheet<void>(
     context: context,
     builder: (_) => CloudBackupsSheet(
       service: service,
@@ -178,7 +178,7 @@ class _CloudPageState extends State<CloudPage> {
       steam: widget.steamProcess,
     ),
   );
-  void _caches() => ui.showModalSideSheet(
+  void _caches() => ui.showModalSideSheet<void>(
     context: context,
     builder: (_) => _CloudCacheSheet(
       service: service,
@@ -191,7 +191,7 @@ class _CloudPageState extends State<CloudPage> {
   );
   Future<void> _storages() async {
     final browsed = await Navigator.of(context).push(
-      ui.buildAppPageRoute(
+      ui.buildAppPageRoute<bool>(
         builder: (_) => CloudStoragePage(
           service: service,
           appId: widget.game?.appId,
@@ -204,7 +204,7 @@ class _CloudPageState extends State<CloudPage> {
   }
 
   void _plugin() => Navigator.of(context).push(
-    ui.buildAppPageRoute(
+    ui.buildAppPageRoute<void>(
       builder: (_) => CloudRedirectPluginPage(
         service: service,
         tasks: widget.tasks,
@@ -214,7 +214,7 @@ class _CloudPageState extends State<CloudPage> {
   );
 
   void _steam760() => Navigator.of(context).push(
-    ui.buildAppPageRoute(
+    ui.buildAppPageRoute<void>(
       builder: (_) => CloudSteam760Page(
         service: service,
         tasks: widget.tasks,
@@ -228,7 +228,7 @@ class _CloudPageState extends State<CloudPage> {
     ),
   );
 
-  void _showGame(int appId, String account) => ui.showModalSideSheet(
+  void _showGame(int appId, String account) => ui.showModalSideSheet<void>(
     context: context,
     builder: (_) => _GameSaveSheet(
       service: service,
@@ -276,7 +276,7 @@ class _CloudPageState extends State<CloudPage> {
             onPressed: service.busy
                 ? null
                 : () => Navigator.of(context).push(
-                    ui.buildAppPageRoute(
+                    ui.buildAppPageRoute<void>(
                       builder: (_) => CloudStatsPage(
                         service: service,
                         games: [
@@ -313,7 +313,7 @@ class _CloudPageState extends State<CloudPage> {
                   label: context.l10n.cloudCleanupTitle,
                   glyph: ui.AppGlyphs.delete,
                   onPressed: () => Navigator.of(context).push(
-                    ui.buildAppPageRoute(
+                    ui.buildAppPageRoute<void>(
                       builder: (_) => CloudCleanupPage(
                         service: service,
                         steam: widget.steamProcess,
@@ -327,7 +327,7 @@ class _CloudPageState extends State<CloudPage> {
                   label: context.l10n.cloudRemoteMigration,
                   glyph: ui.AppGlyphs.cloudSync,
                   onPressed: () => Navigator.of(context).push(
-                    ui.buildAppPageRoute(
+                    ui.buildAppPageRoute<void>(
                       builder: (_) => CloudMigrationPage(
                         service: service,
                         games: widget.games,
@@ -657,7 +657,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         return;
       }
       if (action == 'files') {
-        await ui.showModalSideSheet(
+        await ui.showModalSideSheet<void>(
           context: context,
           builder: (_) => CloudFilesSheet(
             title: context.l10n.cloudLoadFiles,
@@ -667,7 +667,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         return;
       }
       if (action == 'diagnostics') {
-        await ui.showModalSideSheet(
+        await ui.showModalSideSheet<void>(
           context: context,
           builder: (_) =>
               CloudSaveDiagnosticsSheet(service: service, save: save),
@@ -774,7 +774,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
     try {
       final result = await service.compareRepository(local, remote);
       if (!mounted) return;
-      await ui.showModalSideSheet(
+      await ui.showModalSideSheet<void>(
         context: context,
         builder: (sheet) => ui.SideSheetScaffold(
           title: sheet.l10n.cloudCompare,
@@ -841,7 +841,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         ui.SideSheetHeaderButton(
           tooltip: context.l10n.saveBackups,
           icon: const ui.GlyphIcon(ui.AppGlyphs.clock),
-          onPressed: () => ui.showModalSideSheet(
+          onPressed: () => ui.showModalSideSheet<void>(
             context: context,
             builder: (_) => CloudBackupsSheet(
               service: service,
@@ -989,7 +989,7 @@ class _CloudCacheSheetState extends State<_CloudCacheSheet> {
                   title: Text(widget.gameName(save.appId)),
                   subtitle: Text('${save.accountId}\n${save.path}'),
                   trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
-                  onPressed: () => ui.showModalSideSheet(
+                  onPressed: () => ui.showModalSideSheet<void>(
                     context: context,
                     builder: (_) => _GameSaveSheet(
                       service: service,

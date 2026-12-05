@@ -10,6 +10,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$releaseTemp = Join-Path $projectRoot '.temp\release'
+$previousTemp = $env:TEMP
+$previousTmp = $env:TMP
 $outputDirectory = Join-Path $projectRoot 'dist'
 $releaseDirectory = Join-Path $projectRoot 'build\windows\x64\runner\Release'
 $bridgeSource = Join-Path $projectRoot 'native\steam_bridge'
@@ -41,6 +44,9 @@ function Find-Compiler {
 
 Push-Location -LiteralPath $projectRoot
 try {
+    New-Item -ItemType Directory -Path $releaseTemp -Force | Out-Null
+    $env:TEMP = $releaseTemp
+    $env:TMP = $releaseTemp
     $versionMatch = Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:\s*([^+\s]+)'
     if (!$versionMatch) { throw 'pubspec.yaml has no version.' }
     $manifestVersion = $versionMatch.Matches[0].Groups[1].Value
@@ -175,7 +181,7 @@ try {
         (Join-Path $projectRoot 'packaging\windows\FlSteamLua.iss')
     )
     $sourceZip = Join-Path $outputDirectory "FlSteamLua-$version-source.zip"
-    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts test third_party windows
+    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts tool test third_party windows
     $sourceFiles = @(
         $sourceFiles | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
     )
@@ -207,5 +213,7 @@ try {
     }
     Write-Host "Unsigned Windows artifacts created in $outputDirectory"
 } finally {
+    $env:TEMP = $previousTemp
+    $env:TMP = $previousTmp
     Pop-Location
 }

@@ -570,7 +570,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
             : games.where((entry) => entry.appId == id).firstOrNull ??
                   GameEntry(appId: id, name: 'AppID $id'));
     await Navigator.of(context).push(
-      ui.buildAppPageRoute(
+      ui.buildAppPageRoute<void>(
         builder: (_) => TicketPage(
           settings: widget.settings,
           paths: widget.paths,

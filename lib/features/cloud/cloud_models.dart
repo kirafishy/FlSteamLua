@@ -167,18 +167,22 @@ class CloudStorageProfile {
     'writeTested': writeTested,
   };
   factory CloudStorageProfile.fromJson(Map<String, dynamic> value) {
-    if (value['id'] is! String ||
-        !RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(value['id']) ||
-        value['name'] is! String ||
-        value['provider'] is! String ||
-        value['summary'] is! String) {
+    final id = value['id'];
+    final name = value['name'];
+    final provider = value['provider'];
+    final summary = value['summary'];
+    if (id is! String ||
+        !RegExp(r'^[a-zA-Z0-9-]+$').hasMatch(id) ||
+        name is! String ||
+        provider is! String ||
+        summary is! String) {
       throw const FormatException('Invalid cloud storage profile');
     }
     return CloudStorageProfile(
-      id: value['id'],
-      name: value['name'],
-      provider: value['provider'],
-      summary: value['summary'],
+      id: id,
+      name: name,
+      provider: provider,
+      summary: summary,
       folder: value['folder'] as String? ?? '',
       account: value['account'] as String? ?? '',
       checkedAt: DateTime.tryParse(value['checkedAt'] as String? ?? ''),

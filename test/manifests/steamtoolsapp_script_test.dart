@@ -54,7 +54,7 @@ void main() {
     },
   };
 
-  Future<({Map result, List<http.Request> requests})> invoke({
+  Future<({Map<Object?, Object?> result, List<http.Request> requests})> invoke({
     String function = 'download',
     Map<String, Object?> params = _params,
     required http.Response Function(http.Request) respond,
@@ -83,7 +83,7 @@ void main() {
                 request: ManifestHttpHost(client).request,
                 log: logs.add,
               )
-              as Map;
+              as Map<Object?, Object?>;
       expect(logs.join('\n'), isNot(contains(_syntheticKey)));
       expect(
         '${result['error']} ${result['message']}',

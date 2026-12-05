@@ -82,7 +82,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
           ui.generateSection(
             title: context.l10n.automaticTasks,
             items: [
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-library-refresh'),
                 title: Text(context.l10n.refreshTheLibraryAutomatically),
                 value: controller.autoRefresh,
@@ -91,7 +91,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) => _save(() => controller.setAutoRefresh(value)),
               ),
               _intervalRow(controller),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-update-check'),
                 title: Text(
                   context.l10n.checkForApplicationUpdatesAutomatically,
@@ -111,7 +111,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setAppUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-kernel-update-check'),
                 title: Text(context.l10n.checkForKernelUpdatesAutomatically),
                 value: controller.autoKernelUpdateCheck,
@@ -130,7 +130,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setKernelUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-cloud-plugin-update-check'),
                 title: Text(
                   context.l10n.checkForCloudPluginUpdatesAutomatically,
@@ -151,7 +151,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setCloudPluginUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-key-cache-update'),
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
                 value: controller.autoKeyCacheUpdate,
@@ -167,7 +167,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
           ui.generateSection(
             title: context.l10n.startup,
             items: [
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('startup-switch'),
                 title: Text(context.l10n.launchFlsteamluaAtSignIn),
                 value: controller.startupEnabled ?? false,
@@ -176,7 +176,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) =>
                           _save(() => controller.setStartupEnabled(value)),
               ),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('remember-last-tab'),
                 title: Text(context.l10n.rememberLastTab),
                 value: widget.settings.rememberLastTab,

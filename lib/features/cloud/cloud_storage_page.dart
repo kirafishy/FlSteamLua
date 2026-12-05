@@ -106,24 +106,45 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
       await _edit(profile, action == 'copy');
       return;
     }
+    if (action == 'activate') {
+      if (profile.id == service.activeStorageId) return;
+      if (await ui.AppDialogs.confirm(
+            context,
+            title: context.l10n.cloudActivate,
+            message: context.l10n.cloudActivateConfirm(profile.name),
+          ) !=
+          true) {
+        return;
+      }
+      if (!mounted) return;
+    }
     setState(() => _busy = true);
     try {
       if (action == 'browse') {
         await service.browseStorage(profile.id, appId: widget.appId);
         if (mounted) Navigator.of(context).pop(true);
       } else if (action == 'activate') {
-        if (!await confirmCloudOperation(
-          context,
-          title: context.l10n.cloudActivate,
-          explanation: context.l10n.cloudStorageActivated,
-          details: [(profile.name, profile.summary)],
-        )) {
-          return;
-        }
         await service.activateStorage(profile.id);
         if (mounted) {
           ui.showAppSuccess(context, context.l10n.cloudStorageActivated);
         }
+      } else if (action == 'testRead' || action == 'testWrite') {
+        final write = action == 'testWrite';
+        await runCloudOperation(
+          context,
+          service,
+          title: write
+              ? context.l10n.cloudTestWrite
+              : context.l10n.cloudTestRead,
+          tasks: widget.tasks,
+          mutation: false,
+          action: (task) async {
+            await service.testStorage(profile.id, write: write, context: task);
+          },
+          success: write
+              ? context.l10n.cloudWriteVerified
+              : context.l10n.cloudReadVerified,
+        );
       } else if (action == 'remove' || action == 'disconnect') {
         if (!await confirmCloudOperation(
           context,
@@ -148,6 +169,92 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  List<ui.CommonPopupMenuItem> _menuItems(CloudStorageProfile profile) => [
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloudBrowse,
+      glyph: ui.AppGlyphs.resources,
+      onPressed: () => _action('browse', profile),
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.edit,
+      glyph: ui.AppGlyphs.edit,
+      onPressed: () => _action('edit', profile),
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloudTestRead,
+      glyph: ui.AppGlyphs.cloudDownload,
+      onPressed: () => _action('testRead', profile),
+    ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloudTestWrite,
+      subtitle: context.l10n.cloudTestWriteHint,
+      glyph: ui.AppGlyphs.cloudSync,
+      onPressed: () => _action('testWrite', profile),
+    ),
+    if (profile.provider == 'folder' && profile.id == service.activeStorageId)
+      ui.CommonPopupMenuItem(
+        label: context.l10n.changeSaveFolder,
+        glyph: ui.AppGlyphs.resources,
+        onPressed: () => _move(profile),
+      ),
+    ui.CommonPopupMenuItem(
+      label: context.l10n.cloudDuplicate,
+      glyph: ui.AppGlyphs.copy,
+      onPressed: () => _action('copy', profile),
+    ),
+    if (service.hasProviderCredentials(profile.provider))
+      ui.CommonPopupMenuItem(
+        label: context.l10n.disconnect,
+        glyph: ui.AppGlyphs.close,
+        onPressed: () => _action('disconnect', profile),
+      ),
+    if (profile.id != service.activeStorageId)
+      ui.CommonPopupMenuItem(
+        label: context.l10n.delete,
+        glyph: ui.AppGlyphs.delete,
+        danger: true,
+        onPressed: () => _action('remove', profile),
+      ),
+  ];
+
+  Widget _storageRow(CloudStorageProfile profile, {required bool disabled}) {
+    final selected = profile.id == service.activeStorageId;
+    final items = _menuItems(profile);
+    final description = service.usesNativeProvider(profile.provider)
+        ? context.l10n.cloud760StorageDescription
+        : '${cloudProviderName(context, profile.provider)} · ${profile.summary}';
+    final verification = profile.checkedAt == null
+        ? context.l10n.cloudNotTested
+        : '${profile.writeTested ? context.l10n.cloudWriteVerified : context.l10n.cloudReadVerified} · ${profile.checkedAt!.toLocal()}';
+    return ui.ContextMenuRegion(
+      key: ValueKey(profile.id),
+      menuItems: disabled ? null : items,
+      child: ui.DecorationListItem(
+        isSelected: selected,
+        leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+        title: Text(profile.name),
+        subtitle: Text('$description\n$verification'),
+        onPressed: disabled || selected
+            ? null
+            : () => _action('activate', profile),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ui.MetaChip(label: context.l10n.cloudActiveTarget),
+            ui.CommonPopupBox(
+              targetBuilder: (open) => IconButton(
+                tooltip: context.l10n.manage,
+                onPressed: disabled ? null : open,
+                icon: const ui.GlyphIcon(ui.AppGlyphs.more),
+              ),
+              popupBuilder: (_) => ui.CommonPopupMenu(items: items),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _sort() async {
@@ -208,78 +315,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
             grouped: true,
             children: [
               for (final profile in profiles)
-                ui.DecorationListItem(
-                  key: ValueKey(profile.id),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
-                  title: Text(profile.name),
-                  subtitle: Text(
-                    service.usesNativeProvider(profile.provider)
-                        ? context.l10n.cloud760StorageDescription
-                        : '${cloudProviderName(context, profile.provider)} · ${profile.summary}\n${profile.checkedAt == null ? context.l10n.cloudNotTested : '${profile.writeTested ? context.l10n.cloudWriteVerified : context.l10n.cloudReadVerified} · ${profile.checkedAt!.toLocal()}'}',
-                  ),
-                  onPressed: disabled ? null : () => _edit(profile),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (profile.id == service.activeStorageId)
-                        ui.MetaChip(label: context.l10n.cloudActiveTarget),
-                      ui.CommonPopupBox(
-                        targetBuilder: (open) => IconButton(
-                          tooltip: context.l10n.manage,
-                          onPressed: disabled ? null : open,
-                          icon: const ui.GlyphIcon(ui.AppGlyphs.more),
-                        ),
-                        popupBuilder: (_) => ui.CommonPopupMenu(
-                          items: [
-                            ui.CommonPopupMenuItem(
-                              label: context.l10n.cloudBrowse,
-                              glyph: ui.AppGlyphs.resources,
-                              onPressed: () => _action('browse', profile),
-                            ),
-                            if (profile.id != service.activeStorageId)
-                              ui.CommonPopupMenuItem(
-                                label: context.l10n.cloudActivate,
-                                glyph: ui.AppGlyphs.checkCircle,
-                                onPressed: () => _action('activate', profile),
-                              ),
-                            ui.CommonPopupMenuItem(
-                              label: context.l10n.edit,
-                              glyph: ui.AppGlyphs.edit,
-                              onPressed: () => _action('edit', profile),
-                            ),
-                            if (profile.provider == 'folder' &&
-                                profile.id == service.activeStorageId)
-                              ui.CommonPopupMenuItem(
-                                label: context.l10n.changeSaveFolder,
-                                glyph: ui.AppGlyphs.resources,
-                                onPressed: () => _move(profile),
-                              ),
-                            ui.CommonPopupMenuItem(
-                              label: context.l10n.cloudDuplicate,
-                              glyph: ui.AppGlyphs.copy,
-                              onPressed: () => _action('copy', profile),
-                            ),
-                            if (service.hasProviderCredentials(
-                              profile.provider,
-                            ))
-                              ui.CommonPopupMenuItem(
-                                label: context.l10n.disconnect,
-                                glyph: ui.AppGlyphs.close,
-                                onPressed: () => _action('disconnect', profile),
-                              ),
-                            if (profile.id != service.activeStorageId)
-                              ui.CommonPopupMenuItem(
-                                label: context.l10n.delete,
-                                glyph: ui.AppGlyphs.delete,
-                                danger: true,
-                                onPressed: () => _action('remove', profile),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _storageRow(profile, disabled: disabled),
             ],
           ),
         ],

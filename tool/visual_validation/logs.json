@@ -1,0 +1,10 @@
+{
+  "captures": [
+    "01-logs-table-1566.png",
+    "02-logs-search-filter-1566.png",
+    "03-logs-paused-1566.png",
+    "04-logs-following-1566.png",
+    "05-logs-compact-680.png"
+  ],
+  "timeout_seconds": 65
+}

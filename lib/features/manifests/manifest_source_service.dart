@@ -452,7 +452,10 @@ class ManifestSourceService extends ChangeNotifier {
     }
   }
 
-  ManifestArtifact _decodeArtifact(Map output, List<String> logs) {
+  ManifestArtifact _decodeArtifact(
+    Map<Object?, Object?> output,
+    List<String> logs,
+  ) {
     final filename = output['filename'];
     final content = output['content'];
     if (filename is! String ||

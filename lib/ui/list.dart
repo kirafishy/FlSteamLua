@@ -276,7 +276,7 @@ class ListItem<T> extends StatelessWidget {
             onChanged: action.onChanged,
           ),
         );
-      case final _OptionsAction action:
+      case final _OptionsAction<Object?> action:
         final options = action as _OptionsAction<T>;
         PopupOpen? openMenu;
         return _buildContent(

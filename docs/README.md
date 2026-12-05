@@ -20,6 +20,8 @@ logs are kept outside the repository and are not linked here.
 
 ## Development and release
 
+- [Windows debugging and hot reload](DEBUGGING.md)
+- [Windows 界面视觉验证](VISUAL_VALIDATION.md)
 - [Lua development guide](editor_lua_en.md) / [Lua 开发说明](editor_lua_zh.md)
 - [Content-source scripts](editor_content_source_en.md) / [内容源脚本开发说明](editor_content_source_zh.md)
 - [Subscription URL scripts](editor_subscription_url_en.md) / [动态地址脚本开发说明](editor_subscription_url_zh.md)

@@ -247,7 +247,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
           children: [
             ui.generateSection(
               items: [
-                ui.ListItem.toggle(
+                ui.ListItem<bool>.toggle(
                   key: const ValueKey('integration-enabled'),
                   leading: const ui.GlyphIcon(ui.AppGlyphs.link),
                   title: Text(texts.storeIntegrationEnable),

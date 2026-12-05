@@ -32,6 +32,11 @@ class _LogsPageState extends State<LogsPage> {
   bool _following = true;
   bool _sorted = false;
   int _tableGeneration = 0;
+  int _filterRevision = 0;
+  List<LogEntry>? _visibleCache;
+  List<LogEntry>? _visibleCacheSnapshot;
+  int _visibleCacheFilterRevision = -1;
+  String _visibleCacheLocale = '';
   String _lastIssue = '';
 
   @override
@@ -58,20 +63,25 @@ class _LogsPageState extends State<LogsPage> {
 
   void _changed() {
     if (!mounted) return;
-    setState(() {
-      if (_following) _snapshot = widget.service.entries;
-    });
     final issues = widget.service.issues;
     final fingerprint = issues
         .map((issue) => '${issue.path}: ${issue.error}')
         .join('\n');
+    final issueChanged = fingerprint != _lastIssue;
+    final snapshot = _following ? widget.service.entries : null;
+    final entriesChanged = snapshot != null && !identical(snapshot, _snapshot);
+    if (entriesChanged || issueChanged) {
+      setState(() {
+        if (entriesChanged) _snapshot = snapshot;
+      });
+    }
     if (fingerprint.isNotEmpty && fingerprint != _lastIssue) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ui.showAppError(context, StateError(fingerprint));
       });
     }
     _lastIssue = fingerprint;
-    if (_following) _jumpToEnd();
+    if (entriesChanged) _jumpToEnd();
   }
 
   void _jumpToEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -115,27 +125,70 @@ class _LogsPageState extends State<LogsPage> {
 
   void _toggle<T>(Set<T> values, T value) => setState(() {
     if (!values.add(value)) values.remove(value);
+    _filterRevision++;
   });
 
+  void _search(String query) {
+    if (_query == query) return;
+    setState(() {
+      _query = query;
+      _filterRevision++;
+    });
+  }
+
   List<LogEntry> get _visible {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final cached = _visibleCache;
+    if (cached != null &&
+        identical(_visibleCacheSnapshot, _snapshot) &&
+        _visibleCacheFilterRevision == _filterRevision &&
+        _visibleCacheLocale == locale) {
+      return cached;
+    }
+
     final terms = _query
         .toLowerCase()
         .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty);
-    return _snapshot
-        .where((entry) {
-          if (_sources.isNotEmpty && !_sources.contains(entry.source)) {
-            return false;
-          }
-          if (_levels.isNotEmpty && !_levels.contains(entry.level)) {
-            return false;
-          }
-          final text =
-              '${entry.text} ${_sourceName(entry.source)} ${_levelName(entry.level)}'
-                  .toLowerCase();
-          return terms.every(text.contains);
-        })
+        .where((part) => part.isNotEmpty)
         .toList(growable: false);
+    final List<LogEntry> visible;
+    if (terms.isEmpty && _sources.isEmpty && _levels.isEmpty) {
+      visible = _snapshot;
+    } else {
+      final sourceNames = terms.isEmpty
+          ? const <LogSource, String>{}
+          : {
+              for (final source in LogSource.values)
+                source: _sourceName(source).toLowerCase(),
+            };
+      final levelNames = terms.isEmpty
+          ? const <LogLevel, String>{}
+          : {
+              for (final level in LogLevel.values)
+                level: _levelName(level).toLowerCase(),
+            };
+      visible = _snapshot
+          .where((entry) {
+            if (_sources.isNotEmpty && !_sources.contains(entry.source)) {
+              return false;
+            }
+            if (_levels.isNotEmpty && !_levels.contains(entry.level)) {
+              return false;
+            }
+            if (terms.isEmpty) return true;
+            final text =
+                '${entry.text} ${sourceNames[entry.source]} '
+                        '${levelNames[entry.level]}'
+                    .toLowerCase();
+            return terms.every(text.contains);
+          })
+          .toList(growable: false);
+    }
+    _visibleCache = visible;
+    _visibleCacheSnapshot = _snapshot;
+    _visibleCacheFilterRevision = _filterRevision;
+    _visibleCacheLocale = locale;
+    return visible;
   }
 
   Future<void> _copy(String text) async {
@@ -432,9 +485,7 @@ class _LogsPageState extends State<LogsPage> {
             counts.levels < LogLevel.values.length;
         return ui.CommonScaffold(
           title: context.l10n.logsTitle,
-          searchState: ui.AppBarSearchState(
-            onSearch: (query) => setState(() => _query = query),
-          ),
+          searchState: ui.AppBarSearchState(onSearch: _search),
           searchHint: context.l10n.logsSearch,
           actions: [
             if (widget.settings case final settings?)

@@ -46,6 +46,7 @@ void main() {
     expect(find.byKey(const ValueKey('cover-source-selector')), findsOneWidget);
     expect(find.byKey(const ValueKey('proxy-mode-selector')), findsOneWidget);
     expect(DartProxySettings.modeFor(settings), DartProxyMode.system);
+    expect(find.text('智能（默认）'), findsOneWidget);
     expect(tasks.tasks, isEmpty);
     expect(tester.takeException(), isNull);
 
@@ -115,6 +116,7 @@ void main() {
       mirrorMenu.items.any((item) => item.label == '自定义 GitHub 镜像'),
       isTrue,
     );
+    expect(mirrorMenu.items.first.label, '智能（默认）');
     Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
     await tester.pumpAndSettle();
 
@@ -122,6 +124,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
     expect(find.byKey(const ValueKey('network-probe-direct')), findsOneWidget);
+    expect(find.byKey(const ValueKey('network-probe-auto')), findsNothing);
+    expect(find.textContaining('每次下载前检测直连和镜像'), findsWidgets);
     Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
     await tester.pumpAndSettle();
 

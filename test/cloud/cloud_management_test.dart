@@ -4,9 +4,13 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_native_sync.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
+import 'package:fl_steam_lua/features/cloud/remote/native_provider_store.dart';
 import 'package:fl_steam_lua/features/cloud/remote/remote_store.dart';
+import 'package:fl_steam_lua/features/library/process_observer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
@@ -68,6 +72,68 @@ class ObjectStore implements RemoteStore {
   }
 }
 
+class _NativeProbeWorker extends CloudWorker {
+  final files = <String, List<int>>{};
+  final writes = <String>[];
+  int calls = 0;
+  void Function()? afterWrite;
+
+  @override
+  Future<CloudProviderCapabilities> providerInfo(
+    String library,
+    String provider,
+  ) async => CloudProviderCapabilities(
+    provider: provider,
+    layout: 'files',
+    requiresSteamSession: true,
+  );
+
+  @override
+  Future<Map<String, dynamic>> providerFiles({
+    required String library,
+    required String provider,
+    required String initPath,
+    required Map<String, dynamic> request,
+    required bool requiresSteamSession,
+    TaskContext? context,
+  }) async {
+    calls++;
+    final path = request['path'] as String;
+    final result = <String, dynamic>{
+      'success': true,
+      'provider': provider,
+      'layout': 'files',
+      'requires_steam_session': true,
+      'identity': '123',
+    };
+    if (request['operation'] == 'list') {
+      return {...result, 'complete': true, 'entries': <Object>[]};
+    }
+    if (!RegExp(r'^123/7/\.flsteamlua-probe-[0-9]+$').hasMatch(path)) {
+      throw StateError('Native probe must use the signed-in account namespace');
+    }
+    switch (request['operation']) {
+      case 'write':
+        files[path] = await File(
+          request['payload_path'] as String,
+        ).readAsBytes();
+        writes.add(path);
+        afterWrite?.call();
+        return {...result, 'size': files[path]!.length};
+      case 'read':
+        await File(
+          request['payload_path'] as String,
+        ).writeAsBytes(files[path]!);
+        return {...result, 'size': files[path]!.length};
+      case 'delete':
+        files.remove(path);
+        return {...result, 'accepted': true};
+      default:
+        throw StateError('Unexpected probe operation');
+    }
+  }
+}
+
 void main() {
   late Directory temp;
   late AppPaths paths;
@@ -94,15 +160,20 @@ void main() {
     RemoteStore? remote,
     CloudNativeRunner? native,
     String Function()? kernelRoot,
+    CloudWorker? worker,
+    CloudCapabilityProbe? capabilityProbe,
+    Future<List<RunningProcess>> Function()? processReader,
   }) => CloudService(
     paths: paths,
     settings: settings,
     configDirectory: p.join(temp.path, 'config'),
     credentialCodec: codec,
-    processReader: () async => [],
+    processReader: processReader ?? () async => [],
     remoteStore: remote,
     nativeRunner: native,
     kernelRoot: kernelRoot,
+    worker: worker,
+    capabilityProbe: capabilityProbe,
     client: MockClient((_) async => http.Response('offline', 503)),
   );
   setUp(() async {
@@ -155,7 +226,9 @@ void main() {
       expect(service.browsingStorageId, b.id);
       final config = jsonDecode(await configFile.readAsString());
       expect(config['token_paths']['s3'], endsWith('${a.id}.json'));
-      final encrypted = await File(config['token_path']).readAsBytes();
+      final encrypted = await File(
+        config['token_path'] as String,
+      ).readAsBytes();
       expect(
         utf8.decode(encrypted, allowMalformed: true),
         isNot(contains('secret-a')),
@@ -180,25 +253,139 @@ void main() {
   );
 
   test(
-    'draft read-write probes clean up without saving or activating',
+    'saved read-write probes persist their result without activating',
     () async {
       final store = ObjectStore();
       service.dispose();
       service = create(remote: store);
       await service.refreshStatus();
-      final result = await service.testStorage('s3', s3('draft'), write: true);
+      final profile = await service.saveStorage(
+        name: 'Offline storage',
+        kind: 's3',
+        values: s3('saved'),
+      );
+      final config = File(p.join(service.configDirectory, 'config.json'));
+      final before = await config.readAsBytes();
+      final result = await service.testStorage(profile.id, write: true);
       expect(result.writeVerified, isTrue);
+      expect(result.target.storageId, profile.id);
       expect(store.files, isEmpty);
       expect(service.activeStorageId, 'current');
-      expect(service.savedStorageProfiles, isEmpty);
+      expect(service.browsingStorageId, 'current');
+      expect(await config.readAsBytes(), before);
+      await service.loadProfiles();
+      expect(service.storage(profile.id).checkedAt, result.checkedAt);
+      expect(service.storage(profile.id).writeTested, isTrue);
       expect(
         await File(
           p.join(service.configDirectory, 's3_credentials.json'),
         ).exists(),
         isFalse,
       );
+      store.failList = true;
+      await expectLater(
+        service.testStorage(profile.id),
+        throwsA(isA<RemoteStoreException>()),
+      );
+      await service.loadProfiles();
+      expect(service.storage(profile.id).checkedAt, isNull);
+      expect(service.storage(profile.id).writeTested, isFalse);
+      expect(await config.readAsBytes(), before);
     },
   );
+
+  test(
+    'saving offline configurations does not inspect remote storage',
+    () async {
+      final store = ObjectStore()..failList = true;
+      service.dispose();
+      service = create(remote: store);
+      await service.refreshStatus();
+      final folder = p.join(temp.path, 'missing', 'saves');
+      await service.saveStorage(
+        name: 'Uncreated folder',
+        kind: 'folder',
+        values: {'folder': folder},
+      );
+      await service.saveStorage(
+        name: 'Offline S3',
+        kind: 's3',
+        values: s3('a'),
+      );
+      expect(await Directory(folder).exists(), isFalse);
+      expect(store.listed, isEmpty);
+      expect(store.writes, 0);
+      expect(service.activeStorageId, 'current');
+    },
+  );
+
+  test('760 configurations save and edit before Steam starts', () async {
+    final worker = _NativeProbeWorker();
+    var running = false;
+    await write(p.join(settings.steamPath, 'cloud_redirect.dll'), 'fixture');
+    service.dispose();
+    service = create(
+      worker: worker,
+      capabilityProbe: (_) async =>
+          const CloudPluginCapabilities(steam760: true),
+      processReader: () async => [
+        if (running)
+          RunningProcess(
+            pid: 42,
+            executablePath: p.join(settings.steamPath, 'steam.exe'),
+          ),
+      ],
+    );
+    await service.refreshStatus();
+    final profile = await service.saveStorage(
+      name: '760',
+      kind: 'steam760',
+      values: {},
+    );
+    await service.activateStorage(profile.id);
+    await service.saveStorage(
+      id: profile.id,
+      name: 'Renamed offline',
+      kind: 'steam760',
+      values: {},
+    );
+    expect(service.storage(profile.id).name, 'Renamed offline');
+    expect(worker.calls, 0);
+    await expectLater(service.testStorage(profile.id), throwsStateError);
+    expect(worker.calls, 0);
+    await expectLater(service.targetFor(profile.id), throwsStateError);
+    running = true;
+    final result = await service.testStorage(profile.id, write: true);
+    expect(result.writeVerified, isTrue);
+    expect(worker.writes, hasLength(1));
+    expect(worker.files, isEmpty);
+    await service.loadProfiles();
+    expect(service.storage(profile.id).checkedAt, result.checkedAt);
+    expect(service.storage(profile.id).writeTested, isTrue);
+    expect(service.storage(profile.id).summary, 'steam760 · 123');
+    running = false;
+    await service.saveStorage(
+      id: profile.id,
+      name: 'Edited after check',
+      kind: 'steam760',
+      values: {},
+    );
+    expect(service.storage(profile.id).checkedAt, isNull);
+    expect(service.storage(profile.id).writeTested, isFalse);
+    running = true;
+    final task = TaskProgress('probe', 'Write probe');
+    worker.afterWrite = () => task.cancellationRequested = true;
+    await expectLater(
+      service.testStorage(
+        profile.id,
+        write: true,
+        context: TaskContext(task, () {}),
+      ),
+      throwsA(isA<TaskCancelled>()),
+    );
+    expect(worker.files, isEmpty);
+    expect(service.storage(profile.id).checkedAt, isNull);
+  });
 
   test(
     'inactive folder backups restore only their captured location and reject changed targets',

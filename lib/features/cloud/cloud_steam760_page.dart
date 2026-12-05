@@ -371,7 +371,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     if (mounted) ui.showAppSuccess(context, context.l10n.cloud760CommandCopied);
   });
 
-  void _fileDetails(Cloud760File file) => ui.showModalSideSheet(
+  void _fileDetails(Cloud760File file) => ui.showModalSideSheet<void>(
     context: context,
     builder: (sheet) => ui.SideSheetScaffold(
       title: sheet.l10n.cloud760FileDetails,
@@ -441,7 +441,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
 
   void _deletionDetails() {
     final deletion = _deletion!;
-    ui.showModalSideSheet(
+    ui.showModalSideSheet<void>(
       context: context,
       builder: (sheet) => ui.SideSheetScaffold(
         title: sheet.l10n.cloud760DeletionResults,

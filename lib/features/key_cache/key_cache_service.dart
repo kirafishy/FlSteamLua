@@ -19,6 +19,7 @@ import '../steam_protocol/steam_protocol_service.dart'
     show SteamProtocolService;
 import '../manifests/manifest_http_host.dart';
 import '../manifests/manifest_script_runner.dart';
+import '../network/network_preferences.dart';
 import 'key_cache_models.dart';
 
 export 'key_cache_models.dart';
@@ -69,7 +70,7 @@ class KeyCacheService extends ChangeNotifier {
     String Function(String)? protect,
     String Function(String)? unprotect,
     this.metadataLoader,
-  }) : _http = httpClient ?? http.Client(),
+  }) : _http = httpClient ?? NetworkHttpClient(settings: settings),
        _ownsHttp = httpClient == null,
        _dynamicScriptRunner =
            dynamicScriptRunner ?? const QuickJsManifestRunner(),

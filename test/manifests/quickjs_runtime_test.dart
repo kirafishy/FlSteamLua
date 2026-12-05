@@ -106,8 +106,8 @@ depotkeys：https://pan.invalid/current/depotkeys.json
           },
           log: (_) {},
         );
-        expect(result, isA<Map>());
-        final artifact = result as Map;
+        expect(result, isA<Map<Object?, Object?>>());
+        final artifact = result as Map<Object?, Object?>;
         expect(artifact['filename'], '440.zip');
         expect(artifact['encoding'], 'base64');
         expect(artifact['content'], base64Encode([80, 75, 3, 4]));
@@ -134,7 +134,7 @@ depotkeys：https://pan.invalid/current/depotkeys.json
             'requestedCapabilities': ['lua', 'manifestFiles'],
           },
           request: (payload) async {
-            final options = payload['options'] as Map;
+            final options = payload['options'] as Map<Object?, Object?>;
             final responseType = options['responseType'] as String;
             responseTypes.add(responseType);
             return {
@@ -152,16 +152,24 @@ depotkeys：https://pan.invalid/current/depotkeys.json
           log: (_) {},
         );
         expect(responseTypes, ['text', 'base64']);
-        final artifacts = (result as Map)['artifacts'] as List;
-        expect(artifacts.map((value) => (value as Map)['filename']), [
-          '440.lua',
-          '440.zip',
-        ]);
-        expect((artifacts.first as Map)['content'], 'addappid(440)');
-        expect(artifacts.map((value) => (value as Map)['capability']), [
-          'lua',
-          'manifestFiles',
-        ]);
+        final artifacts =
+            (result as Map<Object?, Object?>)['artifacts'] as List;
+        expect(
+          artifacts.map(
+            (value) => (value as Map<Object?, Object?>)['filename'],
+          ),
+          ['440.lua', '440.zip'],
+        );
+        expect(
+          (artifacts.first as Map<Object?, Object?>)['content'],
+          'addappid(440)',
+        );
+        expect(
+          artifacts.map(
+            (value) => (value as Map<Object?, Object?>)['capability'],
+          ),
+          ['lua', 'manifestFiles'],
+        );
       },
     );
   }

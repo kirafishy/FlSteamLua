@@ -1,0 +1,8 @@
+{
+  "captures": [
+    "01-local-patches-empty-1280.png",
+    "02-local-patches-drop-overlay-1280.png",
+    "03-local-patches-two-imported-1280.png"
+  ],
+  "timeout_seconds": 65
+}

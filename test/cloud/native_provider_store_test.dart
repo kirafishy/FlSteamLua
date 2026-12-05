@@ -134,8 +134,11 @@ void main() {
         required request,
         required requiresSteamSession,
         context,
-      }) async =>
-          result({'complete': true, 'identity': session, 'entries': []}),
+      }) async => result({
+        'complete': true,
+        'identity': session,
+        'entries': <Object?>[],
+      }),
     );
     expect(await store.identity(), 'first');
     session = 'second';
@@ -242,7 +245,7 @@ void main() {
       var response = result({
         'complete': false,
         'identity': 'x',
-        'entries': [],
+        'entries': <Object?>[],
       });
       final store = create(
         ({
@@ -271,7 +274,11 @@ void main() {
         });
         await expectLater(store.list('game'), throwsFormatException);
       }
-      response = result({'complete': true, 'identity': '', 'entries': []});
+      response = result({
+        'complete': true,
+        'identity': '',
+        'entries': <Object?>[],
+      });
       await expectLater(store.list(''), throwsFormatException);
     },
   );

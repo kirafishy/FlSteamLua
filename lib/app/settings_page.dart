@@ -223,7 +223,7 @@ class SettingsPage extends StatelessWidget {
                   KernelSettingsPage(
                     service: services.kernel,
                     tasks: services.tasks,
-                    settings: settings,
+                    settings: services.settings,
                     steamProcess: services.library.processActions,
                   ),
                 ),
@@ -338,7 +338,7 @@ class _GeneralSettingsPage extends StatelessWidget {
           ui.generateSection(
             title: context.l10n.appearanceAndInteraction,
             items: [
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('sidebar-switch'),
                 title: Text(context.l10n.expandedSidebar),
                 value: settings.sidebarExpanded,
@@ -347,7 +347,7 @@ class _GeneralSettingsPage extends StatelessWidget {
                   () => settings.set('sidebarExpanded', value),
                 ),
               ),
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('tray-switch'),
                 title: Text(context.l10n.keepRunningInTheTray),
                 value: settings.minimizeToTray,
@@ -619,7 +619,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
                 size: 18,
               ),
             ),
-            ui.ListItem.toggle(
+            ui.ListItem<bool>.toggle(
               key: const ValueKey('steam-offline-switch'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.vpn),
               title: Text(context.l10n.steamOfflineMode),
@@ -652,7 +652,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         ui.generateSection(
           title: context.l10n.steamUpdateControl,
           items: [
-            ui.ListItem.toggle(
+            ui.ListItem<bool>.toggle(
               key: const ValueKey('disable-steam-update-check'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.refresh),
               title: Text(context.l10n.steamUpdateChecks),
@@ -666,7 +666,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
                   ? null
                   : (value) => _setUpdateControl(disableUpdateCheck: !value),
             ),
-            ui.ListItem.toggle(
+            ui.ListItem<bool>.toggle(
               key: const ValueKey('disable-steam-forced-update'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
               title: Text(context.l10n.steamForcedUpdates),
@@ -914,7 +914,9 @@ class _AboutPageState extends State<AboutPage> {
               leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
               title: Text(context.l10n.openSourceLicenses),
               onTap: () => Navigator.of(context).push(
-                ui.buildAppPageRoute(builder: (_) => const ui.AppLicensePage()),
+                ui.buildAppPageRoute<void>(
+                  builder: (_) => const ui.AppLicensePage(),
+                ),
               ),
               trailing: const ui.GlyphIcon(
                 ui.AppGlyphs.chevronForward,

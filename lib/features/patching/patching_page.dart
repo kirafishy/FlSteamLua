@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,8 @@ import '../tools/online/online_pages.dart';
 import '../tools/online/online_services.dart';
 import '../tools/tools_service.dart';
 import 'game_patch_source.dart';
+import 'online_fix_config.dart';
+import 'online_fix_config_sheet.dart';
 import 'patch_download_store.dart';
 import 'patch_library.dart';
 import 'patch_files_sheet.dart';
@@ -126,6 +129,7 @@ class _PatchPageState extends State<_PatchPage> {
   Object? _recoveryError;
   bool _loading = false;
   bool _busy = false;
+  bool _dragging = false;
   int _generation = 0;
   int _onlineRefresh = 0;
 
@@ -482,6 +486,11 @@ class _PatchPageState extends State<_PatchPage> {
         selected?.files.map((file) => file.path).whereType<String>().toList() ??
         [];
     if (paths.isEmpty || !mounted) return;
+    await _importPaths(paths);
+  }
+
+  Future<void> _importPaths(List<String> paths) async {
+    if (_busy || paths.isEmpty) return;
     final game = _game;
     await _run(context.l10n.patchImport, (task) async {
       for (final path in paths) {
@@ -774,24 +783,29 @@ class _PatchPageState extends State<_PatchPage> {
     }
   }
 
-  Future<void> _configureV38(_GamePatchInstallation entry) async {
+  Future<void> _configurePatch(_GamePatchInstallation entry) async {
     final target = entry.target;
     final patching = widget.patching!;
     setState(() => _busy = true);
     try {
-      final configuration = await patching.loadV38Configuration(
-        target,
-        entry.installation.id,
-      );
+      final isV38 = entry.installation.kind == 'v38';
+      final configuration = await (isV38
+          ? patching.loadV38Configuration(target, entry.installation.id)
+          : patching.loadOnlineFixConfiguration(target, entry.installation.id));
       if (!mounted) return;
       setState(() => _busy = false);
       await ui.showModalSideSheet<bool>(
         context: context,
-        builder: (_) => V38ConfigSheet(
-          patching: patching,
-          configuration: configuration,
-          currentAccountReader: widget.currentAccountReader,
-        ),
+        builder: (_) => isV38
+            ? V38ConfigSheet(
+                patching: patching,
+                configuration: configuration,
+                currentAccountReader: widget.currentAccountReader,
+              )
+            : OnlineFixConfigSheet(
+                patching: patching,
+                configuration: configuration,
+              ),
       );
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
@@ -968,7 +982,7 @@ class _PatchPageState extends State<_PatchPage> {
       body: Padding(
         padding: const EdgeInsets.only(top: ui.pageContentTopInset),
         child: manager
-            ? _localView()
+            ? _localDropView()
             : Column(
                 children: [
                   Padding(
@@ -1016,6 +1030,30 @@ class _PatchPageState extends State<_PatchPage> {
       ),
     );
   }
+
+  Widget _localDropView() => DropTarget(
+    key: const ValueKey('patch-archive-drop'),
+    enable:
+        !_busy &&
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true),
+    onDragEntered: (_) => setState(() => _dragging = true),
+    onDragExited: (_) => setState(() => _dragging = false),
+    onDragDone: (details) {
+      setState(() => _dragging = false);
+      unawaited(_importPaths(details.files.map((file) => file.path).toList()));
+    },
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        _localView(),
+        if (_dragging)
+          Positioned.fill(
+            child: ui.FileDropOverlay(message: context.l10n.patchDropArchives),
+          ),
+      ],
+    ),
+  );
 
   Widget _catalogView() {
     final game = _game;
@@ -1301,9 +1339,12 @@ class _PatchPageState extends State<_PatchPage> {
             label: context.l10n.patchManageFiles,
             onPressed: _busy || !canOperate ? null : () => _manageFiles(entry),
           ),
-          if (installation.kind == 'v38')
+          if (installation.kind == 'v38' ||
+              installation.files.any(isOnlineFixConfigurationPath))
             ui.TonalButton(
-              key: ValueKey('v38-configure-${installation.id}'),
+              key: ValueKey(
+                '${installation.kind == 'v38' ? 'v38' : 'online-fix'}-configure-${installation.id}',
+              ),
               size: ui.TonalButtonSize.compact,
               glyph: ui.AppGlyphs.sliders,
               label: context.l10n.configure,
@@ -1312,7 +1353,7 @@ class _PatchPageState extends State<_PatchPage> {
                       !canOperate ||
                       installation.gameVersion != entry.target.gameVersion
                   ? null
-                  : () => _configureV38(entry),
+                  : () => _configurePatch(entry),
             ),
           ui.TonalButton(
             size: ui.TonalButtonSize.compact,

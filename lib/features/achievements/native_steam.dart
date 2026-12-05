@@ -7,34 +7,24 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import '../../src/third_party/steam_bridge.g.dart' show SteamBridgeBindings;
 import 'achievement_models.dart';
 import 'binary_stats_schema.dart';
 
-typedef _ContextIntNative = Int32 Function(Pointer<Void>);
-typedef _ContextIntDart = int Function(Pointer<Void>);
-typedef _StateNative =
-    Int32 Function(
-      Pointer<Void>,
-      Pointer<Utf8>,
-      Pointer<Uint8>,
-      Pointer<Uint32>,
-    );
-typedef _StateDart =
-    int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Uint8>, Pointer<Uint32>);
-
 class NativeSteam {
   NativeSteam({required this.steamPath, required this.appId, String? library})
-    : _dll = DynamicLibrary.open(
-        library ??
-            p.join(p.dirname(Platform.resolvedExecutable), 'steam_bridge.dll'),
+    : _bindings = SteamBridgeBindings(
+        DynamicLibrary.open(
+          library ??
+              p.join(
+                p.dirname(Platform.resolvedExecutable),
+                'steam_bridge.dll',
+              ),
+        ),
       ) {
     final path = steamPath.toNativeUtf16();
     try {
-      _context = _dll
-          .lookupFunction<
-            Pointer<Void> Function(Pointer<Utf16>, Uint32),
-            Pointer<Void> Function(Pointer<Utf16>, int)
-          >('sb_open')(path, appId);
+      _context = _bindings.sb_open(path.cast<WChar>(), appId);
       if (_context == nullptr) throw StateError(lastError);
     } finally {
       calloc.free(path);
@@ -43,37 +33,27 @@ class NativeSteam {
 
   final String steamPath;
   final int appId;
-  final DynamicLibrary _dll;
+  final SteamBridgeBindings _bindings;
   Pointer<Void> _context = nullptr;
 
   String get lastError {
-    final text = _dll
-        .lookupFunction<
-          Pointer<Utf8> Function(Pointer<Void>),
-          Pointer<Utf8> Function(Pointer<Void>)
-        >('sb_error')(_context);
+    final text = _bindings.sb_error(_context);
     return text == nullptr
         ? 'Steam client operation failed'
-        : text.toDartString();
+        : text.cast<Utf8>().toDartString();
   }
 
-  int _int(String name) =>
-      _dll.lookupFunction<_ContextIntNative, _ContextIntDart>(name)(_context);
   void _check(int result) {
     if (result <= 0) throw StateError(lastError);
   }
 
-  void _pump() =>
-      _dll.lookupFunction<
-        Void Function(Pointer<Void>),
-        void Function(Pointer<Void>)
-      >('sb_pump')(_context);
+  void _pump() => _bindings.sb_pump(_context);
 
-  Future<void> _wait(String name) async {
+  Future<void> _wait(int Function() poll) async {
     final watch = Stopwatch()..start();
     while (watch.elapsed < const Duration(seconds: 20)) {
       _pump();
-      final state = _int(name);
+      final state = poll();
       if (state == 1) return;
       if (state < 0) throw StateError(lastError);
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -82,20 +62,20 @@ class NativeSteam {
   }
 
   Future<void> requestStats() async {
-    _check(_int('sb_request_stats'));
-    await _wait('sb_stats_ready');
+    _check(_bindings.sb_request_stats(_context));
+    await _wait(() => _bindings.sb_stats_ready(_context));
   }
 
   String _attribute(String id, String key) {
     final idPtr = id.toNativeUtf8();
     final keyPtr = key.toNativeUtf8();
     try {
-      final value = _dll
-          .lookupFunction<
-            Pointer<Utf8> Function(Pointer<Void>, Pointer<Utf8>, Pointer<Utf8>),
-            Pointer<Utf8> Function(Pointer<Void>, Pointer<Utf8>, Pointer<Utf8>)
-          >('sb_achievement_attribute')(_context, idPtr, keyPtr);
-      return value == nullptr ? '' : value.toDartString();
+      final value = _bindings.sb_achievement_attribute(
+        _context,
+        idPtr.cast<Char>(),
+        keyPtr.cast<Char>(),
+      );
+      return value == nullptr ? '' : value.cast<Utf8>().toDartString();
     } finally {
       calloc.free(idPtr);
       calloc.free(keyPtr);
@@ -112,11 +92,7 @@ class NativeSteam {
       schema = BinaryStatsSchema.decode(await schemaFile.readAsBytes());
     }
     final definitions = schema?.achievementDefinitions(appId) ?? {};
-    final count = _dll
-        .lookupFunction<
-          Uint32 Function(Pointer<Void>),
-          int Function(Pointer<Void>)
-        >('sb_achievement_count')(_context);
+    final count = _bindings.sb_achievement_count(_context);
     if (count > 100000) {
       throw const FormatException('Invalid Steam achievement count');
     }
@@ -124,21 +100,20 @@ class NativeSteam {
     final achieved = calloc<Uint8>();
     final unlockTime = calloc<Uint32>();
     try {
-      final getName = _dll
-          .lookupFunction<
-            Pointer<Utf8> Function(Pointer<Void>, Uint32),
-            Pointer<Utf8> Function(Pointer<Void>, int)
-          >('sb_achievement_name');
-      final getState = _dll.lookupFunction<_StateNative, _StateDart>(
-        'sb_achievement_state',
-      );
       for (var i = 0; i < count; i++) {
-        final nativeName = getName(_context, i);
+        final nativeName = _bindings.sb_achievement_name(_context, i);
         if (nativeName == nullptr) {
           throw StateError('Steam returned an invalid achievement name');
         }
-        final id = nativeName.toDartString();
-        _check(getState(_context, nativeName, achieved, unlockTime));
+        final id = nativeName.cast<Utf8>().toDartString();
+        _check(
+          _bindings.sb_achievement_state(
+            _context,
+            nativeName,
+            achieved,
+            unlockTime,
+          ),
+        );
         final definition = definitions[id] ?? {};
         final display = definition['display'] is Map
             ? Map<String, dynamic>.from(definition['display'] as Map)
@@ -204,11 +179,11 @@ class NativeSteam {
         if (integer) {
           final output = calloc<Int32>();
           try {
-            final ok = _dll
-                .lookupFunction<
-                  Int32 Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>),
-                  int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Int32>)
-                >('sb_get_stat_int')(_context, nativeId, output);
+            final ok = _bindings.sb_get_stat_int(
+              _context,
+              nativeId.cast<Char>(),
+              output,
+            );
             if (ok == 0) continue;
             current = output.value;
           } finally {
@@ -217,11 +192,11 @@ class NativeSteam {
         } else {
           final output = calloc<Float>();
           try {
-            final ok = _dll
-                .lookupFunction<
-                  Int32 Function(Pointer<Void>, Pointer<Utf8>, Pointer<Float>),
-                  int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Float>)
-                >('sb_get_stat_float')(_context, nativeId, output);
+            final ok = _bindings.sb_get_stat_float(
+              _context,
+              nativeId.cast<Char>(),
+              output,
+            );
             if (ok == 0) continue;
             current = output.value;
           } finally {
@@ -284,10 +259,11 @@ class NativeSteam {
       final id = change.key.toNativeUtf8();
       try {
         _check(
-          _dll.lookupFunction<
-            Int32 Function(Pointer<Void>, Pointer<Utf8>, Int32),
-            int Function(Pointer<Void>, Pointer<Utf8>, int)
-          >('sb_set_achievement')(_context, id, change.value ? 1 : 0),
+          _bindings.sb_set_achievement(
+            _context,
+            id.cast<Char>(),
+            change.value ? 1 : 0,
+          ),
         );
       } finally {
         calloc.free(id);
@@ -298,57 +274,47 @@ class NativeSteam {
       try {
         if (knownStats[change.key]!.type == StatType.integer) {
           _check(
-            _dll.lookupFunction<
-              Int32 Function(Pointer<Void>, Pointer<Utf8>, Int32),
-              int Function(Pointer<Void>, Pointer<Utf8>, int)
-            >('sb_set_stat_int')(_context, id, change.value.toInt()),
+            _bindings.sb_set_stat_int(
+              _context,
+              id.cast<Char>(),
+              change.value.toInt(),
+            ),
           );
         } else {
           _check(
-            _dll.lookupFunction<
-              Int32 Function(Pointer<Void>, Pointer<Utf8>, Float),
-              int Function(Pointer<Void>, Pointer<Utf8>, double)
-            >('sb_set_stat_float')(_context, id, change.value.toDouble()),
+            _bindings.sb_set_stat_float(
+              _context,
+              id.cast<Char>(),
+              change.value.toDouble(),
+            ),
           );
         }
       } finally {
         calloc.free(id);
       }
     }
-    _check(_int('sb_store_stats'));
-    await _wait('sb_store_result');
+    _check(_bindings.sb_store_stats(_context));
+    await _wait(() => _bindings.sb_store_result(_context));
   }
 
   Future<SteamTickets> tickets() async {
     final buffer = calloc<Uint8>(16384);
     final steamId = calloc<Uint64>();
     try {
-      final length = _dll
-          .lookupFunction<
-            Int32 Function(
-              Pointer<Void>,
-              Pointer<Uint8>,
-              Uint32,
-              Pointer<Uint64>,
-            ),
-            int Function(Pointer<Void>, Pointer<Uint8>, int, Pointer<Uint64>)
-          >('sb_app_ticket')(_context, buffer, 16384, steamId);
+      final length = _bindings.sb_app_ticket(_context, buffer, 16384, steamId);
       _check(length);
       final appTicket = base64Encode(buffer.asTypedList(length));
-      final call = _dll
-          .lookupFunction<
-            Uint64 Function(Pointer<Void>),
-            int Function(Pointer<Void>)
-          >('sb_request_encrypted_ticket')(_context);
+      final call = _bindings.sb_request_encrypted_ticket(_context);
       if (call == 0) throw StateError(lastError);
       final watch = Stopwatch()..start();
       while (watch.elapsed < const Duration(seconds: 20)) {
         _pump();
-        final ticketLength = _dll
-            .lookupFunction<
-              Int32 Function(Pointer<Void>, Uint64, Pointer<Uint8>, Uint32),
-              int Function(Pointer<Void>, int, Pointer<Uint8>, int)
-            >('sb_encrypted_ticket')(_context, call, buffer, 16384);
+        final ticketLength = _bindings.sb_encrypted_ticket(
+          _context,
+          call,
+          buffer,
+          16384,
+        );
         if (ticketLength < 0) throw StateError(lastError);
         if (ticketLength > 0) {
           return SteamTickets(
@@ -372,10 +338,7 @@ class NativeSteam {
 
   void close() {
     if (_context == nullptr) return;
-    _dll.lookupFunction<
-      Void Function(Pointer<Void>),
-      void Function(Pointer<Void>)
-    >('sb_close')(_context);
+    _bindings.sb_close(_context);
     _context = nullptr;
   }
 }

@@ -6,6 +6,8 @@
 - Read and write source files as UTF-8.
 - Preserve unrelated user changes. Never revert a dirty file merely to simplify an implementation.
 - Do not commit, amend, push, create a branch, or rewrite history unless explicitly requested.
+- Put development temporary files under the repository-relative `.temp/` directory. Derive its absolute path from the project root, create it before use, and set process-local `TEMP`/`TMP` there for builds, tests, debugging, and temporary helper scripts. Restore inherited environment values when a wrapper exits.
+- Keep `.temp/` Git-ignored. Use task subdirectories inside it instead of hardcoded machine-wide temporary paths; retain standard tool-owned `build/` and `.dart_tool/` outputs in their normal locations.
 
 ## 2. Project Direction
 
@@ -111,9 +113,13 @@ Do not create or preserve these patterns in new work:
 
 ## 10. Validation
 
+- Before editing Dart files under `lib/`, read and follow the official Flutter rule in `.agent/rules/flutter-hot-reload.md`.
 - Run `dart analyze --fatal-infos` after code changes.
 - Run only the targeted tests affected by the change. Avoid repeated full suites and unnecessary screenshot loops.
 - For a UI change, build the Windows release and inspect the actual rendered page when feasible.
+- Follow `.agent/rules/flutter-visual-validation.md` and `docs/VISUAL_VALIDATION.md`. Use `python scripts/validate-windows-ui.py --scenario <name>` for affected scenarios; default to an isolated offscreen process with no mouse/keyboard injection or focus changes.
+- Open the generated screenshots. Check animation intermediate frames, asynchronous layout positions, or edge pixels when affected; callback-driven scenarios do not verify real hover, drag, or operating-system focus interactions.
+- Keep Windows builds serial and confirm the runner restored the production `lib/main.dart` Release before finishing. Store captures, fixture data, logs, and receipts under the project's `.temp/visual-validation/`.
 - Live Steam/game testing is low-frequency. Use one isolated smoke when necessary; do not repeat live runs without a new reason.
 - Do not claim FlClash parity based only on source inspection or tests. Verify the rendered result.
 - Report any unverified area explicitly and stop when the requested scope is complete.

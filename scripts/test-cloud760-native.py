@@ -54,6 +54,11 @@ def main() -> None:
     command([cmake, "--build", str(build), "--config", "Release", "--parallel", "4"])
     command([str(Path(cmake).with_name("ctest.exe")), "--test-dir", str(build),
              "-C", "Release", "--output-on-failure", "--timeout", "30"], timeout=40)
+    command([cmake, "--build", str(build), "--config", "Debug", "--target",
+             "cloud_worker_fixture", "cloud_cli_release_fixture", "--parallel", "2"])
+    command([str(Path(cmake).with_name("ctest.exe")), "--test-dir", str(build),
+             "-C", "Debug", "-R", "^cloud760_worker_cli_output$",
+             "--output-on-failure", "--timeout", "20"], timeout=25)
     if args.plugin:
         plugin = args.plugin.resolve(strict=True)
         command([sys.executable,

@@ -40,7 +40,10 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
   }
 
   Future<void> _clean(int appId) async {
-    final rule = widget.service.settings.get<Map>('cloudRetention:$appId', {});
+    final rule = widget.service.settings.get<Map<String, dynamic>>(
+      'cloudRetention:$appId',
+      {},
+    );
     final values = await ui.showFormSheet<(int, int)>(
       context: context,
       builder: (_) => _RetentionForm(
@@ -89,7 +92,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
   }
 
   Future<void> _details(CloudBackup backup) async {
-    await ui.showModalSideSheet(
+    await ui.showModalSideSheet<void>(
       context: context,
       builder: (_) => _BackupDetailSheet(
         service: widget.service,
@@ -344,7 +347,7 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
             ui.DecorationListItem(
               title: Text(context.l10n.cloudLoadFiles),
               subtitle: Text('${_backup.fileCount} ${context.l10n.files}'),
-              onPressed: () => ui.showModalSideSheet(
+              onPressed: () => ui.showModalSideSheet<void>(
                 context: context,
                 builder: (_) => CloudFilesSheet(
                   title: context.l10n.cloudLoadFiles,

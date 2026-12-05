@@ -28,6 +28,7 @@ import 'cloud_native_sync.dart';
 import 'cloud_worker.dart';
 import 'cloud_credentials.dart';
 import '../kernel/kernel_config.dart';
+import '../network/network_preferences.dart';
 import 'cloud_models.dart';
 import 'cloud_remote_data.dart';
 import 'cloud_oauth.dart';
@@ -59,7 +60,7 @@ class CloudService extends ChangeNotifier {
     Cloud760OperationRunner? steam760Runner,
     Future<List<RunningProcess>> Function()? processReader,
     String Function()? kernelRoot,
-  }) : client = client ?? http.Client(),
+  }) : client = client ?? NetworkHttpClient(settings: settings),
        _ownsClient = client == null,
        configDirectory =
            configDirectory ??
@@ -559,7 +560,9 @@ class CloudService extends ChangeNotifier {
                   .whereType<File>()
                   .map(
                     (v) => CloudFileInfo(
-                      p.relative(v.path, from: save.path).replaceAll('\\', '/'),
+                      p.posix.joinAll(
+                        p.split(p.relative(v.path, from: save.path)),
+                      ),
                       v.lengthSync(),
                       modifiedAt: v.lastModifiedSync(),
                     ),
@@ -1059,9 +1062,9 @@ class CloudService extends ChangeNotifier {
       } else {
         for (final file in await _localFiles(target.path)) {
           context?.checkCancelled();
-          final relative = p
-              .relative(file.path, from: target.path)
-              .replaceAll('\\', '/');
+          final relative = p.posix.joinAll(
+            p.split(p.relative(file.path, from: target.path)),
+          );
           final bytes = await file.readAsBytes();
           await atomicWrite(
             File(p.join(targetDir.path, p.fromUri(Uri(path: relative)))),
@@ -1216,7 +1219,8 @@ class CloudService extends ChangeNotifier {
       if (appId != null && value['app_id'] != appId) continue;
       final files = (value['targets'] as List)
           .expand((t) => (t as Map)['files'] as List)
-          .cast<Map>();
+          .cast<Map<String, dynamic>>();
+      final rawTarget = value['target'];
       values.add(
         CloudBackup(
           path: p.normalize(item.path),
@@ -1225,8 +1229,8 @@ class CloudService extends ChangeNotifier {
           fileCount: files.length,
           size: files.fold(0, (sum, f) => sum + (f['size'] as int)),
           provider: value['provider'] as String,
-          target: value['target'] is Map
-              ? CloudTarget.fromJson(Map<String, dynamic>.from(value['target']))
+          target: rawTarget is Map
+              ? CloudTarget.fromJson(Map<String, dynamic>.from(rawTarget))
               : null,
           note: value['note'] as String? ?? '',
           pinned: value['pinned'] == true,
@@ -1590,9 +1594,9 @@ class CloudService extends ChangeNotifier {
     try {
       for (final file in await _localFiles(save.path)) {
         context?.checkCancelled();
-        final relative = p
-            .relative(file.path, from: save.path)
-            .replaceAll('\\', '/');
+        final relative = p.posix.joinAll(
+          p.split(p.relative(file.path, from: save.path)),
+        );
         final bytes = await file.readAsBytes();
         final destination = '$path/$relative';
         changed.add(destination);
@@ -1906,7 +1910,9 @@ DateTime? _latestLocalFileModifiedAt(String root) {
     root,
   ).listSync(recursive: true, followLinks: false)) {
     if (entity is! File) continue;
-    final relative = p.relative(entity.path, from: root).replaceAll('\\', '/');
+    final relative = p.posix.joinAll(
+      p.split(p.relative(entity.path, from: root)),
+    );
     if (_isReservedCloudRedirectPath(relative)) continue;
     final modified = entity.lastModifiedSync();
     if (latest == null || modified.isAfter(latest)) latest = modified;

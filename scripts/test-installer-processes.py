@@ -127,7 +127,9 @@ def main() -> None:
     targets = re.findall(r"KillApplicationProcess\('([^']+)'\);", installer)
     if not targets:
         raise SystemExit("Installer application/worker targets were not found")
-    with tempfile.TemporaryDirectory(prefix="flsl-installer-probe-") as temp:
+    temporary = root / ".temp"
+    temporary.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="flsl-installer-probe-", dir=temporary) as temp:
         directory = Path(temp).resolve()
         build = directory / "build"
         cmake = args.cmake or find_cmake()

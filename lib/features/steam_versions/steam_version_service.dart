@@ -144,7 +144,7 @@ class SteamVersionService extends ChangeNotifier {
         for (final entry in snapshots.entries) {
           if (entry.key is! String ||
               entry.value is! String ||
-              !RegExp(r'^win(32|64)_\d{14}$').hasMatch(entry.key)) {
+              !RegExp(r'^win(32|64)_\d{14}$').hasMatch(entry.key as String)) {
             throw FormatException(texts.steamVersionInvalidCatalog);
           }
           _resolvedSnapshots[entry.key as String] = entry.value as String;
@@ -446,10 +446,13 @@ class SteamVersionService extends ChangeNotifier {
       throw FormatException(texts.steamVersionInvalidCatalog);
     }
     final rows = <List<String>>[];
-    for (final row in data.skip(1)) {
-      final origin = row[1] is String ? Uri.tryParse(row[1]) : null;
-      if (row[0] is! String ||
-          !RegExp(r'^\d{14}$').hasMatch(row[0]) ||
+    for (final value in data.skip(1)) {
+      final row = value as List<dynamic>;
+      final Object? stamp = row[0];
+      final Object? url = row[1];
+      final origin = url is String ? Uri.tryParse(url) : null;
+      if (stamp is! String ||
+          !RegExp(r'^\d{14}$').hasMatch(stamp) ||
           !{'http', 'https'}.contains(origin?.scheme) ||
           origin?.userInfo != '' ||
           origin?.hasQuery == true ||
@@ -458,7 +461,7 @@ class SteamVersionService extends ChangeNotifier {
           origin?.path != '/client/steam_client_$arch') {
         throw FormatException(texts.steamVersionInvalidCatalog);
       }
-      rows.add([row[0] as String, row[1] as String]);
+      rows.add([stamp, url as String]);
     }
     rows.sort((a, b) => b[0].compareTo(a[0]));
     return rows;

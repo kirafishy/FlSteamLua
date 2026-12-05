@@ -94,7 +94,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
 
   void _configureSource(ContentSourceDefinition source) =>
       Navigator.of(context).push(
-        ui.buildAppPageRoute(
+        ui.buildAppPageRoute<void>(
           builder: (_) => ContentSourcesPage(
             registry: widget.downloads.registry,
             tasks: widget.tasks,

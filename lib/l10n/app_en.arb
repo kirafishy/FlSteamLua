@@ -104,6 +104,58 @@
     }
   },
   "v38Configuration": "V38 configuration",
+  "v38SectionUserGeneral": "User settings",
+  "v38SectionUserSaves": "Save settings",
+  "v38SectionAppGeneral": "Game settings",
+  "v38SectionController": "Controller",
+  "onlineFixConfiguration": "OnlineFix configuration",
+  "onlineFixTranslateFields": "Show fields in the app language",
+  "onlineFixShowRawFields": "Show original field names",
+  "onlineFixSectionMain": "Main settings",
+  "onlineFixSectionMisc": "Other settings",
+  "onlineFixSectionInterfaces": "Interfaces",
+  "onlineFixSectionAchievements": "Achievements",
+  "onlineFixSectionDlc": "DLC",
+  "onlineFixSectionHashes": "Hashes",
+  "onlineFixFieldRealAppId": "Real AppID",
+  "onlineFixFieldFakeAppId": "Override AppID",
+  "onlineFixFieldBuildId": "Build ID",
+  "onlineFixFieldInstallDir": "Installation directory",
+  "onlineFixFieldUnlockAllDlc": "Unlock all DLC",
+  "onlineFixFieldLanguage": "Game language",
+  "onlineFixFieldPurchaseUnixTime": "Purchase timestamp",
+  "onlineFixFieldEnableOverlay": "Enable in-game overlay",
+  "onlineFixFieldExtraProtection": "Extra protection",
+  "onlineFixFieldPhotonIntegration": "Photon integration",
+  "onlineFixFieldEmulateTicket": "Emulate ticket",
+  "onlineFixFieldSteamRemotePlay": "Steam Remote Play",
+  "onlineFixInterfaceApps": "Apps",
+  "onlineFixInterfaceUser": "User",
+  "onlineFixInterfaceUtils": "Utilities",
+  "onlineFixInterfaceStorage": "Storage",
+  "onlineFixInterfaceUserStats": "User statistics",
+  "onlineFixInterfaceFriends": "Friends",
+  "onlineFixInterfaceUgc": "User-generated content",
+  "onlineFixInterfaceInventory": "Inventory",
+  "onlineFixInterfaceAppTicket": "App ticket",
+  "onlineFixConfigurationSaved": "OnlineFix configuration saved",
+  "onlineFixNoConfiguration": "No OnlineFix configuration found",
+  "onlineFixNoConfigurationHint": "This installation does not include OnlineFix.ini.",
+  "patchLanguagePresets": "Common languages",
+  "onlineFixLanguageOverride": "Override game language",
+  "patchDropArchives": "Drop patch archives here",
+  "patchLanguageManual": "Enter language code",
+  "patchLanguageSimplifiedChinese": "Simplified Chinese",
+  "patchLanguageTraditionalChinese": "Traditional Chinese",
+  "patchLanguageEnglish": "English",
+  "patchLanguageJapanese": "Japanese",
+  "patchLanguageKorean": "Korean",
+  "patchLanguageFrench": "French",
+  "patchLanguageGerman": "German",
+  "patchLanguageSpanish": "Spanish",
+  "patchLanguageRussian": "Russian",
+  "patchLanguagePortuguese": "Portuguese",
+  "patchLanguageBrazilian": "Portuguese (Brazil)",
   "v38ConfigurationFile": "Configuration file",
   "v38UseCurrentAccount": "Write current Steam account",
   "v38WriteAccountOnInstall": "Write current Steam user information",
@@ -166,21 +218,30 @@
   "languageName": "English",
   "quickStartBrand": "FlSteamLua",
   "quickStart": "Quick start",
+  "quickStartBasics": "Language & theme",
+  "quickStartConnection": "Steam & downloads",
+  "quickStartComponents": "Install components",
+  "quickStartContent": "Content & start",
+  "setupTitle": "Core & plugins",
+  "setupAll": "Set up automatically",
+  "setupAllConfirm": "Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.",
+  "setupProgress": "{completed} of {total} completed",
+  "@setupProgress": {"placeholders": {"completed": {"type": "int"}, "total": {"type": "int"}}},
+  "setupCloudEnable": "Enable cloud saves",
+  "setupAdvanced": "Core settings & maintenance",
+  "setupReady": "Configured",
+  "setupRunning": "In progress",
+  "setupPending": "Not configured",
+  "setupBusy": "Setup is in progress.",
+  "setupPrerequisiteRequired": "Complete the preceding setup steps first.",
+  "setupStepIncomplete": "This step could not be confirmed. Check its status and retry.",
+  "setupNoKernelRelease": "No installable core release was found.",
+  "githubMirrorSmart": "Smart (default)",
+  "githubMirrorSmartDescription": "Checks the direct route and mirrors before each download, then uses the first available source.",
   "quickStartSkip": "Skip setup",
   "quickStartBack": "Back",
   "quickStartNext": "Next",
   "quickStartEnter": "Enter app",
-  "quickStartAppearance": "Appearance",
-  "quickStartFolders": "Game folders",
-  "quickStartPrepare": "Get ready",
-  "quickStartAppearanceTitle": "Make it yours",
-  "quickStartAppearanceHint": "Choose your language, colors and sidebar. Changes appear immediately.",
-  "quickStartFoldersTitle": "Connect your library",
-  "quickStartFoldersHint": "Choose your Steam installation and the folder where new Lua files will be saved.",
-  "quickStartPrepareTitle": "Ready when you are",
-  "quickStartPrepareHint": "Set up the core and content sources as needed. You can return to quick start from Settings at any time.",
-  "quickStartMoreAppearance": "More appearance settings",
-  "quickStartNetworkHint": "Proxy and download mirrors",
   "quickStartSources": "{count} configured sources enabled",
   "@quickStartSources": {
     "placeholders": {
@@ -719,6 +780,7 @@
   "cloudRedirectUpdateAvailable": "CloudRedirect update available",
   "cloudRedirectVersion": "Latest version: {version}",
   "pluginManagement": "Plugin management",
+  "cloudPluginOverview": "Plugin overview",
   "installOrUpdatePlugin": "Install or update plugin",
   "cloudRedirectPluginDescription": "Loaded by OpenSteamTool inside Steam to redirect cloud saves for added games.",
   "@cloudRedirectVersion": {
@@ -1111,7 +1173,7 @@
   },
   "patchArchives": "Downloaded archives",
   "noDownloadedPatches": "No downloaded patches",
-  "noDownloadedPatchesDescription": "Download a patch from this game's patch download page first.",
+  "noDownloadedPatchesDescription": "Drop patch archives here or import files.",
   "gameDirectoryUnavailable": "The game directory is unavailable.",
   "emulatorNotDownloaded": "No Goldberg release is cached.",
   "currentEmulatorVersion": "Cached version: {version}",
@@ -1938,7 +2000,7 @@
     }
   },
   "confirmDlcAdditions": "Confirm DLC additions",
-  "theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn": "The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved. This does not establish Steam account ownership.",
+  "theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn": "The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved.",
   "backUpAndAppend": "Back up and append",
   "saveDlcSuggestions": "Save DLC suggestions: {appId}",
   "@saveDlcSuggestions": {
@@ -2627,7 +2689,7 @@
   "cloudRepositoryGroup": "Repositories",
   "cloudLastSaved": "Last saved",
   "cloudConfigurationSavedRestart": "Configuration saved. Restart Steam to apply it.",
-  "cloudConfigurationRestartDescription": "Steam loads this configuration at startup. Enabling it does not confirm that the plugin is loaded or sync has completed.",
+  "cloudConfigurationRestartDescription": "Steam loads this configuration at startup.",
   "cloudMetadataSync": "Achievement and playtime sync",
   "cloudSyncAchievements": "Sync achievements and statistics",
   "cloudAchievementSyncMode": "Achievement upload format",
@@ -2856,6 +2918,12 @@
   "cloudAddStorage": "Add storage",
   "cloudStorageName": "Storage name",
   "cloudActivate": "Use for synchronization",
+  "cloudActivateConfirm": "Use “{name}” for synchronization? This takes effect the next time Steam starts.",
+  "@cloudActivateConfirm": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "cloudActiveTarget": "Sync target",
   "cloudBrowse": "Browse saves",
   "cloudBrowsing": "Browsing",
@@ -3938,5 +4006,124 @@
   },
   "lanCompressionEnabled": "Compress compressible data",
   "lanCompressionDescription": "Optional. May reduce network traffic for compressible files; uses more CPU.",
-  "lanRejected": "Rejected"
+  "lanRejected": "Rejected",
+  "kernelProgressMigratingFiles": "Migrating kernel files",
+  "@kernelProgressMigratingFiles": {
+    "description": "Progress message shown while a task is running."
+  },
+  "kernelProgressBackingUpInactiveData": "Backing up inactive installation data",
+  "@kernelProgressBackingUpInactiveData": {
+    "description": "Progress message shown while a task is running."
+  },
+  "kernelProgressFetchingRepository": "Fetching kernel repository {repository}",
+  "@kernelProgressFetchingRepository": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "repository": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressDownloading": "Downloading {version}",
+  "@kernelProgressDownloading": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressInstalling": "Installing {packageName}",
+  "@kernelProgressInstalling": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "packageName": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressBackingUpItem": "Backing up {name}",
+  "@kernelProgressBackingUpItem": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressRemovingItem": "Removing {name}",
+  "@kernelProgressRemovingItem": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressFetchingFile": "Fetching {path}",
+  "@kernelProgressFetchingFile": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "kernelProgressDownloadingSignatures": "Downloading Steam signatures",
+  "@kernelProgressDownloadingSignatures": {
+    "description": "Progress message shown while a task is running."
+  },
+  "kernelProgressBuildingSignatures": "Building missing Steam signatures",
+  "@kernelProgressBuildingSignatures": {
+    "description": "Progress message shown while a task is running."
+  },
+  "kernelProgressRemovingConflict": "Removing conflicting {name}",
+  "@kernelProgressRemovingConflict": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "manifestMonitorTaskTitle": "Manifest {depotId}",
+  "@manifestMonitorTaskTitle": {
+    "description": "Task title shown in the task panel.",
+    "placeholders": {
+      "depotId": {
+        "type": "int"
+      }
+    }
+  },
+  "manifestProgressResolvingCode": "Resolving manifest request code",
+  "@manifestProgressResolvingCode": {
+    "description": "Progress message shown while a task is running."
+  },
+  "manifestProgressDownloading": "Downloading manifest from {host}",
+  "@manifestProgressDownloading": {
+    "description": "Progress message shown while a task is running.",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "@githubMirrorSmart": {
+    "description": "GitHub mirror selection that probes available public download sources."
+  },
+  "@githubMirrorSmartDescription": {
+    "description": "Explains automatic GitHub mirror selection."
+  },
+  "@setupBusy": {
+    "description": "Error shown when another kernel setup operation is active."
+  },
+  "@setupPrerequisiteRequired": {
+    "description": "Error shown when a setup step's prerequisites are incomplete."
+  },
+  "@setupStepIncomplete": {
+    "description": "Error shown when verification finds a setup step incomplete."
+  },
+  "@setupNoKernelRelease": {
+    "description": "Error shown when no kernel release can be found during setup."
+  }
 }

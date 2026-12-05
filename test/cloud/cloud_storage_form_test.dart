@@ -21,29 +21,32 @@ Future<void> _flush(WidgetTester tester) async {
   }
 }
 
-Widget _app(CloudService service, {Map<String, dynamic> values = const {}}) =>
-    MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      supportedLocales: AppLocalizations.supportedLocales,
-      theme: ui.buildAppTheme(),
-      home: Scaffold(
-        body: Builder(
-          builder: (context) => ui.TonalButton(
-            label: 'Open form',
-            onPressed: () => ui.showFormSheet(
-              context: context,
-              builder: (_) => CloudStorageForm(
-                service: service,
-                initialProvider: 'gdrive',
-                initialName: 'Fixture',
-                initialValues: values,
-              ),
-            ),
+Widget _app(
+  CloudService service, {
+  String provider = 'gdrive',
+  Map<String, dynamic> values = const {},
+}) => MaterialApp(
+  locale: const Locale('en'),
+  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  supportedLocales: AppLocalizations.supportedLocales,
+  theme: ui.buildAppTheme(),
+  home: Scaffold(
+    body: Builder(
+      builder: (context) => ui.TonalButton(
+        label: 'Open form',
+        onPressed: () => ui.showFormSheet<void>(
+          context: context,
+          builder: (_) => CloudStorageForm(
+            service: service,
+            initialProvider: provider,
+            initialName: 'Fixture',
+            initialValues: values,
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   late Directory temp;
@@ -79,6 +82,37 @@ void main() {
     service.dispose();
     settings.dispose();
     await temp.delete(recursive: true);
+  });
+
+  testWidgets('new storage saves without connection-test controls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      _app(
+        service,
+        provider: 'folder',
+        values: {'folder': p.join(temp.path, 'draft folder')},
+      ),
+    );
+    await tester.tap(find.text('Open form'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test reading'), findsNothing);
+    expect(find.text('Test writing and cleanup'), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
+    await tester.pumpAndSettle();
+    expect(find.byType(CloudStorageForm), findsNothing);
+    expect(service.savedStorageProfiles.single.name, 'Fixture');
+    expect(service.savedStorageProfiles.single.checkedAt, isNull);
+    expect(service.activeStorageId, 'current');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Cancel closes an authorizing storage form and frees its port', (

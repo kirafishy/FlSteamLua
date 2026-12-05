@@ -246,6 +246,163 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v38Configuration => 'V38 configuration';
 
   @override
+  String get v38SectionUserGeneral => 'User settings';
+
+  @override
+  String get v38SectionUserSaves => 'Save settings';
+
+  @override
+  String get v38SectionAppGeneral => 'Game settings';
+
+  @override
+  String get v38SectionController => 'Controller';
+
+  @override
+  String get onlineFixConfiguration => 'OnlineFix configuration';
+
+  @override
+  String get onlineFixTranslateFields => 'Show fields in the app language';
+
+  @override
+  String get onlineFixShowRawFields => 'Show original field names';
+
+  @override
+  String get onlineFixSectionMain => 'Main settings';
+
+  @override
+  String get onlineFixSectionMisc => 'Other settings';
+
+  @override
+  String get onlineFixSectionInterfaces => 'Interfaces';
+
+  @override
+  String get onlineFixSectionAchievements => 'Achievements';
+
+  @override
+  String get onlineFixSectionDlc => 'DLC';
+
+  @override
+  String get onlineFixSectionHashes => 'Hashes';
+
+  @override
+  String get onlineFixFieldRealAppId => 'Real AppID';
+
+  @override
+  String get onlineFixFieldFakeAppId => 'Override AppID';
+
+  @override
+  String get onlineFixFieldBuildId => 'Build ID';
+
+  @override
+  String get onlineFixFieldInstallDir => 'Installation directory';
+
+  @override
+  String get onlineFixFieldUnlockAllDlc => 'Unlock all DLC';
+
+  @override
+  String get onlineFixFieldLanguage => 'Game language';
+
+  @override
+  String get onlineFixFieldPurchaseUnixTime => 'Purchase timestamp';
+
+  @override
+  String get onlineFixFieldEnableOverlay => 'Enable in-game overlay';
+
+  @override
+  String get onlineFixFieldExtraProtection => 'Extra protection';
+
+  @override
+  String get onlineFixFieldPhotonIntegration => 'Photon integration';
+
+  @override
+  String get onlineFixFieldEmulateTicket => 'Emulate ticket';
+
+  @override
+  String get onlineFixFieldSteamRemotePlay => 'Steam Remote Play';
+
+  @override
+  String get onlineFixInterfaceApps => 'Apps';
+
+  @override
+  String get onlineFixInterfaceUser => 'User';
+
+  @override
+  String get onlineFixInterfaceUtils => 'Utilities';
+
+  @override
+  String get onlineFixInterfaceStorage => 'Storage';
+
+  @override
+  String get onlineFixInterfaceUserStats => 'User statistics';
+
+  @override
+  String get onlineFixInterfaceFriends => 'Friends';
+
+  @override
+  String get onlineFixInterfaceUgc => 'User-generated content';
+
+  @override
+  String get onlineFixInterfaceInventory => 'Inventory';
+
+  @override
+  String get onlineFixInterfaceAppTicket => 'App ticket';
+
+  @override
+  String get onlineFixConfigurationSaved => 'OnlineFix configuration saved';
+
+  @override
+  String get onlineFixNoConfiguration => 'No OnlineFix configuration found';
+
+  @override
+  String get onlineFixNoConfigurationHint =>
+      'This installation does not include OnlineFix.ini.';
+
+  @override
+  String get patchLanguagePresets => 'Common languages';
+
+  @override
+  String get onlineFixLanguageOverride => 'Override game language';
+
+  @override
+  String get patchDropArchives => 'Drop patch archives here';
+
+  @override
+  String get patchLanguageManual => 'Enter language code';
+
+  @override
+  String get patchLanguageSimplifiedChinese => 'Simplified Chinese';
+
+  @override
+  String get patchLanguageTraditionalChinese => 'Traditional Chinese';
+
+  @override
+  String get patchLanguageEnglish => 'English';
+
+  @override
+  String get patchLanguageJapanese => 'Japanese';
+
+  @override
+  String get patchLanguageKorean => 'Korean';
+
+  @override
+  String get patchLanguageFrench => 'French';
+
+  @override
+  String get patchLanguageGerman => 'German';
+
+  @override
+  String get patchLanguageSpanish => 'Spanish';
+
+  @override
+  String get patchLanguageRussian => 'Russian';
+
+  @override
+  String get patchLanguagePortuguese => 'Portuguese';
+
+  @override
+  String get patchLanguageBrazilian => 'Portuguese (Brazil)';
+
+  @override
   String get v38ConfigurationFile => 'Configuration file';
 
   @override
@@ -348,6 +505,69 @@ class AppLocalizationsEn extends AppLocalizations {
   String get quickStart => 'Quick start';
 
   @override
+  String get quickStartBasics => 'Language & theme';
+
+  @override
+  String get quickStartConnection => 'Steam & downloads';
+
+  @override
+  String get quickStartComponents => 'Install components';
+
+  @override
+  String get quickStartContent => 'Content & start';
+
+  @override
+  String get setupTitle => 'Core & plugins';
+
+  @override
+  String get setupAll => 'Set up automatically';
+
+  @override
+  String get setupAllConfirm =>
+      'Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.';
+
+  @override
+  String setupProgress(int completed, int total) {
+    return '$completed of $total completed';
+  }
+
+  @override
+  String get setupCloudEnable => 'Enable cloud saves';
+
+  @override
+  String get setupAdvanced => 'Core settings & maintenance';
+
+  @override
+  String get setupReady => 'Configured';
+
+  @override
+  String get setupRunning => 'In progress';
+
+  @override
+  String get setupPending => 'Not configured';
+
+  @override
+  String get setupBusy => 'Setup is in progress.';
+
+  @override
+  String get setupPrerequisiteRequired =>
+      'Complete the preceding setup steps first.';
+
+  @override
+  String get setupStepIncomplete =>
+      'This step could not be confirmed. Check its status and retry.';
+
+  @override
+  String get setupNoKernelRelease => 'No installable core release was found.';
+
+  @override
+  String get githubMirrorSmart => 'Smart (default)';
+
+  @override
+  String get githubMirrorSmartDescription =>
+      'Checks the direct route and mirrors before each download, then uses the first available source.';
+
+  @override
   String get quickStartSkip => 'Skip setup';
 
   @override
@@ -358,42 +578,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get quickStartEnter => 'Enter app';
-
-  @override
-  String get quickStartAppearance => 'Appearance';
-
-  @override
-  String get quickStartFolders => 'Game folders';
-
-  @override
-  String get quickStartPrepare => 'Get ready';
-
-  @override
-  String get quickStartAppearanceTitle => 'Make it yours';
-
-  @override
-  String get quickStartAppearanceHint =>
-      'Choose your language, colors and sidebar. Changes appear immediately.';
-
-  @override
-  String get quickStartFoldersTitle => 'Connect your library';
-
-  @override
-  String get quickStartFoldersHint =>
-      'Choose your Steam installation and the folder where new Lua files will be saved.';
-
-  @override
-  String get quickStartPrepareTitle => 'Ready when you are';
-
-  @override
-  String get quickStartPrepareHint =>
-      'Set up the core and content sources as needed. You can return to quick start from Settings at any time.';
-
-  @override
-  String get quickStartMoreAppearance => 'More appearance settings';
-
-  @override
-  String get quickStartNetworkHint => 'Proxy and download mirrors';
 
   @override
   String quickStartSources(int count) {
@@ -1554,6 +1738,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginManagement => 'Plugin management';
 
   @override
+  String get cloudPluginOverview => 'Plugin overview';
+
+  @override
   String get installOrUpdatePlugin => 'Install or update plugin';
 
   @override
@@ -2212,7 +2399,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noDownloadedPatchesDescription =>
-      'Download a patch from this game\'s patch download page first.';
+      'Drop patch archives here or import files.';
 
   @override
   String get gameDirectoryUnavailable => 'The game directory is unavailable.';
@@ -4251,7 +4438,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String
   get theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn =>
-      'The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved. This does not establish Steam account ownership.';
+      'The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved.';
 
   @override
   String get backUpAndAppend => 'Back up and append';
@@ -5660,7 +5847,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudConfigurationRestartDescription =>
-      'Steam loads this configuration at startup. Enabling it does not confirm that the plugin is loaded or sync has completed.';
+      'Steam loads this configuration at startup.';
 
   @override
   String get cloudMetadataSync => 'Achievement and playtime sync';
@@ -6149,6 +6336,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudActivate => 'Use for synchronization';
+
+  @override
+  String cloudActivateConfirm(String name) {
+    return 'Use “$name” for synchronization? This takes effect the next time Steam starts.';
+  }
 
   @override
   String get cloudActiveTarget => 'Sync target';
@@ -8156,4 +8348,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lanRejected => 'Rejected';
+
+  @override
+  String get kernelProgressMigratingFiles => 'Migrating kernel files';
+
+  @override
+  String get kernelProgressBackingUpInactiveData =>
+      'Backing up inactive installation data';
+
+  @override
+  String kernelProgressFetchingRepository(String repository) {
+    return 'Fetching kernel repository $repository';
+  }
+
+  @override
+  String kernelProgressDownloading(String version) {
+    return 'Downloading $version';
+  }
+
+  @override
+  String kernelProgressInstalling(String packageName) {
+    return 'Installing $packageName';
+  }
+
+  @override
+  String kernelProgressBackingUpItem(String name) {
+    return 'Backing up $name';
+  }
+
+  @override
+  String kernelProgressRemovingItem(String name) {
+    return 'Removing $name';
+  }
+
+  @override
+  String kernelProgressFetchingFile(String path) {
+    return 'Fetching $path';
+  }
+
+  @override
+  String get kernelProgressDownloadingSignatures =>
+      'Downloading Steam signatures';
+
+  @override
+  String get kernelProgressBuildingSignatures =>
+      'Building missing Steam signatures';
+
+  @override
+  String kernelProgressRemovingConflict(String name) {
+    return 'Removing conflicting $name';
+  }
+
+  @override
+  String manifestMonitorTaskTitle(int depotId) {
+    return 'Manifest $depotId';
+  }
+
+  @override
+  String get manifestProgressResolvingCode => 'Resolving manifest request code';
+
+  @override
+  String manifestProgressDownloading(String host) {
+    return 'Downloading manifest from $host';
+  }
 }

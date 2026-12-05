@@ -1692,7 +1692,7 @@ class _OptionalFileRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => ui.ListItem.toggle(
+  Widget build(BuildContext context) => ui.ListItem<bool>.toggle(
     title: Text(entry.relativePath),
     subtitle: Text(formatTransferBytes(entry.size)),
     leading: const ui.GlyphIcon(ui.AppGlyphs.importFile, size: 20),

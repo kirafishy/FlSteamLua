@@ -36,7 +36,7 @@ class ToolsService {
     required this.paths,
     required this.settings,
     http.Client? client,
-  }) : _client = client ?? http.Client(),
+  }) : _client = client ?? NetworkHttpClient(settings: settings),
        _ownsClient = client == null;
   final AppPaths paths;
   final SettingsStore settings;

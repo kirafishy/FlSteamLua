@@ -268,7 +268,7 @@ void main() {
           onOpenGame: (context, parent) {
             openedApps.add(parent.appId);
             Navigator.of(context).push(
-              ui.buildAppPageRoute(
+              ui.buildAppPageRoute<void>(
                 builder: (_) => GameDetailPage(
                   services: services,
                   game: parent,

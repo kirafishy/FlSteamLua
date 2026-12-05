@@ -88,8 +88,8 @@ void main() {
 
   // Only the signed URL lookup is stubbed: download(), KSL5, inner field
   // decoding and the QuickJS-to-Dart cryptographic bridge all run normally.
-  Future<Map> downloadInnerVector(
-    Map vector, {
+  Future<Map<Object?, Object?>> downloadInnerVector(
+    Map<Object?, Object?> vector, {
     List<String>? logs,
     Map<String, dynamic>? fixtureSet,
   }) async {
@@ -122,16 +122,19 @@ void main() {
         requests++;
         expect(request['method'], 'GET');
         expect(request['url'], fixtures['downloadUrl']);
-        expect((request['options'] as Map)['responseType'], 'base64');
+        expect(
+          (request['options'] as Map<Object?, Object?>)['responseType'],
+          'base64',
+        );
         return {'ok': true, 'status': 200, 'base64': vector['envelopeBase64']};
       },
     );
     expect(requests, 1);
-    return result as Map;
+    return result as Map<Object?, Object?>;
   }
 
   Future<void> expectInnerFailure(
-    Map vector, {
+    Map<Object?, Object?> vector, {
     Map<String, dynamic>? fixtureSet,
   }) async {
     final fixtures = fixtureSet ?? innerVectors;
@@ -141,18 +144,42 @@ void main() {
       logs: logs,
       fixtureSet: fixtures,
     );
-    expect(result['errorKind'], 'invalid_response', reason: vector['name']);
-    expect(result.containsKey('content'), isFalse, reason: vector['name']);
-    expect(result.containsKey('filename'), isFalse, reason: vector['name']);
+    expect(
+      result['errorKind'],
+      'invalid_response',
+      reason: vector['name'] as String,
+    );
+    expect(
+      result.containsKey('content'),
+      isFalse,
+      reason: vector['name'] as String,
+    );
+    expect(
+      result.containsKey('filename'),
+      isFalse,
+      reason: vector['name'] as String,
+    );
     final visible = [...logs, '${result['error']}'].join('\n');
-    expect(visible, isNot(contains('shiki~')), reason: vector['name']);
-    expect(visible, isNot(contains('shikii~')), reason: vector['name']);
-    expect(visible, isNot(contains('shikiii~')), reason: vector['name']);
+    expect(
+      visible,
+      isNot(contains('shiki~')),
+      reason: vector['name'] as String,
+    );
+    expect(
+      visible,
+      isNot(contains('shikii~')),
+      reason: vector['name'] as String,
+    );
+    expect(
+      visible,
+      isNot(contains('shikiii~')),
+      reason: vector['name'] as String,
+    );
     for (final secret in fixtures['syntheticSecrets'] as List) {
       expect(
         visible,
         isNot(contains(secret as String)),
-        reason: vector['name'],
+        reason: vector['name'] as String,
       );
     }
   }
@@ -185,14 +212,14 @@ void main() {
                   return {'ok': true, 'status': 200, 'data': _publicConfig};
                 },
               )
-              as Map;
+              as Map<Object?, Object?>;
 
       expect(requests, hasLength(1));
       expect(result.containsKey('error'), isFalse);
       expect(result['authorized'], isFalse);
       expect(result['link'], _publicLink);
       expect(result['publishedAt'], _publicConfig['published_at']);
-      final session = result['session'] as Map;
+      final session = result['session'] as Map<Object?, Object?>;
       expect(session['machineId'], matches(r'^[0-9a-f]{32}$'));
       expect(session['publishedAt'], _publicConfig['published_at']);
       expect(session.containsKey('ticket'), isFalse);
@@ -210,7 +237,7 @@ void main() {
                 'data': {..._publicConfig, 'success': false},
               },
             )
-            as Map;
+            as Map<Object?, Object?>;
     expect(result['errorKind'], 'invalid_response');
     expect(result['error'], contains('signature'));
     expect(result.containsKey('session'), isFalse);
@@ -220,7 +247,8 @@ void main() {
     'download without authorization returns an error without HTTP',
     () async {
       final result =
-          await invoke(function: 'download', params: {'appid': 993090}) as Map;
+          await invoke(function: 'download', params: {'appid': 993090})
+              as Map<Object?, Object?>;
       expect(result['errorKind'], 'missing_key');
       expect(result.containsKey('content'), isFalse);
     },
@@ -315,7 +343,7 @@ void main() {
   test(
     'download opens both encryption layers and preserves surrounding Lua bytes',
     () async {
-      final vector = innerVectors['mixed'] as Map;
+      final vector = innerVectors['mixed'] as Map<Object?, Object?>;
       final result = await downloadInnerVector(vector);
       expect(result['filename'], '${innerVectors['appId']}.lua');
       expect(result['capability'], 'lua');
@@ -328,7 +356,7 @@ void main() {
   );
 
   test('download preserves ordinary Lua with no wrapped parameters', () async {
-    final vector = innerVectors['plain'] as Map;
+    final vector = innerVectors['plain'] as Map<Object?, Object?>;
     final result = await downloadInnerVector(vector);
     expect(result.containsKey('error'), isFalse);
     expect(result['content'], vector['expectedLua']);
@@ -338,7 +366,7 @@ void main() {
     'download rejects inner nonce ciphertext and tag tampering atomically',
     () async {
       for (final vector in innerVectors['tampered'] as List) {
-        await expectInnerFailure(vector as Map);
+        await expectInnerFailure(vector as Map<Object?, Object?>);
       }
     },
   );
@@ -347,7 +375,7 @@ void main() {
     'download rejects malformed inner envelopes without exposing data',
     () async {
       for (final vector in innerVectors['malformed'] as List) {
-        await expectInnerFailure(vector as Map);
+        await expectInnerFailure(vector as Map<Object?, Object?>);
       }
     },
   );
@@ -356,16 +384,18 @@ void main() {
     'download rejects authenticated but invalid key and token plaintext',
     () async {
       for (final vector in innerVectors['invalidPlaintext'] as List) {
-        await expectInnerFailure(vector as Map);
+        await expectInnerFailure(vector as Map<Object?, Object?>);
       }
     },
   );
 
   test('download binds field purpose but not numeric AppID', () async {
-    final reused = innerVectors['differentId'] as Map;
+    final reused = innerVectors['differentId'] as Map<Object?, Object?>;
     final result = await downloadInnerVector(reused);
     expect(result['content'], reused['expectedLua']);
-    await expectInnerFailure(innerVectors['wrongPurpose'] as Map);
+    await expectInnerFailure(
+      innerVectors['wrongPurpose'] as Map<Object?, Object?>,
+    );
   });
 
   group('shikii Lua parameters', () {
@@ -382,7 +412,7 @@ void main() {
     });
 
     test('download decrypts new and old fields in the same Lua', () async {
-      final vector = fixtures['mixed'] as Map;
+      final vector = fixtures['mixed'] as Map<Object?, Object?>;
       final result = await downloadInnerVector(vector, fixtureSet: fixtures);
 
       expect(result['filename'], '${fixtures['appId']}.lua');
@@ -395,7 +425,10 @@ void main() {
 
     test('download binds new fields to their numeric ID and purpose', () async {
       for (final vector in fixtures['invalidBindings'] as List) {
-        await expectInnerFailure(vector as Map, fixtureSet: fixtures);
+        await expectInnerFailure(
+          vector as Map<Object?, Object?>,
+          fixtureSet: fixtures,
+        );
       }
     });
 
@@ -403,7 +436,10 @@ void main() {
       'download rejects damaged and unknown parameters atomically',
       () async {
         for (final vector in fixtures['invalid'] as List) {
-          await expectInnerFailure(vector as Map, fixtureSet: fixtures);
+          await expectInnerFailure(
+            vector as Map<Object?, Object?>,
+            fixtureSet: fixtures,
+          );
         }
       },
     );
@@ -411,7 +447,7 @@ void main() {
     test(
       'unknown prefixes outside target parameters remain unchanged',
       () async {
-        final vector = fixtures['nonParameters'] as Map;
+        final vector = fixtures['nonParameters'] as Map<Object?, Object?>;
         final result = await downloadInnerVector(vector, fixtureSet: fixtures);
 
         expect(result.containsKey('error'), isFalse);

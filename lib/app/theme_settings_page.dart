@@ -505,7 +505,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ui.generateGroup([
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 key: const ValueKey('sidebar-blur'),
                 title: Text(context.l10n.backgroundBlur),
                 value: settings.sidebarBlur,

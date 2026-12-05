@@ -1,0 +1,14 @@
+{
+  "captures": [
+    "01-online-fix-disabled-1280.png",
+    "02-online-fix-language-menu-1280.png",
+    "03-online-fix-schinese-1280.png",
+    "04-online-fix-custom-large-text-760.png",
+    "05-v38-language-menu-1280.png",
+    "06-v38-custom-large-text-760.png",
+    "07-online-fix-translated-1280.png",
+    "08-v38-translated-1280.png",
+    "09-v38-boolean-options-1280.png"
+  ],
+  "timeout_seconds": 65
+}

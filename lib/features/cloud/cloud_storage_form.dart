@@ -81,11 +81,9 @@ class CloudStorageFormState extends State<CloudStorageForm> {
   late Map<String, dynamic> _tokens = {...widget.initialValues};
   late int _uploadBufferMiB =
       widget.initialValues['upload_inflight_mb'] as int? ?? 24;
-  CloudConnectionResult? _tested;
 
   void _edited() {
     _dirty = true;
-    _tested = null;
   }
 
   Future<bool> _canClose(BuildContext context) async {
@@ -142,31 +140,6 @@ class CloudStorageFormState extends State<CloudStorageForm> {
     final authorization = _authorization;
     if (authorization != null && !authorization.isCompleted) {
       authorization.complete();
-    }
-  }
-
-  Future<void> _test(bool write) async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      final draft = _values();
-      final result = await widget.service.testStorage(
-        _provider,
-        draft,
-        write: write,
-      );
-      if (mounted) {
-        setState(() {
-          _tested = result;
-          if (['gdrive', 'onedrive'].contains(_provider)) _tokens = draft;
-        });
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
-    } finally {
-      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -411,7 +384,6 @@ class CloudStorageFormState extends State<CloudStorageForm> {
         name: _name.text,
         kind: _provider,
         values: values,
-        tested: _tested,
       );
       _dirty = false;
       if (mounted) Navigator.of(context).pop(true);
@@ -634,28 +606,6 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                   leading: const ui.GlyphIcon(ui.AppGlyphs.cloudSync),
                   title: Text(context.l10n.cloud760Mode),
                   subtitle: Text(context.l10n.cloud760StorageDescription),
-                ),
-              ],
-            ),
-          if (!widget.service.usesNativeProvider(_provider))
-            ui.generateSection(
-              title: context.l10n.testConnection,
-              items: [
-                ui.DecorationListItem(
-                  title: Text(context.l10n.cloudTestRead),
-                  subtitle: Text(
-                    _tested == null
-                        ? context.l10n.cloudNotTested
-                        : _tested!.writeVerified
-                        ? context.l10n.cloudWriteVerified
-                        : context.l10n.cloudReadVerified,
-                  ),
-                  onPressed: _saving ? null : () => _test(false),
-                ),
-                ui.DecorationListItem(
-                  title: Text(context.l10n.cloudTestWrite),
-                  subtitle: Text(context.l10n.cloudTestWriteHint),
-                  onPressed: _saving ? null : () => _test(true),
                 ),
               ],
             ),

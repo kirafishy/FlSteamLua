@@ -2,6 +2,53 @@
 
 Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
 
+Quick start and core initialization reuse `views/tools.dart` grouped rows and
+`views/resources.dart` batch/per-item actions. The upstream has no Steam setup
+wizard, so four business steps compose `CommonScaffold`,
+`DecorationListItem`, `CommonScrollBar` and `TonalButton`. Language comes first;
+previous/next actions remain in the app bar, with the existing brand and
+four distinct setup illustrations. `QuickStartIllustration` composes the local
+`MiniScreen`/`MiniSplitScreen`, `ShapeBadge`, `AppShape` and shared glyphs as an
+appearance canvas, cloud-to-library download, component tiles and source cards.
+Its 900 ms staggered entrance follows upstream `ui/null_status.dart` and reuses
+`FadeScaleEnterTransition`/`FadeSlideEnterTransition` from `ui/fade_box.dart`.
+After entry, the requested gentle drift continues inside the fixed art canvas;
+reduced motion renders the final pose directly. The labeled progress lines stay at the bottom;
+completed steps use the transparent `Material`/`InkWell` interaction from
+`widgets/record_table.dart` to return directly to that step.
+Step changes use `PageTransitionSwitcher` with `SharedXContentTransition`, a
+page-local adapter of the shared horizontal slide and fade. It omits the opaque
+route backdrop so returning to a previous step does not blank the page. Forward
+and reverse transitions retain overlapping content and reduced-motion support. Content rows use natural
+height. `KernelSetupPanel` is shared by the guide and the initialization side
+sheet, with `SelectionCheck` and `CommonCircleLoading` driven by installation
+state. The sheet uses `showModalSideSheet` and `SideSheetScaffold` from
+`ui/side_sheet.dart`, following upstream `ui/sheet.dart`. Kernel and cloud
+caption statuses open it in every state and keep their hover status details;
+management links close the sheet and use the owning
+page navigator. Existing kernel entries continue to open `KernelSettingsPage`.
+
+The retained shell pages keep an opaque `SurfaceLevel.page` background outside
+their animated content, with a per-page clip. Horizontal entry offsets cannot
+expose the sidebar backdrop or paint into an adjacent retained page.
+
+CloudRedirect settings follow `KernelSettingsPage`'s overview, management,
+installation/runtime and maintenance grouping, with separate synchronization
+and family setting groups. Explanations reuse `CommonTooltip` info targets from
+`SteamStoreIntegrationPage`; tap and hover reveal the details without expanding
+rows. The redirection row and synchronization group are present during loading,
+using the shared switch dimensions and `SkeletonPill` for the pending control.
+Long explanations wrap within a 360-pixel tooltip. Both kernel and plugin pages
+also reuse `CommonScaffold.actionGroups` from the cloud-save browser for common
+toolbar shortcuts, retaining their original body actions and callbacks.
+
+Cloud storage management follows `views/profiles/profiles.dart`: clicking a row
+selects the synchronization target, while `ContextMenuRegion` and the shared
+popup menu expose editing and connection tests. Existing grouped
+`DecorationListItem` rows retain their selected surface. Target switching uses
+`AppDialogs.confirm`, adapted from upstream `common/dialog.dart`. Storage forms
+only edit configuration; explicit read/write tests act on saved profiles.
+
 ## Migrated
 
 - `activate_box.dart`
@@ -56,6 +103,17 @@ Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
   Markdown in bundled changelogs, application updates and kernel confirmations.
   It shares existing typography, surfaces and dialog frames. The fixed FlClash
   reference has no generic Markdown renderer, so this is a small data adapter.
+
+## Game library table
+
+The library's table view composes the existing `RecordTableFrame`,
+`RecordTableRow`, `RecordCellText` and `TableColumn`, adapted from FlClash
+`lib/widgets/record_table.dart` and `lib/ui/table_layout.dart`. It follows the
+application logs page's fixed header and `ListView.builder` pattern so only
+visible game rows are built. Selection uses `CommonCheckBox`; game actions and
+context menus retain the library's existing handlers. At the shared table's
+compact breakpoint, the existing game list rows also show the table's Lua
+status/path or Steam playtime.
 
 ## Not Ported
 
@@ -269,6 +327,26 @@ groups their existing INI fields. Its header can write the current Steam account
 while installation confirmation uses `CommonCheckBox` to opt into the same action.
 These operations use the managed patch transaction and snapshots; FlClash does
 not provide a V38 file model or patch transaction adapter.
+
+Installed online patches expose the same configuration side sheet when their
+managed file list contains `OnlineFix.ini`, including nested paths. The OnlineFix
+adapter groups the INI's existing fields and uses the same configuration snapshots
+and transactions as V38. Both sheets compose `FormRowTextField` and
+`CommonPopupBox` / `CommonPopupMenu` for editable language codes with common
+presets. OnlineFix has a separate language override switch. Turning it off comments
+`Main.Language` while preserving the selected language; turning it on activates
+that value again. Unchanged fields and comments are
+preserved, and closing the sheet does not save drafts.
+OnlineFix and V38 fields containing `true` or `false` use `FormRow` /
+`CommonSwitch`. V38 also recognizes the `0`/`1` flags for DLC unlocking, Steam
+Input, cloud saves, and cloud directory creation from the Goldberg adapter.
+Other numeric values and text remain editable fields. Switching updates only the
+draft until Save and preserves the original boolean encoding through the same
+INI-preserving transaction.
+Both headers have a language button before Save that toggles localized labels
+for known fields and sections using the app locale. It reuses
+`SideSheetHeaderButton`'s selected state; unmapped names remain verbatim, and only
+display labels change.
 
 `GamePatchesPage` combines acquisition and local management in one resource
 browser. It follows FlClash `views/resources.dart` and

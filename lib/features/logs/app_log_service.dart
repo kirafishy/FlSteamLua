@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -83,6 +84,8 @@ class AppLogService extends ChangeNotifier {
   bool captureEnabled;
   final List<LogEntry> _entries = [];
   final List<LogEntry> _pendingEntries = [];
+  final List<({int revision, LogEntry entry})> _entryChanges = [];
+  final List<LogEntry> _queuedAppends = [];
   final Map<String, _SeenTask> _seenTasks = {};
   Future<void> _writes = Future.value();
   Future<void>? _initialization;
@@ -94,6 +97,9 @@ class AppLogService extends ChangeNotifier {
   int _sequence = 0;
   int _writeGeneration = 0;
   int _snapshotRevision = 0;
+  int _entriesRevision = 0;
+  bool _notificationScheduled = false;
+  bool _appendScheduled = false;
   bool _ready = false;
   bool _closed = false;
   bool _disposed = false;
@@ -102,6 +108,21 @@ class AppLogService extends ChangeNotifier {
   List<LogEntry> get entries => List.unmodifiable(_entries);
   Object? get persistenceError => _persistenceError;
   int get snapshotRevision => _snapshotRevision;
+  int get entriesRevision => _entriesRevision;
+
+  /// Returns incremental records after [revision], or null when the bounded
+  /// journal no longer contains a complete delta from that revision.
+  List<LogEntry>? entriesSince(int revision) {
+    if (revision < 0 || revision > _entriesRevision) return null;
+    if (revision == _entriesRevision) return const [];
+    if (_entryChanges.isEmpty || _entryChanges.first.revision > revision + 1) {
+      return null;
+    }
+    return [
+      for (final change in _entryChanges)
+        if (change.revision > revision) change.entry,
+    ];
+  }
 
   void setCaptureEnabled(bool enabled) {
     if (captureEnabled == enabled) return;
@@ -109,6 +130,7 @@ class AppLogService extends ChangeNotifier {
     if (!enabled) {
       _writeGeneration++;
       _pendingEntries.clear();
+      _queuedAppends.clear();
     }
     notifyListeners();
   }
@@ -147,17 +169,46 @@ class AppLogService extends ChangeNotifier {
     );
     _entries.add(entry);
     _trim();
+    _entriesRevision++;
+    _entryChanges.add((revision: _entriesRevision, entry: entry));
+    if (_entryChanges.length > maxEntries) _entryChanges.removeAt(0);
     _pendingEntries.add(entry);
     if (_pendingEntries.length > maxEntries) _pendingEntries.removeAt(0);
     if (_ready) {
-      final generation = _writeGeneration;
-      unawaited(
-        _enqueue(() async {
-          if (generation == _writeGeneration) await _append(entry);
-        }),
-      );
+      _queuedAppends.add(entry);
+      _scheduleAppendBatch();
     }
-    notifyListeners();
+    _scheduleNotification();
+  }
+
+  void _scheduleNotification() {
+    if (_notificationScheduled) return;
+    _notificationScheduled = true;
+    scheduleMicrotask(() {
+      _notificationScheduled = false;
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  void _scheduleAppendBatch() {
+    if (_appendScheduled) return;
+    _appendScheduled = true;
+    scheduleMicrotask(() {
+      _appendScheduled = false;
+      _queueAppendBatch();
+    });
+  }
+
+  void _queueAppendBatch() {
+    if (!_ready || _disposed || _closed || _queuedAppends.isEmpty) return;
+    final generation = _writeGeneration;
+    final batch = List<LogEntry>.of(_queuedAppends);
+    _queuedAppends.clear();
+    unawaited(
+      _enqueue(() async {
+        if (generation == _writeGeneration) await _appendBatch(batch);
+      }),
+    );
   }
 
   Future<void> initialize() {
@@ -225,10 +276,11 @@ class AppLogService extends ChangeNotifier {
       ..addAll(buffered);
     _trim();
     _snapshotRevision++;
+    _entriesRevision++;
+    _entryChanges.clear();
+    _queuedAppends.clear();
     _ready = true;
-    for (final entry in buffered) {
-      await _append(entry);
-    }
+    await _appendBatch(buffered);
     _persistenceError = null;
     if (!_disposed) notifyListeners();
   }
@@ -263,22 +315,55 @@ class AppLogService extends ChangeNotifier {
     }
   }
 
-  Future<void> _append(LogEntry entry) async {
+  Future<void> _appendBatch(List<LogEntry> entries) async {
     final file = _file!;
-    var bytes = utf8.encode(
-      '${_needsLineBreak ? '\n' : ''}${jsonEncode({'version': 1, 'time': entry.time, 'level': entry.level.name, 'module': entry.module, 'message': entry.message})}\n',
-    );
-    if (_fileBytes > 0 && _fileBytes + bytes.length > maxFileBytes) {
+    final batch = BytesBuilder(copy: false);
+    final batchEntries = <LogEntry>[];
+    var batchBytes = 0;
+
+    Future<void> flushBatch() async {
+      if (batchBytes == 0) return;
+      final bytes = batch.takeBytes();
+      await file.writeAsBytes(bytes, mode: FileMode.append, flush: true);
+      _fileBytes += bytes.length;
+      _needsLineBreak = false;
+      final persisted = batchEntries.map((entry) => entry.id).toSet();
+      _pendingEntries.removeWhere((entry) => persisted.contains(entry.id));
+      batchEntries.clear();
+      batchBytes = 0;
+    }
+
+    Future<void> rotate() async {
+      if (_fileBytes == 0) return;
       final previous = File('${file.parent.path}/application.previous.jsonl');
       if (await previous.exists()) await previous.delete();
       await file.rename(previous.path);
       _fileBytes = 0;
-      if (_needsLineBreak) bytes = bytes.sublist(1);
+      _needsLineBreak = false;
     }
-    await file.writeAsBytes(bytes, mode: FileMode.append, flush: true);
-    _fileBytes += bytes.length;
-    _needsLineBreak = false;
-    _pendingEntries.removeWhere((pending) => pending.id == entry.id);
+
+    for (final entry in entries) {
+      final line = jsonEncode({
+        'version': 1,
+        'time': entry.time,
+        'level': entry.level.name,
+        'module': entry.module,
+        'message': entry.message,
+      });
+      final separator = batchBytes == 0 && _needsLineBreak;
+      var bytes = utf8.encode('${separator ? '\n' : ''}$line\n');
+      if (_fileBytes + batchBytes > 0 &&
+          _fileBytes + batchBytes + bytes.length > maxFileBytes) {
+        await flushBatch();
+        await rotate();
+        bytes = utf8.encode('$line\n');
+      }
+      batch.add(bytes);
+      batchBytes += bytes.length;
+      batchEntries.add(entry);
+      if (_fileBytes + batchBytes >= maxFileBytes) await flushBatch();
+    }
+    await flushBatch();
   }
 
   Future<void> _enqueue(Future<void> Function() action) {
@@ -350,6 +435,7 @@ class AppLogService extends ChangeNotifier {
     if (_initialization == null && _pendingEntries.isNotEmpty) {
       await initialize();
     }
+    _queueAppendBatch();
     await _writes;
   }
 

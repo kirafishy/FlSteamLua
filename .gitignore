@@ -6,6 +6,7 @@
 .DS_Store
 
 # Local development and research records
+/.temp/
 /d-docs/
 .atom/
 .build/

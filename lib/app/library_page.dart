@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
@@ -77,7 +78,7 @@ Future<void> importLibraryFiles(
               .firstOrNull ??
           GameEntry(appId: ticket.appId, name: 'AppID ${ticket.appId}');
       await Navigator.of(context).push(
-        ui.buildAppPageRoute(
+        ui.buildAppPageRoute<void>(
           builder: (_) => TicketPage(
             settings: services.settings,
             paths: services.paths,
@@ -416,7 +417,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _openDetails(GameEntry game) => Navigator.of(context).push(
-    ui.buildAppPageRoute(
+    ui.buildAppPageRoute<void>(
       builder: (_) => widget.detailBuilder(game),
       reduceMotion: MediaQuery.disableAnimationsOf(context),
     ),
@@ -740,7 +741,7 @@ class _LibraryPageState extends State<LibraryPage> {
     final localeText = context.l10n;
     if (action == 'edit') {
       await Navigator.of(context).push(
-        ui.buildAppPageRoute(
+        ui.buildAppPageRoute<void>(
           builder: (_) => LuaEditorPage(
             library: _library,
             game: game,
@@ -987,7 +988,7 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  Widget _selectBox(GameEntry game) => Checkbox(
+  Widget _selectBox(GameEntry game) => ui.CommonCheckBox(
     value: _selected.contains(game.appId),
     onChanged: (_) => _toggleSelection(game),
   );
@@ -1004,22 +1005,21 @@ class _LibraryPageState extends State<LibraryPage> {
             detailBuilder: widget.detailBuilder,
             onFavorite: _selectionMode ? null : () => _action('favorite', game),
             onTap: _selectionMode ? () => _toggleSelection(game) : null,
-            footer: Row(
+            footer: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    _scope == 0
-                        ? 'AppID ${game.appId}'
-                        : formatGamePlaytime(
-                            context.l10n,
-                            game.playtimeMinutes,
-                          ),
-                    style: ui.AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: context.colorScheme.onSurfaceVariant),
-                  ),
+                Text(
+                  _scope == 0
+                      ? 'AppID ${game.appId}'
+                      : formatGamePlaytime(context.l10n, game.playtimeMinutes),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: ui.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: context.colorScheme.onSurfaceVariant),
                 ),
-                _actions(game),
+                Align(alignment: Alignment.centerRight, child: _actions(game)),
               ],
             ),
           ),
@@ -1038,120 +1038,166 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  Widget _listTile(GameEntry game) => ui.ContextMenuRegion(
-    menuItems: _selectionMode ? const [] : _menuItems(game),
-    maxVisibleItems: 9,
-    child: ui.CommonCard(
-      child: ListTile(
-        leading: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_selectionMode) _selectBox(game),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: SizedBox(
-                width: 100,
-                height: 54,
-                child: GameCoverImage(
-                  game: game,
-                  settings: widget.services.settings,
+  Widget _listTile(GameEntry game, {String? tableDetail}) =>
+      ui.ContextMenuRegion(
+        menuItems: _selectionMode ? const [] : _menuItems(game),
+        maxVisibleItems: 9,
+        child: ui.CommonCard(
+          child: ListTile(
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_selectionMode) _selectBox(game),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 100,
+                    height: 54,
+                    child: GameCoverImage(
+                      game: game,
+                      settings: widget.services.settings,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-        title: Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          [
-            'AppID ${game.appId}',
-            if (game.isInstalled) context.l10n.installed,
-            if (game.versionPinned) context.l10n.versionPinned,
-            if (game.isRunning) context.l10n.running,
-          ].join(' · '),
-        ),
-        trailing: _actions(game),
-        onTap: () =>
-            _selectionMode ? _toggleSelection(game) : _openDetails(game),
-      ),
-    ),
-  );
-
-  Widget _table(List<GameEntry> games, {required double topPadding}) =>
-      SingleChildScrollView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: topPadding,
-          bottom: 24,
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            showCheckboxColumn: _selectionMode,
-            columns: [
-              DataColumn(label: Text(context.l10n.game)),
-              const DataColumn(label: Text('AppID'), numeric: true),
-              DataColumn(label: Text(context.l10n.status)),
-              DataColumn(
-                label: Text(
-                  _scope == 0 ? context.l10n.luaFile : context.l10n.playtime,
-                ),
-              ),
-              if (!_selectionMode) DataColumn(label: Text(context.l10n.manage)),
-            ],
-            rows: [
-              for (final game in games)
-                DataRow(
-                  selected: _selected.contains(game.appId),
-                  onSelectChanged: _selectionMode
-                      ? (_) => _toggleSelection(game)
-                      : null,
-                  cells: [
-                    DataCell(
-                      SizedBox(
-                        width: 190,
-                        child: Text(
-                          game.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      onTap: () => _selectionMode
-                          ? _toggleSelection(game)
-                          : _openDetails(game),
-                    ),
-                    DataCell(Text('${game.appId}')),
-                    DataCell(
-                      Text(
-                        game.hasLua
-                            ? (game.luaEnabled
-                                  ? context.l10n.luaEnabled
-                                  : context.l10n.luaDisabled2)
-                            : context.l10n.installed,
-                      ),
-                    ),
-                    DataCell(
-                      SizedBox(
-                        width: 210,
-                        child: Text(
-                          _scope == 0
-                              ? game.luaPath!
-                              : formatGamePlaytime(
-                                  context.l10n,
-                                  game.playtimeMinutes,
-                                ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    if (!_selectionMode) DataCell(_actions(game)),
-                  ],
-                ),
-            ],
+            title: Text(
+              game.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              [
+                [
+                  'AppID ${game.appId}',
+                  if (game.isInstalled) context.l10n.installed,
+                  if (tableDetail != null && game.hasLua)
+                    game.luaEnabled
+                        ? context.l10n.luaEnabled
+                        : context.l10n.luaDisabled2,
+                  if (game.versionPinned) context.l10n.versionPinned,
+                  if (game.isRunning) context.l10n.running,
+                ].join(' · '),
+                ?tableDetail,
+              ].join('\n'),
+              maxLines: tableDetail == null ? null : 3,
+              overflow: tableDetail == null ? null : TextOverflow.ellipsis,
+            ),
+            trailing: _actions(game),
+            onTap: () =>
+                _selectionMode ? _toggleSelection(game) : _openDetails(game),
           ),
         ),
       );
+
+  String _tableDetail(GameEntry game) => _scope == 0
+      ? game.luaPath!
+      : formatGamePlaytime(context.l10n, game.playtimeMinutes);
+
+  List<ui.RecordColumn<GameEntry>> _tableColumns() => [
+    if (_selectionMode)
+      ui.RecordColumn(
+        ui.TableColumn(
+          'selection',
+          context.l10n.select,
+          width: 48,
+          resizable: false,
+        ),
+        cell: (_, game) => _selectBox(game),
+      ),
+    ui.RecordColumn(
+      ui.TableColumn('game', context.l10n.game, flex: 2),
+      cell: (_, game) => ui.RecordCellText(game.name),
+    ),
+    ui.RecordColumn(
+      const ui.TableColumn('app-id', 'AppID', width: 96, end: true),
+      cell: (_, game) => ui.RecordCellText('${game.appId}'),
+    ),
+    ui.RecordColumn(
+      ui.TableColumn('status', context.l10n.status, width: 144),
+      cell: (_, game) => ui.RecordCellText(
+        game.hasLua
+            ? (game.luaEnabled
+                  ? context.l10n.luaEnabled
+                  : context.l10n.luaDisabled2)
+            : context.l10n.installed,
+      ),
+    ),
+    ui.RecordColumn(
+      ui.TableColumn(
+        'detail',
+        _scope == 0 ? context.l10n.luaFile : context.l10n.playtime,
+        flex: 2,
+      ),
+      cell: (_, game) => ui.RecordCellText(_tableDetail(game)),
+    ),
+    if (!_selectionMode)
+      ui.RecordColumn(
+        ui.TableColumn(
+          'actions',
+          context.l10n.manage,
+          width: 176,
+          end: true,
+          resizable: false,
+        ),
+        cell: (_, game) => ui.TonalButtonTheme(
+          size: ui.TonalButtonSize.section,
+          child: _actions(game),
+        ),
+      ),
+  ];
+
+  Widget _table(List<GameEntry> games, {required double topPadding}) => Padding(
+    padding: EdgeInsets.only(top: topPadding),
+    child: ui.RecordTableFrame<GameEntry>(
+      tableId: 'library-$_scope-$_selectionMode',
+      items: games,
+      contentEndInset: ui.CommonScrollBar.gutterOf(context),
+      columnsOf: (_) => _tableColumns(),
+      builder: (context, table, items) => ui.CommonScrollBar(
+        controller: null,
+        child: table == null
+            ? ListView.separated(
+                key: PageStorageKey('library-$_scope-table-compact'),
+                padding: ui.CommonScrollBar.pageContentPadding(
+                  context,
+                  bottom: 24,
+                ),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (_, index) => _listTile(
+                  items[index],
+                  tableDetail: _tableDetail(items[index]),
+                ),
+              )
+            : ListView.builder(
+                key: PageStorageKey('library-$_scope-table'),
+                padding: const EdgeInsets.only(top: 4, bottom: 24),
+                itemCount: items.length,
+                itemExtent: table.rowHeight,
+                itemBuilder: (context, index) {
+                  final game = items[index];
+                  return ui.ContextMenuRegion(
+                    key: ValueKey('library-table-row-${game.appId}'),
+                    menuItems: _selectionMode ? const [] : _menuItems(game),
+                    maxVisibleItems: 9,
+                    child: Semantics(
+                      selected: _selected.contains(game.appId),
+                      child: ui.RecordTableRow(
+                        table: table,
+                        cells: table.cellsOf(context, game),
+                        striped: index.isEven,
+                        onTap: () => _selectionMode
+                            ? _toggleSelection(game)
+                            : _openDetails(game),
+                      ),
+                    ),
+                  );
+                },
+              ),
+      ),
+    ),
+  );
 
   List<Widget> _batchActions(List<GameEntry> games) {
     final selected = games
@@ -1493,22 +1539,44 @@ class _LibraryPageState extends State<LibraryPage> {
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (_, index) => _listTile(games[index]),
         ),
-        _ => GridView.builder(
-          key: PageStorageKey('library-$_scope-grid'),
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: topPadding,
-            bottom: 24,
-          ),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 560,
-            mainAxisExtent: 148,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-          ),
-          itemCount: games.length,
-          itemBuilder: (_, index) => _card(games[index]),
+        _ => ui.WidthBuilder(
+          builder: (context, width, _) {
+            final padding = ui.CommonScrollBar.pageContentPadding(
+              context,
+              horizontal: 16,
+              top: topPadding,
+              bottom: 24,
+            );
+            final measure = ui.MeasureScope.of(context);
+            final captionHeight = measure.textHeight(ui.AppTextStyle.caption1);
+            final minCardWidth = 360 * math.max(1, captionHeight / 16);
+            final columns = math.max(
+              1,
+              ((width - padding.horizontal + 16) / (minCardWidth + 16)).floor(),
+            );
+            final height = math.max(
+              160.0,
+              20 +
+                  math.max(40, measure.cardHeaderHeight) +
+                  6 +
+                  24 +
+                  4 +
+                  captionHeight +
+                  kMinInteractiveDimension,
+            );
+            return GridView.builder(
+              key: PageStorageKey('library-$_scope-grid'),
+              padding: padding,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisExtent: height,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+              ),
+              itemCount: games.length,
+              itemBuilder: (_, index) => _card(games[index]),
+            );
+          },
         ),
       };
 
@@ -1652,6 +1720,9 @@ class _LibraryPageState extends State<LibraryPage> {
         ],
         body: DropTarget(
           key: _contentKey,
+          enable:
+              TickerMode.valuesOf(context).enabled &&
+              (ModalRoute.isCurrentOf(context) ?? true),
           onDragEntered: (_) => setState(() => _dragging = true),
           onDragExited: (_) => setState(() => _dragging = false),
           onDragDone: (details) {

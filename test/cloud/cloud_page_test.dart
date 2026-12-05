@@ -382,6 +382,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(CloudRedirectPluginPage), findsOneWidget);
         final parental = find.byKey(const ValueKey('cloud-parental-ignore'));
+        await tester.scrollUntilVisible(
+          parental,
+          180,
+          scrollable: find
+              .descendant(
+                of: find.byType(CloudRedirectPluginPage),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         for (
           var attempt = 0;
           tester.widget<ui.FormRowSwitch>(parental).onChanged == null &&

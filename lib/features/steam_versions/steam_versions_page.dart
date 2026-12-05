@@ -93,7 +93,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
   }
 
   Future<void> _waybackSettings() async {
-    await ui.showFormSheet(
+    await ui.showFormSheet<void>(
       context: context,
       builder: (_) => _WaybackSettingsForm(service: service),
     );
@@ -118,11 +118,15 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
     );
   }
 
-  Future<void> _details(SteamClientVersion version) => ui.showModalSideSheet(
-    context: context,
-    builder: (_) =>
-        _VersionDetail(service: service, tasks: widget.tasks, version: version),
-  );
+  Future<void> _details(SteamClientVersion version) =>
+      ui.showModalSideSheet<void>(
+        context: context,
+        builder: (_) => _VersionDetail(
+          service: service,
+          tasks: widget.tasks,
+          version: version,
+        ),
+      );
   Future<void> _backups() async {
     try {
       final records = await service.backups();

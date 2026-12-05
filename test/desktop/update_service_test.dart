@@ -113,7 +113,11 @@ void main() {
             return http.Response.bytes(
               utf8.encode(
                 jsonEncode([
-                  {'tag_name': 'v0.3.0-beta', 'prerelease': true, 'assets': []},
+                  {
+                    'tag_name': 'v0.3.0-beta',
+                    'prerelease': true,
+                    'assets': <Object?>[],
+                  },
                   {
                     'tag_name': 'v0.2.0',
                     'created_at': '2026-11-09T00:00:00Z',
@@ -212,7 +216,7 @@ void main() {
           jsonEncode({
             'tag_name': 'v0.1.0',
             'html_url': 'https://github.com/example/app/releases/tag/v0.1.0',
-            'assets': [],
+            'assets': <Object?>[],
           }),
           200,
         ),

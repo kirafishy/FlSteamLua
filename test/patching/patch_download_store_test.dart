@@ -119,7 +119,7 @@ void main() {
   test('continues to reject unknown schemas and damaged version-two records',
       () async {
     for (final inventory in [
-      {'version': 3, 'records': []},
+      {'version': 3, 'records': <Object?>[]},
       {'version': 2, 'records': [versionOneRecord()]},
       {'version': 1, 'records': [17]},
     ]) {

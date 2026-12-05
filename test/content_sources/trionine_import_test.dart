@@ -35,9 +35,8 @@ void main() {
     ).readAsString(encoding: utf8);
   });
 
-  Future<({Map output, List<String> requests})> downloadFixture(
-    List<String> capabilities,
-  ) async {
+  Future<({Map<Object?, Object?> output, List<String> requests})>
+  downloadFixture(List<String> capabilities) async {
     const appId = 1091500;
     const lua = 'addappid(1091500)\nsetManifestid(1091501,"123",0)\n';
     final requests = <String>[];
@@ -95,7 +94,7 @@ void main() {
               },
               log: (_) {},
             )
-            as Map;
+            as Map<Object?, Object?>;
     return (output: output, requests: requests);
   }
 
@@ -111,12 +110,12 @@ void main() {
       );
       final returned = downloaded.output['artifacts'] as List;
       expect(returned, hasLength(1));
-      expect((returned.single as Map)['capability'], 'lua');
+      expect((returned.single as Map<Object?, Object?>)['capability'], 'lua');
       final payload = ContentSourcePayload(
         artifacts: [
           for (final item in returned)
             ContentArtifact(
-              filename: (item as Map)['filename'] as String,
+              filename: (item as Map<Object?, Object?>)['filename'] as String,
               bytes: utf8.encode(item['content'] as String),
               capability: ContentCapability.lua,
               sourceId: 'script:trionine',

@@ -12,6 +12,7 @@ import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../library/kv1.dart';
+import 'online_fix_config.dart';
 import 'v38_config.dart';
 
 const managedPatchManifestFileName = '.flsteamlua-patches.json';
@@ -197,8 +198,8 @@ class PatchInstallPlan {
   }
 }
 
-class V38Configuration {
-  V38Configuration._(
+class PatchConfiguration {
+  PatchConfiguration._(
     this.target,
     this.installationId,
     Map<String, String> files,
@@ -788,7 +789,10 @@ class PatchingService extends ChangeNotifier {
             if (!isV38UserConfigurationPath(entry.key)) continue;
             final content = Uint8List.fromList(
               utf8.encode(
-                writeV38Identity(_decodeV38(entry.value), v38Identity),
+                writeV38Identity(
+                  _decodeConfiguration(entry.value),
+                  v38Identity,
+                ),
               ),
             );
             final file = deployed[entry.key]!;
@@ -1153,10 +1157,37 @@ class PatchingService extends ChangeNotifier {
     return _commit(plan.target, plan._operation, context: context);
   });
 
-  Future<V38Configuration> loadV38Configuration(
+  Future<PatchConfiguration> loadV38Configuration(
+    PatchTarget target,
+    String installationId,
+  ) => _loadConfiguration(
+    target,
+    installationId,
+    kind: 'v38',
+    matchesPath: isV38ConfigurationPath,
+  );
+
+  Future<PatchConfiguration> loadOnlineFixConfiguration(
     PatchTarget target,
     String installationId,
   ) async {
+    final configuration = await _loadConfiguration(
+      target,
+      installationId,
+      matchesPath: isOnlineFixConfigurationPath,
+    );
+    if (configuration.files.isEmpty) {
+      throw StateError('The OnlineFix patch has no installed configuration');
+    }
+    return configuration;
+  }
+
+  Future<PatchConfiguration> _loadConfiguration(
+    PatchTarget target,
+    String installationId, {
+    String? kind,
+    required bool Function(String) matchesPath,
+  }) async {
     await _validateTarget(target);
     await _requireRecovered(target.directory);
     final snapshot = await _readManifestSnapshot(
@@ -1165,10 +1196,13 @@ class PatchingService extends ChangeNotifier {
     );
     final manifest = snapshot.$1;
     final installation = manifest?.installations
-        .where((item) => item.id == installationId && item.kind == 'v38')
+        .where(
+          (item) =>
+              item.id == installationId && (kind == null || item.kind == kind),
+        )
         .firstOrNull;
     if (manifest == null || installation == null) {
-      throw StateError('The V38 patch is no longer installed');
+      throw StateError('The patch is no longer installed');
     }
     if (installation.gameVersion != target.gameVersion) {
       throw const PatchVersionChangedException();
@@ -1176,7 +1210,7 @@ class PatchingService extends ChangeNotifier {
     final files = <String, String>{};
     final before = <String, _FileState>{};
     for (final entry in installation.deployed.entries) {
-      if (!isV38ConfigurationPath(entry.value.path)) continue;
+      if (!matchesPath(entry.value.path)) continue;
       if (manifest.owner(entry.key)?.id != installationId) {
         throw StateError('Another patch currently owns this configuration');
       }
@@ -1189,10 +1223,10 @@ class PatchingService extends ChangeNotifier {
         state.digest!,
         _PatchReadFailure.planChanged,
       );
-      files[state.path] = _decodeV38(bytes);
+      files[state.path] = _decodeConfiguration(bytes);
       before[entry.key] = state;
     }
-    return V38Configuration._(
+    return PatchConfiguration._(
       target,
       installationId,
       files,
@@ -1204,7 +1238,20 @@ class PatchingService extends ChangeNotifier {
 
   /// Returns whether transaction cleanup needs recovery before another write.
   Future<bool> saveV38Configuration(
-    V38Configuration snapshot,
+    PatchConfiguration snapshot,
+    Map<String, String> files, {
+    TaskContext? context,
+  }) => _saveConfiguration(snapshot, files, context: context);
+
+  /// Returns whether transaction cleanup needs recovery before another write.
+  Future<bool> saveOnlineFixConfiguration(
+    PatchConfiguration snapshot,
+    Map<String, String> files, {
+    TaskContext? context,
+  }) => _saveConfiguration(snapshot, files, context: context);
+
+  Future<bool> _saveConfiguration(
+    PatchConfiguration snapshot,
     Map<String, String> files, {
     TaskContext? context,
   }) => _coordinate(snapshot.target, () async {
@@ -1731,7 +1778,7 @@ Future<_PatchPlacement> _matchGameFiles(
 }
 
 String _identity(String path) => p.normalize(path).toLowerCase();
-String _decodeV38(List<int> bytes) {
+String _decodeConfiguration(List<int> bytes) {
   final bom =
       bytes.length >= 3 &&
       bytes[0] == 0xef &&
@@ -1822,10 +1869,10 @@ class _Original {
       throw const FormatException('Invalid original file record');
     }
     return _Original(
-      validateArchivePath(v['path']),
-      v['gameVersion'],
+      validateArchivePath(v['path'] as String),
+      v['gameVersion'] as String,
       _validDigest(v['digest']),
-      v['backup'] == null ? null : validateArchivePath(v['backup']),
+      v['backup'] == null ? null : validateArchivePath(v['backup'] as String),
     );
   }
 }
@@ -1846,9 +1893,9 @@ class _Deployed {
       throw const FormatException('Invalid deployment snapshot');
     }
     return _Deployed(
-      validateArchivePath(v['path']),
+      validateArchivePath(v['path'] as String),
       _validDigest(v['digest'])!,
-      validateArchivePath(v['snapshot']),
+      validateArchivePath(v['snapshot'] as String),
     );
   }
 }
@@ -1940,7 +1987,7 @@ class _Installation {
         ].any((k) => v[k] is! String) ||
         v['deployed'] is! Map<String, dynamic> ||
         v['archiveSha256'] == null ||
-        DateTime.tryParse(v['installedAt']) == null ||
+        DateTime.tryParse(v['installedAt'] as String) == null ||
         [
           'buildId',
           'label',
@@ -1970,18 +2017,18 @@ class _Installation {
       throw const FormatException('Preserved file is not in this patch');
     }
     return _Installation(
-      id: v['id'],
-      downloadId: v['downloadId'],
-      archivePath: v['archivePath'],
+      id: v['id'] as String,
+      downloadId: v['downloadId'] as String,
+      archivePath: v['archivePath'] as String,
       archiveSha256: _validDigest(v['archiveSha256'])!,
-      kind: v['kind'],
-      gameVersion: v['gameVersion'],
-      installedAt: DateTime.parse(v['installedAt']),
+      kind: v['kind'] as String,
+      gameVersion: v['gameVersion'] as String,
+      installedAt: DateTime.parse(v['installedAt'] as String),
       deployed: deployed,
       preserved: preserved,
-      buildId: v['buildId'],
-      label: v['label'],
-      archiveRoot: v['archiveRoot'],
+      buildId: v['buildId'] as String?,
+      label: v['label'] as String?,
+      archiveRoot: v['archiveRoot'] as String?,
     );
   }
 }
@@ -2020,7 +2067,7 @@ class _Manifest {
     if (v is! Map<String, dynamic> ||
         v['version'] != 4 ||
         v['appId'] is! int ||
-        v['appId'] <= 0 ||
+        (v['appId'] as int) <= 0 ||
         v['originals'] is! Map<String, dynamic> ||
         v['installations'] is! List ||
         (v['commitId'] != null && v['commitId'] is! String)) {
@@ -2035,7 +2082,8 @@ class _Manifest {
       originals[_identity(file.path)] = file;
     }
     final installs = [
-      for (final value in v['installations']) _Installation.fromJson(value),
+      for (final value in v['installations'] as List<dynamic>)
+        _Installation.fromJson(value),
     ];
     final ids = <String>{}, resources = <String>{};
     for (final item in installs) {
@@ -2046,8 +2094,8 @@ class _Manifest {
       }
     }
     return _Manifest(
-      v['appId'],
-      commitId: v['commitId'],
+      v['appId'] as int,
+      commitId: v['commitId'] as String?,
       originals: originals,
       installations: installs,
     );
@@ -2070,9 +2118,9 @@ class _Undo {
       throw const FormatException('Invalid recovery entry');
     }
     return _Undo(
-      validateArchivePath(v['path']),
+      validateArchivePath(v['path'] as String),
       _validDigest(v['digest']),
-      validateArchivePath(v['backup']),
+      validateArchivePath(v['backup'] as String),
     );
   }
 }
@@ -2097,11 +2145,11 @@ class _Transaction {
       throw const FormatException('Invalid recovery journal');
     }
     return _Transaction(
-      v['id'],
-      [for (final e in v['entries']) _Undo.fromJson(e)],
+      v['id'] as String,
+      [for (final e in v['entries'] as List<dynamic>) _Undo.fromJson(e)],
       v['previousManifest'] == null
           ? null
-          : base64Decode(v['previousManifest']),
+          : base64Decode(v['previousManifest'] as String),
     );
   }
 }

@@ -387,7 +387,7 @@ void main() {
         final result = await request({
           'method': 'GET',
           'url': 'https://source.test/440',
-          'options': {},
+          'options': <String, Object?>{},
         });
         return {
           'filename': '440.lua',

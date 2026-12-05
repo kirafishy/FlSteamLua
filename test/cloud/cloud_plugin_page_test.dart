@@ -38,6 +38,21 @@ class _PluginUiService extends CloudService {
   final achievementModeSaved = Completer<void>();
   final _ioZone = Zone.current;
   var achievementModeRequested = false;
+  Completer<void>? pendingRefresh;
+
+  @override
+  Future<void> refresh({
+    int? appId,
+    TaskContext? context,
+    bool includeRemote = true,
+  }) => _ioZone.run(() async {
+    await pendingRefresh?.future;
+    await super.refresh(
+      appId: appId,
+      context: context,
+      includeRemote: includeRemote,
+    );
+  });
 
   @override
   Future<void> setAchievementSyncMode(CloudAchievementSyncMode mode) {
@@ -184,6 +199,253 @@ void main() {
   }
 
   testWidgets(
+    'redirection row reserves its position while plugin settings load',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(create);
+      final gate = Completer<void>();
+      service.pendingRefresh = gate;
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+        });
+        await tester.pump();
+        final redirection = find.byKey(
+          const ValueKey('cloud-plugin-redirection'),
+        );
+        final status = find.byKey(const ValueKey('cloud-plugin-status'));
+        final parental = find.byKey(const ValueKey('cloud-parental-ignore'));
+        expect(redirection, findsOneWidget);
+        final initialRects = [
+          tester.getRect(status),
+          tester.getRect(redirection),
+          tester.getRect(parental),
+        ];
+        expect(
+          tester.widget<ui.DecorationListItem>(redirection).onPressed,
+          isNull,
+        );
+        expect(
+          find.descendant(
+            of: redirection,
+            matching: find.byType(ui.SkeletonPill),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(lookupAppLocalizations(const Locale('en')).notInstalled),
+          findsNothing,
+        );
+        expect(
+          find
+              .descendant(
+                of: redirection,
+                matching: find.byType(ui.CommonSwitch),
+              )
+              .hitTestable(),
+          findsNothing,
+        );
+
+        await tester.runAsync(() async {
+          gate.complete();
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        });
+        await _flush(tester);
+        await tester.pumpAndSettle();
+
+        expect([
+          tester.getRect(status),
+          tester.getRect(redirection),
+          tester.getRect(parental),
+        ], initialRects);
+        expect(
+          tester.widget<ui.DecorationListItem>(redirection).onPressed,
+          isNotNull,
+        );
+        final toggle = tester.widget<ui.CommonSwitch>(
+          find.descendant(
+            of: redirection,
+            matching: find.byType(ui.CommonSwitch),
+          ),
+        );
+        expect(toggle.value, isTrue);
+        expect(toggle.onChanged, isNotNull);
+        expect(
+          find.descendant(
+            of: redirection,
+            matching: find.byType(ui.SkeletonPill),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
+    'plugin groups keep management accessible and info taps do not toggle redirection',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 1500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final texts = localizationsFor('en');
+      final tasks = TaskCenter();
+      await tester.runAsync(create);
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service, tasks: tasks)),
+          );
+        });
+        await _flush(tester);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<ui.ListHeader>(find.byType(ui.ListHeader))
+              .map((header) => header.title),
+          [
+            texts.cloudPluginOverview,
+            texts.pluginManagement,
+            texts.installAndRuntime,
+            texts.cloudMetadataSync,
+            texts.cloudParentalSettings,
+            texts.maintenance,
+          ],
+        );
+        final redirection = find.byKey(
+          const ValueKey('cloud-plugin-redirection'),
+        );
+        final toggle = find.descendant(
+          of: redirection,
+          matching: find.byType(ui.CommonSwitch),
+        );
+        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+        await tester.tap(
+          find.byKey(const ValueKey('cloud-plugin-redirection-info')),
+        );
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(
+          find.text(texts.cloudConfigurationRestartDescription),
+          findsOneWidget,
+        );
+        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+        expect(tasks.tasks, isEmpty);
+        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+        final syncInfo = find.byKey(const ValueKey('cloud-plugin-sync-info'));
+        final syncMessage = tester.widget<ui.CommonTooltip>(syncInfo).message;
+        await tester.tap(syncInfo);
+        await tester.pump(const Duration(milliseconds: 250));
+        final tooltipText = find.text(syncMessage);
+        expect(tooltipText, findsOneWidget);
+        final tooltipBox = find
+            .ancestor(
+              of: tooltipText,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is ConstrainedBox &&
+                    widget.constraints.maxWidth == 360,
+              ),
+            )
+            .first;
+        expect(tester.getSize(tooltipBox).width, lessThanOrEqualTo(360));
+        final text = tester.widget<Text>(tooltipText);
+        final line = TextPainter(
+          text: TextSpan(text: 'One line', style: text.style),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        expect(tester.getSize(tooltipText).height, greaterThan(line.height));
+        line.dispose();
+        expect(tasks.tasks, isEmpty);
+        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+        Tooltip.dismissAllToolTips();
+        await tester.pumpAndSettle();
+        final scaffold = tester.widget<ui.CommonScaffold>(
+          find.byType(ui.CommonScaffold),
+        );
+        expect(
+          scaffold.actionGroups!.map(
+            (group) => group.map((action) => action.key).toList(),
+          ),
+          [
+            [const ValueKey('cloud-plugin-check-update')],
+            [
+              const ValueKey('cloud-plugin-backups-shortcut'),
+              const ValueKey('cloud-plugin-refresh'),
+            ],
+          ],
+        );
+        for (final key in [
+          'cloud-plugin-check-update',
+          'cloud-plugin-backups-shortcut',
+          'cloud-plugin-refresh',
+        ]) {
+          final action = find.byKey(ValueKey(key));
+          expect(action.hitTestable(), findsOneWidget);
+          expect(
+            tester.widget<ui.DashboardIconButton>(action).onPressed,
+            isNotNull,
+          );
+        }
+        final releaseRequests = requests.length;
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('cloud-plugin-refresh')));
+        });
+        await _flush(tester);
+        expect(requests, hasLength(releaseRequests));
+        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-plugin-backups-shortcut')),
+          );
+        });
+        await _flush(tester);
+        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(ui.SideSheetScaffold),
+            matching: find.text(texts.cloudPluginBackups),
+          ),
+          findsOneWidget,
+        );
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+        });
+        await _flush(tester);
+        for (final key in [
+          'cloud-plugin-install-update',
+          'cloud-plugin-backups',
+          'cloud-plugin-reset-cache',
+          'cloud-plugin-remove',
+        ]) {
+          final row = find.byKey(ValueKey(key));
+          expect(row.hitTestable(), findsOneWidget);
+          expect(
+            tester.widget<ui.DecorationListItem>(row).onPressed,
+            isNotNull,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        tasks.dispose();
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets(
     'cache reset previews exact directories, cancels safely, then stops Steam and resets through task center',
     (tester) async {
       latestTag = 'v2.6.10';
@@ -266,14 +528,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.widget(row), isA<ui.DecorationListItem>());
-        expect(
-          tester.widget<ui.DecorationListItem>(row).trailing,
-          isA<ui.TonalButton>(),
-        );
         final reset = find.descendant(
           of: row,
           matching: find.byType(ui.TonalButton),
         );
+        expect(reset, findsOneWidget);
 
         await tester.runAsync(() async {
           await tester.tap(reset);
@@ -393,6 +652,11 @@ void main() {
         await _flush(tester);
         final ignore = find.byKey(const ValueKey('cloud-parental-ignore'));
         final bypass = find.byKey(const ValueKey('cloud-parental-bypass'));
+        await tester.scrollUntilVisible(
+          ignore,
+          180,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('Family settings'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('cloud-plugin-advanced')),
@@ -508,15 +772,13 @@ void main() {
                 .value,
             CloudAchievementSyncMode.json,
           );
+          final syncInfo = find.byKey(const ValueKey('cloud-plugin-sync-info'));
           expect(
-            find.textContaining(
-              'does not include complete achievement definitions',
+            tester.widget<ui.CommonTooltip>(syncInfo).message,
+            allOf(
+              contains('does not include complete achievement definitions'),
+              contains('Both formats merge unlocked achievements'),
             ),
-            findsOneWidget,
-          );
-          expect(
-            find.textContaining('Both formats merge unlocked achievements'),
-            findsOneWidget,
           );
           await tester.tap(
             find.descendant(of: selector, matching: find.byType(TextButton)),
@@ -566,20 +828,14 @@ void main() {
             CloudAchievementSyncMode.binary,
           );
           expect(
-            find.textContaining(
-              'cannot supply definitions missing on the source computer',
+            tester.widget<ui.CommonTooltip>(syncInfo).message,
+            allOf(
+              contains(
+                'cannot supply definitions missing on the source computer',
+              ),
+              contains('Games not uploaded again remain unchanged'),
+              contains("Downloads follow each game's recorded cloud format"),
             ),
-            findsOneWidget,
-          );
-          expect(
-            find.textContaining('Games not uploaded again remain unchanged'),
-            findsOneWidget,
-          );
-          expect(
-            find.textContaining(
-              "Downloads follow each game's recorded cloud format",
-            ),
-            findsOneWidget,
           );
           await tester.runAsync(() async {
             final saved =
@@ -690,7 +946,11 @@ void main() {
               () => config.writeAsString('{invalid fixture'),
             );
             final row = find.byKey(const ValueKey('cloud-parental-ignore'));
-            await Scrollable.ensureVisible(tester.element(row), alignment: .5);
+            await tester.scrollUntilVisible(
+              row,
+              180,
+              scrollable: find.byType(Scrollable).first,
+            );
             await tester.pumpAndSettle();
             await tester.runAsync(() async {
               await tester.tap(row);

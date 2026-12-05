@@ -88,6 +88,7 @@ void main() {
     bool kernelReadFailed = false,
     bool cloudReadFailed = false,
     SteamClientStatus? steamStatus,
+    VoidCallback? onSetup,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -107,6 +108,7 @@ void main() {
                   kernelReadFailed: kernelReadFailed,
                   cloudReadFailed: cloudReadFailed,
                   steamStatus: steamStatus,
+                  onSetup: onSetup,
                 ),
               ),
             ],
@@ -298,6 +300,115 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'all component states open initialization and retain their details',
+    (tester) async {
+      var opened = 0;
+      final texts = lookupAppLocalizations(const Locale('en'));
+      void onSetup() => opened++;
+      void expectDetails(String kernel, String plugin) {
+        for (final (component, details) in [
+          ('kernel', kernel),
+          ('cloud', plugin),
+        ]) {
+          final tip = find.ancestor(
+            of: find.byKey(ValueKey('caption-$component-status-icon')),
+            matching: find.byType(Tooltip),
+          );
+          expect(tip, findsOneWidget);
+          expect(tester.widget<Tooltip>(tip).message, details);
+        }
+      }
+
+      Future<void> tapStatuses() async {
+        await tester.tap(
+          find.byKey(const ValueKey('caption-kernel-status-icon')),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(
+          find.byKey(const ValueKey('caption-cloud-status-icon')),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await mount(tester, kernel: const KernelInstallation(), onSetup: onSetup);
+      expectDetails(
+        texts.captionKernelDetails(texts.kernelStateNotInstalled),
+        texts.captionCloudDetails(texts.configurationEnabled),
+      );
+      await tapStatuses();
+      expect(opened, 2);
+
+      await mount(
+        tester,
+        cloudStatus: cloud(installed: false),
+        onSetup: onSetup,
+      );
+      expectDetails(
+        texts.captionKernelDetails('1.5.5.5 · ${texts.configurationEnabled}'),
+        texts.captionCloudDetails(texts.notInstalled),
+      );
+      await tapStatuses();
+      expect(opened, 4);
+
+      await mount(tester, onSetup: onSetup);
+      expectDetails(
+        texts.captionKernelDetails('1.5.5.5 · ${texts.configurationEnabled}'),
+        texts.captionCloudDetails(texts.configurationEnabled),
+      );
+      await tapStatuses();
+      expect(opened, 6);
+
+      await mount(
+        tester,
+        kernel: const KernelInstallation(),
+        cloudStatus: cloud(installed: false),
+        kernelReading: true,
+        cloudReading: true,
+        onSetup: onSetup,
+      );
+      expectDetails(
+        texts.captionKernelDetails(texts.captionStatusChecking),
+        texts.captionCloudDetails(texts.captionStatusChecking),
+      );
+      await tapStatuses();
+      expect(opened, 8);
+
+      await mount(
+        tester,
+        kernel: const KernelInstallation(),
+        cloudStatus: cloud(installed: false),
+        kernelReadFailed: true,
+        cloudReadFailed: true,
+        onSetup: onSetup,
+      );
+      expectDetails(
+        texts.captionKernelDetails(texts.captionStatusReadFailed),
+        texts.captionCloudDetails(texts.captionStatusReadFailed),
+      );
+      await tapStatuses();
+      expect(opened, 10);
+
+      await mount(
+        tester,
+        kernel: const KernelInstallation(
+          installed: true,
+          files: ['OpenSteamTool.dll.off'],
+        ),
+        cloudStatus: cloud(enabled: false),
+        onSetup: onSetup,
+      );
+      expectDetails(
+        texts.captionKernelDetails(texts.kernelStateDisabled),
+        texts.captionCloudDetails(texts.disabled),
+      );
+      await tapStatuses();
+      expect(opened, 12);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'caption shows two compact icons with separate details and remains draggable',

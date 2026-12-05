@@ -17,8 +17,9 @@ extension CloudBackupOperations on CloudService {
         value['targets'] is! List) {
       throw FormatException(_l10n.cloudInvalidBackup);
     }
-    final storedTarget = value['target'] is Map
-        ? CloudTarget.fromJson(Map<String, dynamic>.from(value['target']))
+    final rawTarget = value['target'];
+    final storedTarget = rawTarget is Map
+        ? CloudTarget.fromJson(Map<String, dynamic>.from(rawTarget))
         : null;
     if ((storedTarget == null) != (backup.target == null) ||
         storedTarget != null && !storedTarget.matches(backup.target!)) {
@@ -27,9 +28,10 @@ extension CloudBackupOperations on CloudService {
     final indices = <int>{};
     for (final raw in value['targets'] as List) {
       final item = raw as Map;
-      if (item['index'] is! int ||
-          item['index'] < 0 ||
-          !indices.add(item['index'] as int) ||
+      final index = item['index'];
+      if (index is! int ||
+          index < 0 ||
+          !indices.add(index) ||
           item['files'] is! List ||
           !RegExp(r'^\d+$').hasMatch(item['account_id'] as String? ?? '')) {
         throw FormatException(_l10n.cloudInvalidBackup);
@@ -78,7 +80,7 @@ extension CloudBackupOperations on CloudService {
           p.join(
             backup.path,
             '${target['index']}',
-            p.fromUri(Uri(path: record['path'])),
+            p.fromUri(Uri(path: record['path'] as String)),
           ),
         );
         if ((await sha256.bind(file.openRead()).first).toString() !=
@@ -248,9 +250,9 @@ extension CloudBackupOperations on CloudService {
           (v) =>
               v is! Map ||
               v['sha'] is! String ||
-              !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(v['sha']) ||
+              !RegExp(r'^[a-fA-F0-9]{40}$').hasMatch(v['sha'] as String) ||
               v['size'] is! int ||
-              v['size'] < 0,
+              (v['size'] as int) < 0,
         )) {
       throw FormatException(_l10n.cloudSyncMetadataMissing);
     }

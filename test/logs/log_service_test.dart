@@ -113,6 +113,7 @@ void main() {
         'fixture',
         'Later application failure',
       );
+      await Future<void>.delayed(Duration.zero);
       expect(logs.entries, hasLength(3));
       expect(logs.entries[1].line, 2);
       expect(logs.entries.last.source, LogSource.application);
@@ -437,6 +438,7 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 1100));
       application.record(LogLevel.info, 'fixture', 'Application remains live');
+      await Future<void>.delayed(Duration.zero);
       expect(logs.entries, hasLength(2));
       expect(logs.entries.last.message, 'Application remains live');
       logs.start();

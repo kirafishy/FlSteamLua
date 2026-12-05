@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_paths.dart';
@@ -14,6 +15,7 @@ import '../features/content_sources/content_import_service.dart';
 import '../features/content_sources/content_resolver.dart';
 import '../features/content_sources/content_source_registry.dart';
 import '../features/kernel/kernel_service.dart';
+import '../features/kernel/kernel_setup_service.dart';
 import '../features/key_cache/key_cache_service.dart';
 import '../features/lan_transfer/lan_transfer_service.dart';
 import '../features/library/library_service.dart';
@@ -35,6 +37,7 @@ import '../platform/desktop/update_service.dart';
 import '../platform/windows/dedicated_steam_launcher.dart';
 import '../platform/windows/dedicated_steam_shortcut.dart';
 import 'trainer_lifecycle.dart';
+import 'data_management_service.dart';
 import '../ui/localization.dart';
 
 final appServicesProvider = Provider<AppServices>((ref) {
@@ -126,6 +129,11 @@ class AppServices extends ChangeNotifier {
       settings: settings,
       kernelRoot: () => kernel.installRoot,
     );
+    kernelSetup = KernelSetupService(
+      kernel: kernel,
+      cloud: cloud,
+      steam: library.processActions,
+    );
     steam = SteamProtocolService(paths: paths, settings: settings);
     lanTransfer = LanTransferService(
       paths: paths,
@@ -210,6 +218,7 @@ class AppServices extends ChangeNotifier {
   late final LibraryService library;
   late final ManifestSourceService manifests;
   late final KernelService kernel;
+  late final KernelSetupService kernelSetup;
   late final KeyCacheService keyCache;
   late final ContentSourceRegistry contentSources;
   late final ContentResolver contentResolver;
@@ -224,6 +233,18 @@ class AppServices extends ChangeNotifier {
   late final GoldbergConfigService goldberg;
   late final TrainerLifecycle _trainerLifecycle;
   late final PreferencesController preferences;
+  late final DataManagementService dataManagement = DataManagementService(
+    paths: paths,
+    setStorageLocation: setStorageLocation,
+    lanCacheStats: () => lanTransfer.chunkCacheStats(),
+    clearLanCache: () => lanTransfer.clearChunkCache(),
+    clearMemoryCache: () => keyCache.clearMemoryCache(),
+    clearImageCache: () {
+      PaintingBinding.instance.imageCache
+        ..clear()
+        ..clearLiveImages();
+    },
+  );
   final TaskCenter tasks = TaskCenter();
   late final StoreService store;
   late final NetworkPreferences network;
@@ -365,6 +386,7 @@ class AppServices extends ChangeNotifier {
     achievements.dispose();
     contentSources.dispose();
     manifests.dispose();
+    kernelSetup.dispose();
     kernel.dispose();
     keyCache.dispose();
     cloud.dispose();

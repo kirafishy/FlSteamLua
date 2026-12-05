@@ -157,7 +157,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
 
   Future<void> _editScript(ContentSourceDefinition source) async {
     await Navigator.of(context).push(
-      ui.buildAppPageRoute(
+      ui.buildAppPageRoute<void>(
         builder: (_) => ScriptSourceEditorPage(
           service: widget.registry.manifests,
           sourceId: _scriptId(source),
@@ -739,7 +739,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
     final value = await ui
         .sheetNavigatorOf(context)
         .push<String>(
-          ui.buildAppPageRoute(
+          ui.buildAppPageRoute<String>(
             builder: (_) => DynamicSubscriptionScriptPage(
               script: _dynamic.text.trim().isEmpty
                   ? _dynamicSubscriptionScriptExample
@@ -946,7 +946,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
           if (widget.settings case final settings?)
             ListenableBuilder(
               listenable: settings,
-              builder: (context, _) => ui.ListItem.toggle(
+              builder: (context, _) => ui.ListItem<bool>.toggle(
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
                 subtitle: Text(context.l10n.subscriptionAutoUpdateScope),
                 value: settings.get<bool>('autoUpdateKeyCache', false),

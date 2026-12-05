@@ -92,10 +92,14 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
 
   String get _footer => switch (widget.kind) {
     NetworkProbeKind.covers => context.l10n.scrapeSourceDescription,
-    NetworkProbeKind.mirrors =>
+    NetworkProbeKind.mirrors => [
+      if (widget.preferences.mirrorSelection ==
+          NetworkPreferences.smartMirrorId)
+        context.l10n.githubMirrorSmartDescription,
       context
           .l10n
           .mirrorsApplyOnlyToAnonymousPublicGithubFileDownloadsSignInApiTokenAndCredentialBearin,
+    ].join('\n'),
   };
 
   ui.Glyph get _glyph => switch (widget.kind) {

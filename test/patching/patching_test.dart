@@ -1360,7 +1360,7 @@ void main() {
     final client = MockClient(
       (request) async => http.Response(
         jsonEncode([
-          {'tag_name': 'test', 'draft': true, 'assets': []},
+          {'tag_name': 'test', 'draft': true, 'assets': <Object?>[]},
           {
             'tag_name': 'v1',
             'draft': false,

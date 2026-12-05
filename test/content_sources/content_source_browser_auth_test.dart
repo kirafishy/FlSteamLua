@@ -279,7 +279,7 @@ void main() {
       {...valid, 'callbackPath': '//bind'},
       {
         ...valid,
-        'probes': {'/bind': {}},
+        'probes': {'/bind': <String, Object?>{}},
       },
     ]) {
       expect(

@@ -85,7 +85,7 @@ class ManifestCryptoHost {
   }
 }
 
-String _string(Map argument, String field) {
+String _string(Map<Object?, Object?> argument, String field) {
   final value = argument[field];
   if (value is! String) {
     throw FormatException('Cryptographic field $field must be a string');
@@ -93,7 +93,7 @@ String _string(Map argument, String field) {
   return value;
 }
 
-List<int> _data(Map argument) {
+List<int> _data(Map<Object?, Object?> argument) {
   final data = _string(argument, 'data');
   return switch (_string(argument, 'encoding')) {
     'utf8' => utf8.encode(data),

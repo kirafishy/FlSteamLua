@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../core/app_paths.dart';
 import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
+import '../network/network_preferences.dart';
 import 'patching_service.dart';
 
 class EmulatorRelease {
@@ -82,7 +83,7 @@ class EmulatorService {
     required this.paths,
     required this.patching,
     http.Client? client,
-  }) : client = client ?? http.Client(),
+  }) : client = client ?? NetworkHttpClient(settings: patching.settings),
        _ownsClient = client == null;
   final AppPaths paths;
   final PatchingService patching;

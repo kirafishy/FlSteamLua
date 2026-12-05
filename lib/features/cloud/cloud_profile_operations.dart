@@ -292,12 +292,7 @@ extension CloudProfileOperations on CloudService {
               as NativeProviderRemoteStore;
       final identity = await remote.identity();
       if (identity.isEmpty) throw StateError(_l10n.cloudAuthorizeFirst);
-      return CloudTarget(
-        storageId: id,
-        provider: kind,
-        fingerprint: sha256.convert(utf8.encode('$kind|$identity')).toString(),
-        summary: '${remote.capabilities.provider} · $identity',
-      );
+      return _nativeTarget(id, kind, identity);
     }
     final identity = switch (kind) {
       'folder' => p.normalize(values['folder'] as String),
@@ -308,20 +303,35 @@ extension CloudProfileOperations on CloudService {
       _ => values['remote_account_id'] as String? ?? '',
     };
     if (identity.isEmpty) throw StateError(_l10n.cloudAuthorizeFirst);
-    final summary = switch (kind) {
-      'folder' => identity,
-      'webdav' => '${values['url']} / ${values['key_prefix'] ?? ''}',
-      's3' || 'r2' =>
-        '${_r2IfNeeded(kind, values)['endpoint']} / ${values['bucket']} / ${values['key_prefix'] ?? ''}',
-      _ => values['account_label'] as String? ?? identity,
-    };
     return CloudTarget(
       storageId: id,
       provider: kind,
       fingerprint: sha256.convert(utf8.encode('$kind|$identity')).toString(),
-      summary: summary,
+      summary: _storageSummary(kind, values),
     );
   }
+
+  CloudTarget _nativeTarget(String id, String kind, String identity) =>
+      CloudTarget(
+        storageId: id,
+        provider: kind,
+        fingerprint: sha256.convert(utf8.encode('$kind|$identity')).toString(),
+        summary: '$kind · $identity',
+      );
+
+  String _storageSummary(
+    String kind,
+    Map<String, dynamic> values,
+  ) => switch (kind) {
+    'folder' => p.normalize(values['folder'] as String),
+    'webdav' => '${values['url']} / ${values['key_prefix'] ?? ''}',
+    's3' || 'r2' =>
+      '${_r2IfNeeded(kind, values)['endpoint']} / ${values['bucket']} / ${values['key_prefix'] ?? ''}',
+    _ =>
+      values['account_label'] as String? ??
+          values['remote_account_id'] as String? ??
+          kind,
+  };
 
   Map<String, dynamic> _r2IfNeeded(String kind, Map<String, dynamic> values) =>
       kind == 'r2' ? _r2Config(values) : values;
@@ -394,22 +404,31 @@ extension CloudProfileOperations on CloudService {
   }
 
   Future<CloudConnectionResult> testStorage(
-    String kind,
-    Map<String, dynamic> draft, {
+    String id, {
     bool write = false,
-  }) async {
-    final values = validateStorage(kind, draft);
-    final remote = await _storeFor(
-      kind,
-      values,
-      persist: (next) async {
-        draft.addAll(next);
-      },
-    );
-    await remote.testConnection();
-    await remote.list('');
+    TaskContext? context,
+  }) => runMutation(() async {
+    final profile = storage(id);
+    final values = validateStorage(profile.provider, await storageValues(id));
+    await _recordStorageCheck(profile);
+    final remote = await _remoteFor(id, context: context);
+    final String? identity;
+    final CloudTarget target;
+    if (remote is NativeProviderRemoteStore) {
+      identity = await remote.identity();
+      target = _nativeTarget(id, profile.provider, identity);
+    } else {
+      identity = null;
+      await remote.testConnection();
+      await remote.list('');
+      target = await _target(id, profile.provider, values, context: context);
+    }
+    context?.checkCancelled();
     if (write) {
-      final path = '.flsteamlua-probe-${DateTime.now().microsecondsSinceEpoch}';
+      final name = '.flsteamlua-probe-${DateTime.now().microsecondsSinceEpoch}';
+      // The native file view requires account/app/file paths. AppID 7 is the
+      // Steam client namespace; the account prefix also prevents cross-account writes.
+      final path = identity == null ? name : '$identity/7/$name';
       final data = utf8.encode(path);
       try {
         await remote.write(path, data);
@@ -417,14 +436,42 @@ extension CloudProfileOperations on CloudService {
           throw StateError(_l10n.cloudWriteProbeFailed);
         }
       } finally {
-        await remote.delete(path);
+        final cleanup = await _remoteFor(id, requests: _rollbackHttpRequests);
+        await cleanup.delete(path);
       }
     }
-    return CloudConnectionResult(
+    if (remote is NativeProviderRemoteStore &&
+        await remote.identity() != identity) {
+      throw StateError(_l10n.cloud760AccountChanged);
+    }
+    context?.checkCancelled();
+    final result = CloudConnectionResult(
       checkedAt: DateTime.now(),
       writeVerified: write,
-      target: await _target('draft', kind, values),
+      target: target,
     );
+    await _recordStorageCheck(profile, result: result);
+    return result;
+  });
+
+  Future<void> _recordStorageCheck(
+    CloudStorageProfile profile, {
+    CloudConnectionResult? result,
+  }) async {
+    final index = _profiles.indexWhere((value) => value.id == profile.id);
+    if (index < 0) return;
+    _profiles[index] = CloudStorageProfile(
+      id: profile.id,
+      name: profile.name,
+      provider: profile.provider,
+      summary: result?.target.summary ?? profile.summary,
+      folder: profile.folder,
+      account: profile.account,
+      checkedAt: result?.checkedAt,
+      writeTested: result?.writeVerified ?? false,
+    );
+    await _saveProfiles();
+    _notify();
   }
 
   Future<CloudStorageProfile> saveStorage({
@@ -432,15 +479,8 @@ extension CloudProfileOperations on CloudService {
     required String name,
     required String kind,
     required Map<String, dynamic> values,
-    CloudConnectionResult? tested,
   }) => runMutation(
-    () => _saveStorage(
-      id: id,
-      name: name,
-      kind: kind,
-      values: values,
-      tested: tested,
-    ),
+    () => _saveStorage(id: id, name: name, kind: kind, values: values),
   );
 
   Future<CloudStorageProfile> _saveStorage({
@@ -448,7 +488,6 @@ extension CloudProfileOperations on CloudService {
     required String name,
     required String kind,
     required Map<String, dynamic> values,
-    CloudConnectionResult? tested,
   }) async {
     if (name.trim().isEmpty) {
       throw FormatException(_l10n.cloudStorageNameRequired);
@@ -457,16 +496,13 @@ extension CloudProfileOperations on CloudService {
     final key = id == null || _nativeCurrent(id)
         ? 's${DateTime.now().microsecondsSinceEpoch}'
         : id;
-    final target = await _target(key, kind, normalized);
     final oldProfiles = [..._profiles];
     final tokenFile = File(_profileToken(key));
     final oldToken = await tokenFile.exists()
         ? await tokenFile.readAsBytes()
         : null;
     try {
-      if (kind == 'folder') {
-        await Directory(normalized['folder'] as String).create(recursive: true);
-      } else if (hasProviderCredentials(kind)) {
+      if (hasProviderCredentials(kind)) {
         await CloudCredentialStore(
           configDirectory,
           credentials.codec,
@@ -477,15 +513,9 @@ extension CloudProfileOperations on CloudService {
         id: key,
         name: name.trim(),
         provider: kind,
-        summary: target.summary,
+        summary: _storageSummary(kind, normalized),
         folder: kind == 'folder' ? normalized['folder'] as String : '',
         account: normalized['account_label'] as String? ?? '',
-        checkedAt: tested?.target.fingerprint == target.fingerprint
-            ? tested?.checkedAt
-            : null,
-        writeTested:
-            tested?.target.fingerprint == target.fingerprint &&
-            tested!.writeVerified,
       );
       final index = _profiles.indexWhere((v) => v.id == key);
       if (index < 0) {

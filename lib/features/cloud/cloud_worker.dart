@@ -119,6 +119,17 @@ class CloudWorker {
         throw const FormatException('Invalid CloudRedirect worker result file');
       }
       final result = await output.readAsString();
+      if (result.trim().isEmpty) {
+        throw ProcessException(
+          executable,
+          args,
+          [
+            'CloudRedirect worker returned an empty result',
+            if (diagnostics.trim().isNotEmpty) diagnostics.trim(),
+          ].join('\n'),
+          exit,
+        );
+      }
       if (exit != 0 && _object(result)['success'] != false) {
         throw ProcessException(executable, args, diagnostics.trim(), exit);
       }

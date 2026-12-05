@@ -20,6 +20,7 @@ import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -42,8 +43,7 @@ class _MenuLibrary extends LibraryService {
 
   final opened = <(String, int)>[];
 
-  @override
-  List<GameEntry> get games => const [
+  List<GameEntry> entries = const [
     GameEntry(appId: 10, name: 'First Lua game', luaPath: 'fixture/10.lua'),
     GameEntry(
       appId: 20,
@@ -52,6 +52,9 @@ class _MenuLibrary extends LibraryService {
       isInstalled: true,
     ),
   ];
+
+  @override
+  List<GameEntry> get games => entries;
 
   @override
   Future<void> openSteamDb(int appId) async => opened.add(('steamdb', appId));
@@ -166,6 +169,8 @@ void main() {
     int initialTab = 0,
     int tabRequest = 0,
     bool desktopScrollbars = false,
+    double textScale = 1,
+    AppServices? appServices,
     ValueChanged<String>? onFeedback,
   }) => MaterialApp(
     theme: desktopScrollbars
@@ -176,14 +181,17 @@ void main() {
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(disableAnimations: true),
+      data: MediaQuery.of(context).copyWith(
+        disableAnimations: true,
+        textScaler: TextScaler.linear(textScale),
+      ),
       child: onFeedback == null
           ? child!
           : _FeedbackObserver(onMessage: onFeedback, child: child!),
     ),
     home: Scaffold(
       body: LibraryPage(
-        services: services,
+        services: appServices ?? services,
         initialTab: initialTab,
         tabRequest: tabRequest,
         onSettings: () {},
@@ -204,6 +212,8 @@ void main() {
     double width = 1440,
     int initialTab = 0,
     bool desktopScrollbars = false,
+    double textScale = 1,
+    AppServices? appServices,
     ValueChanged<String>? onFeedback,
   }) async {
     tester.view.physicalSize = Size(width, 1000);
@@ -214,6 +224,8 @@ void main() {
       app(
         initialTab: initialTab,
         desktopScrollbars: desktopScrollbars,
+        textScale: textScale,
+        appServices: appServices,
         onFeedback: onFeedback,
       ),
     );
@@ -227,6 +239,18 @@ void main() {
 
   Future<void> selectScope(WidgetTester tester, String label) async {
     await tester.tap(find.byKey(const ValueKey('scaffold-title-menu')));
+    await settle(tester);
+    final menu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    menu.items.singleWhere((item) => item.label == label).onPressed!();
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await settle(tester);
+  }
+
+  Future<void> selectView(WidgetTester tester, String label) async {
+    await tester.tap(find.byKey(const ValueKey('library-view-menu')));
     await settle(tester);
     final menu = tester.widget<ui.CommonPopupMenu>(
       find.byType(ui.CommonPopupMenu),
@@ -274,6 +298,87 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('library cards keep full IDs and actions visible across widths', (
+    tester,
+  ) async {
+    late _MenuServices cardServices;
+    await tester.runAsync(() async {
+      cardServices = _MenuServices(AppPaths(p.join(temp.path, 'card-layout')));
+    });
+    addTearDown(() async {
+      await cardServices.shutdown();
+      cardServices.dispose();
+    });
+    cardServices.fixtureLibrary.entries = [
+      for (var index = 0; index < 6; index++)
+        GameEntry(
+          appId: 1962700 + index,
+          name: 'Subnautica 2 — a long library title $index',
+          luaPath: 'fixture/${1962700 + index}.lua',
+          luaEnabled: index.isEven,
+          isInstalled: true,
+          versionPinned: true,
+        ),
+    ];
+    for (final (width, scale) in [
+      (1346.0, 1.0),
+      (1194.0, 1.0),
+      (760.0, 1.0),
+      (610.0, 1.5),
+      (1346.0, 1.5),
+    ]) {
+      await mount(
+        tester,
+        width: width,
+        textScale: scale,
+        desktopScrollbars: true,
+        appServices: cardServices,
+      );
+      expect(tester.takeException(), isNull, reason: '$width / $scale');
+      final cards = find.byType(GameCard);
+      if (width == 1346 && scale == 1) {
+        final firstTop = tester.getTopLeft(cards.first).dy;
+        final firstRow = cards.evaluate().where(
+          (element) =>
+              tester.getTopLeft(find.byWidget(element.widget)).dy == firstTop,
+        );
+        expect(firstRow, hasLength(3));
+      }
+      for (final element in cards.evaluate()) {
+        final game = (element.widget as GameCard).game;
+        final card = find.byWidget(element.widget);
+        final bounds = tester.getRect(card);
+        final identifier = find.descendant(
+          of: card,
+          matching: find.text('AppID ${game.appId}'),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(identifier);
+        final textBoxes = paragraph.getBoxesForSelection(
+          TextSelection(
+            baseOffset: 0,
+            extentOffset: 'AppID ${game.appId}'.length,
+          ),
+        );
+        expect(textBoxes.map((box) => box.top).toSet(), hasLength(1));
+        expect(paragraph.didExceedMaxLines, isFalse);
+        for (final control in [
+          identifier,
+          find.descendant(of: card, matching: find.byTooltip('Edit Lua')),
+          find.descendant(of: card, matching: find.byType(ui.CommonSwitch)),
+          find.descendant(
+            of: card,
+            matching: find.byTooltip('Manage ${game.name}'),
+          ),
+        ]) {
+          final rect = tester.getRect(control);
+          expect(bounds.contains(rect.topLeft), isTrue);
+          expect(bounds.contains(rect.bottomRight), isTrue);
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets('library scroll content compensates for scrollbar lane', (
     tester,
@@ -737,7 +842,8 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.setData') {
-          clipboardText = (call.arguments as Map)['text'] as String;
+          clipboardText =
+              (call.arguments as Map<Object?, Object?>)['text'] as String;
         } else if (call.method == 'Clipboard.getData') {
           return {'text': clipboardText};
         }
@@ -869,6 +975,43 @@ void main() {
     },
   );
 
+  testWidgets('Lua drop target pauses while another route covers the library', (
+    tester,
+  ) async {
+    await mount(tester);
+    final drop = find.byType(DropTarget, skipOffstage: false);
+    expect(tester.widget<DropTarget>(drop).enable, isTrue);
+    final navigator = Navigator.of(tester.element(find.byType(LibraryPage)));
+    final closed = navigator.push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: SizedBox.expand()),
+      ),
+    );
+    await settle(tester);
+    expect(tester.widget<DropTarget>(drop).enable, isFalse);
+    navigator.pop();
+    await settle(tester);
+    await closed;
+    expect(tester.widget<DropTarget>(drop).enable, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Lua drop target pauses while its kept-alive tab is inactive', (
+    tester,
+  ) async {
+    await mount(tester);
+    final page = app();
+    await tester.pumpWidget(TickerMode(enabled: false, child: page));
+    await settle(tester);
+    expect(tester.widget<DropTarget>(find.byType(DropTarget)).enable, isFalse);
+    await tester.pumpWidget(TickerMode(enabled: true, child: page));
+    await settle(tester);
+    expect(tester.widget<DropTarget>(find.byType(DropTarget)).enable, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final cw in [false, true]) {
     testWidgets('${cw ? 'CW' : 'TXT'} ticket drag import opens authorization', (
       tester,
@@ -958,6 +1101,209 @@ void main() {
     expect(find.text('No matching results'), findsOneWidget);
     expect(find.byType(ui.NullStatus), findsOneWidget);
     expect(find.byType(ListTile), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('table builds visible games lazily and reaches the last game', (
+    tester,
+  ) async {
+    late _MenuServices tableServices;
+    await tester.runAsync(() async {
+      tableServices = _MenuServices(AppPaths(p.join(temp.path, 'large-table')));
+    });
+    addTearDown(() async {
+      await tableServices.shutdown();
+      tableServices.dispose();
+    });
+    const count = 1500;
+    tableServices.fixtureLibrary.entries = [
+      for (var index = 0; index < count; index++)
+        GameEntry(
+          appId: 10000 + index,
+          name: 'Bulk game ${index.toString().padLeft(4, '0')}',
+          luaPath: p.join(temp.path, '${10000 + index}.lua'),
+          isInstalled: true,
+          playtimeMinutes: index,
+        ),
+    ];
+    await mount(
+      tester,
+      width: 1100,
+      desktopScrollbars: true,
+      appServices: tableServices,
+    );
+    await selectView(tester, 'Table view');
+    expect(find.byType(DataTable), findsNothing);
+    expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+    expect(find.text('Bulk game 0000'), findsOneWidget);
+    expect(find.text('Bulk game 1499'), findsNothing);
+    final header = find.text('Lua file');
+    final headerTop = tester.getTopLeft(header).dy;
+    expect(headerTop, greaterThanOrEqualTo(ui.pageContentTopInset));
+    final list = find.byKey(const PageStorageKey('library-0-table'));
+    await tester.drag(list, const Offset(0, -500));
+    await settle(tester);
+    expect(tester.getTopLeft(header).dy, headerTop);
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await settle(tester);
+    expect(find.text('Bulk game 1499'), findsOneWidget);
+    expect(find.text('Bulk game 0000'), findsNothing);
+    expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+    expect(tester.getTopLeft(header).dy, headerTop);
+
+    await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+    await settle(tester);
+    final moreMenu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    moreMenu.items
+        .singleWhere((item) => item.label == 'Sort')
+        .subItems
+        .singleWhere((item) => item.label == 'Name descending')
+        .onPressed!();
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    scrollable.position.jumpTo(0);
+    await settle(tester);
+    expect(find.text('Bulk game 1499'), findsOneWidget);
+    expect(find.text('Bulk game 0000'), findsNothing);
+
+    await openSearch(tester);
+    await tester.enterText(find.byType(TextField).first, 'Bulk game 1499');
+    await settle(tester);
+    expect(find.byType(ui.RecordTableRow), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ui.RecordTableRow),
+        matching: find.text('Bulk game 1499'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Manage Bulk game 1499'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('table keeps Lua selection, Steam actions and enlarged text', (
+    tester,
+  ) async {
+    await mount(tester, width: 1100, textScale: 1.5, desktopScrollbars: true);
+    await selectView(tester, 'Table view');
+    expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+    expect(
+      find.byWidgetPredicate((widget) => widget is RawScrollbar),
+      findsOneWidget,
+    );
+    final luaRow = find.byKey(const ValueKey('library-table-row-10'));
+    expect(
+      find.descendant(of: luaRow, matching: find.text('Lua Adventure')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Edit Lua'), findsNWidgets(2));
+    await tester.tap(find.text('Lua Adventure'));
+    await settle(tester);
+    expect(find.text('Detail 10'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Detail 10'))).pop();
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+    await settle(tester);
+    final menu = tester.widget<ui.CommonPopupMenu>(
+      find.byType(ui.CommonPopupMenu),
+    );
+    menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    await settle(tester);
+    await tester.tap(find.text('Lua Adventure'));
+    await settle(tester);
+    expect(find.text('Selected 1 / 2'), findsOneWidget);
+    final selectedCheck = tester.widget<Checkbox>(
+      find.descendant(of: luaRow, matching: find.byType(Checkbox)),
+    );
+    expect(selectedCheck.value, isTrue);
+    await tester.tap(
+      find.descendant(of: luaRow, matching: find.byType(Checkbox)),
+    );
+    await settle(tester);
+    expect(find.text('Selected 0 / 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('library-batch-select-all')));
+    await settle(tester);
+    expect(find.text('Selected 2 / 2'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('library-batch-done')));
+    await settle(tester);
+
+    await selectScope(tester, 'Steam games');
+    expect(find.text('Lua file'), findsNothing);
+    expect(find.text('Playtime'), findsOneWidget);
+    expect(find.text('Lua Adventure'), findsNothing);
+    expect(find.text('Installed Adventure'), findsOneWidget);
+    expect(find.byKey(const ValueKey('online-launch-20')), findsOneWidget);
+    expect(find.byKey(const ValueKey('online-launch-30')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('table uses existing lazy game rows in a narrow window', (
+    tester,
+  ) async {
+    late _MenuServices tableServices;
+    await tester.runAsync(() async {
+      tableServices = _MenuServices(
+        AppPaths(p.join(temp.path, 'compact-table')),
+      );
+    });
+    addTearDown(() async {
+      await tableServices.shutdown();
+      tableServices.dispose();
+    });
+    tableServices.fixtureLibrary.entries = [
+      for (final game in services.library.games)
+        game.copyWith(playtimeMinutes: game.appId == 20 ? 150 : 90),
+    ];
+    final texts = lookupAppLocalizations(const Locale('en'));
+    final luaPath = tableServices.fixtureLibrary.entries
+        .singleWhere((game) => game.appId == 10)
+        .luaPath!;
+    await mount(
+      tester,
+      width: 1100,
+      textScale: 1.5,
+      desktopScrollbars: true,
+      appServices: tableServices,
+    );
+    await selectView(tester, 'Table view');
+    expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(650, 1000);
+    await settle(tester);
+    expect(find.byType(ui.RecordTableRow), findsNothing);
+    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.text('Lua Adventure'), findsOneWidget);
+    expect(find.byTooltip('Edit Lua'), findsNWidgets(2));
+    expect(find.textContaining(luaPath), findsOneWidget);
+    expect(find.textContaining(texts.luaEnabled), findsOneWidget);
+    expect(find.textContaining(texts.luaDisabled2), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is RawScrollbar),
+      findsOneWidget,
+    );
+    final list = find.byKey(const PageStorageKey('library-0-table-compact'));
+    expect(tester.getTopLeft(list).dy, ui.pageContentTopInset);
+    expect(tester.takeException(), isNull);
+
+    await selectScope(tester, 'Steam games');
+    expect(find.byType(ui.RecordTableRow), findsNothing);
+    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.textContaining(luaPath), findsNothing);
+    expect(find.textContaining(texts.playtimeHours('2.5')), findsOneWidget);
+    expect(find.textContaining(texts.playtimeHours('1.5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('online-launch-20')), findsOneWidget);
+    expect(find.byKey(const ValueKey('online-launch-30')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

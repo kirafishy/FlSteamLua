@@ -56,6 +56,7 @@ class ToolsController {
     );
     downloader = ManifestCdnDownloader(
       resolveCode: kernel.fetchManifestCode,
+      localizations: () => localizationsFor(settings.language),
       client: _manifestClient,
     );
     manifestDownloads = ManifestMonitorDownloads(
@@ -65,6 +66,7 @@ class ToolsController {
     );
     monitor = ManifestMonitor(
       tasks: tasks,
+      localizations: () => localizationsFor(settings.language),
       download: (request, task) async {
         await manifestDownloads.download(settings.steamPath, request, task);
       },
@@ -179,7 +181,7 @@ class _ToolsPageState extends State<ToolsPage> {
   }
 
   void _push(Widget page) => Navigator.of(context).push(
-    ui.buildAppPageRoute(
+    ui.buildAppPageRoute<void>(
       builder: (_) => page,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
     ),

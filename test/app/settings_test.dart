@@ -704,7 +704,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     final kernel = opened.last as KernelSettingsPage;
-    expect(identical(kernel.service, services.kernel), isTrue);
+    expect(kernel.service, same(services.kernel));
+    expect(kernel.tasks, same(services.tasks));
+    expect(kernel.settings, same(services.settings));
+    expect(kernel.steamProcess, same(services.library.processActions));
     await popFrom(tester, find.byType(KernelSettingsPage));
     await reveal(tester, find.text('CloudRedirect 云存档插件'));
     await tester.tap(find.text('CloudRedirect 云存档插件'));

@@ -85,7 +85,12 @@ class _Registry extends ChangeNotifier implements ContentSourceRegistry {
 }
 
 class _Monitor extends ManifestMonitor {
-  _Monitor(TaskCenter tasks) : super(tasks: tasks, download: (_, _) async {});
+  _Monitor(TaskCenter tasks)
+    : super(
+        tasks: tasks,
+        download: (_, _) async {},
+        localizations: () => localizationsFor('en'),
+      );
 
   bool running = false;
   int starts = 0;
@@ -121,6 +126,7 @@ void main() {
     registry = _Registry();
     tasks = TaskCenter();
     cdn = ManifestCdnDownloader(
+      localizations: () => localizationsFor('en'),
       resolveCode: ({required appId, required depotId, required gid}) async =>
           throw StateError('Widget tests must not download manifests'),
     );

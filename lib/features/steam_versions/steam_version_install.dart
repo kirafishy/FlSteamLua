@@ -225,14 +225,15 @@ extension SteamVersionInstallation on SteamVersionService {
         json['files'] is! List) {
       throw FormatException(texts.steamVersionInvalidBackup);
     }
-    for (final record in json['files'] as List) {
+    for (final record in json['files'] as List<dynamic>) {
       if (record is! Map || record['path'] is! String) {
         throw FormatException(texts.steamVersionInvalidBackup);
       }
-      await _clientFile(backup.target, record['path']);
+      final path = record['path'] as String;
+      await _clientFile(backup.target, path);
       if (record['sha256'] != null) {
         final file = File(
-          p.join(backup.path, 'files', p.fromUri(Uri(path: record['path']))),
+          p.join(backup.path, 'files', p.fromUri(Uri(path: path))),
         );
         if ((await sha256.bind(file.openRead()).first).toString() !=
             record['sha256']) {
@@ -245,15 +246,17 @@ extension SteamVersionInstallation on SteamVersionService {
 
   Future<void> _restoreClientSnapshot(SteamClientBackup backup) async {
     final data = await _snapshotData(backup);
-    for (final record in data['files'] as List) {
-      final destination = await _clientFile(backup.target, record['path']);
-      if (record['sha256'] == null) {
+    for (final record in data['files'] as List<dynamic>) {
+      final entry = record as Map<String, dynamic>;
+      final path = entry['path'] as String;
+      final destination = await _clientFile(backup.target, path);
+      if (entry['sha256'] == null) {
         if (await destination.exists()) await destination.delete();
       } else {
         await _writeBytes(
           destination,
           await File(
-            p.join(backup.path, 'files', p.fromUri(Uri(path: record['path']))),
+            p.join(backup.path, 'files', p.fromUri(Uri(path: path))),
           ).readAsBytes(),
         );
       }
@@ -278,10 +281,10 @@ extension SteamVersionInstallation on SteamVersionService {
       result.add(
         SteamClientBackup(
           path: folder.path,
-          target: data['target'],
+          target: data['target'] as String,
           createdAt: DateTime.parse(data['createdAt'] as String),
           files: (data['files'] as List).length,
-          build: data['build'],
+          build: data['build'] as String,
         ),
       );
     }

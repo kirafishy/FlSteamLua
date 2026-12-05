@@ -30,6 +30,7 @@ class LogService extends ChangeNotifier {
   }) {
     application.addListener(_applicationChanged);
     _appendApplication();
+    _lastIssueFingerprint = _issueFingerprint(issues);
   }
 
   static const maxEntries = 2000;
@@ -58,14 +59,21 @@ class LogService extends ChangeNotifier {
   final Map<String, _LogCursor> _cursors = {};
   Set<String> _seenApplication = {};
   int _applicationRevision = -1;
+  int _applicationEntriesRevision = -1;
+  int _entriesRevision = 0;
+  List<LogEntry>? _entriesView;
   List<LogReadIssue> _issues = [];
+  String _lastIssueFingerprint = '';
   Timer? _timer;
   Future<void>? _refreshing;
   bool _loading = false;
+  bool _hasCompletedRefresh = false;
   bool _disposed = false;
   int _viewGeneration = 0;
 
-  List<LogEntry> get entries => List.unmodifiable(_entries);
+  /// Immutable snapshot, reused until the underlying records change.
+  List<LogEntry> get entries => _entriesView ??= List.unmodifiable(_entries);
+  int get entriesRevision => _entriesRevision;
   List<LogReadIssue> get issues => List.unmodifiable([
     ..._issues,
     if (application.persistenceError case final error?)
@@ -77,29 +85,107 @@ class LogService extends ChangeNotifier {
   ]);
   bool get loading => _loading;
 
-  void _appendApplication() {
-    final records = application.entries;
+  bool _appendApplication() {
+    var changed = false;
     if (_applicationRevision != application.snapshotRevision) {
-      _entries.removeWhere((entry) => entry.source == LogSource.application);
+      changed = _removeEntriesWhere(
+        (entry) => entry.source == LogSource.application,
+      );
       _seenApplication.clear();
       _applicationRevision = application.snapshotRevision;
+      final records = application.entries;
+      changed =
+          _append(records.where((record) => _seenApplication.add(record.id))) ||
+          changed;
+    } else {
+      final records = application.entriesSince(_applicationEntriesRevision);
+      if (records == null) {
+        // The bounded journal rolled over while this consumer was behind.
+        // Reconcile once from the current snapshot, then return to delta reads.
+        final snapshot = application.entries;
+        final currentIds = snapshot.map((record) => record.id).toSet();
+        changed =
+            _removeEntriesWhere(
+              (entry) =>
+                  entry.source == LogSource.application &&
+                  !currentIds.contains(entry.id),
+            ) ||
+            changed;
+        _seenApplication = currentIds;
+        final displayedIds = {
+          for (final entry in _entries)
+            if (entry.source == LogSource.application) entry.id,
+        };
+        changed =
+            _append(
+              snapshot.where((record) => !displayedIds.contains(record.id)),
+            ) ||
+            changed;
+      } else {
+        changed = _append(
+          records.where((record) => _seenApplication.add(record.id)),
+        );
+      }
     }
-    _append(records.where((record) => !_seenApplication.contains(record.id)));
-    _seenApplication = records.map((record) => record.id).toSet();
+    _applicationEntriesRevision = application.entriesRevision;
+    return changed;
   }
 
   void _applicationChanged() {
     if (_disposed) return;
-    _appendApplication();
-    notifyListeners();
+    final entriesChanged = _appendApplication();
+    final issuesChanged = _refreshIssueFingerprint();
+    if (entriesChanged || issuesChanged) notifyListeners();
   }
 
-  void _append(Iterable<LogEntry> records) {
-    _entries.addAll(records);
-    if (_entries.length > maxEntries) {
-      _entries.removeRange(0, _entries.length - maxEntries);
-    }
+  bool _append(Iterable<LogEntry> records) {
+    final incoming = records.toList(growable: false);
+    if (incoming.isEmpty) return false;
+    _entries.addAll(incoming);
+    _trimEntries();
+    _invalidateEntriesView();
+    return true;
   }
+
+  bool _removeEntriesWhere(bool Function(LogEntry entry) test) {
+    final removed = _entries.where(test).toList(growable: false);
+    if (removed.isEmpty) return false;
+    _entries.removeWhere(test);
+    for (final entry in removed) {
+      if (entry.source == LogSource.application) {
+        _seenApplication.remove(entry.id);
+      }
+    }
+    _invalidateEntriesView();
+    return true;
+  }
+
+  void _trimEntries() {
+    if (_entries.length <= maxEntries) return;
+    final excess = _entries.length - maxEntries;
+    for (final entry in _entries.take(excess)) {
+      if (entry.source == LogSource.application) {
+        _seenApplication.remove(entry.id);
+      }
+    }
+    _entries.removeRange(0, excess);
+  }
+
+  void _invalidateEntriesView() {
+    _entriesView = null;
+    _entriesRevision++;
+  }
+
+  bool _refreshIssueFingerprint() {
+    final fingerprint = _issueFingerprint(issues);
+    if (fingerprint == _lastIssueFingerprint) return false;
+    _lastIssueFingerprint = fingerprint;
+    return true;
+  }
+
+  String _issueFingerprint(List<LogReadIssue> values) => values
+      .map((issue) => '${issue.source.name}:${issue.path}:${issue.error}')
+      .join('\n');
 
   void start() {
     if (_disposed || _timer != null) return;
@@ -121,8 +207,10 @@ class LogService extends ChangeNotifier {
 
   Future<void> _refresh() async {
     final generation = _viewGeneration;
+    final showInitialLoading = _entries.isEmpty && !_hasCompletedRefresh;
     _loading = true;
-    notifyListeners();
+    if (showInitialLoading && !_disposed) notifyListeners();
+    var entriesChanged = false;
     final failures = <LogReadIssue>[];
     try {
       final targets = await _targets(failures);
@@ -131,15 +219,17 @@ class LogService extends ChangeNotifier {
         try {
           final cursor = _cursors.putIfAbsent(target.id, _LogCursor.new);
           if (cursor._path != null && cursor._path != target.path) {
-            _entries.removeWhere(
-              (entry) =>
-                  entry.source == target.source &&
-                  entry.filePath == cursor._path,
-            );
+            entriesChanged =
+                _removeEntriesWhere(
+                  (entry) =>
+                      entry.source == target.source &&
+                      entry.filePath == cursor._path,
+                ) ||
+                entriesChanged;
           }
           final records = await cursor.read(target);
           if (!_disposed && generation == _viewGeneration) {
-            _mergeNative(records);
+            entriesChanged = _mergeNative(records) || entriesChanged;
           } else {
             cursor.discardPending();
           }
@@ -153,31 +243,54 @@ class LogService extends ChangeNotifier {
       failures.add(_issue(LogSource.kernel, '', error));
     } finally {
       _loading = false;
+      _hasCompletedRefresh = true;
       if (!_disposed) {
         _issues = failures;
-        notifyListeners();
+        final issuesChanged = _refreshIssueFingerprint();
+        if (showInitialLoading || entriesChanged || issuesChanged) {
+          notifyListeners();
+        }
       }
     }
   }
 
-  void _mergeNative(List<LogEntry> records) {
+  bool _mergeNative(List<LogEntry> records) {
+    if (records.isEmpty) return false;
     final positions = {
       for (var index = 0; index < _entries.length; index++)
         _entries[index].id: index,
     };
+    var changed = false;
     for (final record in records) {
       final position = positions[record.id];
       if (position == null) {
         positions[record.id] = _entries.length;
         _entries.add(record);
+        changed = true;
       } else {
-        _entries[position] = record;
+        final previous = _entries[position];
+        if (!_sameEntry(previous, record)) {
+          _entries[position] = record;
+          changed = true;
+        }
       }
     }
-    if (_entries.length > maxEntries) {
-      _entries.removeRange(0, _entries.length - maxEntries);
-    }
+    final previousLength = _entries.length;
+    _trimEntries();
+    changed = changed || previousLength != _entries.length;
+    if (changed) _invalidateEntriesView();
+    return changed;
   }
+
+  bool _sameEntry(LogEntry left, LogEntry right) =>
+      left.id == right.id &&
+      left.source == right.source &&
+      left.time == right.time &&
+      left.level == right.level &&
+      left.module == right.module &&
+      left.message == right.message &&
+      left.filePath == right.filePath &&
+      left.line == right.line;
 
   Future<List<_LogTarget>> _targets(List<LogReadIssue> failures) async {
     final configuredKernel = kernelRoot();
@@ -234,11 +347,14 @@ class LogService extends ChangeNotifier {
   void clearView() {
     _viewGeneration++;
     _entries.clear();
+    _invalidateEntriesView();
     _issues = [];
     _seenApplication = application.entries.map((record) => record.id).toSet();
     for (final cursor in _cursors.values) {
       cursor.discardPending();
     }
+    _applicationEntriesRevision = application.entriesRevision;
+    _refreshIssueFingerprint();
     notifyListeners();
   }
 
@@ -280,14 +396,18 @@ class _LogCursor {
   List<int> _anchor = [];
   DateTime? _modified;
   LogEntry? _lastRecord;
-  String _lastRaw = '';
+  StringBuffer _lastRaw = StringBuffer();
+  int _lastRawLength = 0;
+  bool _lastRecordDirty = false;
   bool _skipContinuation = false;
 
   void discardPending() {
     if (_pending.isNotEmpty) _skipPartial = true;
     _pending = [];
     _lastRecord = null;
-    _lastRaw = '';
+    _lastRaw = StringBuffer();
+    _lastRawLength = 0;
+    _lastRecordDirty = false;
     _skipContinuation = true;
   }
 
@@ -330,7 +450,9 @@ class _LogCursor {
         _prefix = await handle.read(math.min(64, size));
         _anchor = [];
         _lastRecord = null;
-        _lastRaw = '';
+        _lastRaw = StringBuffer();
+        _lastRawLength = 0;
+        _lastRecordDirty = false;
         _skipContinuation = !_knownLines;
       }
       _path = target.path;
@@ -347,7 +469,12 @@ class _LogCursor {
       final data = [..._pending, ...bytes];
       final records = <String, LogEntry>{};
       var beginning = 0;
+      var nextYieldAt = 32 * 1024;
       for (var index = 0; index < data.length; index++) {
+        if (index >= nextYieldAt) {
+          await Future<void>.delayed(Duration.zero);
+          nextYieldAt += 32 * 1024;
+        }
         if (data[index] != 10) continue;
         final lineOffset = start - _pending.length + beginning;
         if (_knownLines) _line++;
@@ -373,21 +500,13 @@ class _LogCursor {
               if (continuation && previous != null) {
                 // Native protobuf and exception messages can span physical lines.
                 // Sanitize the whole record, including any continuation payload.
-                if (_lastRaw.length < LogService.maxReadBytes) {
-                  _lastRaw = '$_lastRaw\n$clean';
-                  if (_lastRaw.length > LogService.maxReadBytes) {
-                    _lastRaw =
-                        '${_lastRaw.substring(0, LogService.maxReadBytes)}\n[truncated]';
-                  }
-                }
-                _lastRecord = _parseNative(
-                  target,
-                  _lastRaw,
-                  previous.id,
-                  previous.line,
-                );
+                _appendContinuation(clean);
+                _lastRecordDirty = true;
               } else {
-                _lastRaw = clean;
+                _flushLastRecord(target, records);
+                _lastRaw = StringBuffer()..write(clean);
+                _lastRawLength = clean.length;
+                _lastRecordDirty = false;
                 _lastRecord = _parseNative(
                   target,
                   clean,
@@ -401,6 +520,7 @@ class _LogCursor {
         }
         beginning = index + 1;
       }
+      _flushLastRecord(target, records);
       _pending = data.sublist(beginning);
       if (_skipPartial || _pending.length > LogService.maxReadBytes) {
         _skipPartial = true;
@@ -410,6 +530,38 @@ class _LogCursor {
     } finally {
       await handle.close();
     }
+  }
+
+  void _appendContinuation(String text) {
+    if (_lastRawLength >= LogService.maxReadBytes) return;
+    final remaining = LogService.maxReadBytes - _lastRawLength;
+    final appendedLength = text.length + 1;
+    if (appendedLength <= remaining) {
+      _lastRaw.write('\n');
+      _lastRaw.write(text);
+      _lastRawLength += appendedLength;
+      return;
+    }
+
+    _lastRaw.write('\n');
+    final textLength = remaining - 1;
+    if (textLength > 0) _lastRaw.write(text.substring(0, textLength));
+    _lastRaw.write('\n[truncated]');
+    _lastRawLength = LogService.maxReadBytes;
+  }
+
+  void _flushLastRecord(_LogTarget target, Map<String, LogEntry> records) {
+    final previous = _lastRecord;
+    if (!_lastRecordDirty || previous == null) return;
+    final updated = _parseNative(
+      target,
+      _lastRaw.toString(),
+      previous.id,
+      previous.line,
+    );
+    _lastRecord = updated;
+    _lastRecordDirty = false;
+    records[updated.id] = updated;
   }
 }
 

@@ -457,7 +457,7 @@ class LibraryService extends ChangeNotifier {
             final flags = int.tryParse(_stringValue(state, 'StateFlags')) ?? 0;
             final local = records['$id'] is Map
                 ? records['$id'] as Map
-                : const {};
+                : const <String, Object?>{};
             final steam = steamPlaytime[id];
             final game = GameEntry(
               appId: id,
@@ -524,7 +524,7 @@ class LibraryService extends ChangeNotifier {
           }
           final local = records['$appId'] is Map
               ? records['$appId'] as Map
-              : const {};
+              : const <String, Object?>{};
           games[appId] =
               existing?.copyWith(
                 luaPath: file.path,
@@ -1466,7 +1466,7 @@ class LibraryService extends ChangeNotifier {
       throw const FormatException('Steam account list is empty');
     }
     final recent = users.values
-        .whereType<Map>()
+        .whereType<Map<Object?, Object?>>()
         .where((user) => _stringValue(user, 'MostRecent') == '1')
         .firstOrNull;
     if (recent == null) throw StateError('No recently signed-in Steam account');

@@ -34,11 +34,15 @@ class SteamAppInfo {
     final data = root['appinfo'] is Map<String, dynamic>
         ? root['appinfo'] as Map<String, dynamic>
         : root;
-    final common = data['common'] is Map ? data['common'] as Map : const {};
+    final common = data['common'] is Map
+        ? data['common'] as Map
+        : const <String, Object?>{};
     final extended = data['extended'] is Map
         ? data['extended'] as Map
-        : const {};
-    final depotsData = data['depots'] is Map ? data['depots'] as Map : const {};
+        : const <String, Object?>{};
+    final depotsData = data['depots'] is Map
+        ? data['depots'] as Map
+        : const <String, Object?>{};
     final dlcs = <int>{};
     for (final id in '${extended['listofdlc'] ?? ''}'.split(',')) {
       final value = int.tryParse(id.trim());

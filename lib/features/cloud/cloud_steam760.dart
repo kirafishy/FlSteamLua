@@ -15,17 +15,21 @@ class Cloud760File {
   );
 
   factory Cloud760File.fromJson(Map<String, dynamic> json) {
-    if (json['name'] is! String ||
-        json['size'] is! int ||
-        json['timestamp'] is! int ||
-        json['persisted'] is! bool) {
+    final name = json['name'];
+    final size = json['size'];
+    final timestamp = json['timestamp'];
+    final persisted = json['persisted'];
+    if (name is! String ||
+        size is! int ||
+        timestamp is! int ||
+        persisted is! bool) {
       throw const FormatException('Invalid Steam 760 file');
     }
     return Cloud760File(
-      name: json['name'],
-      size: json['size'],
-      timestamp: json['timestamp'],
-      persisted: json['persisted'],
+      name: name,
+      size: size,
+      timestamp: timestamp,
+      persisted: persisted,
     );
   }
 }
@@ -125,6 +129,11 @@ extension CloudSteam760 on CloudService {
         throw StateError(_l10n.cloud760SwitchStorageFirst);
       }
     }
+  }
+
+  Future<void> requireSteam760Plugin(String library) async {
+    final capabilities = await _capabilityProbe(library);
+    if (!capabilities.steam760) throw StateError(_l10n.cloud760Unsupported);
   }
 
   Future<void> _require760() async {

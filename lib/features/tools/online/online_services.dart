@@ -639,7 +639,7 @@ class OnlineFixService {
     _requireSuccess(response.statusCode, uri);
     final decoded = jsonDecode(utf8.decode(response.bodyBytes));
     final name = switch (decoded) {
-      {'data': final Map apps} => switch (apps['$appId']) {
+      {'data': final Map<Object?, Object?> apps} => switch (apps['$appId']) {
         {'common': {'name': final String name}} => name,
         _ => null,
       },

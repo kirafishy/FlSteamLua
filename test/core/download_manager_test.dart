@@ -8,6 +8,30 @@ import 'package:http/testing.dart';
 
 void main() {
   test(
+    'unlabelled byte downloads retain the caller progress message',
+    () async {
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final task = tasks.begin('Fixture download');
+      task.reportProgress('正在下载测试文件');
+      final client = MockClient(
+        (_) async => http.Response.bytes([1, 2, 3], 200),
+      );
+      addTearDown(client.close);
+
+      final bytes = await DownloadManager(
+        client,
+      ).bytes(Uri.parse('https://example.test/fixture.bin'), task: task);
+
+      expect(bytes, [1, 2, 3]);
+      expect(task.task.message, '正在下载测试文件');
+      expect(task.task.progress, 1);
+      expect(task.task.logs, isEmpty);
+      tasks.complete(task);
+    },
+  );
+
+  test(
     'download manager owns progress, atomic output and result path',
     () async {
       final root = await Directory.systemTemp.createTemp(

@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:ui' as graphics;
 
 import 'package:fl_steam_lua/app/app_services.dart';
+import 'package:fl_steam_lua/app/dashboard_page.dart';
 import 'package:fl_steam_lua/app/library_page.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
@@ -8,6 +10,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -45,6 +48,127 @@ class _Services extends AppServices {
 }
 
 void main() {
+  testWidgets('sidebar slide keeps exposed page edges free of adjacent pages', (
+    tester,
+  ) async {
+    late Directory root;
+    late _Services services;
+    await tester.runAsync(() async {
+      final tests = Directory('${Directory.current.path}/.temp/tests');
+      await tests.create(recursive: true);
+      root = await tests.createTemp('sidebar-edges-');
+      services = _Services(AppPaths(root.path));
+      await services.settings.set('quickStartDismissed', true);
+      await services.settings.set('autoCheckUpdates', false);
+      await services.settings.set('autoCheckKernelUpdate', false);
+      await services.settings.set('themeFollowSystem', false);
+      await services.settings.set('theme', 'light');
+      await services.settings.set('sidebarBlur', true);
+      await services.settings.set('tabAnimation', 'slide');
+    });
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final capture = GlobalKey();
+
+    Future<void> select(String label) async {
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ui.NavigationSidebar),
+              matching: find.byTooltip(label),
+            )
+            .hitTestable(),
+      );
+      await tester.pump();
+    }
+
+    Future<void> retainColoredPage(Finder rootPage, Color color) async {
+      Navigator.of(tester.element(rootPage)).push(
+        PageRouteBuilder<void>(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, _, _) => ColoredBox(color: color),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<Color> sample(Offset point) async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(capture),
+      );
+      final local = boundary.globalToLocal(point);
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data = (await image.toByteData(
+            format: graphics.ImageByteFormat.rawRgba,
+          ))!;
+          final offset =
+              (local.dy.floor() * image.width + local.dx.floor()) * 4;
+          return Color.fromARGB(
+            data.getUint8(offset + 3),
+            data.getUint8(offset),
+            data.getUint8(offset + 1),
+            data.getUint8(offset + 2),
+          );
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: RepaintBoundary(key: capture, child: const FlSteamLuaApp()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await retainColoredPage(find.byType(DashboardPage), Colors.red);
+      await select('库');
+      await tester.pump(const Duration(milliseconds: 400));
+      await retainColoredPage(find.byType(LibraryPage), Colors.blue);
+      await select('面板主页');
+      await tester.pump(const Duration(milliseconds: 400));
+
+      final pages = find.byType(PageView).first;
+      final bounds = tester.getRect(pages);
+      final surface = ui.SurfaceLevel.page.colorOf(
+        Theme.of(tester.element(pages)).colorScheme,
+      );
+      for (final (label, point) in [
+        ('库', Offset(bounds.left + 1, bounds.center.dy)),
+        ('面板主页', Offset(bounds.right - 2, bounds.center.dy)),
+      ]) {
+        await select(label);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.getRect(pages), bounds);
+        final pixel = await sample(point);
+        expect(
+          pixel.toARGB32(),
+          surface.toARGB32(),
+          reason:
+              '$label exposed edge shows $pixel instead of the page surface',
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await services.shutdown();
+        services.dispose();
+        await root.delete(recursive: true);
+      });
+    }
+  });
+
   testWidgets(
     'persisting sidebar expansion does not start a theme transition',
     (tester) async {

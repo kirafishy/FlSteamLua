@@ -1,10 +1,15 @@
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #ifdef STEAM_BRIDGE_IMPLEMENTATION
-#define SB_API extern "C" __declspec(dllexport)
+#define SB_API __declspec(dllexport)
 #else
-#define SB_API extern "C" __declspec(dllimport)
+#define SB_API __declspec(dllimport)
 #endif
 
 // One session per OS process. SteamAppId is set before steamclient is loaded.
@@ -30,3 +35,7 @@ SB_API int sb_app_ticket(void* session, uint8_t* output, uint32_t capacity, uint
 SB_API uint64_t sb_request_encrypted_ticket(void* session);
 // Encrypted ticket: 0 while pending, bytes written on success, -1 on error.
 SB_API int sb_encrypted_ticket(void* session, uint64_t call, uint8_t* output, uint32_t capacity);
+
+#ifdef __cplusplus
+}
+#endif

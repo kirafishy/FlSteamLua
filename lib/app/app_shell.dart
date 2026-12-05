@@ -326,7 +326,7 @@ class _AppShellState extends State<AppShell> {
               ? Navigator.of(context, rootNavigator: true)
               : _navigators[_index].currentState!)
           .push(
-            ui.buildAppPageRoute(
+            ui.buildAppPageRoute<void>(
               builder: (_) => page,
               reduceMotion: MediaQuery.disableAnimationsOf(context),
             ),
@@ -339,7 +339,7 @@ class _AppShellState extends State<AppShell> {
     game: game,
     onDestination: _destination,
     onOpenGame: (context, game) => Navigator.of(context).push(
-      ui.buildAppPageRoute(
+      ui.buildAppPageRoute<void>(
         builder: (_) => _detail(game),
         reduceMotion: MediaQuery.disableAnimationsOf(context),
       ),
@@ -803,7 +803,7 @@ class _AppShellState extends State<AppShell> {
       service: services.store,
       language: services.settings.language,
       onOpenGame: (game) => _navigators[2].currentState?.push(
-        ui.buildAppPageRoute(builder: (_) => _detail(game)),
+        ui.buildAppPageRoute<void>(builder: (_) => _detail(game)),
       ),
       onAddGame: _addStoreGame,
       onDirectEntry: _directContentEntry,
@@ -1048,7 +1048,7 @@ class _AppShellState extends State<AppShell> {
           child: Scaffold(
             body: Column(
               children: [
-                AppWindowHeader(services: services),
+                AppWindowHeader(services: services, onOpenPage: _push),
                 Expanded(
                   child: Stack(
                     children: [
@@ -1186,36 +1186,48 @@ class _AppShellState extends State<AppShell> {
       itemCount: _navigators.length,
       itemBuilder: (context, index) => ui.KeepScope(
         key: ValueKey(index),
-        child: ValueListenableBuilder<int>(
-          valueListenable: _activePage,
-          builder: (context, selected, child) => TickerMode(
-            enabled: selected == index,
-            child: ExcludeFocus(
-              excluding: selected != index,
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey('page-$index-$_navigationNonce'),
-                tween: Tween(begin: 0, end: 1),
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, child) {
-                  final slide = services.settings.tabAnimation == 'slide';
-                  return Opacity(
-                    opacity: slide ? .82 + .18 * value : value,
-                    child: Transform.translate(
-                      offset: slide
-                          ? Offset(18 * _navigationDirection * (1 - value), 0)
-                          : Offset.zero,
-                      child: child,
+        child: ColoredBox(
+          key: ValueKey('shell-page-surface-$index'),
+          color: ui.SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
+          child: ClipRect(
+            child: ValueListenableBuilder<int>(
+              valueListenable: _activePage,
+              builder: (context, selected, child) => TickerMode(
+                enabled: selected == index,
+                child: ExcludeFocus(
+                  excluding: selected != index,
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey('page-$index-$_navigationNonce'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 260),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, child) {
+                      final slide = services.settings.tabAnimation == 'slide';
+                      return Opacity(
+                        opacity: slide ? .82 + .18 * value : value,
+                        child: Transform.translate(
+                          offset: slide
+                              ? Offset(
+                                  18 * _navigationDirection * (1 - value),
+                                  0,
+                                )
+                              : Offset.zero,
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: _PageSizeHold(
+                      active: selected == index,
+                      child: child!,
                     ),
-                  );
-                },
-                child: _PageSizeHold(active: selected == index, child: child!),
+                  ),
+                ),
               ),
+              child: _pageNavigators[index],
             ),
           ),
-          child: _pageNavigators[index],
         ),
       ),
     );

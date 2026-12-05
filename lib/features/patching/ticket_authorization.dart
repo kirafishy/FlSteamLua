@@ -687,7 +687,7 @@ class TicketCredentials {
     'ETicket': eTicket == null ? null : base64Encode(eTicket!),
     'SteamID': steamId,
   };
-  factory TicketCredentials.fromJson(Map value) {
+  factory TicketCredentials.fromJson(Map<Object?, Object?> value) {
     if (!['AppTicket', 'ETicket', 'SteamID'].every(
       (key) =>
           value.containsKey(key) &&

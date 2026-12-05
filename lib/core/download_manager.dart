@@ -39,7 +39,7 @@ class DownloadManager {
       receiveTimeout: receiveTimeout,
       expectedBytes: expectedBytes,
       maxBytes: maxBytes,
-      label: label ?? 'Downloading',
+      label: label,
       validateRedirect: validateRedirect,
       progressStart: progressStart,
       progressEnd: progressEnd,
@@ -134,7 +134,7 @@ class DownloadManager {
     required Duration receiveTimeout,
     required int? expectedBytes,
     required int? maxBytes,
-    required String label,
+    required String? label,
     required DownloadRedirectValidator? validateRedirect,
     required FutureOr<void> Function(List<int> chunk) onChunk,
     required double progressStart,
@@ -222,10 +222,12 @@ class DownloadManager {
         final ratio = total == null || total <= 0
             ? null
             : (received / total).clamp(0.0, 1.0);
-        task?.reportProgress(
-          label,
-          ratio == null ? null : start + (end - start) * ratio,
-        );
+        if (task != null) {
+          task.reportProgress(
+            label ?? task.task.message,
+            ratio == null ? null : start + (end - start) * ratio,
+          );
+        }
       }
       return received;
     } on http.RequestAbortedException {

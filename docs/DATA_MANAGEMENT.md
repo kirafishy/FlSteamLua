@@ -46,6 +46,17 @@ that original file does not break the managed package. Importing a changed file
 from the same original path creates a new content version of that resource;
 importing a same-named file from another path creates a separate resource.
 
+The local patch page accepts multiple files from the import picker or a desktop
+drop. It imports them in order and binds them to the game's page when a game is
+selected. A covered library page stops accepting drops while the patch page is
+open. Importing registers the packages; installation remains a separate action.
+
+An installed package containing `OnlineFix.ini` exposes a configuration action,
+including packages imported locally. Its grouped editor preserves other INI
+fields and comments. The language override has an independent switch: disabling
+it comments the selected value, and enabling it restores that value. The language
+menu includes `schinese` and `tchinese`, with manual code entry also available.
+
 OnlineFix imports retain their source URL, original instructions and the source's
 archive password in inventory metadata. This metadata is ordinary JSON, not a
 credential vault. New OnlineFix downloads are pending explicit game binding.

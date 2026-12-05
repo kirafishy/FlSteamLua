@@ -62,7 +62,7 @@ Future<void> clearGameTickets(
     actionState: ui.MessageActionState(
       actionText: texts.ticketRecovery,
       action: () => Navigator.of(context).push(
-        ui.buildAppPageRoute(
+        ui.buildAppPageRoute<void>(
           builder: (_) => TicketPage(
             paths: library.paths,
             settings: library.settings,

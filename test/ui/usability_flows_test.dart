@@ -315,7 +315,7 @@ void main() {
         Builder(
           builder: (context) => ui.TonalButton(
             label: 'Open form',
-            onPressed: () => ui.showFormSheet(
+            onPressed: () => ui.showFormSheet<void>(
               context: context,
               builder: (_) => CloudStorageForm(
                 service: cloud,

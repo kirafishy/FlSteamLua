@@ -221,7 +221,7 @@ class _KernelManifestSettingsPageState
                       )
                     else
                       for (final source in widget.service.manifestCodeSources)
-                        ui.ListItem.checkbox(
+                        ui.ListItem<bool>.checkbox(
                           key: ValueKey('manifest-code-source-${source.id}'),
                           leading: const ui.GlyphIcon(ui.AppGlyphs.code),
                           title: Text(source.name),

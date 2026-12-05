@@ -233,6 +233,162 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v38Configuration => 'V38 补丁配置';
 
   @override
+  String get v38SectionUserGeneral => '用户设置';
+
+  @override
+  String get v38SectionUserSaves => '存档设置';
+
+  @override
+  String get v38SectionAppGeneral => '游戏设置';
+
+  @override
+  String get v38SectionController => '控制器';
+
+  @override
+  String get onlineFixConfiguration => '联机补丁配置';
+
+  @override
+  String get onlineFixTranslateFields => '按软件语言显示字段';
+
+  @override
+  String get onlineFixShowRawFields => '显示原始字段名';
+
+  @override
+  String get onlineFixSectionMain => '基本设置';
+
+  @override
+  String get onlineFixSectionMisc => '其他设置';
+
+  @override
+  String get onlineFixSectionInterfaces => '接口功能';
+
+  @override
+  String get onlineFixSectionAchievements => '成就';
+
+  @override
+  String get onlineFixSectionDlc => 'DLC 内容';
+
+  @override
+  String get onlineFixSectionHashes => '哈希校验';
+
+  @override
+  String get onlineFixFieldRealAppId => '真实 AppID';
+
+  @override
+  String get onlineFixFieldFakeAppId => '伪装 AppID';
+
+  @override
+  String get onlineFixFieldBuildId => '构建 ID';
+
+  @override
+  String get onlineFixFieldInstallDir => '安装目录';
+
+  @override
+  String get onlineFixFieldUnlockAllDlc => '解锁全部 DLC';
+
+  @override
+  String get onlineFixFieldLanguage => '游戏语言';
+
+  @override
+  String get onlineFixFieldPurchaseUnixTime => '购买时间戳';
+
+  @override
+  String get onlineFixFieldEnableOverlay => '启用游戏内叠加界面';
+
+  @override
+  String get onlineFixFieldExtraProtection => '额外保护';
+
+  @override
+  String get onlineFixFieldPhotonIntegration => 'Photon 集成';
+
+  @override
+  String get onlineFixFieldEmulateTicket => '模拟票据';
+
+  @override
+  String get onlineFixFieldSteamRemotePlay => 'Steam 远程同乐';
+
+  @override
+  String get onlineFixInterfaceApps => '应用';
+
+  @override
+  String get onlineFixInterfaceUser => '用户';
+
+  @override
+  String get onlineFixInterfaceUtils => '工具';
+
+  @override
+  String get onlineFixInterfaceStorage => '存储';
+
+  @override
+  String get onlineFixInterfaceUserStats => '用户统计';
+
+  @override
+  String get onlineFixInterfaceFriends => '好友';
+
+  @override
+  String get onlineFixInterfaceUgc => '用户生成内容';
+
+  @override
+  String get onlineFixInterfaceInventory => '物品清单';
+
+  @override
+  String get onlineFixInterfaceAppTicket => '应用票据';
+
+  @override
+  String get onlineFixConfigurationSaved => '联机补丁配置已保存';
+
+  @override
+  String get onlineFixNoConfiguration => '未找到联机补丁配置';
+
+  @override
+  String get onlineFixNoConfigurationHint => '此安装项不包含 OnlineFix.ini。';
+
+  @override
+  String get patchLanguagePresets => '常用语言';
+
+  @override
+  String get onlineFixLanguageOverride => '指定游戏语言';
+
+  @override
+  String get patchDropArchives => '拖入补丁包';
+
+  @override
+  String get patchLanguageManual => '填写语言代码';
+
+  @override
+  String get patchLanguageSimplifiedChinese => '简体中文';
+
+  @override
+  String get patchLanguageTraditionalChinese => '繁体中文';
+
+  @override
+  String get patchLanguageEnglish => '英语';
+
+  @override
+  String get patchLanguageJapanese => '日语';
+
+  @override
+  String get patchLanguageKorean => '韩语';
+
+  @override
+  String get patchLanguageFrench => '法语';
+
+  @override
+  String get patchLanguageGerman => '德语';
+
+  @override
+  String get patchLanguageSpanish => '西班牙语';
+
+  @override
+  String get patchLanguageRussian => '俄语';
+
+  @override
+  String get patchLanguagePortuguese => '葡萄牙语';
+
+  @override
+  String get patchLanguageBrazilian => '葡萄牙语（巴西）';
+
+  @override
   String get v38ConfigurationFile => '配置文件';
 
   @override
@@ -327,6 +483,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get quickStart => '快速开始';
 
   @override
+  String get quickStartBasics => '语言与外观';
+
+  @override
+  String get quickStartConnection => 'Steam 与下载';
+
+  @override
+  String get quickStartComponents => '安装组件';
+
+  @override
+  String get quickStartContent => '内容与开始';
+
+  @override
+  String get setupTitle => '内核与插件';
+
+  @override
+  String get setupAll => '一键配置';
+
+  @override
+  String get setupAllConfirm =>
+      '安装最新的 OpenSteamTool 内核与 CloudRedirect 插件，启用组件，并将 Steam Cloud 760 设为同步目标？替换内核前会备份现有文件。';
+
+  @override
+  String setupProgress(int completed, int total) {
+    return '已完成 $completed / $total 项';
+  }
+
+  @override
+  String get setupCloudEnable => '启用云存档';
+
+  @override
+  String get setupAdvanced => '内核设置与维护';
+
+  @override
+  String get setupReady => '已配置';
+
+  @override
+  String get setupRunning => '正在处理';
+
+  @override
+  String get setupPending => '尚未配置';
+
+  @override
+  String get setupBusy => '初始化正在进行。';
+
+  @override
+  String get setupPrerequisiteRequired => '请先完成前面的初始化步骤。';
+
+  @override
+  String get setupStepIncomplete => '未确认这一步已完成，请查看状态后重试。';
+
+  @override
+  String get setupNoKernelRelease => '未找到可安装的内核版本。';
+
+  @override
+  String get githubMirrorSmart => '智能（默认）';
+
+  @override
+  String get githubMirrorSmartDescription => '每次下载前检测直连和镜像，使用首个可用来源。';
+
+  @override
   String get quickStartSkip => '跳过引导';
 
   @override
@@ -337,39 +553,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get quickStartEnter => '进入应用';
-
-  @override
-  String get quickStartAppearance => '语言与外观';
-
-  @override
-  String get quickStartFolders => 'Steam 与 Lua';
-
-  @override
-  String get quickStartPrepare => '准备使用';
-
-  @override
-  String get quickStartAppearanceTitle => '从你喜欢的样子开始';
-
-  @override
-  String get quickStartAppearanceHint => '选择语言、配色和侧栏样式，调整会即时生效。';
-
-  @override
-  String get quickStartFoldersTitle => '连接你的游戏库';
-
-  @override
-  String get quickStartFoldersHint => '选择 Steam 安装目录，并确认新 Lua 文件的保存位置。';
-
-  @override
-  String get quickStartPrepareTitle => '按需配置，即可出发';
-
-  @override
-  String get quickStartPrepareHint => '按需要配置内核与内容来源。之后随时可以从设置重新打开快速开始。';
-
-  @override
-  String get quickStartMoreAppearance => '更多外观设置';
-
-  @override
-  String get quickStartNetworkHint => '代理与下载镜像';
 
   @override
   String quickStartSources(int count) {
@@ -1509,6 +1692,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginManagement => '插件管理';
 
   @override
+  String get cloudPluginOverview => '插件概览';
+
+  @override
   String get installOrUpdatePlugin => '安装或更新插件';
 
   @override
@@ -2137,7 +2323,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noDownloadedPatches => '暂无已下载补丁';
 
   @override
-  String get noDownloadedPatchesDescription => '请先在此游戏的补丁下载页下载补丁归档。';
+  String get noDownloadedPatchesDescription => '拖入补丁包，或点击导入文件包。';
 
   @override
   String get gameDirectoryUnavailable => '游戏目录不可用。';
@@ -4117,7 +4303,7 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String
   get theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn =>
-      '将备份当前 Lua，并且仅追加以下选中内容。原有脚本、密钥和版本固定记录都会保留。此操作不代表 Steam 账号拥有这些 DLC。';
+      '将备份当前 Lua，并且仅追加以下选中内容。原有脚本、密钥和版本固定记录都会保留。';
 
   @override
   String get backUpAndAppend => '备份并追加';
@@ -5475,8 +5661,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudConfigurationSavedRestart => '配置已保存；请重启 Steam 后使用。';
 
   @override
-  String get cloudConfigurationRestartDescription =>
-      '此设置在 Steam 启动时加载。配置已启用不代表插件已加载或同步完成。';
+  String get cloudConfigurationRestartDescription => '此设置在 Steam 启动时加载。';
 
   @override
   String get cloudMetadataSync => '成就与时长同步';
@@ -5916,6 +6101,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudActivate => '设为同步目标';
+
+  @override
+  String cloudActivateConfirm(String name) {
+    return '将“$name”设为同步目标？下次启动 Steam 时生效。';
+  }
 
   @override
   String get cloudActiveTarget => '同步目标';
@@ -7820,4 +8010,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get lanRejected => '已拒绝';
+
+  @override
+  String get kernelProgressMigratingFiles => '正在迁移内核文件';
+
+  @override
+  String get kernelProgressBackingUpInactiveData => '正在备份未启用安装的数据';
+
+  @override
+  String kernelProgressFetchingRepository(String repository) {
+    return '正在获取内核仓库 $repository';
+  }
+
+  @override
+  String kernelProgressDownloading(String version) {
+    return '正在下载 $version';
+  }
+
+  @override
+  String kernelProgressInstalling(String packageName) {
+    return '正在安装 $packageName';
+  }
+
+  @override
+  String kernelProgressBackingUpItem(String name) {
+    return '正在备份 $name';
+  }
+
+  @override
+  String kernelProgressRemovingItem(String name) {
+    return '正在移除 $name';
+  }
+
+  @override
+  String kernelProgressFetchingFile(String path) {
+    return '正在获取 $path';
+  }
+
+  @override
+  String get kernelProgressDownloadingSignatures => '正在下载 Steam 特征数据';
+
+  @override
+  String get kernelProgressBuildingSignatures => '正在生成缺失的 Steam 特征数据';
+
+  @override
+  String kernelProgressRemovingConflict(String name) {
+    return '正在移除冲突文件 $name';
+  }
+
+  @override
+  String manifestMonitorTaskTitle(int depotId) {
+    return '清单 $depotId';
+  }
+
+  @override
+  String get manifestProgressResolvingCode => '正在解析清单请求码';
+
+  @override
+  String manifestProgressDownloading(String host) {
+    return '正在从 $host 下载清单';
+  }
 }

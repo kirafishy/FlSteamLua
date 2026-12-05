@@ -125,7 +125,7 @@ class LocalTomlBuildReport {
         clientSha: map['clientSha'] as String,
         uiSha: map['uiSha'] as String,
         components: (map['components'] as List)
-            .cast<Map>()
+            .cast<Map<Object?, Object?>>()
             .map(LocalTomlComponentResult.fromMap)
             .toList(growable: false),
       );

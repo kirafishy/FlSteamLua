@@ -42,7 +42,7 @@ void main() {
     ).readAsString(encoding: utf8);
   });
 
-  Future<({Map result, List<http.Request> requests})> invoke({
+  Future<({Map<Object?, Object?> result, List<http.Request> requests})> invoke({
     String function = 'download',
     Map<String, Object?> params = _parameters,
     Map<String, Object?> session = _session,
@@ -67,8 +67,8 @@ void main() {
             request: ManifestHttpHost(client).request,
             log: messages.add,
           );
-      expect(output, isA<Map>());
-      final result = output as Map;
+      expect(output, isA<Map<Object?, Object?>>());
+      final result = output as Map<Object?, Object?>;
       final logs = messages.join('\n');
       for (final value in [_steamId, _token, Uri.encodeComponent(_token)]) {
         expect(

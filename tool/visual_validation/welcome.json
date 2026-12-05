@@ -1,0 +1,20 @@
+{
+  "captures": [
+    "01-language-1280.png",
+    "02-steam-download-1280.png",
+    "03-initialization-1280.png",
+    "04-content-sources-1280.png",
+    "05-language-large-text-760.png",
+    "06-initialization-large-text-760.png",
+    "07-kernel-management-1280.png",
+    "08-progress-back-transition.png",
+    "09-kernel-setup-side-sheet.png",
+    "10-kernel-setup-narrow.png",
+    "11-cloud-plugin-loading.png",
+    "12-cloud-plugin-ready.png",
+    "13-cloud-plugin-maintenance.png",
+    "14-cloud-plugin-info.png",
+    "15-illustration-entry.png"
+  ],
+  "timeout_seconds": 65
+}

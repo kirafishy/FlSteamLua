@@ -377,8 +377,10 @@ extension CloudPluginUpdates on CloudService {
         value['installedAt'] is! String) {
       return null;
     }
-    final repository = ReleaseRepository.tryParse(value['repository']);
-    final installedAt = DateTime.tryParse(value['installedAt']);
+    final repository = ReleaseRepository.tryParse(
+      value['repository'] as String,
+    );
+    final installedAt = DateTime.tryParse(value['installedAt'] as String);
     final digest = value['sha256'] as String;
     if (repository == null ||
         installedAt == null ||
@@ -389,14 +391,14 @@ extension CloudPluginUpdates on CloudService {
     }
     final toml = await _readKernelConfig();
     if (!p.equals(_pluginTarget(toml.$2), value['path'] as String)) return null;
-    final file = File(value['path']);
+    final file = File(value['path'] as String);
     if (!await file.exists() ||
         (await sha256.bind(file.openRead()).first).toString() != digest) {
       return null;
     }
     return CloudPluginInstallation(
       repository: repository.value,
-      tag: value['tag'],
+      tag: value['tag'] as String,
       sha256Digest: digest,
       path: file.path,
       installedAt: installedAt,

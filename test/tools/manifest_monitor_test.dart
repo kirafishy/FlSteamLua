@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/tools/manifest_monitor.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -71,6 +72,7 @@ void main() {
       addTearDown(() => temp.delete(recursive: true));
       final bytes = [0xd0, 0x17, 0xf6, 0x71, ...List.filled(40, 0)];
       final downloader = ManifestCdnDownloader(
+        localizations: () => localizationsFor('en'),
         resolveCode: ({required appId, required depotId, required gid}) async {
           expect((appId, depotId, gid), (50, 71, '99900011122233344'));
           return '123456';
@@ -101,6 +103,61 @@ void main() {
   );
 
   test(
+    'monitor localizes task titles and CDN progress using its supplied locale',
+    () async {
+      final log = await createLog('flsteam-monitor-localized-');
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final messages = <String>{};
+      tasks.addListener(() {
+        for (final task in tasks.tasks) {
+          messages.add(task.message);
+        }
+      });
+      final downloader = ManifestCdnDownloader(
+        localizations: () => localizationsFor('zh'),
+        resolveCode: ({required appId, required depotId, required gid}) async =>
+            '123456',
+        cdnHost: 'cdn.test',
+        client: MockClient(
+          (_) async => http.Response.bytes([
+            0xd0,
+            0x17,
+            0xf6,
+            0x71,
+            ...List.filled(40, 0),
+          ], 200),
+        ),
+      );
+      addTearDown(downloader.dispose);
+      final monitor = ManifestMonitor(
+        localizations: () => localizationsFor('zh'),
+        tasks: tasks,
+        interval: const Duration(days: 1),
+        download: (request, task) async {
+          await downloader.download(log.parent.parent.path, request, task);
+        },
+      );
+      addTearDown(monitor.dispose);
+      await monitor.start(log.parent.parent.path);
+      await log.writeAsString(
+        'BYldRequestDepotManifest(App: 50, Depot: 71, Manifest: 200)\n',
+        mode: FileMode.append,
+      );
+      final completed = waitForStatus(tasks, '清单 71', TaskStatus.succeeded);
+
+      await monitor.poll();
+      await completed;
+
+      expect(tasks.tasks.single.title, '清单 71');
+      expect(messages, contains('正在解析清单请求码'));
+      expect(messages, contains('正在从 cdn.test 下载清单'));
+      expect(messages, isNot(contains('Resolving manifest request code')));
+      expect(messages, isNot(contains('Downloading manifest from cdn.test')));
+    },
+  );
+
+  test(
     'monitor ignores old and duplicate requests and handles appended lines',
     () async {
       final temp = await Directory.systemTemp.createTemp('flsteam-tail-');
@@ -112,6 +169,7 @@ void main() {
       );
       final requests = <ManifestRequest>[];
       final monitor = ManifestMonitor(
+        localizations: () => localizationsFor('en'),
         tasks: TaskCenter(),
         interval: const Duration(days: 1),
         pacing: Duration.zero,
@@ -145,6 +203,7 @@ void main() {
       final release = Completer<void>();
       final requests = <int>[];
       final monitor = ManifestMonitor(
+        localizations: () => localizationsFor('en'),
         tasks: tasks,
         interval: const Duration(days: 1),
         pacing: Duration.zero,
@@ -205,6 +264,7 @@ void main() {
       final started = Completer<TaskContext>();
       final release = Completer<void>();
       final monitor = ManifestMonitor(
+        localizations: () => localizationsFor('en'),
         tasks: tasks,
         interval: const Duration(days: 1),
         download: (request, task) async {
@@ -242,6 +302,7 @@ void main() {
       addTearDown(tasks.dispose);
       final requests = <int>[];
       final monitor = ManifestMonitor(
+        localizations: () => localizationsFor('en'),
         tasks: tasks,
         interval: const Duration(days: 1),
         pacing: Duration.zero,

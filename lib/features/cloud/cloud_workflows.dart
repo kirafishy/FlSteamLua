@@ -211,7 +211,7 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
                   ),
                   onPressed: files[i].sha256 == null
                       ? null
-                      : () => ui.showModalSideSheet(
+                      : () => ui.showModalSideSheet<void>(
                           context: context,
                           builder: (_) => ui.SideSheetScaffold(
                             title: files[i].path,

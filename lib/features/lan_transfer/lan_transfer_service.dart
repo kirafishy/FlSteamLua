@@ -492,11 +492,11 @@ class LanTransferService extends ChangeNotifier {
     switch (event.name) {
       case 'peers.changed':
         final values = event.data['value'];
-        final list = values is List ? values : const [];
+        final list = values is List<Object?> ? values : const <Object?>[];
         _peers
           ..clear()
           ..addAll(
-            list.whereType<Map>().map(
+            list.whereType<Map<Object?, Object?>>().map(
               (json) => LanTransferPeerJson.fromEngineJson(
                 json.cast<String, dynamic>(),
               ),
@@ -731,7 +731,7 @@ class LanTransferService extends ChangeNotifier {
     final values = result['sessions'];
     if (values is! List) return;
     _upsertSessions([
-      for (final value in values.whereType<Map>())
+      for (final value in values.whereType<Map<Object?, Object?>>())
         transferSessionFromEngine(value.cast<String, dynamic>()),
     ]);
   }

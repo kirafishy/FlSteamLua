@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "FlSteamLua Windows Debug",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "cwd": "${workspaceFolder}",
+      "deviceId": "windows",
+      "flutterMode": "debug",
+      "preLaunchTask": "Prepare Windows debug temp",
+      "env": {
+        "TEMP": "${workspaceFolder}/.temp/windows-debug",
+        "TMP": "${workspaceFolder}/.temp/windows-debug"
+      },
+      "toolArgs": ["--print-dtd"]
+    }
+  ]
+}

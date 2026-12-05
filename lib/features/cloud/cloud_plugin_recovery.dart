@@ -141,12 +141,14 @@ extension CloudPluginRecovery on CloudService {
     if (json is! Map<String, dynamic> ||
         json['version'] != 1 ||
         json['target'] is! String ||
-        !p.isAbsolute(json['target']) ||
+        !p.isAbsolute(json['target'] as String) ||
         json['createdAt'] is! String ||
         json['enabled'] is! bool ||
         (json['sha256'] != null &&
             (json['sha256'] is! String ||
-                !RegExp(r'^[a-f0-9]{64}$').hasMatch(json['sha256'])))) {
+                !RegExp(
+                  r'^[a-f0-9]{64}$',
+                ).hasMatch(json['sha256'] as String)))) {
       throw const FormatException('Invalid plugin backup manifest');
     }
     final digest = json['sha256'] as String?;
@@ -160,24 +162,25 @@ extension CloudPluginRecovery on CloudService {
             rawMetadata['tag'] is! String ||
             rawMetadata['sha256'] != digest ||
             rawMetadata['repository'] is! String ||
-            ReleaseRepository.tryParse(rawMetadata['repository']) == null ||
+            ReleaseRepository.tryParse(rawMetadata['repository'] as String) ==
+                null ||
             rawMetadata['installedAt'] is! String ||
-            DateTime.tryParse(rawMetadata['installedAt']) == null)) {
+            DateTime.tryParse(rawMetadata['installedAt'] as String) == null)) {
       throw const FormatException('Invalid plugin backup installation record');
     }
     final metadata = rawMetadata as Map<String, dynamic>?;
     return _PluginRecoveryData(
       CloudPluginBackup(
         path: path,
-        createdAt: DateTime.parse(json['createdAt']),
+        createdAt: DateTime.parse(json['createdAt'] as String),
         size: bytes?.length ?? 0,
-        originalPath: json['target'],
+        originalPath: json['target'] as String,
         version: metadata?['tag'] as String?,
         legacy: false,
       ),
       bytes,
       metadata,
-      json['enabled'],
+      json['enabled'] as bool,
     );
   }
 

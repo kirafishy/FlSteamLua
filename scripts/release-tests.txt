@@ -1,100 +1,61 @@
-# Release smoke: startup, shared app state, and current UI regressions.
+# Scope rebuilt from v0.1.30: version contract, setup, and application wiring.
+test/core/app_changelog_test.dart
+test/l10n/localization_test.dart
 test/app/shell_test.dart
 test/app/quick_start_test.dart
-test/app/library_warning_test.dart
-test/app/dashboard_page_test.dart
-test/app/settings_test.dart
-test/app/task_panel_test.dart
-test/app/library_page_test.dart
 test/app/app_window_header_test.dart
-test/ui/release_notes_test.dart
-test/ui/popup_test.dart
-test/core/app_changelog_test.dart
-test/core/core_test.dart
-test/network/heybox_request_test.dart
-test/network/network_preferences_test.dart
-test/patching/online_fix_archive_test.dart
-test/patching/patching_page_test.dart
-test/patching/patching_test.dart
-test/tools/online/online_services_test.dart
-test/ui/toolbar_search_test.dart
-test/kernel/family_share_test.dart
+test/app/library_page_test.dart
+test/app/data_management_service_test.dart
+test/app/data_management_page_test.dart
+test/preferences/friend_presence_controller_test.dart
+test/preferences/friend_presence_settings_test.dart
+
+# Kernel setup checklist and existing installation/configuration contracts.
+test/kernel/kernel_setup_service_test.dart
+test/kernel/kernel_setup_panel_test.dart
+test/kernel/kernel_service_test.dart
 test/kernel/kernel_settings_page_test.dart
-test/logs/app_log_service_test.dart
-test/logs/logs_page_test.dart
-test/desktop/update_service_test.dart
-test/desktop/folder_launcher_test.dart
 
-# Cloud workflows: retain service, account, storage, and changed 760 coverage.
-test/cloud/cloud_oauth_test.dart
-test/cloud/cloud_service_test.dart
+# Saved cloud profiles, explicit checks, provider/worker results, and file paths.
 test/cloud/cloud_management_test.dart
-test/cloud/remote/remote_store_test.dart
-test/cloud/cloud_760_page_test.dart
-test/cloud/cloud_steam760_service_test.dart
-test/cloud/cloud_authorization_test.dart
-test/cloud/cloud_cache_reset_test.dart
-test/cloud/cloud_cleanup_page_test.dart
-test/cloud/cloud_cleanup_test.dart
-test/cloud/cloud_empty_scroll_test.dart
-test/cloud/cloud_migration_page_test.dart
-test/cloud/cloud_migration_test.dart
-test/cloud/cloud_page_layout_test.dart
-test/cloud/cloud_page_status_test.dart
-test/cloud/cloud_page_test.dart
-test/cloud/cloud_plugin_page_test.dart
-test/cloud/cloud_plugin_updates_test.dart
-test/cloud/cloud_refresh_cache_test.dart
-test/cloud/cloud_remote_ui_regression_test.dart
-test/cloud/cloud_settings_test.dart
-test/cloud/cloud_storage_browsing_page_test.dart
 test/cloud/cloud_storage_form_test.dart
-test/cloud/cloud_worker_lifecycle_test.dart
+test/cloud/cloud_storage_page_test.dart
+test/cloud/cloud_plugin_page_test.dart
+test/cloud/cloud_service_test.dart
+test/cloud/cloud_plugin_recovery_test.dart
+test/cloud/cloud_plugin_updates_test.dart
+test/cloud/cloud_migration_recovery_test.dart
+test/cloud/cloud_steam760_service_test.dart
+test/cloud/cloud_worker_result_test.dart
 test/cloud/native_provider_store_test.dart
+test/cloud/remote/remote_store_test.dart
 
-# Content import and script runtime paths.
-test/content_sources/content_import_service_test.dart
-test/content_sources/content_registry_test.dart
-test/content_sources/content_resolver_test.dart
-test/content_sources/content_import_dialog_test.dart
-test/content_sources/lua_import_summary_test.dart
-test/content_sources/content_sources_page_test.dart
-test/content_sources/direct_content_entry_test.dart
-test/content_sources/lua_structure_page_test.dart
-test/manifests/manifest_sources_test.dart
-test/manifests/keysteam_script_test.dart
-test/manifests/quickjs_runtime_test.dart
+# Smart GitHub source selection, cancellation, and download failures.
+test/network/network_preferences_test.dart
+test/network/network_settings_page_test.dart
+test/core/download_manager_test.dart
 
-# Current platform, network transfer, preference, and store integration paths.
-test/family_sharing/family_sharing_page_test.dart
-test/platform/dedicated_steam_launcher_test.dart
-test/platform/store_extension_installer_test.dart
-test/platform/store_integration_test.dart
-test/lan_transfer/engine_client_test.dart
-test/lan_transfer/lan_transfer_service_test.dart
-test/lan_transfer/lan_transfer_session_page_test.dart
-test/lan_transfer/lan_transfer_widgets_test.dart
-test/lan_transfer/lan_transfer_receive_sheet_test.dart
-test/lan_transfer/lan_transfer_send_sheet_test.dart
-test/library/library_service_test.dart
-test/library/game_file_validation_test.dart
-test/library/lua_directories_test.dart
-test/library/local_game_picker_test.dart
-test/preferences/preferences_page_test.dart
-test/preferences/preferences_controller_test.dart
-test/steam_protocol/custom_status_test.dart
-test/store/store_service_test.dart
-test/store/store_page_test.dart
-test/store/steam_store_integration_page_test.dart
-test/tools/custom_status_sheet_test.dart
-test/tools/ks_lua_converter_test.dart
+# OnlineFix/V38 configuration, language/boolean editing, and local archive drops.
+test/patching/online_fix_config_test.dart
+test/patching/online_fix_config_service_test.dart
+test/patching/online_fix_config_sheet_test.dart
+test/patching/v38_config_test.dart
+test/patching/v38_config_sheet_test.dart
+test/patching/patch_language_row_test.dart
+test/patching/patching_test.dart
+test/patching/patching_page_test.dart
 
-# Shared layouts used by changed forms, dialogs, scrolling, and fades.
-test/ui/lan_action_animation_stability_test.dart
-test/ui/lan_transfer_batch_page_test.dart
-test/ui/paged_form_sheet_test.dart
-test/ui/scrollbar_layout_test.dart
-test/ui/scroll_behavior_test.dart
-test/ui/edge_fade_test.dart
-test/ui/modal_scrollbar_layout_test.dart
-test/ui/loading_layout_test.dart
+# Incremental log reads, batched persistence, filtering, and follow mode.
+test/logs/app_log_service_test.dart
+test/logs/log_service_test.dart
+test/logs/log_service_performance_test.dart
+test/logs/logs_page_test.dart
+
+# Updated native bindings and boundary parsing; no live Steam required.
+# Set FLSTEAMLUA_STEAM_BRIDGE_TEST_LIBRARY for the native ABI fixture test.
+test/achievements/native_steam_test.dart
+test/achievements/local_achievement_session_test.dart
+test/steam_versions/steam_version_service_test.dart
+test/steam_protocol/steam_dlc_catalog_test.dart
+test/tools/manifest_monitor_test.dart
+test/tools/manifest_monitor_downloads_test.dart

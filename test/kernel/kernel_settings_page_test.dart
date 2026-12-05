@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
@@ -9,6 +11,7 @@ import 'package:fl_steam_lua/features/kernel/kernel_manifest_settings_page.dart'
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_toml_channel_page.dart';
+import 'package:fl_steam_lua/features/preferences/friend_presence_settings.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
@@ -16,6 +19,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../support/windows_test_paths.dart';
+
+class _StoredPresenceSettings extends FriendPresenceSettings {
+  int reads = 0;
+  late Future<bool> latestRead;
+
+  @override
+  Future<bool> read(String steamPath) {
+    reads++;
+    return latestRead = super.read(steamPath);
+  }
+}
+
+class _PresenceSettings extends FriendPresenceSettings {
+  final reads = <String>[];
+  final writes = <(String, bool)>[];
+  bool enabled = true;
+  Object? readError;
+
+  @override
+  Future<bool> read(String steamPath) async {
+    reads.add(steamPath);
+    final error = readError;
+    if (error != null) throw error;
+    return enabled;
+  }
+
+  @override
+  Future<void> write(String steamPath, bool value) async {
+    writes.add((steamPath, value));
+    enabled = value;
+  }
+}
 
 class _KernelUpdateFixture extends KernelService {
   _KernelUpdateFixture({
@@ -27,6 +64,7 @@ class _KernelUpdateFixture extends KernelService {
   String installedVersion;
   int checks = 0;
   int installs = 0;
+  int localLoads = 0;
   static const latest = KernelPackage(
     id: 'latest-fixture',
     version: 'v1.5.5.6',
@@ -44,7 +82,9 @@ class _KernelUpdateFixture extends KernelService {
   );
 
   @override
-  Future<void> loadLocal() async {}
+  Future<void> loadLocal() async {
+    localLoads++;
+  }
 
   @override
   Future<KernelUpdateInfo?> checkForUpdate({TaskContext? context}) async {
@@ -97,6 +137,198 @@ void main() {
     settings.dispose();
     tasks.dispose();
     await temp.delete(recursive: true);
+  });
+
+  testWidgets('presence state survives rebuilds and follows its directory', (
+    tester,
+  ) async {
+    service.dispose();
+    service = _KernelUpdateFixture(
+      paths: AppPaths(p.join(temp.path, 'app')),
+      settings: settings,
+      installedVersion: '1.5.5.6',
+    );
+    final presence = _PresenceSettings();
+    await tester.binding.setSurfaceSize(const Size(1100, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(),
+        home: KernelSettingsPage(
+          service: service,
+          tasks: tasks,
+          settings: settings,
+          friendPresenceSettings: presence,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(presence.reads, [steam.path]);
+
+    await tester.runAsync(() => settings.set('theme', 'dark'));
+    await tester.pumpAndSettle();
+    expect(presence.reads, [steam.path]);
+
+    final toggle = find.descendant(
+      of: find.byKey(const ValueKey('friend-broadcast-switch')),
+      matching: find.byType(ui.CommonSwitch),
+    );
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(presence.writes, [(steam.path, false)]);
+    expect(presence.reads, [steam.path, steam.path]);
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+
+    final secondRoot = p.join(temp.path, 'SecondSteam');
+    await tester.runAsync(() => settings.set('steamPath', secondRoot));
+    await tester.pumpAndSettle();
+    expect(presence.reads, [steam.path, steam.path, secondRoot]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('presence read failures use feedback with a working retry', (
+    tester,
+  ) async {
+    service.dispose();
+    service = _KernelUpdateFixture(
+      paths: AppPaths(p.join(temp.path, 'app')),
+      settings: settings,
+      installedVersion: '1.5.5.6',
+    );
+    final presence = _PresenceSettings()
+      ..readError = const FileSystemException('Unreadable presence settings');
+    await tester.binding.setSurfaceSize(const Size(1100, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(),
+        home: ui.StatusManager(
+          child: KernelSettingsPage(
+            service: service,
+            tasks: tasks,
+            settings: settings,
+            friendPresenceSettings: presence,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final texts = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(texts.fileOperationFailedHint), findsOneWidget);
+    expect(find.text(texts.retry), findsOneWidget);
+    final toggle = find.descendant(
+      of: find.byKey(const ValueKey('friend-broadcast-switch')),
+      matching: find.byType(ui.CommonSwitch),
+    );
+    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNull);
+
+    presence.readError = null;
+    await tester.tap(find.text(texts.retry));
+    await tester.pumpAndSettle();
+
+    expect(presence.reads, [steam.path, steam.path]);
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('same-directory recovery refreshes the cached presence state', (
+    tester,
+  ) async {
+    late KernelRecoveryPreview preview;
+    await tester.runAsync(() async {
+      service.dispose();
+      final root = shortPathWhenAvailable(temp.path);
+      steam = Directory(p.join(root, 'Steam'));
+      await settings.set('steamPath', steam.path);
+      service = KernelService(
+        paths: AppPaths(p.join(root, 'app')),
+        settings: settings,
+        isSteamRunning: () async => false,
+        client: MockClient((_) async => http.Response('[]', 200)),
+      );
+      await File(
+        p.join(steam.path, 'opensteamtool.toml'),
+      ).writeAsString('[presence]\ndisplay = "spacewar"\n');
+      final backupRoot = service.paths.directory(
+        'backups/kernel-install-mode/presence-fixture',
+      );
+      await backupRoot.create(recursive: true);
+      final saved = File(p.join(backupRoot.path, 'opensteamtool.toml'));
+      await saved.writeAsString('[presence]\ndisplay = "none"\n');
+      await File(p.join(backupRoot.path, 'recovery.json')).writeAsString(
+        jsonEncode({
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          'targetRoot': steam.path,
+          'kind': 'installation',
+          'items': [
+            {
+              'path': 'opensteamtool.toml',
+              'digest': 'file:${sha256.convert(await saved.readAsBytes())}',
+            },
+          ],
+        }),
+      );
+      final backup = (await service.recoveryBackups()).single;
+      preview = await service.previewRecovery(backup);
+    });
+    final presence = _StoredPresenceSettings();
+    await tester.binding.setSurfaceSize(const Size(1100, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(() async {
+      // Start initState file reads in the same real-async zone that awaits them.
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ui.buildAppTheme(),
+          home: KernelSettingsPage(
+            service: service,
+            tasks: tasks,
+            settings: settings,
+            friendPresenceSettings: presence,
+          ),
+        ),
+      );
+      await presence.latestRead;
+      await service.loadLocal();
+    });
+    await tester.pumpAndSettle();
+    final toggle = find.descendant(
+      of: find.byKey(const ValueKey('friend-broadcast-switch')),
+      matching: find.byType(ui.CommonSwitch),
+    );
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+    expect(presence.reads, 1);
+    expect(service.configurationRevision, 0);
+
+    await tester.runAsync(() => service.setBackupRetentionCount(9));
+    await tester.pumpAndSettle();
+    expect(presence.reads, 1);
+
+    await tester.runAsync(() async {
+      await service.restoreRecovery(preview);
+      await presence.latestRead;
+    });
+    await tester.pumpAndSettle();
+
+    expect(service.installRoot, steam.path);
+    expect(service.configurationRevision, 1);
+    expect(presence.reads, 2);
+    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNotNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   for (final isCurrent in [false, true]) {
@@ -179,6 +411,102 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'grouped toolbar shortcuts retain body actions and local refresh',
+    (tester) async {
+      service.dispose();
+      final fixture = _KernelUpdateFixture(
+        paths: AppPaths(p.join(temp.path, 'app')),
+        settings: settings,
+        installedVersion: '1.5.5.5',
+      );
+      service = fixture;
+      await tester.binding.setSurfaceSize(const Size(1200, 1200));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ui.buildAppTheme(),
+          home: KernelSettingsPage(
+            service: service,
+            tasks: tasks,
+            settings: settings,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final texts = lookupAppLocalizations(const Locale('en'));
+      final scaffold = tester.widget<ui.CommonScaffold>(
+        find.byType(ui.CommonScaffold),
+      );
+      expect(scaffold.actions, isEmpty);
+      expect(scaffold.actionGroups!.map((group) => group.length), [2, 2]);
+      expect(
+        scaffold.actionGroups!
+            .map(
+              (group) => group
+                  .cast<ui.DashboardIconButton>()
+                  .map((button) => button.tooltip)
+                  .toList(),
+            )
+            .toList(),
+        [
+          [texts.installOrUpdateKernel, texts.availablePackages],
+          [texts.switchAndRecoveryBackups, texts.refreshKernelReleases],
+        ],
+      );
+      final firstGroup = find.byKey(
+        const ValueKey('common-scaffold-action-group-0'),
+      );
+      final secondGroup = find.byKey(
+        const ValueKey('common-scaffold-action-group-1'),
+      );
+      expect(
+        tester.getRect(secondGroup).left,
+        greaterThan(tester.getRect(firstGroup).right),
+      );
+      expect(find.text(texts.installOrUpdateKernel), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip(texts.installOrUpdateKernel));
+        await settings.flush();
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+      expect(fixture.checks, 1);
+      expect(fixture.installs, 0);
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+
+      await tester.runAsync(
+        () => service.setSourceMode(KernelSourceMode.local),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip(texts.importKernelPackage), findsOneWidget);
+      expect(find.text(texts.importKernelPackage), findsOneWidget);
+      final beforeRefresh = fixture.localLoads;
+      await tester.tap(find.byTooltip(texts.refresh));
+      await tester.pumpAndSettle();
+      expect(fixture.localLoads, beforeRefresh + 1);
+      expect(fixture.checks, 1);
+      expect(fixture.installs, 0);
+      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+
+      await tester.tap(find.byTooltip(texts.availablePackages));
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(texts.switchAndRecoveryBackups));
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.text(texts.switchAndRecoveryBackups), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'checking updates preserves scrolled row geometry while showing progress',

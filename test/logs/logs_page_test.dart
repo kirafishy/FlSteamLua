@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/logs/app_log_service.dart';
 import 'package:fl_steam_lua/features/logs/log_entry.dart';
 import 'package:fl_steam_lua/features/logs/log_service.dart';
@@ -20,6 +21,54 @@ const _detailMessage =
     'Import failed while reading the selected archive\n'
     'The full diagnostic continues on a second line.\n'
     'Final detail: keep every line when copying.';
+
+class _CountingLogEntry extends LogEntry {
+  _CountingLogEntry(int index)
+    : super(
+        id: 'counting-$index',
+        source: LogSource.application,
+        time: '2026-12-05T00:00:00Z',
+        level: index == 1999 ? LogLevel.error : LogLevel.info,
+        module: 'fixture',
+        message: index == 1999 ? 'unique needle' : 'routine event $index',
+        filePath: 'fixture.log',
+      );
+
+  int textReads = 0;
+
+  @override
+  String get text {
+    textReads++;
+    return super.text;
+  }
+}
+
+class _CountingLogService extends LogService {
+  _CountingLogService({
+    required super.application,
+    required super.kernelRoot,
+    required super.steamRoot,
+    required List<LogEntry> entries,
+  }) : _entries = List.unmodifiable(entries);
+
+  List<LogEntry> _entries;
+
+  @override
+  List<LogEntry> get entries => _entries;
+
+  @override
+  void start() {}
+
+  @override
+  void stop() {}
+
+  void emitChanged() => notifyListeners();
+
+  void append(LogEntry entry) {
+    _entries = List.unmodifiable([..._entries, entry]);
+    notifyListeners();
+  }
+}
 
 class _LogsFixture {
   _LogsFixture(this.root, this.application, this.logs, this.kernel, this.cloud);
@@ -192,6 +241,101 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  testWidgets(
+    'large unfiltered logs skip text access and cached searches survive rebuilds',
+    (tester) async {
+      late Directory root;
+      late AppLogService application;
+      late SettingsStore settings;
+      late _CountingLogService logs;
+      final records = List.generate(2000, _CountingLogEntry.new);
+      await tester.runAsync(() async {
+        root = await Directory.systemTemp.createTemp('fl-large-logs-');
+        application = AppLogService(paths: AppPaths(p.join(root.path, 'app')));
+        settings = SettingsStore(application.paths);
+        logs = _CountingLogService(
+          application: application,
+          kernelRoot: () => '',
+          steamRoot: () => '',
+          entries: records,
+        );
+      });
+      addTearDown(() async {
+        logs.dispose();
+        settings.dispose();
+        application.dispose();
+        await root.delete(recursive: true);
+      });
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          home: LogsPage(service: logs, settings: settings),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      int textReads() => records.fold(0, (sum, entry) => sum + entry.textReads);
+
+      expect(textReads(), 0);
+      expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+      expect(
+        identical(
+          tester.widget<ui.RecordTableFrame<LogEntry>>(
+            find.byType(ui.RecordTableFrame<LogEntry>),
+          ).items,
+          logs.entries,
+        ),
+        isTrue,
+      );
+
+      final scaffold = tester.widget<ui.CommonScaffold>(
+        find.byType(ui.CommonScaffold),
+      );
+      scaffold.searchState!.onSearch('unique needle');
+      await tester.pumpAndSettle();
+      expect(textReads(), 2000);
+      expect(find.byType(ui.RecordTableRow), findsOneWidget);
+
+      await tester.runAsync(() => settings.set('theme', 'dark'));
+      await tester.pumpAndSettle();
+      expect(textReads(), 2000);
+
+      await tester.tap(find.byKey(const ValueKey('log-level-error')));
+      await tester.pumpAndSettle();
+      expect(textReads(), 2001);
+      expect(find.byType(ui.RecordTableRow), findsOneWidget);
+
+      logs.emitChanged();
+      await tester.pumpAndSettle();
+      expect(textReads(), 2001);
+
+      await tester.tap(find.text(texts.logsSource));
+      await tester.pumpAndSettle();
+      final pausedTable = tester.widget<ui.RecordTableFrame<LogEntry>>(
+        find.byType(ui.RecordTableFrame<LogEntry>),
+      );
+      logs.append(_CountingLogEntry(2000));
+      await tester.pumpAndSettle();
+      expect(
+        identical(
+          tester.widget<ui.RecordTableFrame<LogEntry>>(
+            find.byType(ui.RecordTableFrame<LogEntry>),
+          ),
+          pausedTable,
+        ),
+        isTrue,
+      );
+      expect(textReads(), 2001);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'source and level buttons intersect and toggle off at desktop width',

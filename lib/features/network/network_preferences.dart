@@ -53,7 +53,7 @@ class NetworkProbeResult {
 
 class NetworkPreferences {
   NetworkPreferences(this.settings, {http.Client? client})
-    : _client = client ?? NetworkHttpClient(settings: settings),
+    : _client = client ?? http.Client(),
       _ownsClient = client == null;
 
   final SettingsStore settings;
@@ -88,7 +88,8 @@ class NetworkPreferences {
     'gh-proxy.org',
   ];
   static const customMirrorId = 'custom';
-  static const mirrorOptions = [...mirrorHosts, customMirrorId];
+  static const smartMirrorId = 'auto';
+  static const mirrorOptions = [smartMirrorId, ...mirrorHosts, customMirrorId];
   static const _steamCoverHosts = {
     'shared.fastly.steamstatic.com',
     'shared.akamai.steamstatic.com',
@@ -105,9 +106,13 @@ class NetworkPreferences {
     return coverSources.any((source) => source.id == id) ? id : 'heybox';
   }
 
-  String get mirrorSelection {
-    final value = settings.get<String>('githubMirror', 'direct');
-    if (value == customMirrorId && normalizeMirror(customMirror) == null) {
+  String get mirrorSelection => mirrorSelectionFor(settings);
+
+  static String mirrorSelectionFor(SettingsStore settings) {
+    final value = settings.get<String>('githubMirror', smartMirrorId);
+    if (value == customMirrorId &&
+        normalizeMirror(settings.get<String>('githubMirrorCustom', '')) ==
+            null) {
       return 'direct';
     }
     return mirrorOptions.contains(value) ? value : 'direct';
@@ -156,8 +161,8 @@ class NetworkPreferences {
   }
 
   static String? mirrorBaseFor(SettingsStore settings) {
-    final selection = settings.get<String>('githubMirror', 'direct');
-    if (selection == 'direct') return null;
+    final selection = mirrorSelectionFor(settings);
+    if (selection == 'direct' || selection == smartMirrorId) return null;
     if (selection == customMirrorId) {
       return normalizeMirror(settings.get<String>('githubMirrorCustom', ''));
     }
@@ -483,8 +488,6 @@ class NetworkPreferences {
   }
 
   Future<List<NetworkProbeResult>> testMirrors({TaskContext? task}) async {
-    const source =
-        'https://raw.githubusercontent.com/chen08209/FlClash/7fd417fb9a9a277c6a9339a8ac87f907df7c25f7/LICENSE';
     final results = <NetworkProbeResult>[];
     final targets = mirrorTargets;
     for (final host in targets) {
@@ -492,7 +495,7 @@ class NetworkPreferences {
       final watch = Stopwatch()..start();
       final label = _mirrorLabel(host);
       try {
-        await _probe(_mirrorProbeUri(host) ?? Uri.parse(source));
+        await _probe(_mirrorProbeUri(host)!);
         results.add(
           NetworkProbeResult(
             sourceId: host,
@@ -551,10 +554,53 @@ class NetworkPreferences {
     return mirrorHosts.contains(host) ? 'https://$host' : null;
   }
 
-  Future<void> _probe(Uri uri, {bool image = false}) async {
+  Future<String?> _selectDownloadMirror({Future<void>? cancelled}) async {
+    for (final host in mirrorTargets) {
+      try {
+        await _probe(
+          _mirrorProbeUri(host)!,
+          cancelled: cancelled,
+          timeout: const Duration(seconds: 3),
+        );
+        return _mirrorBase(host);
+      } on http.RequestAbortedException {
+        rethrow;
+      } on http.ClientException {
+        // Try the next source when its public-file endpoint is unavailable.
+      } on TimeoutException {
+        // A bounded probe keeps selection within the download's timeout.
+      } on FormatException {
+        // A successful status can still be a mirror landing or error page.
+      }
+    }
+    return null;
+  }
+
+  Future<void> _probe(
+    Uri uri, {
+    bool image = false,
+    Future<void>? cancelled,
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final abort = Completer<void>();
+    cancelled?.then((_) {
+      if (!abort.isCompleted) abort.complete();
+    });
+    final request = http.AbortableRequest(
+      'GET',
+      uri,
+      abortTrigger: abort.future,
+    )..headers['Range'] = 'bytes=0-127';
     final response = await _client
-        .get(uri, headers: {'Range': 'bytes=0-127'})
-        .timeout(const Duration(seconds: 8));
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(
+          timeout,
+          onTimeout: () {
+            if (!abort.isCompleted) abort.complete();
+            throw TimeoutException(null, timeout);
+          },
+        );
     if (response.statusCode != 200 && response.statusCode != 206) {
       throw http.ClientException('HTTP ${response.statusCode}', uri);
     }
@@ -585,7 +631,7 @@ class NetworkPreferences {
   }
 }
 
-/// Only a user's explicit mirror selection changes public download requests.
+/// Routes anonymous public files through the selected or freshly probed source.
 class NetworkHttpClient extends http.BaseClient {
   NetworkHttpClient({required this.settings, http.Client? inner})
     : _inner = inner ?? http.Client();
@@ -627,10 +673,20 @@ class NetworkHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    final base = NetworkPreferences.mirrorBaseFor(settings);
-    if (base == null || !canMirror(request)) {
+    if (!canMirror(request)) {
       return _inner.send(request);
     }
+    final base =
+        NetworkPreferences.mirrorSelectionFor(settings) ==
+            NetworkPreferences.smartMirrorId
+        ? await NetworkPreferences(
+            settings,
+            client: _inner,
+          )._selectDownloadMirror(
+            cancelled: request is http.Abortable ? request.abortTrigger : null,
+          )
+        : NetworkPreferences.mirrorBaseFor(settings);
+    if (base == null) return _inner.send(request);
     await request.finalize().drain<void>();
     final mirrored = Uri.parse('$base/${request.url}');
     http.Request copy(Uri uri) {

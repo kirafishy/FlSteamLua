@@ -56,6 +56,8 @@ class Win32Window {
   RECT GetClientArea();
 
  protected:
+  bool IsVisualValidation() const { return visual_validation_; }
+
   // Processes and route salient window messages for mouse handling,
   // size change and DPI. Delegates handling of these to member overloads that
   // inheriting classes can handle.
@@ -91,6 +93,7 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+  const bool visual_validation_;
 
   // window handle for top level window.
   HWND window_handle_ = nullptr;

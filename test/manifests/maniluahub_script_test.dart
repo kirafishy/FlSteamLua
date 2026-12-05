@@ -45,7 +45,7 @@ void main() {
         }),
   };
 
-  Future<Map> invoke({
+  Future<Map<Object?, Object?>> invoke({
     String function = 'download',
     Object? appid = 480,
     required ManifestRequestHandler request,
@@ -58,7 +58,7 @@ void main() {
             request: request,
             log: (_) {},
           )
-          as Map;
+          as Map<Object?, Object?>;
 
   test(
     'verified metadata followed by raw Lua produces a Lua-only artifact',
@@ -69,7 +69,10 @@ void main() {
           expect(request['method'], 'GET');
           final url = request['url'] as String;
           requests.add(url);
-          expect((request['options'] as Map)['responseType'], 'text');
+          expect(
+            (request['options'] as Map<Object?, Object?>)['responseType'],
+            'text',
+          );
           if (url == '$home/api/v1/manifest/480') return response();
           expect(url, '$home/api/files/480/lua');
           return response(type: 'text/plain; charset=utf-8', text: lua);

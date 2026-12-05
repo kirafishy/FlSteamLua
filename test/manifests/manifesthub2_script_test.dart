@@ -55,7 +55,7 @@ void main() {
     headers: {'content-type': 'application/octet-stream'},
   );
 
-  Future<({Map result, List<http.Request> requests})> invoke({
+  Future<({Map<Object?, Object?> result, List<http.Request> requests})> invoke({
     String function = 'download',
     Map<String, Object?> params = _params,
     Map<String, Object?> session = _session,
@@ -80,8 +80,8 @@ void main() {
             request: ManifestHttpHost(client).request,
             log: messages.add,
           );
-      expect(output, isA<Map>());
-      final result = output as Map;
+      expect(output, isA<Map<Object?, Object?>>());
+      final result = output as Map<Object?, Object?>;
       for (final secret in [_key, Uri.encodeComponent(_key)]) {
         expect(messages.join('\n'), isNot(contains(secret)));
         expect(
@@ -246,11 +246,14 @@ void main() {
         '18446744073709551615',
       );
       final artifacts = output.result['artifacts'] as List;
-      expect(artifacts.map((item) => (item as Map)['filename']), [
-        '993091_2549887697121492489.manifest',
-        '993092_18446744073709551615.manifest',
-      ]);
-      for (final artifact in artifacts.cast<Map>()) {
+      expect(
+        artifacts.map((item) => (item as Map<Object?, Object?>)['filename']),
+        [
+          '993091_2549887697121492489.manifest',
+          '993092_18446744073709551615.manifest',
+        ],
+      );
+      for (final artifact in artifacts.cast<Map<Object?, Object?>>()) {
         expect(artifact['encoding'], 'base64');
         expect(artifact['capability'], 'manifestFiles');
         expect(base64Decode(artifact['content'] as String), [
@@ -272,7 +275,8 @@ void main() {
     expect(output.requests, hasLength(1));
     expectManifestRequest(output.requests.single, '440', '9007199254740993');
     expect(
-      ((output.result['artifacts'] as List).single as Map)['filename'],
+      ((output.result['artifacts'] as List).single
+          as Map<Object?, Object?>)['filename'],
       '440_9007199254740993.manifest',
     );
   });
@@ -345,14 +349,17 @@ void main() {
     () async {
       for (final fixture in [
         (
-          response: jsonResponse({'status': 'error', 'data': {}}),
+          response: jsonResponse({
+            'status': 'error',
+            'data': <String, Object?>{},
+          }),
           kind: 'invalid_response',
         ),
         (
           response: jsonResponse({
             'status': 'success',
             'data': {
-              '993090': {'depots': {}},
+              '993090': {'depots': <String, Object?>{}},
             },
           }),
           kind: 'not_found',
@@ -360,7 +367,7 @@ void main() {
         (
           response: jsonResponse({
             'status': 'success',
-            'data': {'993090': {}},
+            'data': {'993090': <String, Object?>{}},
           }),
           kind: 'invalid_response',
         ),

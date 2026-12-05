@@ -36,97 +36,99 @@ class GameCard extends StatelessWidget {
       onPressed: onTap ?? open,
       child: Padding(
         padding: const EdgeInsets.all(10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: SizedBox(
-                width: 176,
-                height: 96,
-                child: GameCoverImage(game: game, settings: settings),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 14,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: SizedBox(
+                  width: (constraints.maxWidth * .42).clamp(0, 176),
+                  height: 96,
+                  child: GameCoverImage(game: game, settings: settings),
+                ),
               ),
-            ),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          game.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ui.AppTextStyle.headline.of(
-                            context,
-                            emphasized: true,
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            game.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ui.AppTextStyle.headline.of(
+                              context,
+                              emphasized: true,
+                            ),
                           ),
                         ),
-                      ),
-                      if (onFavorite != null)
-                        IconButton(
-                          onPressed: onFavorite,
-                          tooltip: game.isFavorite
-                              ? context.l10n.unfavorite
-                              : context.l10n.favorite,
-                          visualDensity: VisualDensity.compact,
-                          icon: ui.GlyphIcon(
-                            ui.AppGlyphs.star,
-                            size: 18,
-                            fill: game.isFavorite ? 1 : 0,
-                            color: game.isFavorite
-                                ? context.colorScheme.primary
-                                : context.colorScheme.onSurfaceVariant,
+                        if (onFavorite != null)
+                          IconButton(
+                            onPressed: onFavorite,
+                            tooltip: game.isFavorite
+                                ? context.l10n.unfavorite
+                                : context.l10n.favorite,
+                            visualDensity: VisualDensity.compact,
+                            icon: ui.GlyphIcon(
+                              ui.AppGlyphs.star,
+                              size: 18,
+                              fill: game.isFavorite ? 1 : 0,
+                              color: game.isFavorite
+                                  ? context.colorScheme.primary
+                                  : context.colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                  if (showStatus) ...[
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        spacing: 6,
-                        children: [
-                          if (game.isRunning)
-                            ui.DashboardChip(
-                              label: context.l10n.running,
-                              tone: ui.DashboardChipTone.ok,
-                              dot: true,
-                            ),
-                          if (game.isInstalled && !game.isRunning)
-                            ui.DashboardChip(label: context.l10n.installed),
-                          if (game.hasLua)
-                            ui.DashboardChip(
-                              label: game.luaEnabled
-                                  ? 'Lua'
-                                  : context.l10n.luaDisabled,
-                              tone: game.luaEnabled
-                                  ? ui.DashboardChipTone.ok
-                                  : ui.DashboardChipTone.idle,
-                            ),
-                          if (game.versionPinned)
-                            ui.DashboardChip(
-                              label: context.l10n.versionPinned,
-                              tone: ui.DashboardChipTone.ok,
-                            ),
-                          if (game.ownership == GameOwnership.owned)
-                            ui.DashboardChip(
-                              label: context.l10n.owned,
-                              tone: ui.DashboardChipTone.ok,
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
+                    if (showStatus) ...[
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            if (game.isRunning)
+                              ui.DashboardChip(
+                                label: context.l10n.running,
+                                tone: ui.DashboardChipTone.ok,
+                                dot: true,
+                              ),
+                            if (game.isInstalled && !game.isRunning)
+                              ui.DashboardChip(label: context.l10n.installed),
+                            if (game.hasLua)
+                              ui.DashboardChip(
+                                label: game.luaEnabled
+                                    ? 'Lua'
+                                    : context.l10n.luaDisabled,
+                                tone: game.luaEnabled
+                                    ? ui.DashboardChipTone.ok
+                                    : ui.DashboardChipTone.idle,
+                              ),
+                            if (game.versionPinned)
+                              ui.DashboardChip(
+                                label: context.l10n.versionPinned,
+                                tone: ui.DashboardChipTone.ok,
+                              ),
+                            if (game.ownership == GameOwnership.owned)
+                              ui.DashboardChip(
+                                label: context.l10n.owned,
+                                tone: ui.DashboardChipTone.ok,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (footer != null) ...[const SizedBox(height: 4), footer!],
                   ],
-                  if (footer != null) ...[const SizedBox(height: 4), footer!],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

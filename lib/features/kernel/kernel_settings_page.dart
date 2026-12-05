@@ -1,4 +1,3 @@
-import '../preferences/friend_presence_settings.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -12,6 +11,8 @@ import '../../core/task_center.dart';
 import '../../ui/context.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
+import '../preferences/friend_presence_controller.dart';
+import '../preferences/friend_presence_settings.dart';
 import '../steam/steam_close_action.dart';
 import 'kernel_backup_sheet.dart';
 import 'kernel_residual_sheet.dart';
@@ -120,12 +121,14 @@ class KernelSettingsPage extends StatefulWidget {
     required this.tasks,
     required this.settings,
     this.steamProcess,
+    this.friendPresenceSettings,
   });
 
   final KernelService service;
   final TaskCenter tasks;
   final SettingsStore settings;
   final SteamProcessActions? steamProcess;
+  final FriendPresenceSettings? friendPresenceSettings;
 
   @override
   State<KernelSettingsPage> createState() => _KernelSettingsPageState();
@@ -133,14 +136,22 @@ class KernelSettingsPage extends StatefulWidget {
 
 class _KernelSettingsPageState extends State<KernelSettingsPage> {
   bool _busy = false;
+  late final FriendPresenceController _friendPresence;
+  late int _configurationRevision;
+  Object? _reportedPresenceError;
 
   KernelService get service => widget.service;
 
   @override
   void initState() {
     super.initState();
+    _friendPresence = FriendPresenceController(
+      widget.friendPresenceSettings ?? FriendPresenceSettings(),
+    )..addListener(_presenceChanged);
+    _configurationRevision = service.configurationRevision;
     service.addListener(_changed);
     widget.settings.addListener(_changed);
+    unawaited(_friendPresence.load(service.installRoot));
     _load();
   }
 
@@ -154,13 +165,39 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   }
 
   void _changed() {
+    final revision = service.configurationRevision;
+    final configurationChanged = revision != _configurationRevision;
+    _configurationRevision = revision;
+    unawaited(
+      _friendPresence.load(service.installRoot, force: configurationChanged),
+    );
     if (mounted) setState(() {});
+  }
+
+  void _presenceChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final error = _friendPresence.error;
+    if (error != null && !identical(error, _reportedPresenceError)) {
+      ui.showAppFeedback(
+        context,
+        ui.appErrorText(context, error),
+        level: ui.MessageLevel.error,
+        actionState: ui.MessageActionState(
+          actionText: context.l10n.retry,
+          action: () =>
+              unawaited(_friendPresence.load(service.installRoot, force: true)),
+        ),
+      );
+    }
+    _reportedPresenceError = error;
   }
 
   @override
   void dispose() {
     service.removeListener(_changed);
     widget.settings.removeListener(_changed);
+    _friendPresence.dispose();
     super.dispose();
   }
 
@@ -227,8 +264,15 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
       false;
 
   Future<void> _refresh() async {
-    if (service.sourceMode == KernelSourceMode.local) return;
-    await _checkForUpdate();
+    if (service.sourceMode == KernelSourceMode.local) {
+      await _run(
+        context.l10n.refresh,
+        (_) => service.loadLocal(),
+        announce: false,
+      );
+    } else {
+      await _checkForUpdate();
+    }
   }
 
   Future<void> _showAvailablePackages() async {
@@ -529,19 +573,37 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     return ui.CommonScaffold(
       title: localeText.kernelManagement,
       isLoading: _busy,
-      actions: [
-        if (service.sourceMode == KernelSourceMode.repository)
-          IconButton(
-            tooltip: localeText.refreshKernelReleases,
-            onPressed: _busy ? null : _refresh,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
-          )
-        else
-          IconButton(
-            tooltip: localeText.importKernelPackage,
-            onPressed: _busy ? null : _import,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.upload),
+      actionGroups: [
+        [
+          ui.DashboardIconButton(
+            glyph: service.sourceMode == KernelSourceMode.repository
+                ? ui.AppGlyphs.cloudDownload
+                : ui.AppGlyphs.upload,
+            tooltip: service.sourceMode == KernelSourceMode.repository
+                ? localeText.installOrUpdateKernel
+                : localeText.importKernelPackage,
+            onPressed: _busy ? null : _installOrUpdate,
           ),
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.appsList,
+            tooltip: localeText.availablePackages,
+            onPressed: _busy ? null : _showAvailablePackages,
+          ),
+        ],
+        [
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.undo,
+            tooltip: localeText.switchAndRecoveryBackups,
+            onPressed: _busy ? null : _showRecoveryBackups,
+          ),
+          ui.DashboardIconButton(
+            glyph: ui.AppGlyphs.refresh,
+            tooltip: service.sourceMode == KernelSourceMode.repository
+                ? localeText.refreshKernelReleases
+                : localeText.refresh,
+            onPressed: _busy ? null : _refresh,
+          ),
+        ],
       ],
       body: ListView(
         padding: ui.CommonScrollBar.pageContentPadding(
@@ -580,37 +642,23 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
               ),
             ],
           ),
-          FutureBuilder<bool>(
-            future: service.installRoot.isEmpty
-                ? null
-                : FriendPresenceSettings().read(service.installRoot),
-            builder: (context, snapshot) => ui.generateSection(
-              footer: localeText.luaPresenceDescription,
-              items: [
-                ui.ListItem.toggle(
-                  key: const ValueKey('friend-broadcast-switch'),
-                  title: Text(localeText.broadcastPlayStatusToFriends),
-                  value: snapshot.data ?? false,
-                  onChanged:
-                      !snapshot.hasData ||
-                          _busy ||
-                          service.repositorySlug ==
-                              kernelArchivedOfficialRepository
-                      ? null
-                      : (value) async {
-                          try {
-                            await FriendPresenceSettings().write(
-                              service.installRoot,
-                              value,
-                            );
-                            if (mounted) setState(() {});
-                          } catch (error) {
-                            _showError(error);
-                          }
-                        },
-                ),
-              ],
-            ),
+          ui.generateSection(
+            footer: localeText.luaPresenceDescription,
+            items: [
+              ui.ListItem<bool>.toggle(
+                key: const ValueKey('friend-broadcast-switch'),
+                title: Text(localeText.broadcastPlayStatusToFriends),
+                value: _friendPresence.enabled ?? false,
+                onChanged:
+                    _friendPresence.enabled == null ||
+                        _friendPresence.busy ||
+                        _busy ||
+                        service.repositorySlug ==
+                            kernelArchivedOfficialRepository
+                    ? null
+                    : _friendPresence.save,
+              ),
+            ],
           ),
           if (service.installMode == KernelInstallMode.steamDirectory)
             ui.generateSection(
@@ -757,7 +805,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
           ui.generateSection(
             title: localeText.installAndRuntime,
             items: [
-              ui.ListItem.toggle(
+              ui.ListItem<bool>.toggle(
                 leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
                 title: Text(
                   installed.enabled
@@ -782,7 +830,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                     ? null
                     : () async {
                         await Navigator.of(context).push(
-                          ui.buildAppPageRoute(
+                          ui.buildAppPageRoute<void>(
                             builder: (_) =>
                                 KernelManifestSettingsPage(service: service),
                           ),
@@ -805,7 +853,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).push(
-                        ui.buildAppPageRoute(
+                        ui.buildAppPageRoute<void>(
                           builder: (_) => KernelTomlChannelPage(
                             service: service,
                             tasks: widget.tasks,

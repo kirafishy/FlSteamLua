@@ -238,7 +238,7 @@ _Loaded _decode(
         }
         final display = value['display'] is Map
             ? value['display'] as Map
-            : const {};
+            : const <String, dynamic>{};
         // AchievementTimes stores a Steam uint32. Type 2 is physically a
         // signed int32, so values after 2038 arrive as negative bit patterns.
         final timestamp = _uint32(times?.field('$bit'));

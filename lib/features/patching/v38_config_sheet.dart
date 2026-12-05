@@ -5,7 +5,9 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/library_service.dart' show SteamLocalAccount;
 import 'patching_service.dart';
+import 'patch_language_row.dart';
 import 'v38_config.dart';
+import 'v38_config_labels.dart';
 
 /// A patch-scoped adapter of the shared side sheet and grouped form rows.
 class V38ConfigSheet extends StatefulWidget {
@@ -17,7 +19,7 @@ class V38ConfigSheet extends StatefulWidget {
   });
 
   final PatchingService patching;
-  final V38Configuration configuration;
+  final PatchConfiguration configuration;
   final Future<SteamLocalAccount?> Function()? currentAccountReader;
 
   @override
@@ -25,11 +27,12 @@ class V38ConfigSheet extends StatefulWidget {
 }
 
 class _V38ConfigSheetState extends State<V38ConfigSheet> {
-  late V38Configuration _configuration = widget.configuration;
+  late PatchConfiguration _configuration = widget.configuration;
   final _fields = <String, List<_ConfigField>>{};
   final _scroll = ScrollController();
   String? _selected;
   bool _saving = false;
+  bool _translatedFields = false;
 
   @override
   void initState() {
@@ -171,6 +174,9 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
     final fields = _fields[selected] ?? [];
     final sections = fields.map((field) => field.section).toSet();
     final filenames = _fields.keys.map(p.basename).toList();
+    String fieldTitle(_ConfigField field) => _translatedFields
+        ? v38FieldLabel(texts, field.section, field.key)
+        : field.key;
     return ui.SideSheetScaffold(
       title: texts.v38Configuration,
       actions: [
@@ -184,6 +190,17 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
               ? null
               : _writeAccount,
           icon: const ui.GlyphIcon(ui.AppGlyphs.account),
+        ),
+        ui.SideSheetHeaderButton(
+          key: const ValueKey('v38-translate-fields'),
+          tooltip: _translatedFields
+              ? texts.onlineFixShowRawFields
+              : texts.onlineFixTranslateFields,
+          selected: _translatedFields,
+          onPressed: _saving
+              ? null
+              : () => setState(() => _translatedFields = !_translatedFields),
+          icon: const ui.GlyphIcon(ui.AppGlyphs.language),
         ),
         ui.SideSheetHeaderButton(
           key: const ValueKey('v38-save'),
@@ -241,23 +258,53 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
                   ),
                   for (final section in sections)
                     ui.generateSection(
-                      title: section.isEmpty ? texts.general : '[$section]',
+                      title: _translatedFields
+                          ? v38SectionLabel(texts, section)
+                          : section.isEmpty
+                          ? texts.general
+                          : '[$section]',
                       items: [
                         for (final field in fields.where(
                           (field) => field.section == section,
                         ))
-                          ui.FormRow(
-                            title: field.key,
-                            trailing: ui.FormRowTextField(
-                              key: ValueKey(
-                                'v38-field-$selected-${field.section}-${field.key}',
-                              ),
+                          if (field.key.toLowerCase() == 'language')
+                            PatchLanguageRow(
+                              title: fieldTitle(field),
                               controller: field.controller,
                               enabled: !_saving,
-                              autocorrect: false,
-                              enableSuggestions: false,
+                              fieldKey: ValueKey(
+                                'v38-field-$selected-${field.section}-${field.key}',
+                              ),
+                            )
+                          else if (field.originalBoolean != null)
+                            ui.FormRow(
+                              title: fieldTitle(field),
+                              trailing: ui.CommonSwitch(
+                                key: ValueKey(
+                                  'v38-field-$selected-${field.section}-${field.key}',
+                                ),
+                                semanticLabel: fieldTitle(field),
+                                value: field.booleanValue,
+                                onChanged: _saving
+                                    ? null
+                                    : (value) => setState(
+                                        () => field.setBoolean(value),
+                                      ),
+                              ),
+                            )
+                          else
+                            ui.FormRow(
+                              title: fieldTitle(field),
+                              trailing: ui.FormRowTextField(
+                                key: ValueKey(
+                                  'v38-field-$selected-${field.section}-${field.key}',
+                                ),
+                                controller: field.controller,
+                                enabled: !_saving,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                              ),
                             ),
-                          ),
                       ],
                     ),
                 ],
@@ -271,7 +318,27 @@ class _ConfigField {
   _ConfigField(V38IniEntry entry)
     : section = entry.section,
       key = entry.key,
+      originalValue = entry.value,
       controller = TextEditingController(text: entry.value);
-  final String section, key;
+  final String section, key, originalValue;
   final TextEditingController controller;
+
+  bool? get originalBoolean => switch (originalValue.toLowerCase()) {
+    'true' => true,
+    'false' => false,
+    '0' ||
+    '1' when isV38NumericBooleanField(section, key) => originalValue == '1',
+    _ => null,
+  };
+
+  bool get booleanValue =>
+      controller.text == '1' || controller.text.toLowerCase() == 'true';
+
+  void setBoolean(bool value) {
+    controller.text = value == originalBoolean
+        ? originalValue
+        : originalValue == '0' || originalValue == '1'
+        ? (value ? '1' : '0')
+        : value.toString();
+  }
 }

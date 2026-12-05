@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/game_patch_source.dart';
 import 'package:fl_steam_lua/features/patching/patch_library.dart';
 import 'package:fl_steam_lua/features/patching/patch_download_store.dart';
+import 'package:fl_steam_lua/features/patching/online_fix_config_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
@@ -20,6 +21,7 @@ import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -83,6 +85,28 @@ class _OnlineFix extends OnlineFixService {
         page: page,
         pages: 1,
       );
+}
+
+class _ImportLibrary extends PatchLibrary {
+  _ImportLibrary({
+    required super.paths,
+    required super.onlineFix,
+    required super.catalog,
+  });
+
+  final firstImport = Completer<void>();
+  final imported = <(String, int?)>[];
+
+  @override
+  Future<GamePatchDownloadRecord> importArchive(
+    String path, {
+    int? appId,
+    TaskContext? context,
+  }) async {
+    imported.add((path, appId));
+    if (imported.length == 1) await firstImport.future;
+    return super.importArchive(path, appId: appId, context: context);
+  }
 }
 
 void main() {
@@ -186,6 +210,79 @@ void main() {
           'The page state did not finish loading. ${tasks.tasks.map((task) => '${task.status}: ${task.message}: ${task.error}').join('; ')}',
     );
   }
+
+  testWidgets('manager imports a dropped batch into the bound game in order', (
+    tester,
+  ) async {
+    view(tester);
+    library.dispose();
+    final imports = _ImportLibrary(
+      paths: paths,
+      onlineFix: online,
+      catalog: catalog,
+    );
+    library = imports;
+    final files = <File>[];
+    await tester.runAsync(() async {
+      for (final extension in ['zip', 'rar', '7z']) {
+        files.add(
+          await File(
+            p.join(directory.path, 'fixture.$extension'),
+          ).writeAsBytes([1, 2, 3]),
+        );
+      }
+    });
+    await tester.pumpWidget(app(page: managerPage(game: games.first)));
+    await drain(tester);
+    await tester.pumpAndSettle();
+    final target = find.byType(DropTarget);
+    expect(target, findsOneWidget);
+    final point = tester.getCenter(target);
+    Future<void> desktopEvent(String method, Object arguments) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'desktop_drop',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(method, arguments),
+          ),
+          (_) {},
+        );
+    await desktopEvent('entered', [point.dx, point.dy]);
+    await tester.pump();
+    expect(find.byType(ui.FileDropOverlay), findsOneWidget);
+    await tester.runAsync(
+      () => desktopEvent(
+        'performOperation',
+        files.map((file) => file.path).toList(),
+      ),
+    );
+    await tester.pump();
+    expect(imports.imported, [(files.first.path, 123)]);
+    expect(tester.widget<DropTarget>(target).enable, isFalse);
+    expect(find.byType(ui.FileDropOverlay), findsNothing);
+    imports.firstImport.complete();
+    await drain(
+      tester,
+      ready: () => tasks.tasks.any((task) => task.status != TaskStatus.running),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(imports.imported, files.map((file) => (file.path, 123)).toList());
+    final records = (await tester.runAsync(library.downloads.load))!;
+    expect(records, hasLength(3));
+    expect(records.every((record) => record.appId == 123), isTrue);
+    expect(
+      records.every((record) => record.source == PatchSource.local),
+      isTrue,
+    );
+    expect(
+      records.map((record) => p.extension(record.archiveRelativePath)),
+      unorderedEquals(['.zip', '.rar', '.7z']),
+    );
+    expect(tasks.tasks.single.status, TaskStatus.succeeded);
+    expect(tester.widget<DropTarget>(target).enable, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('source switch stays in content and OnlineFix feeds use appbar', (
     tester,
@@ -740,6 +837,117 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'OnlineFix configuration opens for online and local patches with an INI',
+    (tester) async {
+      view(tester);
+      tester.view.physicalSize = const Size(1100, 1300);
+      final configPath = p.join('Binaries', 'Win64', 'OnlineFix.ini');
+      const source = '[Main]\r\nFakeAppId=480\r\n#Language=english\r\n';
+      late GameEntry game;
+      late ManagedPatchInstallation configured;
+      late ManagedPatchInstallation withoutIni;
+      late ManagedPatchInstallation local;
+      await tester.runAsync(() async {
+        final libraryRoot = Directory(p.join(directory.path, 'fix-library'));
+        final gameDirectory = await Directory(
+          p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+        ).create(recursive: true);
+        await File(
+          p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+        ).writeAsString(
+          '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+        );
+        game = GameEntry(
+          appId: 123,
+          name: 'Game A',
+          installPath: gameDirectory.path,
+          libraryPath: libraryRoot.path,
+        );
+        final target = await patching.resolveTarget(game);
+        Future<ManagedPatchInstallation> install(
+          String id,
+          String kind,
+          String path,
+        ) async => (await patching.executeInstall(
+          await patching.prepareFiles(
+            target,
+            {path: Uint8List.fromList(utf8.encode(source))},
+            downloadId: id,
+            kind: kind,
+            label: id,
+          ),
+        )).installation;
+        configured = await install('OnlineFix with INI', 'fix', configPath);
+        withoutIni = await install('OnlineFix without INI', 'fix', 'fix.dll');
+        local = await install(
+          'Local OnlineFix configuration',
+          'local',
+          p.join('Local', 'OnlineFix.ini'),
+        );
+        await tester.pumpWidget(app(page: managerPage(game: game)));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(tester);
+      await tester.pumpAndSettle();
+      final configure = find.byKey(
+        ValueKey('online-fix-configure-${configured.id}'),
+      );
+      expect(configure, findsOneWidget);
+      expect(
+        find.byKey(ValueKey('online-fix-configure-${withoutIni.id}')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('online-fix-configure-${local.id}')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(configure);
+      await tester.runAsync(() async {
+        await tester.tap(configure);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () => find.byType(OnlineFixConfigSheet).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byKey(const ValueKey('online-fix-save')), findsOneWidget);
+      expect(find.byKey(const ValueKey('online-fix-file')), findsOneWidget);
+      final sheet = tester.widget<OnlineFixConfigSheet>(
+        find.byType(OnlineFixConfigSheet),
+      );
+      expect(sheet.configuration.installationId, configured.id);
+      expect(sheet.configuration.target.appId, game.appId);
+      expect(sheet.configuration.files, {configPath: source});
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+      final localConfigure = find.byKey(
+        ValueKey('online-fix-configure-${local.id}'),
+      );
+      await tester.ensureVisible(localConfigure);
+      await tester.runAsync(() async {
+        await tester.tap(localConfigure);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () => find.byType(OnlineFixConfigSheet).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      final localSheet = tester.widget<OnlineFixConfigSheet>(
+        find.byType(OnlineFixConfigSheet),
+      );
+      expect(localSheet.configuration.installationId, local.id);
+      expect(localSheet.configuration.files, {
+        p.join('Local', 'OnlineFix.ini'): source,
+      });
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'installed archive repair applies the confirmed EXE preservation plan',

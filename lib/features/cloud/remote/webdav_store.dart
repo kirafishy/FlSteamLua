@@ -38,9 +38,9 @@ class WebDavConfig {
     final raw = json['extra_headers'];
     final headers = <String, String>{};
     if (raw is String || raw is List) {
-      final lines = raw is String
+      final Iterable<String> lines = raw is String
           ? const LineSplitter().convert(raw)
-          : raw.cast<String>();
+          : (raw as List).cast<String>();
       for (final line in lines) {
         final index = line.indexOf(':');
         if (index > 0) {

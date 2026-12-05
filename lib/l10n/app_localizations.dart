@@ -524,6 +524,318 @@ abstract class AppLocalizations {
   /// **'V38 configuration'**
   String get v38Configuration;
 
+  /// No description provided for @v38SectionUserGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'User settings'**
+  String get v38SectionUserGeneral;
+
+  /// No description provided for @v38SectionUserSaves.
+  ///
+  /// In en, this message translates to:
+  /// **'Save settings'**
+  String get v38SectionUserSaves;
+
+  /// No description provided for @v38SectionAppGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'Game settings'**
+  String get v38SectionAppGeneral;
+
+  /// No description provided for @v38SectionController.
+  ///
+  /// In en, this message translates to:
+  /// **'Controller'**
+  String get v38SectionController;
+
+  /// No description provided for @onlineFixConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'OnlineFix configuration'**
+  String get onlineFixConfiguration;
+
+  /// No description provided for @onlineFixTranslateFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Show fields in the app language'**
+  String get onlineFixTranslateFields;
+
+  /// No description provided for @onlineFixShowRawFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Show original field names'**
+  String get onlineFixShowRawFields;
+
+  /// No description provided for @onlineFixSectionMain.
+  ///
+  /// In en, this message translates to:
+  /// **'Main settings'**
+  String get onlineFixSectionMain;
+
+  /// No description provided for @onlineFixSectionMisc.
+  ///
+  /// In en, this message translates to:
+  /// **'Other settings'**
+  String get onlineFixSectionMisc;
+
+  /// No description provided for @onlineFixSectionInterfaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Interfaces'**
+  String get onlineFixSectionInterfaces;
+
+  /// No description provided for @onlineFixSectionAchievements.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements'**
+  String get onlineFixSectionAchievements;
+
+  /// No description provided for @onlineFixSectionDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC'**
+  String get onlineFixSectionDlc;
+
+  /// No description provided for @onlineFixSectionHashes.
+  ///
+  /// In en, this message translates to:
+  /// **'Hashes'**
+  String get onlineFixSectionHashes;
+
+  /// No description provided for @onlineFixFieldRealAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Real AppID'**
+  String get onlineFixFieldRealAppId;
+
+  /// No description provided for @onlineFixFieldFakeAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Override AppID'**
+  String get onlineFixFieldFakeAppId;
+
+  /// No description provided for @onlineFixFieldBuildId.
+  ///
+  /// In en, this message translates to:
+  /// **'Build ID'**
+  String get onlineFixFieldBuildId;
+
+  /// No description provided for @onlineFixFieldInstallDir.
+  ///
+  /// In en, this message translates to:
+  /// **'Installation directory'**
+  String get onlineFixFieldInstallDir;
+
+  /// No description provided for @onlineFixFieldUnlockAllDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock all DLC'**
+  String get onlineFixFieldUnlockAllDlc;
+
+  /// No description provided for @onlineFixFieldLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Game language'**
+  String get onlineFixFieldLanguage;
+
+  /// No description provided for @onlineFixFieldPurchaseUnixTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase timestamp'**
+  String get onlineFixFieldPurchaseUnixTime;
+
+  /// No description provided for @onlineFixFieldEnableOverlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable in-game overlay'**
+  String get onlineFixFieldEnableOverlay;
+
+  /// No description provided for @onlineFixFieldExtraProtection.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra protection'**
+  String get onlineFixFieldExtraProtection;
+
+  /// No description provided for @onlineFixFieldPhotonIntegration.
+  ///
+  /// In en, this message translates to:
+  /// **'Photon integration'**
+  String get onlineFixFieldPhotonIntegration;
+
+  /// No description provided for @onlineFixFieldEmulateTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Emulate ticket'**
+  String get onlineFixFieldEmulateTicket;
+
+  /// No description provided for @onlineFixFieldSteamRemotePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam Remote Play'**
+  String get onlineFixFieldSteamRemotePlay;
+
+  /// No description provided for @onlineFixInterfaceApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get onlineFixInterfaceApps;
+
+  /// No description provided for @onlineFixInterfaceUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User'**
+  String get onlineFixInterfaceUser;
+
+  /// No description provided for @onlineFixInterfaceUtils.
+  ///
+  /// In en, this message translates to:
+  /// **'Utilities'**
+  String get onlineFixInterfaceUtils;
+
+  /// No description provided for @onlineFixInterfaceStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get onlineFixInterfaceStorage;
+
+  /// No description provided for @onlineFixInterfaceUserStats.
+  ///
+  /// In en, this message translates to:
+  /// **'User statistics'**
+  String get onlineFixInterfaceUserStats;
+
+  /// No description provided for @onlineFixInterfaceFriends.
+  ///
+  /// In en, this message translates to:
+  /// **'Friends'**
+  String get onlineFixInterfaceFriends;
+
+  /// No description provided for @onlineFixInterfaceUgc.
+  ///
+  /// In en, this message translates to:
+  /// **'User-generated content'**
+  String get onlineFixInterfaceUgc;
+
+  /// No description provided for @onlineFixInterfaceInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory'**
+  String get onlineFixInterfaceInventory;
+
+  /// No description provided for @onlineFixInterfaceAppTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'App ticket'**
+  String get onlineFixInterfaceAppTicket;
+
+  /// No description provided for @onlineFixConfigurationSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'OnlineFix configuration saved'**
+  String get onlineFixConfigurationSaved;
+
+  /// No description provided for @onlineFixNoConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'No OnlineFix configuration found'**
+  String get onlineFixNoConfiguration;
+
+  /// No description provided for @onlineFixNoConfigurationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This installation does not include OnlineFix.ini.'**
+  String get onlineFixNoConfigurationHint;
+
+  /// No description provided for @patchLanguagePresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Common languages'**
+  String get patchLanguagePresets;
+
+  /// No description provided for @onlineFixLanguageOverride.
+  ///
+  /// In en, this message translates to:
+  /// **'Override game language'**
+  String get onlineFixLanguageOverride;
+
+  /// No description provided for @patchDropArchives.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop patch archives here'**
+  String get patchDropArchives;
+
+  /// No description provided for @patchLanguageManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter language code'**
+  String get patchLanguageManual;
+
+  /// No description provided for @patchLanguageSimplifiedChinese.
+  ///
+  /// In en, this message translates to:
+  /// **'Simplified Chinese'**
+  String get patchLanguageSimplifiedChinese;
+
+  /// No description provided for @patchLanguageTraditionalChinese.
+  ///
+  /// In en, this message translates to:
+  /// **'Traditional Chinese'**
+  String get patchLanguageTraditionalChinese;
+
+  /// No description provided for @patchLanguageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get patchLanguageEnglish;
+
+  /// No description provided for @patchLanguageJapanese.
+  ///
+  /// In en, this message translates to:
+  /// **'Japanese'**
+  String get patchLanguageJapanese;
+
+  /// No description provided for @patchLanguageKorean.
+  ///
+  /// In en, this message translates to:
+  /// **'Korean'**
+  String get patchLanguageKorean;
+
+  /// No description provided for @patchLanguageFrench.
+  ///
+  /// In en, this message translates to:
+  /// **'French'**
+  String get patchLanguageFrench;
+
+  /// No description provided for @patchLanguageGerman.
+  ///
+  /// In en, this message translates to:
+  /// **'German'**
+  String get patchLanguageGerman;
+
+  /// No description provided for @patchLanguageSpanish.
+  ///
+  /// In en, this message translates to:
+  /// **'Spanish'**
+  String get patchLanguageSpanish;
+
+  /// No description provided for @patchLanguageRussian.
+  ///
+  /// In en, this message translates to:
+  /// **'Russian'**
+  String get patchLanguageRussian;
+
+  /// No description provided for @patchLanguagePortuguese.
+  ///
+  /// In en, this message translates to:
+  /// **'Portuguese'**
+  String get patchLanguagePortuguese;
+
+  /// No description provided for @patchLanguageBrazilian.
+  ///
+  /// In en, this message translates to:
+  /// **'Portuguese (Brazil)'**
+  String get patchLanguageBrazilian;
+
   /// No description provided for @v38ConfigurationFile.
   ///
   /// In en, this message translates to:
@@ -692,6 +1004,120 @@ abstract class AppLocalizations {
   /// **'Quick start'**
   String get quickStart;
 
+  /// No description provided for @quickStartBasics.
+  ///
+  /// In en, this message translates to:
+  /// **'Language & theme'**
+  String get quickStartBasics;
+
+  /// No description provided for @quickStartConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam & downloads'**
+  String get quickStartConnection;
+
+  /// No description provided for @quickStartComponents.
+  ///
+  /// In en, this message translates to:
+  /// **'Install components'**
+  String get quickStartComponents;
+
+  /// No description provided for @quickStartContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Content & start'**
+  String get quickStartContent;
+
+  /// No description provided for @setupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Core & plugins'**
+  String get setupTitle;
+
+  /// No description provided for @setupAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up automatically'**
+  String get setupAll;
+
+  /// No description provided for @setupAllConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.'**
+  String get setupAllConfirm;
+
+  /// No description provided for @setupProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} of {total} completed'**
+  String setupProgress(int completed, int total);
+
+  /// No description provided for @setupCloudEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable cloud saves'**
+  String get setupCloudEnable;
+
+  /// No description provided for @setupAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Core settings & maintenance'**
+  String get setupAdvanced;
+
+  /// No description provided for @setupReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured'**
+  String get setupReady;
+
+  /// No description provided for @setupRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get setupRunning;
+
+  /// No description provided for @setupPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not configured'**
+  String get setupPending;
+
+  /// Error shown when another kernel setup operation is active.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup is in progress.'**
+  String get setupBusy;
+
+  /// Error shown when a setup step's prerequisites are incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete the preceding setup steps first.'**
+  String get setupPrerequisiteRequired;
+
+  /// Error shown when verification finds a setup step incomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'This step could not be confirmed. Check its status and retry.'**
+  String get setupStepIncomplete;
+
+  /// Error shown when no kernel release can be found during setup.
+  ///
+  /// In en, this message translates to:
+  /// **'No installable core release was found.'**
+  String get setupNoKernelRelease;
+
+  /// GitHub mirror selection that probes available public download sources.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart (default)'**
+  String get githubMirrorSmart;
+
+  /// Explains automatic GitHub mirror selection.
+  ///
+  /// In en, this message translates to:
+  /// **'Checks the direct route and mirrors before each download, then uses the first available source.'**
+  String get githubMirrorSmartDescription;
+
   /// No description provided for @quickStartSkip.
   ///
   /// In en, this message translates to:
@@ -715,72 +1141,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter app'**
   String get quickStartEnter;
-
-  /// No description provided for @quickStartAppearance.
-  ///
-  /// In en, this message translates to:
-  /// **'Appearance'**
-  String get quickStartAppearance;
-
-  /// No description provided for @quickStartFolders.
-  ///
-  /// In en, this message translates to:
-  /// **'Game folders'**
-  String get quickStartFolders;
-
-  /// No description provided for @quickStartPrepare.
-  ///
-  /// In en, this message translates to:
-  /// **'Get ready'**
-  String get quickStartPrepare;
-
-  /// No description provided for @quickStartAppearanceTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Make it yours'**
-  String get quickStartAppearanceTitle;
-
-  /// No description provided for @quickStartAppearanceHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose your language, colors and sidebar. Changes appear immediately.'**
-  String get quickStartAppearanceHint;
-
-  /// No description provided for @quickStartFoldersTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect your library'**
-  String get quickStartFoldersTitle;
-
-  /// No description provided for @quickStartFoldersHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose your Steam installation and the folder where new Lua files will be saved.'**
-  String get quickStartFoldersHint;
-
-  /// No description provided for @quickStartPrepareTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Ready when you are'**
-  String get quickStartPrepareTitle;
-
-  /// No description provided for @quickStartPrepareHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Set up the core and content sources as needed. You can return to quick start from Settings at any time.'**
-  String get quickStartPrepareHint;
-
-  /// No description provided for @quickStartMoreAppearance.
-  ///
-  /// In en, this message translates to:
-  /// **'More appearance settings'**
-  String get quickStartMoreAppearance;
-
-  /// No description provided for @quickStartNetworkHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Proxy and download mirrors'**
-  String get quickStartNetworkHint;
 
   /// No description provided for @quickStartSources.
   ///
@@ -2879,6 +3239,12 @@ abstract class AppLocalizations {
   /// **'Plugin management'**
   String get pluginManagement;
 
+  /// No description provided for @cloudPluginOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Plugin overview'**
+  String get cloudPluginOverview;
+
   /// No description provided for @installOrUpdatePlugin.
   ///
   /// In en, this message translates to:
@@ -3989,7 +4355,7 @@ abstract class AppLocalizations {
   /// No description provided for @noDownloadedPatchesDescription.
   ///
   /// In en, this message translates to:
-  /// **'Download a patch from this game\'s patch download page first.'**
+  /// **'Drop patch archives here or import files.'**
   String get noDownloadedPatchesDescription;
 
   /// No description provided for @gameDirectoryUnavailable.
@@ -7680,7 +8046,7 @@ abstract class AppLocalizations {
   /// No description provided for @theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn.
   ///
   /// In en, this message translates to:
-  /// **'The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved. This does not establish Steam account ownership.'**
+  /// **'The existing Lua will be backed up. Only the selected lines below are appended; existing scripts, keys and manifest pins are preserved.'**
   String
   get theExistingLuaWillBeBackedUpOnlyTheSelectedLinesBelowAreAppendedExistingScriptsKeysAn;
 
@@ -10204,7 +10570,7 @@ abstract class AppLocalizations {
   /// No description provided for @cloudConfigurationRestartDescription.
   ///
   /// In en, this message translates to:
-  /// **'Steam loads this configuration at startup. Enabling it does not confirm that the plugin is loaded or sync has completed.'**
+  /// **'Steam loads this configuration at startup.'**
   String get cloudConfigurationRestartDescription;
 
   /// No description provided for @cloudMetadataSync.
@@ -11016,6 +11382,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use for synchronization'**
   String get cloudActivate;
+
+  /// No description provided for @cloudActivateConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Use “{name}” for synchronization? This takes effect the next time Steam starts.'**
+  String cloudActivateConfirm(String name);
 
   /// No description provided for @cloudActiveTarget.
   ///
@@ -14494,6 +14866,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rejected'**
   String get lanRejected;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Migrating kernel files'**
+  String get kernelProgressMigratingFiles;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing up inactive installation data'**
+  String get kernelProgressBackingUpInactiveData;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching kernel repository {repository}'**
+  String kernelProgressFetchingRepository(String repository);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {version}'**
+  String kernelProgressDownloading(String version);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing {packageName}'**
+  String kernelProgressInstalling(String packageName);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Backing up {name}'**
+  String kernelProgressBackingUpItem(String name);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing {name}'**
+  String kernelProgressRemovingItem(String name);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching {path}'**
+  String kernelProgressFetchingFile(String path);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading Steam signatures'**
+  String get kernelProgressDownloadingSignatures;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Building missing Steam signatures'**
+  String get kernelProgressBuildingSignatures;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing conflicting {name}'**
+  String kernelProgressRemovingConflict(String name);
+
+  /// Task title shown in the task panel.
+  ///
+  /// In en, this message translates to:
+  /// **'Manifest {depotId}'**
+  String manifestMonitorTaskTitle(int depotId);
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolving manifest request code'**
+  String get manifestProgressResolvingCode;
+
+  /// Progress message shown while a task is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading manifest from {host}'**
+  String manifestProgressDownloading(String host);
 }
 
 class _AppLocalizationsDelegate

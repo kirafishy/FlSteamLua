@@ -1506,7 +1506,7 @@ class _FakeEngine implements LanTransferEngineTransport {
       'cache.stats' => {'bytes': 0, 'files': 0},
       _ => {'ok': true},
     };
-    if (result['sessions'] case final List sessions) {
+    if (result['sessions'] case final List<Object?> sessions) {
       return {
         ...result,
         'sessions': [

@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
+import '../../ui/localization.dart';
 
 class ManifestRequest {
   const ManifestRequest(this.appId, this.depotId, this.manifestId);
@@ -38,11 +39,13 @@ class ManifestMonitor extends ChangeNotifier {
   ManifestMonitor({
     required this.tasks,
     required this.download,
+    required this.localizations,
     this.interval = const Duration(milliseconds: 500),
     this.pacing = const Duration(milliseconds: 800),
   });
   final TaskCenter tasks;
   final ManifestDownloader download;
+  final AppLocalizations Function() localizations;
   final Duration interval;
   final Duration pacing;
   final List<String> logs = [];
@@ -146,13 +149,17 @@ class ManifestMonitor extends ChangeNotifier {
       while (_queue.isNotEmpty && isRunning && generation == _generation) {
         final request = _queue.removeAt(0);
         try {
-          await tasks.run('Manifest ${request.depotId}', (task) async {
-            _activeTask = task;
-            if (generation != _generation) tasks.cancel(task.task.id);
-            task.checkCancelled();
-            await download(request, task);
-            task.checkCancelled();
-          }, appId: request.appId);
+          await tasks.run(
+            localizations().manifestMonitorTaskTitle(request.depotId),
+            (task) async {
+              _activeTask = task;
+              if (generation != _generation) tasks.cancel(task.task.id);
+              task.checkCancelled();
+              await download(request, task);
+              task.checkCancelled();
+            },
+            appId: request.appId,
+          );
           if (generation == _generation) {
             _log('Saved ${request.depotId}_${request.manifestId}.manifest');
           }
@@ -210,11 +217,13 @@ class ManifestCdnDownloader {
   ManifestCdnDownloader({
     http.Client? client,
     required this.resolveCode,
+    required this.localizations,
     this.cdnHost = 'steampipe.akamaized.net',
   }) : _client = client ?? http.Client(),
        _ownsClient = client == null;
   final http.Client _client;
   final bool _ownsClient;
+  final AppLocalizations Function() localizations;
   late final DownloadManager _downloads = DownloadManager(_client);
   final Future<String> Function({
     required int appId,
@@ -235,7 +244,7 @@ class ManifestCdnDownloader {
       throw const FormatException('Invalid manifest request');
     }
     task.checkCancelled();
-    task.reportProgress('Resolving manifest request code');
+    task.reportProgress(localizations().manifestProgressResolvingCode);
     final code = await resolveCode(
       appId: request.appId,
       depotId: request.depotId,
@@ -251,7 +260,7 @@ class ManifestCdnDownloader {
       task: task,
       requestTimeout: const Duration(seconds: 25),
       maxBytes: 128 * 1024 * 1024,
-      label: 'Downloading manifest from $cdnHost',
+      label: localizations().manifestProgressDownloading(cdnHost),
     );
     final bytes = unwrapManifest(response);
     task.checkCancelled();

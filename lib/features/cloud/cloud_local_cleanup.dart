@@ -530,7 +530,7 @@ Map<String, dynamic> _readBackup(String root, String path) {
   if (value is! Map<String, dynamic> ||
       value['version'] != 1 ||
       value['created_at'] is! String ||
-      DateTime.tryParse(value['created_at']) == null ||
+      DateTime.tryParse(value['created_at'] as String) == null ||
       value['files'] is! List) {
     throw const FormatException('Invalid cleanup backup manifest');
   }
@@ -541,9 +541,9 @@ Map<String, dynamic> _readBackup(String root, String path) {
         item['index'] != index++ ||
         item['path'] is! String ||
         item['size'] is! int ||
-        item['size'] < 0 ||
+        (item['size'] as int) < 0 ||
         item['sha256'] is! String ||
-        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item['sha256'])) {
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item['sha256'] as String)) {
       throw const FormatException('Invalid cleanup backup file');
     }
     final target = item['path'] as String;

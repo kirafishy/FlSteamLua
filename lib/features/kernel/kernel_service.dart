@@ -246,13 +246,16 @@ class KernelService extends ChangeNotifier {
   KernelRepositoryInfo? _repositoryInfo;
   HttpServer? _manifestProxyServer;
   bool _mutating = false;
+  int _configurationRevision = 0;
 
   String get steamRoot => settings.steamPath;
+  AppLocalizations get _texts => localizationsFor(settings.language);
   String get dedicatedRoot => _dedicatedRoot;
   KernelInstallMode get installMode => kernelInstallModeOf(settings);
   String get installRoot => installMode == KernelInstallMode.dedicatedDirectory
       ? dedicatedRoot
       : steamRoot;
+  int get configurationRevision => _configurationRevision;
 
   static List<ContentSourceDefinition> _noManifestCodeSources() => const [];
 
@@ -366,7 +369,11 @@ class KernelService extends ChangeNotifier {
   String get _packagesDir => p.join(repositoryRoot, 'packages');
   String get _backupDir => p.join(repositoryRoot, 'backup');
   String get backupDirectory => _backupDir;
-  void _notifyRecoveryChanged() => notifyListeners();
+  void _notifyRecoveryChanged() {
+    _configurationRevision++;
+    notifyListeners();
+  }
+
   File get _stateFile => File(p.join(repositoryRoot, 'state.json'));
   bool isCached(KernelPackage package) =>
       File(_zipPath(package.id)).existsSync();
@@ -513,7 +520,7 @@ class KernelService extends ChangeNotifier {
         final movedFiles = <String>[];
         final movedDirectories = <String>[];
         try {
-          context?.report('Migrating kernel files');
+          context?.report(_texts.kernelProgressMigratingFiles);
           for (final name in files) {
             context?.checkCancelled();
             final source = File(p.join(from, name));
@@ -641,7 +648,7 @@ class KernelService extends ChangeNotifier {
     );
     await Directory(root).create(recursive: true);
     for (final name in conflicts) {
-      context?.report('Backing up inactive installation data');
+      context?.report(_texts.kernelProgressBackingUpInactiveData);
       final sourcePath = p.join(targetRoot, name);
       final backupPath = p.join(root, name);
       final type = await FileSystemEntity.type(sourcePath, followLinks: false);
@@ -832,7 +839,7 @@ class KernelService extends ChangeNotifier {
     context?.checkCancelled();
     final slug = repositorySlug;
     final source = ReleaseRepository.parse(slug);
-    context?.report('Fetching kernel repository $slug');
+    context?.report(_texts.kernelProgressFetchingRepository(slug));
     try {
       if (source.host == RepositoryHost.gitee) {
         try {
@@ -1159,7 +1166,7 @@ class KernelService extends ChangeNotifier {
       headers: expectedRepository.headers,
       expectedBytes: expectedBytes,
       maxBytes: _maxPackageBytes,
-      label: 'Downloading ${package.version}',
+      label: _texts.kernelProgressDownloading(package.version),
     );
     await _decodePackageAsync(bytes);
     final digest = sha256.convert(bytes).toString();
@@ -1227,7 +1234,7 @@ class KernelService extends ChangeNotifier {
           );
           if (!cleanup.success) throw StateError(cleanup.message);
         }
-        context?.report('Installing ${package.displayName}');
+        context?.report(_texts.kernelProgressInstalling(package.displayName));
         for (final name in await _existingManaged(install)) {
           context?.checkCancelled();
           await File(p.join(install, name)).delete();
@@ -1849,7 +1856,7 @@ class KernelService extends ChangeNotifier {
             );
           }
           await _rejectDirectoryLinks(item.fullPath);
-          context?.report('Backing up ${item.displayName}');
+          context?.report(_texts.kernelProgressBackingUpItem(item.displayName));
           await _copyResidualDirectory(item.fullPath, item.backupPath);
           final original = await _measureResidual(
             item.fullPath,
@@ -1876,7 +1883,7 @@ class KernelService extends ChangeNotifier {
             KernelRecoveryKind.residual,
             recoveryItems,
           );
-          context?.report('Removing ${item.displayName}');
+          context?.report(_texts.kernelProgressRemovingItem(item.displayName));
           await Directory(item.fullPath).delete(recursive: true);
         } else {
           if (type != FileSystemEntityType.file) {
@@ -1888,7 +1895,7 @@ class KernelService extends ChangeNotifier {
           final source = File(item.fullPath);
           final backup = File(item.backupPath);
           await backup.parent.create(recursive: true);
-          context?.report('Backing up ${item.displayName}');
+          context?.report(_texts.kernelProgressBackingUpItem(item.displayName));
           await source.copy(backup.path);
           if (await source.length() != await backup.length()) {
             throw FileSystemException(
@@ -1907,7 +1914,7 @@ class KernelService extends ChangeNotifier {
             KernelRecoveryKind.residual,
             recoveryItems,
           );
-          context?.report('Removing ${item.displayName}');
+          context?.report(_texts.kernelProgressRemovingItem(item.displayName));
           await source.delete();
         }
         recoveryItems.last['removed'] = true;
@@ -1963,7 +1970,9 @@ class KernelService extends ChangeNotifier {
             .replaceAll('{component}', target.$2)
             .replaceAll('{sha256}', sha),
       );
-      context?.report('Fetching ${target.$1}/${target.$2}');
+      context?.report(
+        _texts.kernelProgressFetchingFile('${target.$1}/${target.$2}'),
+      );
       try {
         final response = await _client
             .get(uri)
@@ -2019,13 +2028,13 @@ class KernelService extends ChangeNotifier {
     var missing = await _missingSignatureFiles(install, info);
     if (missing.isEmpty) return;
 
-    context?.report('Downloading Steam signatures');
+    context?.report(_texts.kernelProgressDownloadingSignatures);
     await fetchTomlFiles(context: context, info: info);
     missing = await _missingSignatureFiles(install, info);
     if (missing.isEmpty) return;
 
     Object? localError;
-    context?.report('Building missing Steam signatures');
+    context?.report(_texts.kernelProgressBuildingSignatures);
     try {
       await _localTomlBuilderRunner(steamPath: steam, configRoot: install);
     } catch (error) {
@@ -2623,7 +2632,7 @@ class KernelService extends ChangeNotifier {
       context?.checkCancelled();
       final file = File(p.join(steam, name));
       await _assertRegularFile(file);
-      context?.report('Removing conflicting $name');
+      context?.report(_texts.kernelProgressRemovingConflict(name));
       await file.delete();
     }
   }

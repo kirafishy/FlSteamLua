@@ -562,7 +562,7 @@ class PreferencesController extends ChangeNotifier {
           final users = _value(values, 'users');
           final recent = users is Map
               ? users.values
-                    .whereType<Map>()
+                    .whereType<Map<Object?, Object?>>()
                     .where((user) => _value(user, 'MostRecent') == '1')
                     .firstOrNull
               : null;
@@ -583,7 +583,7 @@ class PreferencesController extends ChangeNotifier {
     _emit();
   }
 
-  static dynamic _value(Map map, String key) => map.entries
+  static dynamic _value(Map<Object?, Object?> map, String key) => map.entries
       .where((entry) => entry.key.toString().toLowerCase() == key.toLowerCase())
       .firstOrNull
       ?.value;

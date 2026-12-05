@@ -67,7 +67,9 @@ extension CloudMigrationRecovery on CloudMigration {
         document['files'] is! List) {
       throw const FormatException('Invalid migration backup manifest');
     }
-    final target = CloudTarget.fromJson(document['target']);
+    final target = CloudTarget.fromJson(
+      document['target'] as Map<String, dynamic>,
+    );
     if (target.storageId.isEmpty ||
         target.fingerprint.isEmpty ||
         target.provider.isEmpty) {

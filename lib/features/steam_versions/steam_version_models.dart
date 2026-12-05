@@ -75,6 +75,7 @@ class SteamClientVersion {
     final arch = value['arch'],
         build = value['build'],
         manifest = value['manifest'];
+    final Object? snapshot = value['snapshot'];
     if (!{'win32', 'win64'}.contains(arch) ||
         build is! String ||
         build.isNotEmpty && !RegExp(r'^\d{9,10}$').hasMatch(build) ||
@@ -85,8 +86,8 @@ class SteamClientVersion {
           'local',
           'builtin',
         }.contains(value['source']) ||
-        value['snapshot'] != null &&
-            !RegExp(r'^\d{14}$').hasMatch(value['snapshot'])) {
+        snapshot != null &&
+            (snapshot is! String || !RegExp(r'^\d{14}$').hasMatch(snapshot))) {
       throw const FormatException('Invalid cached Steam version');
     }
     if (manifest.isEmpty) {
@@ -102,10 +103,10 @@ class SteamClientVersion {
     return SteamClientVersion(
       arch: arch as String,
       build: build,
-      manifest: value['manifest'],
-      source: value['source'],
+      manifest: manifest,
+      source: value['source'] as String,
       manifestUrl: value['url'] as String,
-      snapshot: value['snapshot'] as String?,
+      snapshot: snapshot as String?,
     );
   }
 }
@@ -126,7 +127,7 @@ parseSteamClientManifest(String text) {
   final root = document[arch];
   if (root is! Map ||
       root['version'] is! String ||
-      !RegExp(r'^\d{9,10}$').hasMatch(root['version'])) {
+      !RegExp(r'^\d{9,10}$').hasMatch(root['version'] as String)) {
     throw const FormatException('Invalid Steam build number');
   }
   final result = <SteamClientPackage>[];
@@ -149,7 +150,7 @@ parseSteamClientManifest(String text) {
     );
   }
 
-  void walk(Map node, String section) {
+  void walk(Map<Object?, Object?> node, String section) {
     if (node.containsKey('file')) {
       final zip = file(node['file'], node['size'], node['sha2']);
       final compressed = node['zipvz'] == null
@@ -169,11 +170,9 @@ parseSteamClientManifest(String text) {
       );
     }
     for (final entry in node.entries) {
-      if (entry.value is Map) {
-        walk(
-          entry.value,
-          section.isEmpty ? '${entry.key}' : '$section/${entry.key}',
-        );
+      final child = entry.value;
+      if (child is Map<Object?, Object?>) {
+        walk(child, section.isEmpty ? '${entry.key}' : '$section/${entry.key}');
       }
     }
   }

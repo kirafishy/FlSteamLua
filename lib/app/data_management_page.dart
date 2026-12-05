@@ -12,10 +12,9 @@ import '../ui/context.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
+import 'data_management_service.dart';
 import 'backup_recovery_sheet.dart';
 import 'widgets.dart';
-
-const _storageCategories = [...appStorageDirectories, 'kernel-backups'];
 
 class DataManagementPage extends StatefulWidget {
   const DataManagementPage({super.key, required this.services});
@@ -44,24 +43,13 @@ class _DataManagementPageState extends State<DataManagementPage> {
   Future<void> _refresh() async {
     if (mounted) setState(() => _loading = true);
     try {
-      final usage = await Future.wait([
-        for (final name in _storageCategories)
-          measureStorageDirectory(
-            _storageLocation(name),
-          ).then((value) => MapEntry(name, value)),
-      ]);
-      ({int bytes, int files})? lanCache;
-      try {
-        lanCache = await services.lanTransfer.chunkCacheStats();
-      } catch (_) {
-        lanCache = null;
-      }
+      final inventory = await services.dataManagement.inspect();
       if (!mounted) return;
       setState(() {
         _usage
           ..clear()
-          ..addEntries(usage);
-        _lanCache = lanCache;
+          ..addAll(inventory.usage);
+        _lanCache = inventory.lanCache;
       });
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
@@ -77,15 +65,15 @@ class _DataManagementPageState extends State<DataManagementPage> {
       _usage.values.fold(0, (sum, value) => sum + value.files);
 
   List<String> get _categories {
-    final values = [..._storageCategories];
+    final values = [...storageCategories];
     if (_usage.isEmpty) return values;
     values.sort((a, b) {
       final bySize = (_usage[b]?.bytes ?? 0).compareTo(_usage[a]?.bytes ?? 0);
       return bySize != 0
           ? bySize
-          : _storageCategories
+          : storageCategories
                 .indexOf(a)
-                .compareTo(_storageCategories.indexOf(b));
+                .compareTo(storageCategories.indexOf(b));
     });
     return values;
   }
@@ -116,9 +104,8 @@ class _DataManagementPageState extends State<DataManagementPage> {
     _ => context.l10n.appData,
   };
 
-  String _storageLocation(String name) => name == 'kernel-backups'
-      ? paths.file(p.join('kernel-packages', 'backup'))
-      : paths.storageLocation(name);
+  String _storageLocation(String name) =>
+      services.dataManagement.storageLocation(name);
 
   bool _editable(String name) => name != 'data' && name != 'kernel-backups';
 
@@ -159,28 +146,27 @@ class _DataManagementPageState extends State<DataManagementPage> {
   }
 
   Future<void> _moveFolder(String name, String destination) async {
-    final source = paths.storageLocation(name);
-    final target = p.normalize(p.absolute(destination));
     final localeText = context.l10n;
     final label = _label(context, name);
-    if (p.equals(source, target)) return;
-    if (_storageCategories.any((category) {
-      final location = _storageLocation(category);
-      return p.equals(location, target) ||
-          p.isWithin(location, target) ||
-          p.isWithin(target, location);
-    })) {
-      ui.showAppError(context, context.l10n.chooseSeparateStorageFolder);
+    final StorageMovePlan? plan;
+    try {
+      plan = await services.dataManagement.prepareMove(name, destination);
+    } on StorageMoveException catch (error) {
+      if (mounted) {
+        ui.showAppError(context, switch (error.failure) {
+          StorageMoveFailure.overlappingFolder =>
+            localeText.chooseSeparateStorageFolder,
+          StorageMoveFailure.nonemptyFolder =>
+            localeText.chooseEmptyStorageFolder,
+        });
+      }
+      return;
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
       return;
     }
-    final targetDirectory = Directory(target);
-    if (await targetDirectory.exists() &&
-        !await targetDirectory.list().isEmpty) {
-      if (!mounted) return;
-      ui.showAppError(context, context.l10n.chooseEmptyStorageFolder);
-      return;
-    }
-    if (!mounted) return;
+    if (plan == null || !mounted) return;
+    final StorageMovePlan movePlan = plan;
     final confirmed =
         await ui.AppDialogs.confirm(
           context,
@@ -193,13 +179,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
     try {
       await services.tasks.run(localeText.moveStorageData(label), (task) async {
         task.report(localeText.preparingStorageFolder);
-        await moveStorageDirectory(source, target, task: task);
-        try {
-          await services.setStorageLocation(name, target);
-        } catch (_) {
-          await moveStorageDirectory(target, source);
-          rethrow;
-        }
+        await services.dataManagement.move(movePlan, task: task);
       });
       if (mounted) {
         ui.showAppSuccess(context, context.l10n.storageFolderUpdated);
@@ -229,12 +209,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
     try {
       await services.tasks.run(localeText.clearCache, (task) async {
         task.report(localeText.clearingCache);
-        await services.lanTransfer.clearChunkCache();
-        await clearStorageDirectory(paths.storageLocation('cache'));
-        services.keyCache.clearMemoryCache();
-        PaintingBinding.instance.imageCache
-          ..clear()
-          ..clearLiveImages();
+        await services.dataManagement.clearCache();
       });
       if (mounted) {
         ui.showAppSuccess(context, context.l10n.cacheCleared);

@@ -206,8 +206,8 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
     key: ValueKey('cloud-stats-game-${stat.game.path}'),
     onPressed: () => Navigator.of(
       context,
-    ).push(ui.buildAppPageRoute(builder: (_) => _details(stat))),
-    child: ui.ListItem(
+    ).push(ui.buildAppPageRoute<void>(builder: (_) => _details(stat))),
+    child: ui.ListItem<void>(
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(

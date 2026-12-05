@@ -53,7 +53,7 @@ class ManifestHttpHost {
       abortTrigger: abort.future,
     );
     request.headers['User-Agent'] = 'FlSteamLua/0.1';
-    if (options['headers'] case final Map headers) {
+    if (options['headers'] case final Map<Object?, Object?> headers) {
       for (final entry in headers.entries) {
         if (entry.key is! String || entry.value is! String) {
           throw const ManifestSourceException(

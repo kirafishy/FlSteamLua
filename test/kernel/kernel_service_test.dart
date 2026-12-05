@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/content_sources/content_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
@@ -64,6 +65,43 @@ void main() {
     service.dispose();
     settings.dispose();
     await temp.delete(recursive: true);
+  });
+
+  test('kernel downloads report progress in the current language', () async {
+    final bytes = ZipEncoder().encode(
+      Archive()..addFile(ArchiveFile.string('OpenSteamTool.dll', 'fixture')),
+    );
+    service.dispose();
+    service = KernelService(
+      paths: paths,
+      settings: settings,
+      isSteamRunning: () async => false,
+      client: MockClient((_) async => http.Response.bytes(bytes, 200)),
+    );
+    final tasks = TaskCenter();
+    addTearDown(tasks.dispose);
+    for (final (language, message) in [
+      ('zh', '正在下载 v2.0.0'),
+      ('en', 'Downloading v2.0.0'),
+    ]) {
+      await settings.set('language', language);
+      final task = tasks.begin('Fixture kernel download');
+      await service.download(
+        KernelPackage(
+          id: 'localized-$language',
+          version: 'v2.0.0',
+          displayName: 'Fixture kernel',
+          source: KernelSource.official,
+          repository: 'example/kernel',
+          downloadUrl:
+              'https://github.com/example/kernel/releases/download/v2.0.0/kernel.zip',
+        ),
+        context: task,
+      );
+      expect(task.task.message, message);
+      expect(task.task.progress, 1);
+      tasks.complete(task);
+    }
   });
 
   test(
@@ -787,8 +825,12 @@ void main() {
                   },
                 ],
               },
-              {'tag_name': 'draft', 'draft': true, 'assets': []},
-              {'tag_name': 'source-only', 'draft': false, 'assets': []},
+              {'tag_name': 'draft', 'draft': true, 'assets': <Object?>[]},
+              {
+                'tag_name': 'source-only',
+                'draft': false,
+                'assets': <Object?>[],
+              },
             ]),
             200,
           );

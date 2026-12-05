@@ -301,9 +301,19 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     }
   }
 
+  Future<void> _showBackups() async {
+    await showCloudPluginBackupsSheet(
+      context,
+      service: widget.service,
+      tasks: widget.tasks,
+      steam: widget.steamProcess,
+    );
+    if (mounted) await _load(checkRelease: false);
+  }
+
   void _details() {
     final status = _status!;
-    ui.showModalSideSheet(
+    ui.showModalSideSheet<void>(
       context: context,
       builder: (_) => ui.SideSheetScaffold(
         title: context.l10n.details,
@@ -403,36 +413,60 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     );
   }
 
+  Widget _info(String id, String message) => TooltipTheme(
+    data: TooltipTheme.of(context).copyWith(
+      triggerMode: TooltipTriggerMode.tap,
+      constraints: const BoxConstraints(maxWidth: 360),
+      textAlign: TextAlign.start,
+    ),
+    child: ui.CommonTooltip(
+      key: ValueKey(id),
+      message: message,
+      child: const Padding(
+        padding: EdgeInsets.all(10),
+        child: ui.GlyphIcon(ui.AppGlyphs.info, size: 18),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final status = _status;
     final settings = _settings;
+    final metadataEnabled =
+        !_busy &&
+        status != null &&
+        (widget.service.provider != 'steam760' ||
+            widget.service.supportsSteam760);
     return ui.CommonScaffold(
       title: context.l10n.cloudRedirectPlugin,
       isLoading: _busy,
-      actions: [
-        ui.DashboardIconButton(
-          key: const ValueKey('cloud-plugin-backups'),
-          glyph: ui.AppGlyphs.clock,
-          tooltip: context.l10n.cloudPluginBackups,
-          onPressed: _busy
-              ? null
-              : () async {
-                  await showCloudPluginBackupsSheet(
-                    context,
-                    service: widget.service,
-                    tasks: widget.tasks,
-                    steam: widget.steamProcess,
-                  );
-                  if (mounted) await _load(checkRelease: false);
-                },
-        ),
-        IconButton(
-          key: const ValueKey('cloud-plugin-check-update'),
-          tooltip: context.l10n.checkForUpdates,
-          onPressed: _busy ? null : _installOrUpdate,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
-        ),
+      actionGroups: [
+        [
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-plugin-check-update'),
+            tooltip: _latestVersion == null
+                ? context.l10n.installOrUpdatePlugin
+                : '${context.l10n.installOrUpdatePlugin}\n'
+                      '${context.l10n.cloudRedirectVersion(_latestVersion!)}',
+            onPressed: _busy ? null : _installOrUpdate,
+            glyph: ui.AppGlyphs.cloudDownload,
+          ),
+        ],
+        [
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-plugin-backups-shortcut'),
+            glyph: ui.AppGlyphs.clock,
+            tooltip: context.l10n.cloudPluginBackups,
+            onPressed: _busy ? null : _showBackups,
+          ),
+          ui.DashboardIconButton(
+            key: const ValueKey('cloud-plugin-refresh'),
+            glyph: ui.AppGlyphs.refresh,
+            tooltip: context.l10n.refresh,
+            onPressed: _busy ? null : () => _load(checkRelease: false),
+          ),
+        ],
       ],
       body: ListView(
         padding: ui.CommonScrollBar.pageContentPadding(
@@ -443,21 +477,29 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         ),
         children: [
           ui.generateSection(
-            title: context.l10n.pluginManagement,
+            title: context.l10n.cloudPluginOverview,
             items: [
               ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-status'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
                 title: Text(context.l10n.cloudRedirectPlugin),
                 subtitle: Text(
                   status?.managedVersion ??
                       status?.version ??
                       context.l10n.cloudNotRuntimeVerified,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 onPressed: status?.installed == true ? _details : null,
                 trailing: status == null
                     ? const ui.CommonCircleLoading(size: 18)
                     : _stateChip(context, status),
               ),
+            ],
+          ),
+          ui.generateSection(
+            title: context.l10n.pluginManagement,
+            items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-repository'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.link),
@@ -469,28 +511,143 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                   size: 18,
                 ),
               ),
-              if (status != null)
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
-                  title: Text(context.l10n.localSaveRedirection),
-                  subtitle: Text(
-                    status.installed
-                        ? context.l10n.cloudConfigurationRestartDescription
-                        : context.l10n.installOrUpdatePlugin,
-                  ),
-                  onPressed: _busy || !status.installed
-                      ? null
-                      : () => _toggle(!status.enabled),
-                  trailing: ui.CommonSwitch(
-                    value: status.enabled,
-                    onChanged: _busy || !status.installed ? null : _toggle,
-                  ),
+              ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-install-update'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                title: Text(context.l10n.installOrUpdatePlugin),
+                subtitle: Text(
+                  _latestVersion == null
+                      ? context.l10n.checkForUpdates
+                      : context.l10n.cloudRedirectVersion(_latestVersion!),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
+                onPressed: _busy ? null : _installOrUpdate,
+                trailing: const ui.GlyphIcon(
+                  ui.AppGlyphs.chevronForward,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          ui.generateSection(
+            title: context.l10n.installAndRuntime,
+            items: [
+              ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-redirection'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
+                title: Text(context.l10n.localSaveRedirection),
+                onPressed: _busy || status?.installed != true
+                    ? null
+                    : () => _toggle(!status!.enabled),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _info(
+                      'cloud-plugin-redirection-info',
+                      context.l10n.cloudConfigurationRestartDescription,
+                    ),
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Visibility(
+                          visible: status != null,
+                          maintainState: true,
+                          maintainAnimation: true,
+                          maintainSize: true,
+                          child: ui.CommonSwitch(
+                            value: status?.enabled ?? false,
+                            onChanged: _busy || status?.installed != true
+                                ? null
+                                : _toggle,
+                          ),
+                        ),
+                        if (status == null)
+                          const ui.SkeletonPill(
+                            width: ui.CommonSwitch.trackWidth,
+                            height: ui.CommonSwitch.trackHeight,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          ui.generateSection(
+            title: context.l10n.cloudMetadataSync,
+            trailing: _info(
+              'cloud-plugin-sync-info',
+              [
+                switch (widget.service.status.achievementSyncMode) {
+                  CloudAchievementSyncMode.json =>
+                    context.l10n.cloudAchievementSyncJsonDescription,
+                  CloudAchievementSyncMode.binary =>
+                    context.l10n.cloudAchievementSyncBinaryDescription,
+                },
+                context.l10n.cloudAchievementSyncModeDescription,
+              ].join('\n\n'),
+            ),
+            items: [
+              ui.FormRowSwitch(
+                title: context.l10n.cloudSyncAchievements,
+                value: widget.service.status.syncAchievements,
+                onChanged: !metadataEnabled
+                    ? null
+                    : (value) => _run(
+                        context.l10n.save,
+                        (_) => widget.service.setMetadataSync(
+                          achievements: value,
+                          playtime: widget.service.status.syncPlaytime,
+                        ),
+                      ),
+              ),
+              ui.FormRowSelect<CloudAchievementSyncMode>(
+                key: const ValueKey('cloud-achievement-sync-mode'),
+                title: context.l10n.cloudAchievementSyncMode,
+                value: widget.service.status.achievementSyncMode,
+                options: [
+                  (
+                    CloudAchievementSyncMode.json,
+                    context.l10n.cloudAchievementSyncJson,
+                  ),
+                  (
+                    CloudAchievementSyncMode.binary,
+                    context.l10n.cloudAchievementSyncBinary,
+                  ),
+                ],
+                enabled: metadataEnabled,
+                onChanged: (mode) {
+                  if (mode == null) return;
+                  unawaited(
+                    _run(
+                      context.l10n.save,
+                      (_) => widget.service.setAchievementSyncMode(mode),
+                    ),
+                  );
+                },
+              ),
+              ui.FormRowSwitch(
+                title: context.l10n.cloudSyncPlaytime,
+                value: widget.service.status.syncPlaytime,
+                onChanged: !metadataEnabled
+                    ? null
+                    : (value) => _run(
+                        context.l10n.save,
+                        (_) => widget.service.setMetadataSync(
+                          achievements: widget.service.status.syncAchievements,
+                          playtime: value,
+                        ),
+                      ),
+              ),
             ],
           ),
           ui.generateSection(
             title: context.l10n.cloudParentalSettings,
-            footer: context.l10n.cloudConfigurationRestartDescription,
+            trailing: _info(
+              'cloud-plugin-family-info',
+              context.l10n.cloudConfigurationRestartDescription,
+            ),
             items: [
               ui.FormRowSwitch(
                 key: const ValueKey('cloud-parental-ignore'),
@@ -528,77 +685,25 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
               ),
             ],
           ),
-          if (widget.service.provider != 'steam760' ||
-              widget.service.supportsSteam760)
-            ui.generateSection(
-              title: context.l10n.cloudMetadataSync,
-              footer: [
-                switch (widget.service.status.achievementSyncMode) {
-                  CloudAchievementSyncMode.json =>
-                    context.l10n.cloudAchievementSyncJsonDescription,
-                  CloudAchievementSyncMode.binary =>
-                    context.l10n.cloudAchievementSyncBinaryDescription,
-                },
-                context.l10n.cloudAchievementSyncModeDescription,
-              ].join('\n'),
-              items: [
-                ui.FormRowSwitch(
-                  title: context.l10n.cloudSyncAchievements,
-                  value: widget.service.status.syncAchievements,
-                  onChanged: _busy
-                      ? null
-                      : (value) => _run(
-                          context.l10n.save,
-                          (_) => widget.service.setMetadataSync(
-                            achievements: value,
-                            playtime: widget.service.status.syncPlaytime,
-                          ),
-                        ),
-                ),
-                ui.FormRowSelect<CloudAchievementSyncMode>(
-                  key: const ValueKey('cloud-achievement-sync-mode'),
-                  title: context.l10n.cloudAchievementSyncMode,
-                  value: widget.service.status.achievementSyncMode,
-                  options: [
-                    (
-                      CloudAchievementSyncMode.json,
-                      context.l10n.cloudAchievementSyncJson,
-                    ),
-                    (
-                      CloudAchievementSyncMode.binary,
-                      context.l10n.cloudAchievementSyncBinary,
-                    ),
-                  ],
-                  enabled: !_busy,
-                  onChanged: (mode) {
-                    if (mode == null) return;
-                    unawaited(
-                      _run(
-                        context.l10n.save,
-                        (_) => widget.service.setAchievementSyncMode(mode),
-                      ),
-                    );
-                  },
-                ),
-                ui.FormRowSwitch(
-                  title: context.l10n.cloudSyncPlaytime,
-                  value: widget.service.status.syncPlaytime,
-                  onChanged: _busy
-                      ? null
-                      : (value) => _run(
-                          context.l10n.save,
-                          (_) => widget.service.setMetadataSync(
-                            achievements:
-                                widget.service.status.syncAchievements,
-                            playtime: value,
-                          ),
-                        ),
-                ),
-              ],
-            ),
           ui.generateSection(
-            title: context.l10n.actions,
+            title: context.l10n.maintenance,
             items: [
+              ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-backups'),
+                leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                title: Text(context.l10n.cloudPluginBackups),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _info(
+                      'cloud-plugin-backups-info',
+                      context.l10n.cloudPluginRecoveryScope,
+                    ),
+                    const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+                  ],
+                ),
+                onPressed: _busy ? null : _showBackups,
+              ),
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-reset-cache'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.reset),
@@ -606,39 +711,34 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                   context.l10n.cloudCacheReset,
                   style: TextStyle(color: context.colorScheme.error),
                 ),
-                subtitle: Text(context.l10n.cloudCacheResetDescription),
                 onPressed: _busy || widget.service.busy
                     ? null
                     : _resetLocalCache,
-                trailing: ui.TonalButton(
-                  label: context.l10n.reset,
-                  onPressed: _busy || widget.service.busy
-                      ? null
-                      : _resetLocalCache,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _info(
+                      'cloud-plugin-cache-info',
+                      context.l10n.cloudCacheResetDescription,
+                    ),
+                    ui.TonalButton(
+                      label: context.l10n.reset,
+                      onPressed: _busy || widget.service.busy
+                          ? null
+                          : _resetLocalCache,
+                    ),
+                  ],
                 ),
               ),
               ui.DecorationListItem(
-                key: const ValueKey('cloud-plugin-install-update'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
-                title: Text(context.l10n.installOrUpdatePlugin),
-                subtitle: Text(
-                  _latestVersion == null
-                      ? context.l10n.checkForUpdates
-                      : context.l10n.cloudRedirectVersion(_latestVersion!),
-                ),
-                onPressed: _busy ? null : _installOrUpdate,
-                trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
-                  size: 18,
-                ),
-              ),
-              ui.DecorationListItem(
+                key: const ValueKey('cloud-plugin-remove'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
                 title: Text(
                   context.l10n.removeCloudRedirectPlugin,
                   style: TextStyle(color: context.colorScheme.error),
                 ),
-                subtitle: Text(
+                trailing: _info(
+                  'cloud-plugin-remove-info',
                   context.l10n.removeCloudRedirectPluginDescription,
                 ),
                 onPressed: _busy || !(status?.installed ?? false)

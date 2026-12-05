@@ -29,6 +29,12 @@ constexpr const wchar_t kGetPreferredBrightnessRegValue[] = L"AppsUseLightTheme"
 // The number of Win32Window objects that currently exist.
 static int g_active_window_count = 0;
 
+bool VisualValidationRequested() {
+  wchar_t value[2]{};
+  return GetEnvironmentVariableW(L"FLSTEAMLUA_VISUAL_VALIDATION", value, 2) == 1 &&
+         value[0] == L'1';
+}
+
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
 // Scale helper to convert logical scaler values to physical using passed in
@@ -111,7 +117,7 @@ void WindowClassRegistrar::UnregisterWindowClass() {
   class_registered_ = false;
 }
 
-Win32Window::Win32Window() {
+Win32Window::Win32Window() : visual_validation_(VisualValidationRequested()) {
   ++g_active_window_count;
 }
 
@@ -134,7 +140,8 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
+  HWND window = CreateWindowEx(
+      visual_validation_ ? WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW : 0,
       window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
       Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
       Scale(size.width, scale_factor), Scale(size.height, scale_factor),
@@ -150,6 +157,7 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
+  if (visual_validation_) return false;
   return ShowWindow(window_handle_, SW_SHOWNORMAL);
 }
 
@@ -208,10 +216,22 @@ Win32Window::MessageHandler(HWND hwnd,
     }
 
     case WM_ACTIVATE:
-      if (child_content_ != nullptr) {
+      if (!visual_validation_ && child_content_ != nullptr) {
         SetFocus(child_content_);
       }
       return 0;
+
+    case WM_MOUSEACTIVATE:
+      if (visual_validation_) return MA_NOACTIVATE;
+      break;
+
+    case WM_WINDOWPOSCHANGING:
+      if (visual_validation_) {
+        auto* position = reinterpret_cast<WINDOWPOS*>(lparam);
+        position->flags |= SWP_NOACTIVATE | SWP_NOZORDER;
+        position->flags &= ~SWP_SHOWWINDOW;
+      }
+      break;
 
     case WM_DWMCOLORIZATIONCOLORCHANGED:
       UpdateTheme(hwnd);
@@ -246,7 +266,7 @@ void Win32Window::SetChildContent(HWND content) {
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
 
-  SetFocus(child_content_);
+  if (!visual_validation_) SetFocus(child_content_);
 }
 
 RECT Win32Window::GetClientArea() {

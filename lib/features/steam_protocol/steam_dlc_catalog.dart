@@ -269,7 +269,7 @@ class SteamDlcCatalogService {
     for (final depot in _depotRecords(main).values) ?_id(depot['dlcappid']),
   }..remove(main.appId);
 
-  static Map<int, Map> _depotRecords(SteamAppInfo app) => {
+  static Map<int, Map<Object?, Object?>> _depotRecords(SteamAppInfo app) => {
     for (final depot in _map(app.data['depots']).entries)
       if (_id(depot.key) case final id?)
         if (depot.value is Map) id: depot.value as Map,
@@ -277,12 +277,13 @@ class SteamDlcCatalogService {
 
   // A registered DepotID alone is an unused placeholder. Published content
   // can live on any branch, be encrypted, or be hosted by another AppID.
-  static bool _hasContent(Map depot) =>
+  static bool _hasContent(Map<Object?, Object?> depot) =>
       _map(depot['manifests']).isNotEmpty ||
       _map(depot['encryptedmanifests']).isNotEmpty ||
       _id(depot['depotfromapp']) != null;
 
-  static Map _map(Object? value) => value is Map ? value : const {};
+  static Map<Object?, Object?> _map(Object? value) =>
+      value is Map ? value : const {};
 
   static int? _id(Object? value) {
     final id = int.tryParse('$value');

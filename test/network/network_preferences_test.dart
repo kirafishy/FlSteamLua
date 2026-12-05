@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/download_manager.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
 import 'package:fl_steam_lua/features/network/network_proxy.dart';
@@ -55,7 +56,7 @@ void main() {
         }),
       );
       expect(preferences.coverSourceId, 'heybox');
-      expect(preferences.mirrorHost, 'direct');
+      expect(preferences.mirrorHost, NetworkPreferences.smartMirrorId);
       await preferences.setCoverSource('direct');
       expect(
         await preferences.coverUrls(440, fallback: 'https://example.com/a.jpg'),
@@ -357,7 +358,6 @@ void main() {
   test(
     'authorization cookies queries API endpoints and private headers stay direct',
     () async {
-      await settings.set('githubMirror', 'ghfast.top');
       final seen = <Uri>[];
       final client = NetworkHttpClient(
         settings: settings,
@@ -369,15 +369,25 @@ void main() {
       final asset = Uri.parse(
         'https://github.com/owner/repo/releases/download/v1/asset.zip',
       );
-      await client.get(asset, headers: {'Authorization': 'Bearer secret'});
-      await client.get(asset, headers: {'Cookie': 'session=secret'});
-      await client.get(asset, headers: {'X-Api-Key': 'secret'});
-      await client.get(asset.replace(query: 'token=secret'));
-      await client.get(
-        Uri.parse('https://api.github.com/repos/owner/repo/releases'),
-      );
-      await client.post(asset);
-      expect(seen.any((url) => url.host == 'ghfast.top'), isFalse);
+      for (final mode in [NetworkPreferences.smartMirrorId, 'ghfast.top']) {
+        await settings.set('githubMirror', mode);
+        seen.clear();
+        await client.get(asset, headers: {'Authorization': 'Bearer secret'});
+        await client.get(asset, headers: {'Cookie': 'session=secret'});
+        await client.get(asset, headers: {'X-Api-Key': 'secret'});
+        await client.get(asset.replace(query: 'token=secret'));
+        await client.get(
+          Uri.parse('https://api.github.com/repos/owner/repo/releases'),
+        );
+        await client.post(asset);
+        expect(seen, hasLength(6));
+        expect(
+          seen.every(
+            (url) => {'github.com', 'api.github.com'}.contains(url.host),
+          ),
+          isTrue,
+        );
+      }
       client.close();
     },
   );
@@ -460,6 +470,192 @@ void main() {
     },
   );
 
+  test(
+    'smart downloads probe again and skip unavailable or HTML sources',
+    () async {
+      var directAvailable = false;
+      final seen = <Uri>[];
+      final client = NetworkHttpClient(
+        settings: settings,
+        inner: MockClient((request) async {
+          seen.add(request.url);
+          if (request.url.path.endsWith('/LICENSE')) {
+            expect(request.headers['Range'], 'bytes=0-127');
+            return switch (request.url.host) {
+              'raw.githubusercontent.com' when directAvailable => http.Response(
+                'GNU GENERAL PUBLIC LICENSE',
+                206,
+              ),
+              'gh-proxy.com' => http.Response(
+                '<html>Mirror unavailable</html>',
+                200,
+              ),
+              'ghfast.top' => http.Response('GNU GENERAL PUBLIC LICENSE', 206),
+              _ => http.Response('Unavailable', 503),
+            };
+          }
+          return http.Response('asset', 200);
+        }),
+      );
+      addTearDown(client.close);
+      final url = Uri.parse(
+        'https://github.com/owner/repo/releases/download/v1/asset.zip',
+      );
+      expect((await client.get(url)).body, 'asset');
+      expect(seen.map((uri) => uri.host), [
+        'raw.githubusercontent.com',
+        'gh-proxy.com',
+        'ghfast.top',
+        'ghfast.top',
+      ]);
+      directAvailable = true;
+      seen.clear();
+      expect((await client.get(url)).body, 'asset');
+      expect(seen.map((uri) => uri.host), [
+        'raw.githubusercontent.com',
+        'github.com',
+      ]);
+      expect(NetworkPreferences.mirrorSelectionFor(settings), 'auto');
+    },
+  );
+
+  test(
+    'smart mode includes a valid custom base and retains direct fallback',
+    () async {
+      await settings.set('githubMirrorCustom', 'https://mirror.example/proxy/');
+      var customAvailable = true;
+      final seen = <Uri>[];
+      final client = NetworkHttpClient(
+        settings: settings,
+        inner: MockClient((request) async {
+          seen.add(request.url);
+          if (request.url.path.endsWith('/LICENSE')) {
+            return http.Response(
+              customAvailable && request.url.host == 'mirror.example'
+                  ? 'GNU GENERAL PUBLIC LICENSE'
+                  : 'Unavailable',
+              customAvailable && request.url.host == 'mirror.example'
+                  ? 200
+                  : 503,
+            );
+          }
+          return http.Response('asset', 200);
+        }),
+      );
+      addTearDown(client.close);
+      final url = Uri.parse(
+        'https://raw.githubusercontent.com/owner/repo/main/file.lua',
+      );
+      await client.get(url);
+      expect(seen.last.toString(), 'https://mirror.example/proxy/$url');
+      expect(seen.where((uri) => uri.path.endsWith('/LICENSE')), hasLength(5));
+      customAvailable = false;
+      seen.clear();
+      expect((await client.get(url)).body, 'asset');
+      expect(seen.where((uri) => uri.path.endsWith('/LICENSE')), hasLength(5));
+      expect(seen.last, url);
+    },
+  );
+
+  test(
+    'explicit direct skips smart probes and keeps the original URL',
+    () async {
+      await settings.set('githubMirror', 'direct');
+      final seen = <Uri>[];
+      final client = NetworkHttpClient(
+        settings: settings,
+        inner: MockClient((request) async {
+          seen.add(request.url);
+          return http.Response('asset', 200);
+        }),
+      );
+      addTearDown(client.close);
+      final url = Uri.parse(
+        'https://github.com/owner/repo/releases/download/v1/asset.zip',
+      );
+      await client.get(url);
+      expect(seen, [url]);
+    },
+  );
+
+  test(
+    'smart download cancellation aborts probing without trying another node',
+    () async {
+      final abort = Completer<void>();
+      final started = Completer<void>();
+      var requests = 0;
+      final client = NetworkHttpClient(
+        settings: settings,
+        inner: _InspectClient((request) async {
+          requests++;
+          await request.finalize().drain<void>();
+          started.complete();
+          await (request as http.Abortable).abortTrigger;
+          throw http.RequestAbortedException(request.url);
+        }),
+      );
+      addTearDown(client.close);
+      final result = client.send(
+        http.AbortableRequest(
+          'GET',
+          Uri.parse(
+            'https://raw.githubusercontent.com/owner/repo/main/file.lua',
+          ),
+          abortTrigger: abort.future,
+        ),
+      );
+      final rejected = expectLater(
+        result,
+        throwsA(isA<http.RequestAbortedException>()),
+      );
+      await started.future;
+      abort.complete();
+      await rejected;
+      expect(requests, 1);
+    },
+  );
+
+  test(
+    'streamed download probes once regardless of the number of chunks',
+    () async {
+      var probes = 0;
+      var downloads = 0;
+      final client = NetworkHttpClient(
+        settings: settings,
+        inner: _InspectClient((request) async {
+          await request.finalize().drain<void>();
+          if (request.url.path.endsWith('/LICENSE')) {
+            probes++;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode('GNU GENERAL PUBLIC LICENSE')),
+              206,
+            );
+          }
+          downloads++;
+          return http.StreamedResponse(
+            Stream.fromIterable([
+              [1, 2],
+              [3],
+              [4, 5],
+            ]),
+            200,
+          );
+        }),
+      );
+      addTearDown(client.close);
+      final manager = DownloadManager(client);
+      final url = Uri.parse(
+        'https://raw.githubusercontent.com/owner/repo/main/file.lua',
+      );
+      expect(await manager.bytes(url), [1, 2, 3, 4, 5]);
+      expect(probes, 1);
+      expect(downloads, 1);
+      expect(await manager.bytes(url), [1, 2, 3, 4, 5]);
+      expect(probes, 2);
+      expect(downloads, 2);
+    },
+  );
+
   test('Dart proxy modes resolve system manual and direct routes', () async {
     final uri = Uri.parse('https://example.com/file');
     expect(
@@ -527,7 +723,7 @@ void main() {
       final results = await preferences.testMirrors();
       expect(results.first.succeeded, isTrue);
       expect(results.skip(1).every((result) => !result.succeeded), isTrue);
-      expect(preferences.mirrorHost, 'direct');
+      expect(preferences.mirrorHost, NetworkPreferences.smartMirrorId);
       preferences.dispose();
     },
   );

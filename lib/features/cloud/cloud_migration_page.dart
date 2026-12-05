@@ -240,7 +240,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
 
   Future<void> _configure() async {
     await Navigator.of(context).push(
-      ui.buildAppPageRoute(
+      ui.buildAppPageRoute<bool>(
         builder: (_) => CloudStoragePage(
           service: service,
           tasks: widget.tasks,
@@ -494,7 +494,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     key: ValueKey('cloud-migration-game-${game.path}'),
     isSelected: _selected.contains(game.path),
     onPressed: _busy ? null : () => _toggle(game),
-    child: ui.ListItem(
+    child: ui.ListItem<void>(
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

@@ -228,7 +228,9 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 options: NetworkPreferences.mirrorOptions,
                 value: _preferences.mirrorSelection,
                 textBuilder: (host) => switch (host) {
-                  'direct' => context.l10n.directDefault,
+                  NetworkPreferences.smartMirrorId =>
+                    context.l10n.githubMirrorSmart,
+                  'direct' => context.l10n.directGithub,
                   NetworkPreferences.customMirrorId =>
                     _preferences.customMirror.isEmpty
                         ? context.l10n.customGithubMirror
@@ -266,9 +268,14 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 ),
               ),
             ],
-            footer: context
-                .l10n
-                .mirrorsApplyOnlyToAnonymousPublicGithubFileDownloadsSignInApiTokenAndCredentialBearin,
+            footer: [
+              if (_preferences.mirrorSelection ==
+                  NetworkPreferences.smartMirrorId)
+                context.l10n.githubMirrorSmartDescription,
+              context
+                  .l10n
+                  .mirrorsApplyOnlyToAnonymousPublicGithubFileDownloadsSignInApiTokenAndCredentialBearin,
+            ].join('\n'),
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),

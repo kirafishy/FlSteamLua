@@ -440,7 +440,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                       return ui.CommonCard(
                         key: ValueKey('achievement-game-${game.appId}'),
                         onPressed: busy ? null : () => _openGame(game),
-                        child: ui.ListItem(
+                        child: ui.ListItem<void>(
                           leading: _cover(game, width: 88, height: 42),
                           title: Text(game.name),
                           subtitle: Text('AppID ${game.appId}'),

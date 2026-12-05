@@ -384,7 +384,7 @@ void main() {
         () => Cloud760Inventory.fromJson({
           'inventory': 'steam_known_files',
           'account_id': ?account,
-          'files': [],
+          'files': <Object?>[],
         }),
         throwsFormatException,
       );

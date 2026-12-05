@@ -3,6 +3,54 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.31] - 2026-12-05
+
+### 中文
+
+#### 新增
+
+- 已安装的联机补丁包含 OnlineFix.ini 时可直接配置，支持常用语言选择、手动填写，以及保留所选语言的独立启用开关。
+- 联机补丁与 V38 配置新增字段翻译按钮，按软件语言显示已知字段和分组；布尔选项使用开关，保存保留原配置格式。
+- 本地补丁管理支持一次拖入多个补丁包，并自动绑定当前游戏。
+- GitHub 下载新增默认启用的智能模式，每次下载前检测节点可用性并选择下载地址。
+
+#### 改进
+
+- 重新规划首次启动引导，首页设置语言，分步完成基础设置与内核插件初始化；支持一键配置、逐项完成标记和点击已完成步骤返回。
+- 更新快速开始插图及进出场动画，修复返回时闪白、切页边缘露色和异步内容引起的布局跳动。
+- 内核与云存档插件状态图标可随时打开初始化侧栏，并保留悬浮状态说明；统一设置分组，在工具栏增加常用操作快捷入口。
+- 云存档添加配置与连通性检验分开，保存配置无需启动 Steam；点击配置选中目标，编辑与检验移入菜单，切换目标使用居中弹窗。
+- 优化日志增量读取、筛选及大量日志下的刷新，调整游戏库卡片布局与长文本换行。
+- 整理数据目录管理、好友状态设置和 Steam 原生接口绑定，补充相应回归检查。
+
+#### 修复
+
+- 修复插件能力读取异常导致已配置的云存档插件被误判为未就绪的问题。
+- 修复在补丁管理页面拖入归档时被底层 Lua 库接收的问题。
+
+### English
+
+#### Added
+
+- Installed online patches containing OnlineFix.ini can be configured directly, with common language presets, manual entry and an independent override switch that retains the selected language.
+- OnlineFix and V38 configuration sheets can display known fields and sections in the app language. Boolean options use switches while preserving their original file encoding.
+- Local patch management accepts multiple dropped archives and associates them with the current game.
+- Added a default smart mode for GitHub downloads that checks available nodes before each download.
+
+#### Improved
+
+- Redesigned first-run setup with language selection on the first page, guided core and plugin initialization, one-click setup, completion indicators and navigation back to completed steps.
+- Updated Quick Start illustrations and transitions, fixing white flashes on backward navigation, exposed page edges and layout shifts during asynchronous loading.
+- Core and cloud plugin status icons now open the initialization side sheet in every state while retaining status tooltips. Settings use consistent groups and toolbar shortcuts for common actions.
+- Separated cloud storage configuration from connection checks. Saving a configuration no longer requires Steam to be running; clicking selects a target, editing and checks are available in its menu, and switching targets uses a centered dialog.
+- Improved incremental log reading, filtering and refresh performance with large logs, and refined library card layout and long-text wrapping.
+- Refactored storage management, friend presence settings and native Steam bindings, with focused regression coverage.
+
+#### Fixed
+
+- Fixed plugin capability output causing an already configured cloud plugin to appear unready.
+- Fixed patch archives dropped on Patch Manager being handled by the underlying Lua library.
+
 ## [0.1.30] - 2026-12-05
 
 ### 中文

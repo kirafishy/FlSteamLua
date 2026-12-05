@@ -380,7 +380,7 @@ void main() {
           jsonEncode({
             '@odata.nextLink': 'https://graph.microsoft.com/v1.0/next?skip=1',
             'value': [
-              {'id': '1', 'name': 'nested', 'folder': {}},
+              {'id': '1', 'name': 'nested', 'folder': <String, Object?>{}},
             ],
           }),
           200,
@@ -412,7 +412,7 @@ void main() {
             (_) async => http.Response(
               jsonEncode({
                 '@odata.nextLink': 'https://untrusted.example/next',
-                'value': [],
+                'value': <Object?>[],
               }),
               200,
             ),

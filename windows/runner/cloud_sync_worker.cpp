@@ -283,13 +283,8 @@ int RunCli(int argc, wchar_t** argv) {
   if (!ReadOnlyCommand(argv[4]) && !ProviderSessionCommand(argv[4]) &&
       SteamState() != 0)
     return Fail(resultFile, "steam_must_be_closed", 6);
-  const auto module = LoadPlugin(library);
-  if (!module) return Fail(resultFile, "plugin_load_failed", 3);
-  const auto run = reinterpret_cast<CliMain>(
-      GetProcAddress(module, "CloudRedirect_CliMain"));
-  if (!run) return Fail(resultFile, "plugin_cli_unavailable", 4);
-
-  // Redirect the process's OS stdout and CRT stdout before entering the DLL.
+  // Redirect before loading the DLL: a release plugin has its own CRT in a
+  // Debug worker, and initializes stdout from the process handle on load.
   // Native CLI commands own this stream: one JSON object or migrate JSONL.
   // stderr remains the diagnostics channel consumed by Flutter.
   HANDLE output = CreateFileW(resultFile, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
@@ -310,6 +305,17 @@ int RunCli(int argc, wchar_t** argv) {
   // _dup2 owns a duplicate handle; retain it as the process standard handle.
   SetStdHandle(STD_OUTPUT_HANDLE,
                 reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(stdout))));
+  const auto module = LoadPlugin(library);
+  if (!module) {
+    std::fclose(stdout);
+    return Fail(resultFile, "plugin_load_failed", 3);
+  }
+  const auto run = reinterpret_cast<CliMain>(
+      GetProcAddress(module, "CloudRedirect_CliMain"));
+  if (!run) {
+    std::fclose(stdout);
+    return Fail(resultFile, "plugin_cli_unavailable", 4);
+  }
   std::vector<std::string> args{"cloud_sync_worker", "--cli"};
   for (int index = 4; index < argc; ++index) args.push_back(Utf8(argv[index]));
   std::vector<char*> pointers;

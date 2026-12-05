@@ -155,14 +155,14 @@ class LanTransferPlanSummary {
         .map((value) => '$value')
         .toList(growable: false),
     optionalFiles: (json['optionalFiles'] as List? ?? const [])
-        .whereType<Map>()
+        .whereType<Map<Object?, Object?>>()
         .map(
           (value) =>
               LanTransferOptionalFile.fromJson(value.cast<String, dynamic>()),
         )
         .toList(growable: false),
     patchedFiles: (json['patchedFiles'] as List? ?? const [])
-        .whereType<Map>()
+        .whereType<Map<Object?, Object?>>()
         .map(
           (value) =>
               LanTransferPatchedFile.fromJson(value.cast<String, dynamic>()),
@@ -517,7 +517,7 @@ TransferSession transferSessionFromEngine(Map<String, dynamic> json) {
     cachedChunks: (json['cachedChunks'] as num?)?.toInt() ?? 0,
     patchedBytes: (json['patchedBytes'] as num?)?.toInt() ?? 0,
     patchFiles: (json['patchFiles'] as List? ?? const [])
-        .whereType<Map>()
+        .whereType<Map<Object?, Object?>>()
         .map(
           (value) =>
               LanTransferPatchedFile.fromJson(value.cast<String, dynamic>()),

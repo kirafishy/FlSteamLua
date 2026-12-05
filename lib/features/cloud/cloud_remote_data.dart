@@ -140,11 +140,11 @@ class CloudRemoteStats {
           raw['account_id'] is! String ||
           raw['app_id'] is! String ||
           raw['content'] is! String ||
-          !RegExp(r'^[0-9]+$').hasMatch(raw['account_id']) ||
-          int.tryParse(raw['app_id']) == null) {
+          !RegExp(r'^[0-9]+$').hasMatch(raw['account_id'] as String) ||
+          int.tryParse(raw['app_id'] as String) == null) {
         throw const FormatException('Invalid native cloud stats record');
       }
-      final value = jsonDecode(raw['content']);
+      final value = jsonDecode(raw['content'] as String);
       if (value is! Map ||
           value['stats'] is! List ||
           value['achievements'] is! List ||
@@ -156,7 +156,7 @@ class CloudRemoteStats {
         if (stat is! Map || stat['id'] is! int || stat['value'] is! num) {
           throw const FormatException('Invalid cloud statistic');
         }
-        stats.add(CloudRemoteStat(stat['id'], stat['value']));
+        stats.add(CloudRemoteStat(stat['id'] as int, stat['value'] as num));
       }
       final achievements = <CloudRemoteAchievement>[];
       for (final block in value['achievements'] as List) {
@@ -181,7 +181,7 @@ class CloudRemoteStats {
           if (name.isEmpty && !unlocked && time == 0) continue;
           achievements.add(
             CloudRemoteAchievement(
-              statId: block['stat_id'],
+              statId: block['stat_id'] as int,
               bit: bit,
               name: name,
               unlocked: unlocked,
@@ -201,7 +201,10 @@ class CloudRemoteStats {
 
       result.add(
         CloudRemoteStats(
-          game: CloudRemoteGame(raw['account_id'], int.parse(raw['app_id'])),
+          game: CloudRemoteGame(
+            raw['account_id'] as String,
+            int.parse(raw['app_id'] as String),
+          ),
           minutesForever: readInt('minutes_forever'),
           minutesTwoWeeks: readInt('minutes_2weeks'),
           lastPlayed: readInt('last_played'),

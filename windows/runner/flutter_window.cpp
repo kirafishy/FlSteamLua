@@ -19,7 +19,9 @@ bool FlutterWindow::OnCreate() {
   }
 
   // Receive launches while the Flutter engine and Dart UI are starting.
-  SetPropW(GetHandle(), kInstanceProperty, reinterpret_cast<HANDLE>(1));
+  if (!IsVisualValidation()) {
+    SetPropW(GetHandle(), kInstanceProperty, reinterpret_cast<HANDLE>(1));
+  }
   RECT frame = GetClientArea();
 
   // The size here must match the window dimensions to avoid unnecessary surface
@@ -77,6 +79,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
   if (message == InstanceActivationMessage()) {
+    if (IsVisualValidation()) return 0;
     if (lparam != 0 || wparam > UINT32_MAX) return 0;
     ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
     SetForegroundWindow(hwnd);

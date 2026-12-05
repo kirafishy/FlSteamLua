@@ -52,6 +52,22 @@ instead of the complete UI-heavy suite. Presentation-only tests are kept out of
 the release path; run `./scripts/build-release.ps1 -FullTests` when a complete
 local regression run is required.
 
+### Set the test scope for every release
+
+Before creating each release tag, rebuild `scripts/release-tests.txt` for that
+release. Compare the release changes with the preceding published stable tag,
+then include only the tests that cover changed behavior and the contracts those
+changes can affect. Keep the release-version/changelog test because it checks
+the version being tagged. Remove files that were included only for an earlier
+release; do not append to or carry forward a growing historical test list.
+
+Review the resulting list with the release diff before tagging. The same list is
+used by the local release build and the GitHub release workflow, so the tag
+records that release's test scope. Broaden the list only when the current diff
+has a concrete impact on those additional areas. For a deliberately full local
+regression run, use `-FullTests` separately; it does not redefine the scoped
+tests for the release tag.
+
 ## One-command Gitee release
 
 Use PowerShell 7 with Flutter, Dart, Go, Git, Visual Studio C++ and Inno Setup

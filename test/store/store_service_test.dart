@@ -127,7 +127,7 @@ void main() {
             expect(request.url.queryParameters['term'], '重生酒馆');
             expect(request.headers['Cookie'], contains('mature_content=1'));
             if (request.url.queryParameters['cc'] == 'CN') {
-              return _json({'total': 0, 'items': []});
+              return _json({'total': 0, 'items': <Object?>[]});
             }
             expect(request.url.queryParameters['cc'], 'US');
             return _json({
@@ -283,7 +283,7 @@ void main() {
                   },
                   'platforms': {'windows': true, 'mac': false, 'linux': true},
                   'release_date': {'coming_soon': false, 'date': '1 Jan, 2020'},
-                  'dlc': id == '10' ? [11, 12, 12] : [],
+                  'dlc': id == '10' ? [11, 12, 12] : <int>[],
                   'developers': ['Developer'],
                   'publishers': ['Publisher'],
                   'genres': [

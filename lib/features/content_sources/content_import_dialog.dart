@@ -245,7 +245,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     await ui
         .sheetNavigatorOf(context)
         .push(
-          ui.buildAppPageRoute(
+          ui.buildAppPageRoute<void>(
             builder: (_) => ContentSourcesPage(
               registry: widget.registry,
               tasks: widget.tasks,

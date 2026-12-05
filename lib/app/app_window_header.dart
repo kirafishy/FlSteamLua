@@ -10,10 +10,16 @@ import '../ui/localization.dart';
 import '../ui/steam_logo.dart';
 import '../ui/ui.dart' as ui;
 import 'app_services.dart';
+import 'kernel_setup_sheet.dart';
 
 class AppWindowHeader extends StatefulWidget {
-  const AppWindowHeader({super.key, required this.services});
+  const AppWindowHeader({
+    super.key,
+    required this.services,
+    required this.onOpenPage,
+  });
   final AppServices services;
+  final ValueChanged<Widget> onOpenPage;
 
   @override
   State<AppWindowHeader> createState() => _AppWindowHeaderState();
@@ -97,6 +103,11 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
       kernelReadFailed: _kernelReadFailed,
       cloudReadFailed: _cloudReadFailed,
       steamStatus: widget.services.steamStatus,
+      onSetup: () => showKernelSetupSheet(
+        context,
+        services: widget.services,
+        onOpenPage: widget.onOpenPage,
+      ),
     ),
   );
 }
@@ -170,12 +181,14 @@ class KernelPluginStatusIndicator extends StatelessWidget {
     this.kernelReadFailed = false,
     this.cloudReadFailed = false,
     this.steamStatus,
+    this.onSetup,
   });
 
   final KernelInstallation kernel;
   final CloudStatus cloud;
   final bool kernelReading, cloudReading, kernelReadFailed, cloudReadFailed;
   final SteamClientStatus? steamStatus;
+  final VoidCallback? onSetup;
 
   @override
   Widget build(BuildContext context) {
@@ -239,20 +252,36 @@ class KernelPluginStatusIndicator extends StatelessWidget {
         children: [
           Tooltip(
             message: kernelDetails,
-            child: ui.GlyphIcon(
-              ui.AppGlyphs.memory,
-              key: const ValueKey('caption-kernel-status-icon'),
-              size: 16,
-              color: kernelColor,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: const ValueKey('caption-kernel-status'),
+                customBorder: const CircleBorder(),
+                onTap: onSetup,
+                child: ui.GlyphIcon(
+                  ui.AppGlyphs.memory,
+                  key: const ValueKey('caption-kernel-status-icon'),
+                  size: 16,
+                  color: kernelColor,
+                ),
+              ),
             ),
           ),
           Tooltip(
             message: cloudDetails,
-            child: ui.GlyphIcon(
-              ui.AppGlyphs.cloudSync,
-              key: const ValueKey('caption-cloud-status-icon'),
-              size: 16,
-              color: cloudColor,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: const ValueKey('caption-cloud-status'),
+                customBorder: const CircleBorder(),
+                onTap: onSetup,
+                child: ui.GlyphIcon(
+                  ui.AppGlyphs.cloudSync,
+                  key: const ValueKey('caption-cloud-status-icon'),
+                  size: 16,
+                  color: cloudColor,
+                ),
+              ),
             ),
           ),
           if (steamStatus case final status?)

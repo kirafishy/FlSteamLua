@@ -33,7 +33,7 @@ class Achievement {
     stateKnown: json['stateKnown'] as bool? ?? true,
     hidden: json['hidden'] as bool? ?? false,
     permission: json['permission'] as int? ?? 0,
-    unlockedAt: json['unlockTime'] is int && json['unlockTime'] > 0
+    unlockedAt: json['unlockTime'] is int && (json['unlockTime'] as int) > 0
         ? DateTime.fromMillisecondsSinceEpoch(
             (json['unlockTime'] as int) * 1000,
             isUtc: true,

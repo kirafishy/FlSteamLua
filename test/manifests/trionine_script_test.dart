@@ -60,7 +60,7 @@ void main() {
   Map<String, Object?> manifest() =>
       reply(type: 'application/octet-stream', base64: binary);
 
-  Future<Map> invoke({
+  Future<Map<Object?, Object?>> invoke({
     String function = 'download',
     Map<String, Object?> params = const {},
     required ManifestRequestHandler request,
@@ -73,7 +73,7 @@ void main() {
             request: request,
             log: (_) {},
           )
-          as Map;
+          as Map<Object?, Object?>;
 
   test(
     'Lua-only download follows the index without querying SteamCMD',
@@ -121,16 +121,19 @@ void main() {
           if (url == indexUrl) return index();
           if (url == luaUrl) return reply(text: lua);
           expect(url, '${manifestBase}481_$gid.manifest');
-          expect((request['options'] as Map)['responseType'], 'base64');
+          expect(
+            (request['options'] as Map<Object?, Object?>)['responseType'],
+            'base64',
+          );
           return manifest();
         },
       );
       expect(urls, [indexUrl, luaUrl, '${manifestBase}481_$gid.manifest']);
       final artifacts = result['artifacts'] as List;
-      expect(artifacts.map((item) => (item as Map)['capability']), [
-        'lua',
-        'manifestFiles',
-      ]);
+      expect(
+        artifacts.map((item) => (item as Map<Object?, Object?>)['capability']),
+        ['lua', 'manifestFiles'],
+      );
       expect(artifacts.last, {
         'filename': '481_$gid.manifest',
         'content': binary,
@@ -171,7 +174,7 @@ void main() {
       final artifacts = result['artifacts'] as List;
       expect(artifacts, hasLength(1));
       expect(
-        (artifacts.single as Map)['filename'],
+        (artifacts.single as Map<Object?, Object?>)['filename'],
         '482_9007199254740993.manifest',
       );
     },
@@ -247,7 +250,8 @@ void main() {
         expect(urls, [indexUrl, luaUrl, '${manifestBase}481_$gid.manifest']);
         if (hasManifest) {
           expect(
-            ((result['artifacts'] as List).single as Map)['capability'],
+            ((result['artifacts'] as List).single
+                as Map<Object?, Object?>)['capability'],
             'manifestFiles',
           );
         } else {
@@ -262,7 +266,7 @@ void main() {
     'index shape, folder traversal, HTML and foreign AppID are rejected',
     () async {
       for (final data in [
-        {'f': [], 'a': []},
+        {'f': <Object?>[], 'a': <Object?>[]},
         {
           'f': ['../outside'],
           'a': {'480': 0},
@@ -360,7 +364,7 @@ void main() {
             text: jsonEncode({
               'status': 'success',
               'data': {
-                '480': {'depots': {}},
+                '480': {'depots': <String, Object?>{}},
               },
             }),
           );
@@ -387,7 +391,7 @@ void main() {
       );
       final artifacts = result['artifacts'] as List;
       expect(artifacts, hasLength(1));
-      expect((artifacts.single as Map)['capability'], 'lua');
+      expect((artifacts.single as Map<Object?, Object?>)['capability'], 'lua');
     },
   );
 
@@ -427,7 +431,8 @@ void main() {
         request: (request) async =>
             request['url'] == indexUrl ? index() : reply(text: content),
       );
-      final artifact = (result['artifacts'] as List).single as Map;
+      final artifact =
+          (result['artifacts'] as List).single as Map<Object?, Object?>;
       expect(artifact['content'], content);
       expect(artifact['capability'], 'lua');
     },

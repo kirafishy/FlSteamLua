@@ -45,7 +45,10 @@ void main() {
   KsLuaConverter converter() =>
       KsLuaConverter(assetLoader: (_) async => source);
 
-  Future<String> unwrapFixture(Map vector, {String? downloadUrl}) async {
+  Future<String> unwrapFixture(
+    Map<Object?, Object?> vector, {
+    String? downloadUrl,
+  }) async {
     return await const QuickJsManifestRunner().invoke(
           script: '''$source
         test = async function(ctx) {
@@ -73,7 +76,7 @@ void main() {
   test(
     'local conversion uses the JS codec and preserves BOM, content and subfolders',
     () async {
-      final mixed = vectors['mixed'] as Map;
+      final mixed = vectors['mixed'] as Map<Object?, Object?>;
       final input = await write(
         'in/nested/fixture.ks',
         await unwrapFixture(mixed),
@@ -109,11 +112,11 @@ void main() {
               as Map<String, dynamic>;
     });
 
-    Future<String> unwrap(Map vector) =>
+    Future<String> unwrap(Map<Object?, Object?> vector) =>
         unwrapFixture(vector, downloadUrl: fixtures['downloadUrl'] as String);
 
     test('converts mixed formats through the bundled JS codec', () async {
-      final vector = fixtures['mixed'] as Map;
+      final vector = fixtures['mixed'] as Map<Object?, Object?>;
       final content = await unwrap(vector);
       final input = await write('new.ks', content);
       final results = await converter().convertFiles([
@@ -136,7 +139,7 @@ void main() {
           ...fixtures['invalid'] as List,
         ];
         for (var index = 0; index < invalid.length; index++) {
-          final vector = invalid[index] as Map;
+          final vector = invalid[index] as Map<Object?, Object?>;
           final content = await unwrap(vector);
           final input = await write('bad-$index.ks', content);
           final output = await write('out/bad-$index.lua', 'existing Lua');
@@ -147,24 +150,36 @@ void main() {
             deleteSource: true,
           );
 
-          expect(results.single.succeeded, isFalse, reason: vector['name']);
-          expect(results.single.output, isNull, reason: vector['name']);
+          expect(
+            results.single.succeeded,
+            isFalse,
+            reason: vector['name'] as String,
+          );
+          expect(
+            results.single.output,
+            isNull,
+            reason: vector['name'] as String,
+          );
           expect(
             results.single.errorCode,
             'invalid_content',
-            reason: vector['name'],
+            reason: vector['name'] as String,
           );
           expect(await input.readAsBytes(), utf8.encode(content));
           expect(await output.readAsString(), 'existing Lua');
           final error = results.single.error ?? '';
           for (final prefix in ['shiki~', 'shikii~', 'shikiii~']) {
-            expect(error, isNot(contains(prefix)), reason: vector['name']);
+            expect(
+              error,
+              isNot(contains(prefix)),
+              reason: vector['name'] as String,
+            );
           }
           for (final secret in fixtures['syntheticSecrets'] as List) {
             expect(
               error,
               isNot(contains(secret as String)),
-              reason: vector['name'],
+              reason: vector['name'] as String,
             );
           }
         }
@@ -174,7 +189,7 @@ void main() {
     test(
       'preserves unknown prefix examples outside target parameters',
       () async {
-        final vector = fixtures['nonParameters'] as Map;
+        final vector = fixtures['nonParameters'] as Map<Object?, Object?>;
         final input = await write('examples.ks', await unwrap(vector));
         final results = await converter().convertFiles([
           ConversionInput(path: input.path, relativePath: 'examples.ks'),
@@ -194,7 +209,9 @@ void main() {
     () async {
       final invalid = await write(
         'bad.ks',
-        await unwrapFixture((vectors['tampered'] as List).first as Map),
+        await unwrapFixture(
+          (vectors['tampered'] as List).first as Map<Object?, Object?>,
+        ),
       );
       final comment = await write(
         'comment.ks',
@@ -251,7 +268,7 @@ void main() {
   test(
     'forced overwrite publishes complete Lua before deleting the source KS',
     () async {
-      final mixed = vectors['mixed'] as Map;
+      final mixed = vectors['mixed'] as Map<Object?, Object?>;
       final input = await write('fixture.KS', await unwrapFixture(mixed));
       final previous = await write('out/fixture.lua', 'old Lua bytes');
       final results = await converter().convertFiles(
@@ -280,7 +297,7 @@ void main() {
     'authentication failure preserves old output and source despite both switches',
     () async {
       final content = await unwrapFixture(
-        (vectors['tampered'] as List).first as Map,
+        (vectors['tampered'] as List).first as Map<Object?, Object?>,
       );
       final input = await write('fixture.ks', content);
       final previous = await write('out/fixture.lua', 'old Lua bytes');
