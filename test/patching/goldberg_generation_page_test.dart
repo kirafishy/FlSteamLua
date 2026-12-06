@@ -199,6 +199,31 @@ class _ObservedSettingsService extends GoldbergGameSettingsService {
 Finder _key(String value) => find.byKey(ValueKey(value));
 Finder _saveButton() => _key('goldberg-manager-save');
 Finder _generateButton() => _key('goldberg-generate-info');
+Finder _generatingOverlay() => _key('goldberg-generating-overlay');
+
+void _expectGeneratingOverlay(WidgetTester tester) {
+  final overlay = _generatingOverlay();
+  expect(overlay, findsOneWidget);
+  final texts = tester.element(overlay).l10n;
+  expect(
+    find.descendant(
+      of: overlay,
+      matching: find.text(texts.goldbergGeneratingInfo),
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(
+      of: overlay,
+      matching: find.text(texts.goldbergGenerationLeavePageWarning),
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(of: overlay, matching: find.byType(ui.CommonCircleLoading)),
+    findsOneWidget,
+  );
+}
 
 Future<void> _chooseCategory(WidgetTester tester, String category) async {
   final target = _key('goldberg-category-$category');
@@ -257,7 +282,8 @@ Future<Map<String, List<int>>> _disk(
 
 Future<void> _closeReport(WidgetTester tester) async {
   await tester.tap(_key('side-sheet-close'));
-  await tester.pumpAndSettle();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
   expect(find.byType(GoldbergGenerationSheet), findsNothing);
 }
 
@@ -373,7 +399,10 @@ void main() {
     await fixture.delete(recursive: true);
   });
 
-  Future<void> openPage(WidgetTester tester) async {
+  Future<void> openPage(
+    WidgetTester tester, {
+    ValueNotifier<bool>? pageActive,
+  }) async {
     await tester.runAsync(() => service.prepare(game.path));
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
@@ -387,7 +416,14 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         builder: (_, child) => ui.StatusManager(
           topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
-          child: child!,
+          child: pageActive == null
+              ? child!
+              : ValueListenableBuilder<bool>(
+                  valueListenable: pageActive,
+                  child: child,
+                  builder: (_, active, child) =>
+                      TickerMode(enabled: active, child: child!),
+                ),
         ),
         home: GoldbergGameSettingsPage(
           service: service,
@@ -578,6 +614,7 @@ void main() {
       );
       expect(await _disk(tester, otherLocation), otherBefore);
       expect(tester.widget<IconButton>(_saveButton()).onPressed, isNull);
+      expect(_generatingOverlay(), findsNothing);
       expect(backs, 0);
       expect(tester.takeException(), isNull);
     },
@@ -585,7 +622,64 @@ void main() {
   );
 
   testWidgets(
-    'generation locks save keyboard and close actions and cancelled late results never stage',
+    'generation overlay remains after closing progress and clears on success',
+    (tester) async {
+      generator.gate = Completer<GoldbergGameInfoResult>();
+      addTearDown(() {
+        if (!generator.gate!.isCompleted) {
+          generator.gate!.completeError(const TaskCancelled());
+        }
+      });
+      await openPage(tester);
+      expect(_generatingOverlay(), findsNothing);
+      final currentFile = tester
+          .widget<Text>(_key('goldberg-current-file'))
+          .data;
+      final control = find.byType(ui.CommonSwitch).first;
+      final originalValue = tester.widget<ui.CommonSwitch>(control).value;
+      await tester.tap(_generateButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await _closeReport(tester);
+
+      _expectGeneratingOverlay(tester);
+      final texts = tester.element(_generatingOverlay()).l10n;
+      expect(tasks.tasks.single.cancellationRequested, isFalse);
+      expect(
+        tester
+            .getRect(_generatingOverlay())
+            .contains(tester.getCenter(_key('goldberg-category-main'))),
+        isTrue,
+      );
+      await tester.tap(control, warnIfMissed: false);
+      await tester.tap(_key('goldberg-category-user'), warnIfMissed: false);
+      await tester.tap(_key('goldberg-file-choose'), warnIfMissed: false);
+      await tester.tap(
+        find.text(texts.goldbergManagerTextMode),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(tester.widget<ui.CommonSwitch>(control).value, originalValue);
+      expect(
+        tester.widget<Text>(_key('goldberg-current-file')).data,
+        currentFile,
+      );
+      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.CommonCodeEditor), findsNothing);
+
+      generator.gate!.complete(_generatedInfo());
+      await tester.pumpAndSettle();
+      expect(_generatingOverlay(), findsNothing);
+      expect(tasks.tasks.single.status, TaskStatus.succeeded);
+      expect(service.stagedResults, hasLength(1));
+      expect(tester.widget<IconButton>(_saveButton()).onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'generation locks page editing and cancelled late results never stage',
     (tester) async {
       generator.gate = Completer<GoldbergGameInfoResult>();
       await openPage(tester);
@@ -600,9 +694,6 @@ void main() {
         isTrue,
       );
       final saveBefore = tester.widget<IconButton>(_saveButton()).onPressed!;
-      final closeBefore = tester
-          .widget<IconButton>(_key('goldberg-manager-close'))
-          .onPressed!;
       final before = await _disk(tester, game);
 
       await tester.tap(_generateButton());
@@ -615,9 +706,11 @@ void main() {
       final runningFuture = tester
           .widget<GoldbergGenerationSheet>(find.byType(GoldbergGenerationSheet))
           .result;
-      for (final button in [_saveButton(), _key('goldberg-manager-close')]) {
-        expect(tester.widget<IconButton>(button).onPressed, isNull);
-      }
+      expect(tester.widget<IconButton>(_saveButton()).onPressed, isNull);
+      expect(
+        tester.widget<IconButton>(_key('goldberg-manager-close')).onPressed,
+        isNotNull,
+      );
       expect(tester.widget<IconButton>(_generateButton()).onPressed, isNotNull);
       expect(
         tester
@@ -637,7 +730,6 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       }
       saveBefore();
-      closeBefore();
       _unfocusEditor(tester);
       await tester.pump(const Duration(milliseconds: 350));
       expect(generator.calls, hasLength(1));
@@ -649,6 +741,28 @@ void main() {
 
       await _closeReport(tester);
       expect(find.byType(GoldbergGenerationSheet), findsNothing);
+      _expectGeneratingOverlay(tester);
+      expect(runningTask.cancellationRequested, isFalse);
+      final currentFile = tester
+          .widget<Text>(_key('goldberg-current-file'))
+          .data;
+      final texts = tester.element(_generatingOverlay()).l10n;
+      await tester.tap(_key('goldberg-category-main'), warnIfMissed: false);
+      await tester.tap(_key('goldberg-file-choose'), warnIfMissed: false);
+      await tester.tap(
+        find.text(texts.goldbergManagerVisualMode),
+        warnIfMissed: false,
+      );
+      await tester.tap(find.byType(ui.CommonCodeEditor), warnIfMissed: false);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(_key('goldberg-current-file')).data,
+        currentFile,
+      );
+      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.CommonCodeEditor), findsOneWidget);
+      expect(controller.text, _draftDlcs);
       await tester.tap(_generateButton());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -672,7 +786,7 @@ void main() {
       generator.gate!.complete(_generatedInfo());
       await tester.pumpAndSettle();
       expect(tasks.tasks.single.status, TaskStatus.cancelled);
-      final texts = tester.element(report).l10n;
+      expect(_generatingOverlay(), findsNothing);
       expect(
         find.descendant(
           of: report,
@@ -698,6 +812,147 @@ void main() {
         isFalse,
       );
       expect(backs, 0);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'failed generation removes the page overlay and restores editing',
+    (tester) async {
+      generator.gate = Completer<GoldbergGameInfoResult>();
+      await openPage(tester);
+      final controller = await _editDlcs(tester);
+      _unfocusEditor(tester);
+      await tester.pump();
+      await tester.tap(_generateButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await _closeReport(tester);
+      _expectGeneratingOverlay(tester);
+
+      generator.gate!.completeError(StateError('Fixture generation failed'));
+      await tester.pumpAndSettle();
+      expect(tasks.tasks.single.status, TaskStatus.failed);
+      expect(_generatingOverlay(), findsNothing);
+      expect(service.stagedResults, isEmpty);
+      expect(controller.text, _draftDlcs);
+      expect(
+        tester
+            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+            .readOnly,
+        isFalse,
+      );
+      expect(tester.widget<IconButton>(_saveButton()).onPressed, isNotNull);
+      expect(backs, 0);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'leaving generation cancels only after unsaved changes are discarded',
+    (tester) async {
+      generator.gate = Completer<GoldbergGameInfoResult>();
+      await openPage(tester);
+      await _editDlcs(tester);
+      _unfocusEditor(tester);
+      await tester.pump();
+      final before = await _disk(tester, game);
+      await tester.tap(_generateButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await _closeReport(tester);
+      _expectGeneratingOverlay(tester);
+      final runningTask = tasks.tasks.single;
+      final texts = tester.element(_generatingOverlay()).l10n;
+
+      await tester.tap(_key('goldberg-manager-close'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text(texts.discardUnsavedChanges), findsOneWidget);
+      expect(runningTask.cancellationRequested, isFalse);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ui.CommonDialog),
+          matching: find.text(texts.cancel),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(backs, 0);
+      expect(runningTask.cancellationRequested, isFalse);
+      _expectGeneratingOverlay(tester);
+
+      await tester.tap(_key('goldberg-manager-close'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text(texts.discardAndContinue));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(backs, 1);
+      expect(runningTask.cancellationRequested, isTrue);
+
+      generator.gate!.complete(_generatedInfo());
+      await tester.pumpAndSettle();
+      expect(runningTask.status, TaskStatus.cancelled);
+      expect(_generatingOverlay(), findsNothing);
+      expect(service.stagedResults, isEmpty);
+      expect(service.savedProfiles, isEmpty);
+      expect(await _disk(tester, game), before);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'removing the page cancels generation and ignores a late result',
+    (tester) async {
+      generator.gate = Completer<GoldbergGameInfoResult>();
+      await openPage(tester);
+      await tester.tap(_generateButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await _closeReport(tester);
+      _expectGeneratingOverlay(tester);
+      final runningTask = tasks.tasks.single;
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(runningTask.cancellationRequested, isTrue);
+      generator.gate!.complete(_generatedInfo());
+      await tester.pumpAndSettle();
+      expect(runningTask.status, TaskStatus.cancelled);
+      expect(service.stagedResults, isEmpty);
+      expect(service.savedProfiles, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'switching away from the page cancels generation and ignores a late result',
+    (tester) async {
+      final active = ValueNotifier(true);
+      addTearDown(active.dispose);
+      generator.gate = Completer<GoldbergGameInfoResult>();
+      await openPage(tester, pageActive: active);
+      await tester.tap(_generateButton());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await _closeReport(tester);
+      _expectGeneratingOverlay(tester);
+      final runningTask = tasks.tasks.single;
+      expect(runningTask.cancellationRequested, isFalse);
+
+      active.value = false;
+      await tester.pump();
+      expect(runningTask.cancellationRequested, isTrue);
+      generator.gate!.complete(_generatedInfo());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(runningTask.status, TaskStatus.cancelled);
+      expect(service.stagedResults, isEmpty);
+      expect(service.savedProfiles, isEmpty);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

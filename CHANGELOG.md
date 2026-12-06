@@ -3,6 +3,58 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.34] - 2026-12-07
+
+### 中文
+
+#### 新增
+
+- 局域网传输历史支持工具栏批量清除和逐条移除，已结束的多设备发送可按整批清除。记录删除后重启不会恢复，活动和暂停任务、续传暂存、游戏文件及信任设备均保留。
+- 密钥订阅更新完成后，任务结果分别显示 Depot 密钥与 App 访问令牌的总数，以及相较上次新增、移除、变更和跳过的条目数量。
+
+#### 改进
+
+- 数据管理使用统一基本路径，应用数据、缓存、下载、备份、日志及工具包可整体迁移，显示实际复制进度并支持取消；迁移后同步更新相关服务、专用内核、快捷方式和已注册的浏览器扩展路径。
+- Steam 客户端版本下载按总字节显示进度，计入已校验文件与保留的断点数据；失败或取消后可从任务列表重试，关闭详情页后仍可继续使用该入口。
+- Steam 版本管理中的下载、校验、安装、打开目录和删除操作，根据当前任务和本地文件状态显示可用状态，并使用统一的操作反馈。
+- Goldberg 配置生成期间显示加载遮罩与退出中断提示，离开页面会取消生成；配置分类切换使用胶囊样式。
+- 统一工具栏与侧栏的边缘渐隐和滚动间距，调整家庭共享与任务入口图标，家庭共享选中时显示填充图标。
+
+#### 修复
+
+- 修复部分密钥订阅数据格式不一致或含无效条目时无法更新的问题，统一处理密钥大小写、空白和令牌格式，更新失败时保留原有缓存。
+- 修复云存档插件更新完成后侧边栏仍提示更新的问题，安装、卸载或恢复后根据实际安装版本同步更新提示。
+- 修复多处折叠分组收起时内容裁剪、列表高度回收和动画衔接异常。
+
+#### 升级说明
+
+- 存储目录改为统一基本路径，不再读取旧版各分类单独设置的路径。原目录中的文件会保留，不会自动合并。
+
+### English
+
+#### Added
+
+- LAN transfer history supports bulk clearing from the toolbar and individual removal. Finished multi-device sends are removed as a batch. Cleared records stay removed after restart, while active and paused transfers, resume data, game files and trusted devices are retained.
+- Key subscription updates report depot-key and app-access-token totals, along with added, removed, changed and skipped entries compared with the previous cache.
+
+#### Improved
+
+- Data Management uses one base path for app data, caches, downloads, backups, logs and tool packages. Move them together with copy progress and cancellation, updating related services, the dedicated kernel, shortcuts and registered browser-extension paths.
+- Steam client version downloads track total bytes, including verified packages and retained partial downloads. Failed or cancelled downloads can be retried from the task list after closing their details.
+- Steam version download, verification, installation, folder-opening and removal actions reflect the current task and local-file state, with consistent operation feedback.
+- Goldberg configuration generation shows a loading overlay and warns that leaving the page interrupts generation. Leaving cancels the task, and configuration categories use capsule controls.
+- Unified toolbar and side-sheet edge fades and scrolling insets. Updated Family Sharing and Tasks icons, including a filled Family Sharing selection state.
+
+#### Fixed
+
+- Fixed key updates failing when subscription data uses differing formats or contains invalid entries. Keys and tokens are normalized, and failed updates preserve the previous cache.
+- Fixed the sidebar continuing to show a cloud-save plugin update after installation. Update notices follow the actual installed version after installation, removal or restoration.
+- Corrected clipping, height collapse and transition behavior when closing expandable groups.
+
+#### Upgrade notes
+
+- Storage uses one base path and no longer reads separate per-category paths from earlier versions. Files in the original directories are retained and are not merged automatically.
+
 ## [0.1.33] - 2026-12-06
 
 ### 中文

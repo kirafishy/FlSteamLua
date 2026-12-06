@@ -571,17 +571,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE,
     LocalFree(arguments);
     return 0;
   }
-  if (arguments != nullptr) LocalFree(arguments);
-
-  wchar_t local_app_data[32768]{};
-  const DWORD local_app_data_length =
-      GetEnvironmentVariableW(L"LOCALAPPDATA", local_app_data, 32768);
-  if (local_app_data_length == 0 || local_app_data_length >= 32768) {
-    return 1;
+  std::wstring requested_root;
+  if (arguments != nullptr && argument_count == 3 &&
+      _wcsicmp(arguments[1], L"--kernel-root") == 0) {
+    requested_root = arguments[2];
   }
-  const std::wstring default_root =
-      std::wstring(local_app_data) + L"\\FlSteamLua\\ost";
-  const std::wstring config = default_root + L"\\launch.ini";
+  if (arguments != nullptr) LocalFree(arguments);
+  if (requested_root.empty() || !fs::path(requested_root).is_absolute()) return 1;
+  const std::wstring config = requested_root + L"\\launch.ini";
   const std::wstring configured_steam =
       ReadIniValue(config, L"SteamRoot");
   const std::wstring configured_kernel =
@@ -589,7 +586,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE, _In_opt_ HINSTANCE,
   const std::wstring steam_root =
       configured_steam.empty() ? L"" : configured_steam;
   const std::wstring kernel_root =
-      configured_kernel.empty() ? default_root : configured_kernel;
+      configured_kernel.empty() ? requested_root : configured_kernel;
   if (steam_root.empty()) {
     Log(kernel_root, L"SteamRoot is missing from launch.ini");
     return 2;

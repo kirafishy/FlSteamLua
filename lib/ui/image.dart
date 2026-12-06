@@ -215,6 +215,7 @@ class _AppImagePreviewState extends State<AppImagePreview> {
     final hasMany = urls.length > 1;
     return SideSheetScaffold(
       key: widget.sheetKey,
+      fadeBottom: false,
       title: context.l10n.previewImage,
       actions: [
         if (hasMany)

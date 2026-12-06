@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:fl_steam_lua/app/data_management_service.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -18,76 +19,119 @@ void main() {
   tearDown(() => directory.delete(recursive: true));
 
   DataManagementService service({
-    Future<void> Function(String name, String path)? setStorageLocation,
+    Future<void> Function(String path)? setStorageBasePath,
     Future<void> Function()? clearLanCache,
     void Function()? clearMemoryCache,
     void Function()? clearImageCache,
+    Future<void> Function()? beforeMove,
+    Future<void> Function()? afterMove,
   }) => DataManagementService(
     paths: paths,
-    setStorageLocation:
-        setStorageLocation ??
-        (name, path) async {
-          paths.configureStorageLocations({
-            ...paths.storageLocations,
-            name: path,
-          });
-        },
+    setStorageBasePath:
+        setStorageBasePath ?? (path) async => paths.configureBasePath(path),
     lanCacheStats: () async => (bytes: 0, files: 0),
     clearLanCache: clearLanCache ?? () async {},
     clearMemoryCache: clearMemoryCache ?? () {},
     clearImageCache: clearImageCache ?? () {},
+    beforeMove: beforeMove,
+    afterMove: afterMove,
   );
 
-  test('moving storage commits its path after moving nested files', () async {
-    final original = File(paths.file(p.join('cache', 'nested', 'data.bin')));
-    await original.parent.create(recursive: true);
-    await original.writeAsBytes([1, 2, 3]);
-    final destination = p.join(directory.path, 'moved-cache');
-    final storage = service(
-      setStorageLocation: (name, path) async {
-        expect(await original.exists(), isFalse);
-        expect(await File(p.join(path, 'nested', 'data.bin')).readAsBytes(), [
-          1,
-          2,
-          3,
-        ]);
-        paths.configureStorageLocations({name: path});
-      },
-    );
+  test(
+    'moving the base copies all application data before committing its path',
+    () async {
+      final original = File(paths.file(p.join('cache', 'nested', 'data.bin')));
+      await original.parent.create(recursive: true);
+      await original.writeAsBytes([1, 2, 3]);
+      final rootData = File(paths.file('library.json'));
+      await rootData.writeAsString('library');
+      final kernel = File(paths.file('kernel-packages/version/current.dll'));
+      await kernel.parent.create(recursive: true);
+      await kernel.writeAsString('kernel');
+      final bootstrap = File(p.join(paths.defaultRoot, 'settings.json'));
+      await bootstrap.writeAsString('bootstrap');
+      final destination = p.join(directory.path, 'moved-data');
+      final events = <String>[];
+      final storage = service(
+        beforeMove: () async => events.add('before'),
+        afterMove: () async {
+          events.add('after');
+          expect(paths.root, destination);
+        },
+        setStorageBasePath: (path) async {
+          events.add('commit');
+          expect(await original.exists(), isTrue);
+          expect(
+            await File(
+              p.join(path, 'cache', 'nested', 'data.bin'),
+            ).readAsBytes(),
+            [1, 2, 3],
+          );
+          paths.configureBasePath(path);
+        },
+      );
 
-    final plan = await storage.prepareMove('cache', destination);
-    await storage.move(plan!);
+      final plan = await storage.prepareMove(destination);
+      await storage.move(plan!);
 
-    expect(paths.storageLocation('cache'), destination);
-    expect(await Directory(plan.source).exists(), isFalse);
-    expect(
-      await File(
-        paths.file(p.join('cache', 'nested', 'data.bin')),
-      ).readAsBytes(),
-      [1, 2, 3],
-    );
-  });
+      expect(paths.root, destination);
+      expect(paths.storageLocation('cache'), p.join(destination, 'cache'));
+      expect(
+        await Directory(
+          plan.source,
+        ).list().map((entry) => p.basename(entry.path)).toList(),
+        ['settings.json'],
+      );
+      expect(await bootstrap.readAsString(), 'bootstrap');
+      expect(
+        await File(p.join(destination, 'settings.json')).exists(),
+        isFalse,
+      );
+      expect(await File(paths.file('library.json')).readAsString(), 'library');
+      expect(
+        await File(
+          paths.file('kernel-packages/version/current.dll'),
+        ).readAsString(),
+        'kernel',
+      );
+      expect(events, ['before', 'commit', 'after']);
+      expect(
+        await File(
+          paths.file(p.join('cache', 'nested', 'data.bin')),
+        ).readAsBytes(),
+        [1, 2, 3],
+      );
+    },
+  );
 
-  test('a failed settings commit moves all files back to the source', () async {
-    final original = File(paths.file('cache/data.bin'));
-    await original.writeAsBytes([4, 5, 6]);
-    final source = paths.storageLocation('cache');
-    final destination = p.join(directory.path, 'moved-cache');
-    final failure = FileSystemException('Settings write failed');
-    final storage = service(setStorageLocation: (_, _) async => throw failure);
-    final plan = await storage.prepareMove('cache', destination);
+  test(
+    'a failed settings commit retains the source and removes the new copy',
+    () async {
+      final original = File(paths.file('cache/data.bin'));
+      await original.writeAsBytes([4, 5, 6]);
+      final source = paths.root;
+      final destination = p.join(directory.path, 'moved-data');
+      final failure = FileSystemException('Settings write failed');
+      var resumed = false;
+      final storage = service(
+        setStorageBasePath: (_) async => throw failure,
+        afterMove: () async => resumed = true,
+      );
+      final plan = await storage.prepareMove(destination);
 
-    await expectLater(storage.move(plan!), throwsA(same(failure)));
+      await expectLater(storage.move(plan!), throwsA(same(failure)));
 
-    expect(paths.storageLocation('cache'), source);
-    expect(await original.readAsBytes(), [4, 5, 6]);
-    expect(await Directory(destination).exists(), isFalse);
-  });
+      expect(paths.root, source);
+      expect(await original.readAsBytes(), [4, 5, 6]);
+      expect(await Directory(destination).exists(), isFalse);
+      expect(resumed, isTrue);
+    },
+  );
 
   test('preparation rejects overlap and nonempty user destinations', () async {
     final storage = service();
     await expectLater(
-      storage.prepareMove('cache', paths.storageLocation('downloads')),
+      storage.prepareMove(paths.storageLocation('downloads')),
       throwsA(
         isA<StorageMoveException>().having(
           (error) => error.failure,
@@ -102,7 +146,7 @@ void main() {
     await document.writeAsString('keep');
 
     await expectLater(
-      storage.prepareMove('cache', occupied.path),
+      storage.prepareMove(occupied.path),
       throwsA(
         isA<StorageMoveException>().having(
           (error) => error.failure,
@@ -113,6 +157,120 @@ void main() {
     );
     expect(await document.readAsString(), 'keep');
   });
+
+  test(
+    'returning to default keeps bootstrap settings and moves all data back',
+    () async {
+      final custom = p.join(directory.path, 'custom');
+      paths.configureBasePath(custom);
+      await paths.initialize();
+      final bootstrap = File(p.join(paths.defaultRoot, 'settings.json'));
+      await bootstrap.writeAsString('keep-settings');
+      final original = File(paths.file('data/source.json'));
+      await original.writeAsString('data');
+      // Only bootstrap files may remain in the default destination.
+      for (final name in appStorageDirectories) {
+        await Directory(p.join(paths.defaultRoot, name)).delete();
+      }
+      final storage = service();
+      final plan = await storage.prepareMove(paths.defaultRoot);
+      await storage.move(plan!);
+      expect(paths.root, paths.defaultRoot);
+      expect(await bootstrap.readAsString(), 'keep-settings');
+      expect(await File(paths.file('data/source.json')).readAsString(), 'data');
+      expect(await Directory(custom).exists(), isFalse);
+    },
+  );
+
+  test(
+    'cancellation and pre-move failures resume services without switching roots',
+    () async {
+      final original = File(paths.file('cache/data.bin'));
+      await original.writeAsBytes(List.filled(2 * 1024 * 1024, 9));
+      final source = paths.root;
+      final destination = p.join(directory.path, 'cancelled-data');
+      var resumed = 0;
+      var commits = 0;
+      final storage = service(
+        setStorageBasePath: (_) async => commits++,
+        afterMove: () async => resumed++,
+      );
+      final task = TaskProgress('cancel', 'move');
+      final plan = await storage.prepareMove(destination);
+      await expectLater(
+        storage.move(
+          plan!,
+          task: TaskContext(task, () {}),
+          onProgress: (progress) {
+            if (progress.bytes > 0) task.cancellationRequested = true;
+          },
+        ),
+        throwsA(isA<TaskCancelled>()),
+      );
+      expect(paths.root, source);
+      expect(await original.length(), 2 * 1024 * 1024);
+      expect(await Directory(destination).exists(), isFalse);
+      expect(commits, 0);
+      expect(resumed, 1);
+
+      final failure = StateError('Pause failed');
+      final unableToPause = service(
+        beforeMove: () async => throw failure,
+        afterMove: () async => resumed++,
+      );
+      await expectLater(unableToPause.move(plan), throwsA(same(failure)));
+      expect(resumed, 2);
+      expect(paths.root, source);
+      expect(await original.exists(), isTrue);
+    },
+  );
+
+  test(
+    'a target populated after preparation is not changed or adopted',
+    () async {
+      final source = paths.root;
+      final destination = p.join(directory.path, 'changed-target');
+      final storage = service();
+      final plan = await storage.prepareMove(destination);
+      final document = File(p.join(destination, 'user.txt'));
+      await document.parent.create();
+      await document.writeAsString('keep');
+      await expectLater(
+        storage.move(plan!),
+        throwsA(isA<StorageMoveException>()),
+      );
+      expect(paths.root, source);
+      expect(await document.readAsString(), 'keep');
+    },
+  );
+
+  test(
+    'after-move failure reports a committed path and preserves new data',
+    () async {
+      final sourceFile = File(paths.file('data/source.json'));
+      await sourceFile.writeAsString('keep-data');
+      final destination = p.join(directory.path, 'committed-data');
+      final failure = StateError('Resume failed');
+      final storage = service(afterMove: () async => throw failure);
+      final plan = await storage.prepareMove(destination);
+      await expectLater(
+        storage.move(plan!),
+        throwsA(
+          isA<StorageMoveCommittedException>().having(
+            (error) => error.cause,
+            'cause',
+            same(failure),
+          ),
+        ),
+      );
+      expect(paths.root, destination);
+      expect(
+        await File(paths.file('data/source.json')).readAsString(),
+        'keep-data',
+      );
+      expect(await sourceFile.exists(), isFalse);
+    },
+  );
 
   test(
     'cache cleanup keeps local caches when the LAN engine refuses',

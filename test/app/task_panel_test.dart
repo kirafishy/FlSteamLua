@@ -11,6 +11,112 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final interrupted in [TaskStatus.failed, TaskStatus.cancelled]) {
+    testWidgets('interrupted $interrupted download retries in the same card', (
+      tester,
+    ) async {
+      final tasks = TaskCenter();
+      addTearDown(tasks.dispose);
+      final resumed = Completer<void>();
+      var attempts = 0;
+      var opened = 0;
+      await expectLater(
+        tasks.run('Steam client fixture', (task) async {
+          attempts++;
+          task.setOutputPath(r'C:\Downloads\steam-client\fixture');
+          task.reportProgress('Download fixture', .42);
+          if (attempts == 1) {
+            if (interrupted == TaskStatus.cancelled) {
+              throw const TaskCancelled();
+            }
+            throw StateError('Interrupted fixture');
+          }
+          await resumed.future;
+        }, retryable: true),
+        throwsA(
+          interrupted == TaskStatus.cancelled
+              ? isA<TaskCancelled>()
+              : isA<StateError>(),
+        ),
+      );
+      final original = tasks.tasks.single;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          home: TaskPanel(tasks: tasks, onTaskPressed: (_) => opened++),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('42%'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Retry'), findsNothing);
+      expect(attempts, 2);
+      expect(opened, 0);
+      expect(tasks.tasks.single, same(original));
+      expect(original.status, TaskStatus.running);
+      expect(find.text('42%'), findsOneWidget);
+      resumed.complete();
+      await tester.pumpAndSettle();
+      expect(original.status, TaskStatus.succeeded);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('ordinary failed tasks do not offer retry', (tester) async {
+    final tasks = TaskCenter();
+    addTearDown(tasks.dispose);
+    final task = tasks.begin('Ordinary fixture');
+    tasks.fail(task, StateError('Fixture failed'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: TaskPanel(tasks: tasks),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('completed task shows its full result summary', (tester) async {
+    final tasks = TaskCenter();
+    addTearDown(tasks.dispose);
+    const summary =
+        'Fixture source\n'
+        'Depot keys: 300 total, 12 added, 5 removed, 3 changed\n'
+        'App tokens: 80 total, 7 added, 2 removed, 1 changed\n'
+        'Skipped invalid entries: 0 depot keys, 13 app tokens';
+    await tasks.run('Update fixture', (task) async {
+      task.setResultSummary(summary);
+      task.report('Update complete', 1);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(seedColor: Colors.blue),
+        home: TaskPanel(tasks: tasks),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<Text>(find.text(summary));
+    expect(text.maxLines, isNull);
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    expect(find.text('Update complete'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'generation task reopens running progress and the retained completed report',
     (tester) async {

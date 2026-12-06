@@ -26,6 +26,7 @@ class StoreExtensionInstaller {
   StoreExtensionInstaller({
     String? executable,
     String? dataDirectory,
+    AppPaths? paths,
     DesktopProcessRunner? runner,
     BrowserProcessLauncher? launcher,
     NativeHostTester? nativeHostTester,
@@ -33,14 +34,17 @@ class StoreExtensionInstaller {
          p.dirname(executable ?? Platform.resolvedExecutable),
          'extensions',
        ),
-       dataDirectory =
-           dataDirectory ?? p.join(AppPaths.platform().root, 'store-extension'),
+       _dataDirectoryOverride = dataDirectory,
+       _paths = paths ?? AppPaths.platform(),
        _runner = runner ?? ((exe, args) => Process.run(exe, args)),
        _launcher = launcher ?? _launch,
        _nativeHostTester = nativeHostTester ?? _testNativeHost;
 
   final String bundleDirectory;
-  final String dataDirectory;
+  final String? _dataDirectoryOverride;
+  final AppPaths _paths;
+  String get dataDirectory =>
+      _dataDirectoryOverride ?? _paths.file('store-extension');
   final DesktopProcessRunner _runner;
   final BrowserProcessLauncher _launcher;
   final NativeHostTester _nativeHostTester;
@@ -204,6 +208,59 @@ class StoreExtensionInstaller {
     final metadata = await _metadata(_installedMetadata);
     final registered = await _query('$_registry\\${metadata.id}', 'path');
     return registered != null && p.equals(registered, _installedPackage);
+  }
+
+  Future<void> relocateRegistration(String previousDirectory) async {
+    if (!Platform.isWindows || p.equals(previousDirectory, dataDirectory)) {
+      return;
+    }
+    final previousManifest = p.join(
+      previousDirectory,
+      'native-host',
+      'manifest.json',
+    );
+    final metadata = await _readMetadataIfValid(_installedMetadata);
+    if (metadata != null) {
+      final key = '$_registry\\${metadata.id}';
+      final registered = await _query(key, 'path');
+      if (registered != null &&
+          p.equals(
+            registered,
+            p.join(previousDirectory, 'steam', 'steam-store.crx'),
+          )) {
+        await _write([
+          'add',
+          key,
+          '/v',
+          'path',
+          '/t',
+          'REG_SZ',
+          '/d',
+          _installedPackage,
+          '/f',
+        ]);
+      }
+    }
+    for (final registry in [
+      _chromeNativeHostRegistry,
+      _edgeNativeHostRegistry,
+    ]) {
+      final key = _nativeHostKey(registry);
+      final registered = await _query(key, '');
+      if (registered == null || !p.equals(registered, previousManifest)) {
+        continue;
+      }
+      await _write([
+        'add',
+        key,
+        '/ve',
+        '/t',
+        'REG_SZ',
+        '/d',
+        _nativeHostManifest.path,
+        '/f',
+      ]);
+    }
   }
 
   Future<void> installSteam() async {

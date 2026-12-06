@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/storage_manager.dart';
@@ -266,6 +267,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                       ),
                     ),
                     ui.DecorationListItem(
+                      enabled: !service.busy,
                       leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
                       title: Text(text.steamVersionTarget),
                       subtitle: Text(
@@ -290,15 +292,6 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                     onChanged: (v) => setState(() => _arch = v),
                   ),
                 ),
-                if (service.lastError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: ui.CommonCard(
-                      isError: true,
-                      padding: const EdgeInsets.all(16),
-                      child: SelectableText(service.lastError!),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -395,7 +388,6 @@ class _VersionDetail extends StatefulWidget {
 class _VersionDetailState extends State<_VersionDetail> {
   SteamVersionService get service => widget.service;
   late SteamClientVersion _version = widget.version;
-  String? _error;
   @override
   void initState() {
     super.initState();
@@ -418,7 +410,6 @@ class _VersionDetailState extends State<_VersionDetail> {
   }
 
   Future<void> _loadManifest() async {
-    setState(() => _error = null);
     try {
       final version = await widget.tasks.run(
         context.l10n.steamVersionLoadManifest,
@@ -426,7 +417,7 @@ class _VersionDetailState extends State<_VersionDetail> {
       );
       if (mounted) setState(() => _version = version);
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted) ui.showAppError(context, error);
     }
   }
 
@@ -434,9 +425,10 @@ class _VersionDetailState extends State<_VersionDetail> {
     String title,
     Future<void> Function(TaskContext) action, {
     String? success,
+    bool retryable = false,
   }) async {
     try {
-      await widget.tasks.run(title, action);
+      await widget.tasks.run(title, action, retryable: retryable);
       if (mounted) {
         ui.showAppSuccess(context, success ?? context.l10n.completed2);
       }
@@ -445,6 +437,17 @@ class _VersionDetailState extends State<_VersionDetail> {
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     }
+  }
+
+  Future<void> _download() {
+    final service = widget.service;
+    final version = _version;
+    return _run(
+      context.l10n.steamVersionDownload,
+      (task) => service.download(version, context: task),
+      retryable: true,
+      success: context.l10n.steamVersionDownloadedVerified,
+    );
   }
 
   Future<void> _install() async {
@@ -484,12 +487,28 @@ class _VersionDetailState extends State<_VersionDetail> {
     await _run(context.l10n.delete, (_) => service.removeDownload(_version));
   }
 
+  Future<void> _openDownloadDirectory() => _run(context.l10n.openFolder, (
+    _,
+  ) async {
+    final path = service.directory(_version);
+    if (!await Directory(path).exists()) {
+      await service.refreshLocal();
+      if (!mounted) return;
+      throw FileSystemException(context.l10n.outputDirectoryDoesNotExist, path);
+    }
+    await openFolder(path);
+  });
+
   @override
   Widget build(BuildContext context) {
     final v = _version, text = context.l10n;
     final complete =
         v.hasManifest &&
         (service.downloadedCounts[v.id] ?? 0) == v.files.length;
+    final canDownload = !service.busy && v.hasManifest;
+    final canUsePackages = !service.busy && complete;
+    final canUseDirectory =
+        !service.busy && service.downloadDirectories.contains(v.id);
     return ui.SideSheetScaffold(
       title: _versionTitle(context, v),
       body: ListView(
@@ -500,19 +519,11 @@ class _VersionDetailState extends State<_VersionDetail> {
           24,
         ),
         children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: ui.CommonCard(
-                isError: true,
-                padding: const EdgeInsets.all(16),
-                child: SelectableText(_error!),
-              ),
-            ),
           if (!v.hasManifest)
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
+                  enabled: !service.busy,
                   title: Text(text.steamVersionLoadManifest),
                   onPressed: service.busy ? null : _loadManifest,
                   trailing: service.busy
@@ -530,48 +541,45 @@ class _VersionDetailState extends State<_VersionDetail> {
                 ),
               ),
               ui.DecorationListItem(
+                enabled: canDownload,
                 title: Text(text.steamVersionDownload),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
                 subtitle: v.hasManifest
                     ? Text(formatStorageBytes(v.size))
                     : null,
-                onPressed: service.busy || !v.hasManifest
-                    ? null
-                    : () => _run(
-                        text.steamVersionDownload,
-                        (task) => service.download(v, context: task),
-                        success: text.steamVersionDownloadedVerified,
-                      ),
+                onPressed: canDownload ? _download : null,
               ),
               ui.DecorationListItem(
+                enabled: canUsePackages,
                 title: Text(text.steamVersionVerify),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
-                onPressed: service.busy || !complete
-                    ? null
-                    : () => _run(
+                onPressed: canUsePackages
+                    ? () => _run(
                         text.steamVersionVerify,
                         (task) => service.operation(
                           () => service.verify(v, context: task),
                         ),
                         success: text.steamVersionDownloadedVerified,
-                      ),
+                      )
+                    : null,
               ),
               ui.DecorationListItem(
+                enabled: canUsePackages,
                 title: Text(text.steamVersionInstall),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.swap),
-                onPressed: service.busy || !complete ? null : _install,
+                onPressed: canUsePackages ? _install : null,
               ),
               ui.DecorationListItem(
+                enabled: canUseDirectory,
                 title: Text(text.openFolder),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
-                onPressed: () => _run(text.openFolder, (_) async {
-                  await openFolder(service.directory(v));
-                }),
+                onPressed: canUseDirectory ? _openDownloadDirectory : null,
               ),
               ui.DecorationListItem(
+                enabled: canUseDirectory,
                 title: Text(text.delete),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
-                onPressed: service.busy ? null : _delete,
+                onPressed: canUseDirectory ? _delete : null,
               ),
             ],
           ),
@@ -606,39 +614,44 @@ Future<bool?> _confirmSteamVersion(
   final result = await ui.showModalSideSheet<bool>(
     context: context,
     builder: (sheet) => ui.SideSheetScaffold(
+      fadeBottom: false,
       title: title,
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                ui.SideSheetScaffold.headerHeight + 16,
-                16,
-                24,
-              ),
-              children: [
-                ui.ListFooter(text: description),
-                ui.generateSection(
-                  items: [
-                    ui.DecorationListItem(
-                      title: Text(sheet.l10n.steamVersionTarget),
-                      subtitle: SelectableText(target),
-                    ),
-                    if (version != null)
-                      ui.DecorationListItem(
-                        title: Text(sheet.l10n.steamVersionDetails),
-                        subtitle: Text('${version.arch} · ${version.build}'),
-                      ),
-                    ui.DecorationListItem(
-                      title: Text(sheet.l10n.steamVersionBackupBefore),
-                    ),
-                    ui.DecorationListItem(
-                      title: Text(sheet.l10n.steamVersionStopSteam),
-                    ),
-                  ],
+            child: ui.FadeEdge(
+              side: ui.FadeEdgeSide.bottom,
+              extent: 24,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.SideSheetScaffold.headerHeight + 16,
+                  16,
+                  24,
                 ),
-              ],
+                children: [
+                  ui.ListFooter(text: description),
+                  ui.generateSection(
+                    items: [
+                      ui.DecorationListItem(
+                        title: Text(sheet.l10n.steamVersionTarget),
+                        subtitle: SelectableText(target),
+                      ),
+                      if (version != null)
+                        ui.DecorationListItem(
+                          title: Text(sheet.l10n.steamVersionDetails),
+                          subtitle: Text('${version.arch} · ${version.build}'),
+                        ),
+                      ui.DecorationListItem(
+                        title: Text(sheet.l10n.steamVersionBackupBefore),
+                      ),
+                      ui.DecorationListItem(
+                        title: Text(sheet.l10n.steamVersionStopSteam),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(

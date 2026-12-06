@@ -34,60 +34,65 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
       'ipc/steamclient/${info.clientSha}.toml',
     ];
     return ui.SideSheetScaffold(
+      fadeBottom: false,
       title: context.l10n.kernelTomlPreviewTitle,
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                ui.pageToolbarHeight + 12,
-                16,
-                20,
-              ),
-              children: [
-                ui.generateSection(
-                  title: context.l10n.steamVersionCurrent,
-                  items: [
-                    ui.FormRow(
-                      title: context.l10n.kernelBuildId,
-                      trailing: Text(
-                        info.buildId ?? context.l10n.unknownVersion,
-                      ),
-                    ),
-                    ui.FormRow(
-                      title: context.l10n.kernelClientSha,
-                      trailing: Text(
-                        info.clientSha,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    ui.FormRow(
-                      title: context.l10n.kernelUiSha,
-                      trailing: Text(
-                        info.uiSha,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+            child: ui.FadeEdge(
+              side: ui.FadeEdgeSide.bottom,
+              extent: 24,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageToolbarHeight + 12,
+                  16,
+                  24,
                 ),
-                ui.generateSection(
-                  title: context.l10n.kernelTomlFiles,
-                  items: [
-                    for (final file in files)
-                      ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.code),
-                        title: Text(
-                          file,
-                          maxLines: 2,
+                children: [
+                  ui.generateSection(
+                    title: context.l10n.steamVersionCurrent,
+                    items: [
+                      ui.FormRow(
+                        title: context.l10n.kernelBuildId,
+                        trailing: Text(
+                          info.buildId ?? context.l10n.unknownVersion,
+                        ),
+                      ),
+                      ui.FormRow(
+                        title: context.l10n.kernelClientSha,
+                        trailing: Text(
+                          info.clientSha,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                  ],
-                ),
-              ],
+                      ui.FormRow(
+                        title: context.l10n.kernelUiSha,
+                        trailing: Text(
+                          info.uiSha,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  ui.generateSection(
+                    title: context.l10n.kernelTomlFiles,
+                    items: [
+                      for (final file in files)
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                          title: Text(
+                            file,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(
@@ -121,41 +126,48 @@ class _KernelTomlResultSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     return ui.SideSheetScaffold(
+      fadeBottom: false,
       title: context.l10n.kernelTomlResults,
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                ui.pageToolbarHeight + 12,
-                16,
-                20,
-              ),
-              children: [
-                ui.generateSection(
-                  title: context.l10n.kernelTomlResults,
-                  items: [
-                    for (final result in results)
-                      ui.DecorationListItem(
-                        leading: ui.GlyphIcon(
-                          result.success
-                              ? ui.AppGlyphs.checkCircle
-                              : ui.AppGlyphs.error,
-                          color: result.success ? colors.primary : colors.error,
-                        ),
-                        title: Text(result.relativePath),
-                        subtitle: Text(
-                          result.success
-                              ? context.l10n.kernelTomlReady
-                              : result.notFound
-                              ? context.l10n.kernelTomlNoUpstream
-                              : '${context.l10n.kernelTomlFailed}: ${result.error ?? ''}',
-                        ),
-                      ),
-                  ],
+            child: ui.FadeEdge(
+              side: ui.FadeEdgeSide.bottom,
+              extent: 24,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  ui.pageToolbarHeight + 12,
+                  16,
+                  24,
                 ),
-              ],
+                children: [
+                  ui.generateSection(
+                    title: context.l10n.kernelTomlResults,
+                    items: [
+                      for (final result in results)
+                        ui.DecorationListItem(
+                          leading: ui.GlyphIcon(
+                            result.success
+                                ? ui.AppGlyphs.checkCircle
+                                : ui.AppGlyphs.error,
+                            color: result.success
+                                ? colors.primary
+                                : colors.error,
+                          ),
+                          title: Text(result.relativePath),
+                          subtitle: Text(
+                            result.success
+                                ? context.l10n.kernelTomlReady
+                                : result.notFound
+                                ? context.l10n.kernelTomlNoUpstream
+                                : '${context.l10n.kernelTomlFailed}: ${result.error ?? ''}',
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(

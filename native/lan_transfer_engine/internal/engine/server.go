@@ -155,7 +155,9 @@ func (s *transferServer) handleOffer(peer *peerConn, payload []byte) (resultErr 
 	defer func() {
 		cancel()
 		s.engine.mu.Lock()
-		delete(s.engine.pending, summary.SessionID)
+		if s.engine.pending[summary.SessionID] == pending {
+			delete(s.engine.pending, summary.SessionID)
+		}
 		s.engine.mu.Unlock()
 		if resultErr != nil {
 			s.engine.markSessionError(session, resultErr)

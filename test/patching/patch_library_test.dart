@@ -138,20 +138,17 @@ void main() {
     },
   );
 
-  test(
-    'relative archive references follow a moved downloads directory',
-    () async {
-      final input = await localFile('moving.zip', [1, 2]);
-      final record = await library.importArchive(input.path);
-      final before = library.archiveFile(record);
-      final relocated = p.join(temporary.path, 'relocated-downloads');
-      await paths.directory('downloads').rename(relocated);
-      paths.configureStorageLocations({'downloads': relocated});
-      final loaded = (await library.downloads.load()).single;
-      expect(library.archiveFile(loaded).path, isNot(before.path));
-      expect(await library.archiveFile(loaded).readAsBytes(), [1, 2]);
-    },
-  );
+  test('relative archive references follow a moved base directory', () async {
+    final input = await localFile('moving.zip', [1, 2]);
+    final record = await library.importArchive(input.path);
+    final before = library.archiveFile(record);
+    final relocated = p.join(temporary.path, 'relocated-data');
+    await Directory(paths.root).rename(relocated);
+    paths.configureBasePath(relocated);
+    final loaded = (await library.downloads.load()).single;
+    expect(library.archiveFile(loaded).path, isNot(before.path));
+    expect(await library.archiveFile(loaded).readAsBytes(), [1, 2]);
+  });
 
   test(
     'inventory failure retains the received file and can retry registration',

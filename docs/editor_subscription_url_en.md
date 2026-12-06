@@ -88,7 +88,9 @@ Both files are top-level JSON maps with string values. Do not wrap the entries i
 
 The shapes are `{"100010": "<64 hexadecimal characters for this depot>"}` and `{"100000": "<decimal access token for this app>"}`. Angle-bracket text denotes a type placeholder, not valid import data. Match keys by **DepotID** and access tokens by **AppID**. A DLC AppID is not generally its DepotID.
 
-An update requires valid, nonempty data in both tables. Invalid JSON, ID ranges or value types fail the update. The app replaces a source's local cache only after downloading and validating the data. Each subscription data file has a 256 MiB download limit.
+Downloaded values have surrounding whitespace removed, and depot keys are normalized to lowercase. Application tokens accept 1–20 decimal digits with an optional leading `+`, or exactly 16 or 64 hexadecimal characters. The resulting value must fit uint64 and is stored as a decimal string. Digit-only strings of 1–20 characters take decimal precedence; sources should use decimal tokens consistently to avoid ambiguity.
+
+Individual entries with invalid IDs, value types, depot keys or token values are skipped and counted in the completion summary. Invalid JSON structure, properties that normalize to the same ID, or either table having no valid data still fail the update and preserve the previous cache. The summary compares each table with that source's last successful cache and shows totals, added IDs, removed IDs and changed values. The first update compares with empty tables. Each subscription data file has a 256 MiB download limit. Persisted local caches remain strictly validated; damaged entries are not silently skipped.
 
 ## Saving and execution
 

@@ -105,6 +105,20 @@ extension CloudPluginUpdates on CloudService {
   Future<String> latestPluginVersion() async =>
       (await refreshPluginRelease()).tag;
 
+  /// Compares a known release with the current local installation, offline.
+  Future<bool> pluginUpdateAvailable(CloudPluginRelease release) async {
+    final installed = await inspectPlugin();
+    if (!installed.installed) return false;
+    final installation = await installedPluginMetadata();
+    final currentVersion = installed.managedVersion ?? installed.version;
+    final sourceChanged =
+        installation != null &&
+        installation.repository != release.repository.value;
+    return currentVersion == null ||
+        sourceChanged ||
+        compareVersions(release.tag, currentVersion) > 0;
+  }
+
   Future<CloudPluginRelease> _githubPluginRelease(
     ReleaseRepository repository,
   ) async {
@@ -350,6 +364,7 @@ extension CloudPluginUpdates on CloudService {
       if (dllChanged) await _restorePluginFile(target, previousDll);
       rethrow;
     }
+    _pluginRevision.value++;
   }
 
   Future<void> _restorePluginFile(File file, List<int>? previous) async {

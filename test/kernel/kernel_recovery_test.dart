@@ -96,7 +96,11 @@ void main() {
     final linkedRoot = await Link(
       p.join(temp.path, 'backup-link'),
     ).create(target.path);
-    final installationRoot = p.join(linkedRoot.path, 'kernel-install-mode');
+    final installationRoot = p.join(
+      linkedRoot.path,
+      'backups',
+      'kernel-install-mode',
+    );
     await write(
       p.join(installationRoot, 'old', 'migration.json'),
       jsonEncode({
@@ -105,7 +109,7 @@ void main() {
         'items': ['midimap.dll'],
       }),
     );
-    paths.configureStorageLocations({'backups': linkedRoot.path});
+    paths.configureBasePath(linkedRoot.path);
     service.dispose();
     service = create();
 

@@ -1,0 +1,17 @@
+{
+  "captures": [
+    "01-picker-wide-top.png",
+    "01-picker-wide-middle.png",
+    "01-picker-wide-bottom.png",
+    "02-picker-wide-search.png",
+    "03-picker-large-text-top.png",
+    "03-picker-large-text-middle.png",
+    "03-picker-large-text-bottom.png",
+    "04-tasks-wide-middle.png",
+    "05-tasks-large-text-middle.png",
+    "06-tasks-large-text-bottom.png",
+    "07-cloud-confirm-large-text-middle.png",
+    "08-cloud-confirm-large-text-bottom.png"
+  ],
+  "timeout_seconds": 55
+}

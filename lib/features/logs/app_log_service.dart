@@ -101,6 +101,7 @@ class AppLogService extends ChangeNotifier {
   bool _notificationScheduled = false;
   bool _appendScheduled = false;
   bool _ready = false;
+  bool _storagePaused = false;
   bool _closed = false;
   bool _disposed = false;
   Object? _persistenceError;
@@ -200,7 +201,13 @@ class AppLogService extends ChangeNotifier {
   }
 
   void _queueAppendBatch() {
-    if (!_ready || _disposed || _closed || _queuedAppends.isEmpty) return;
+    if (_storagePaused ||
+        !_ready ||
+        _disposed ||
+        _closed ||
+        _queuedAppends.isEmpty) {
+      return;
+    }
     final generation = _writeGeneration;
     final batch = List<LogEntry>.of(_queuedAppends);
     _queuedAppends.clear();
@@ -222,6 +229,13 @@ class AppLogService extends ChangeNotifier {
     _writeGeneration++;
     _ready = false;
     return _initialization = _enqueue(_open);
+  }
+
+  Future<void> pauseForStorageMove() async {
+    _queueAppendBatch();
+    _storagePaused = true;
+    _ready = false;
+    await _writes;
   }
 
   Future<void> _open() async {
@@ -279,6 +293,7 @@ class AppLogService extends ChangeNotifier {
     _entriesRevision++;
     _entryChanges.clear();
     _queuedAppends.clear();
+    _storagePaused = false;
     _ready = true;
     await _appendBatch(buffered);
     _persistenceError = null;

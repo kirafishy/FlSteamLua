@@ -16,6 +16,17 @@ String protect(String value) => base64Encode(utf8.encode(value));
 String unprotect(String value) => utf8.decode(base64Decode(value));
 String key(String character) => List.filled(64, character).join();
 
+class _ConfigurationProtector {
+  bool fail = false;
+
+  String call(String value) {
+    if (fail && value.startsWith('{"sources":')) {
+      throw StateError('Fixture config protection failed');
+    }
+    return protect(value);
+  }
+}
+
 class _DynamicScriptRunner implements ManifestScriptRunner {
   _DynamicScriptRunner(this.result);
   final Object? result;
@@ -45,6 +56,8 @@ void main() {
   final services = <KeyCacheService>[];
   var invalidTokens = false;
   var networkCalls = 0;
+  String? depotPayload;
+  String? tokenPayload;
 
   KeyCacheService service({
     KeyCacheMetadataLoader? loader,
@@ -61,10 +74,12 @@ void main() {
         networkCalls++;
         return http.Response(
           request.url.path.endsWith('depotkeys.json')
-              ? jsonEncode({'10': key('a'), '11': key('b'), '31': key('c')})
-              : invalidTokens
-              ? '{"10":"not-a-token"}'
-              : '{"10":"18446744073709551615"}',
+              ? depotPayload ??
+                    jsonEncode({'10': key('a'), '11': key('b'), '31': key('c')})
+              : tokenPayload ??
+                    (invalidTokens
+                        ? '{"10":"not-a-token"}'
+                        : '{"10":"18446744073709551615"}'),
           200,
         );
       }),
@@ -79,6 +94,8 @@ void main() {
     settings = SettingsStore(paths);
     invalidTokens = false;
     networkCalls = 0;
+    depotPayload = null;
+    tokenPayload = null;
   });
 
   tearDown(() async {
@@ -256,6 +273,234 @@ async function download(ctx) {
       final after = await cache.readCache(custom.id);
       expect(after.depotKeys, first.depotKeys);
       expect(after.appTokens, first.appTokens);
+    },
+  );
+
+  test(
+    'downloaded invalid entries do not block valid keys or normalized tokens',
+    () async {
+      depotPayload = jsonEncode({
+        '10': '  ${key('A')}  ',
+        '11': 'invalid-depot-key',
+        '12': 123,
+        '-1': key('b'),
+      });
+      tokenPayload = jsonEncode({
+        '8000001': key('f'),
+        '10': ' +000123 ',
+        '11': '00000000000000ff',
+        '12': 123,
+        '13': '-1',
+        '14': '18446744073709551616',
+      });
+      final cache = service();
+      await cache.upsert(custom);
+      final task = TaskProgress('update', 'Fixture update');
+      final result = await cache.update(
+        custom.id,
+        task: TaskContext(task, () {}),
+      );
+      final stored = await cache.readCache(custom.id);
+      expect(result.sourceId, custom.id);
+      expect(result.sourceName, custom.name);
+      expect(result.depotKeys.total, 1);
+      expect(result.depotKeys.added, 1);
+      expect(result.depotKeys.removed, 0);
+      expect(result.depotKeys.changed, 0);
+      expect(result.depotKeys.skipped, 3);
+      expect(result.appTokens.total, 2);
+      expect(result.appTokens.added, 2);
+      expect(result.appTokens.removed, 0);
+      expect(result.appTokens.changed, 0);
+      expect(result.appTokens.skipped, 4);
+      expect(task.resultSummary, isNotEmpty);
+      expect(task.logs, contains(task.resultSummary));
+      expect(task.message, task.resultSummary);
+      expect(task.logs.join('\n'), isNot(contains(key('f'))));
+      expect(task.logs.join('\n'), isNot(contains(key('a'))));
+      expect(stored.depotKeys, {10: key('a')});
+      expect(stored.appTokens, {10: '123', 11: '255'});
+      expect(cache.subscriptions.last.depotCount, 1);
+      expect(cache.subscriptions.last.tokenCount, 2);
+    },
+  );
+
+  test(
+    'update compares IDs and values with the persisted previous cache',
+    () async {
+      depotPayload = jsonEncode({
+        '10': key('a'),
+        '11': key('b'),
+        '12': key('c'),
+      });
+      tokenPayload = jsonEncode({'10': '123', '11': '255', '12': '300'});
+      final cache = service();
+      await cache.upsert(custom);
+      final first = await cache.update(custom.id);
+      expect(first.depotKeys.added, 3);
+      expect(first.appTokens.added, 3);
+      await cache.upsert(
+        cache.subscriptions.last.copyWith(depotCount: 999, tokenCount: 999),
+      );
+      final encrypted = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      final persisted =
+          jsonDecode(unprotect(await encrypted.readAsString())) as Map;
+      (persisted['depotKeys'] as Map)['10'] = key('A');
+      await encrypted.writeAsString(protect(jsonEncode(persisted)));
+
+      depotPayload = jsonEncode({
+        '10': key('A'),
+        '11': key('d'),
+        '13': key('c'),
+      });
+      tokenPayload = jsonEncode({'10': ' +000123 ', '11': '256', '13': '300'});
+      final restored = service();
+      final result = await restored.update(custom.id);
+      for (final changes in [result.depotKeys, result.appTokens]) {
+        expect(changes.total, 3);
+        expect(changes.added, 1);
+        expect(changes.removed, 1);
+        expect(changes.changed, 1);
+        expect(changes.skipped, 0);
+      }
+      final unchanged = await restored.update(custom.id);
+      for (final changes in [unchanged.depotKeys, unchanged.appTokens]) {
+        expect(changes.total, 3);
+        expect(changes.added, 0);
+        expect(changes.removed, 0);
+        expect(changes.changed, 0);
+      }
+    },
+  );
+
+  test(
+    'invalid download structure and conflicting IDs retain prior cache',
+    () async {
+      final cache = service();
+      await cache.upsert(custom);
+      await cache.update(custom.id);
+      final previous = await cache.readCache(custom.id);
+      final stamp = cache.subscriptions.last.lastUpdated;
+      final encrypted = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      final content = await encrypted.readAsString();
+      for (final payload in [
+        '[]',
+        '{',
+        jsonEncode({'10': '123', '010': '456'}),
+        jsonEncode({'10': '-1', '010': '456'}),
+        jsonEncode({'10': '-1'}),
+      ]) {
+        tokenPayload = payload;
+        await expectLater(cache.update(custom.id), throwsFormatException);
+        expect(await cache.readCache(custom.id), same(previous));
+        expect(cache.subscriptions.last.lastUpdated, stamp);
+        expect(await encrypted.readAsString(), content);
+      }
+      tokenPayload = '{"10":"123"}';
+      depotPayload = '{"11":"invalid"}';
+      await expectLater(cache.update(custom.id), throwsFormatException);
+      expect(await encrypted.readAsString(), content);
+    },
+  );
+
+  test(
+    'persisted cache still rejects invalid entries instead of skipping',
+    () async {
+      final cache = service();
+      await cache.upsert(custom);
+      final encrypted = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      await encrypted.parent.create(recursive: true);
+      for (final token in ['invalid', '+123', ' 123 ']) {
+        await encrypted.writeAsString(
+          protect(
+            jsonEncode({
+              'depotKeys': {'11': key('a')},
+              'appTokens': {'10': '123', '8000001': token},
+            }),
+          ),
+        );
+        cache.clearMemoryCache();
+        await expectLater(cache.readCache(custom.id), throwsFormatException);
+      }
+    },
+  );
+
+  test(
+    'configuration save failure restores previous encrypted cache',
+    () async {
+      final protector = _ConfigurationProtector();
+      var updated = false;
+      final cache = KeyCacheService(
+        paths: paths,
+        settings: settings,
+        protect: protector.call,
+        unprotect: unprotect,
+        httpClient: MockClient(
+          (request) async => http.Response(
+            request.url.path.endsWith('depotkeys.json')
+                ? jsonEncode({'11': key(updated ? 'b' : 'a')})
+                : jsonEncode({'10': updated ? '456' : '123'}),
+            200,
+          ),
+        ),
+      );
+      services.add(cache);
+      await cache.upsert(custom);
+      await cache.update(custom.id);
+      final previous = await cache.readCache(custom.id);
+      final stamp = cache.subscriptions.last.lastUpdated;
+      final encrypted = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      final content = await encrypted.readAsString();
+      updated = true;
+      protector.fail = true;
+      await expectLater(cache.update(custom.id), throwsStateError);
+      expect((await cache.readCache(custom.id)).appTokens, previous.appTokens);
+      expect((await cache.readCache(custom.id)).depotKeys, previous.depotKeys);
+      expect(cache.subscriptions.last.lastUpdated, stamp);
+      expect(await encrypted.readAsString(), content);
+      cache.clearMemoryCache();
+      expect((await cache.readCache(custom.id)).appTokens, previous.appTokens);
+    },
+  );
+
+  test(
+    'due updates return source results and keep every completion summary',
+    () async {
+      final cache = service();
+      await cache.load();
+      await cache.remove('default');
+      await cache.remove('steam-toolbox');
+      await cache.upsert(custom);
+      await cache.upsert(
+        const KeyCacheSubscription(
+          id: 'other',
+          name: 'Other fixture',
+          depotKeysUrl: 'https://fixtures.invalid/depotkeys.json',
+          tokenKeysUrl: 'https://fixtures.invalid/appaccesstokens.json',
+        ),
+      );
+      final task = TaskProgress('due-update', 'Fixture scheduled update');
+      final results = await cache.updateDue(task: TaskContext(task, () {}));
+      expect(results.map((result) => result.sourceId), ['custom', 'other']);
+      expect(task.resultSummary, contains('Fixture source'));
+      expect(task.resultSummary, contains('Other fixture'));
+      expect(
+        task.logs.where((line) => line.contains('Fixture source')),
+        hasLength(1),
+      );
+      expect(
+        task.logs.where((line) => line.contains('Other fixture')),
+        hasLength(1),
+      );
+      expect(await cache.updateDue(), isEmpty);
     },
   );
 

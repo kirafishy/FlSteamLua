@@ -123,3 +123,12 @@ Do not create or preserve these patterns in new work:
 - Live Steam/game testing is low-frequency. Use one isolated smoke when necessary; do not repeat live runs without a new reason.
 - Do not claim FlClash parity based only on source inspection or tests. Verify the rendered result.
 - Report any unverified area explicitly and stop when the requested scope is complete.
+
+## 11. Release Notes
+
+- Verify the last actually published stable release tag before preparing a release. Compare that tag's tree with the final code being released, including the working-tree changes that will enter the release commit.
+- Describe the net user-visible changes between those two states. Commit messages, intermediate builds and development notes are evidence to inspect, not a changelog to copy.
+- A feature absent from the preceding published tag is an addition. Fold its implementation, subsequent fixes, redesigns and refinements into the same Added entry; do not list its development-stage defects as separate release fixes.
+- Use Fixed for defects in behavior that already shipped in the preceding release, and Improved for changes to an existing capability. Group related changes by their final behavior and avoid repeating the same change under several categories.
+- Omit abandoned approaches, reverted changes, temporary diagnostics, internal implementation steps and routine test/build work from user-facing release notes. Include a compatibility or upgrade note only when the final release has a concrete impact on users.
+- Keep the Chinese and English notes equivalent, then use the matching CHANGELOG.md section for every release destination and the bundled update notes.

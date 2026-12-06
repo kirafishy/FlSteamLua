@@ -593,6 +593,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateKeySubscriptions => 'Update key subscriptions';
 
   @override
+  String keyCacheUpdateDepotSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  ) {
+    return 'Depot keys: $total total, $added added, $removed removed, $changed changed';
+  }
+
+  @override
+  String keyCacheUpdateTokenSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  ) {
+    return 'App tokens: $total total, $added added, $removed removed, $changed changed';
+  }
+
+  @override
+  String keyCacheUpdateSkippedSummary(int depots, int tokens) {
+    return 'Skipped invalid entries: $depots depot keys, $tokens app tokens';
+  }
+
+  @override
   String launch(String value1) {
     return 'Launch $value1';
   }
@@ -1404,7 +1429,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storageLocationsDescription =>
-      'Cache, backups, downloads, and logs can use separate folders. Lua stays managed by Steam and game files.';
+      'Open a location to browse its files. Lua stays managed by Steam and game files.';
+
+  @override
+  String get storageBasePath => 'Base path';
+
+  @override
+  String get storageBasePathDescription =>
+      'App data, cache, downloads, backups, and logs share one base path. Changing it creates a data migration task.';
+
+  @override
+  String get storageMigrationCleanupFailed =>
+      'The base path was updated, but migration cleanup did not finish. Check the task log.';
+
+  @override
+  String storageMigrationProgress(String file, String current, String total) {
+    return '$file · $current/$total';
+  }
 
   @override
   String get appCache => 'Cache';
@@ -1449,7 +1490,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storageChangeBlockedByTasks =>
-      'Wait for running tasks to finish before changing storage folders.';
+      'Wait for running tasks to finish before continuing.';
 
   @override
   String get chooseSeparateStorageFolder =>
@@ -1460,7 +1501,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String moveStorageData(String name) {
-    return 'Move $name data';
+    return 'Move $name';
   }
 
   @override
@@ -5663,6 +5704,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get lanHistoryEmpty => 'Completed transfers will appear here.';
 
   @override
+  String get lanClearHistory => 'Clear history';
+
+  @override
+  String get lanRemoveHistoryRecord => 'Remove this record';
+
+  @override
   String get lanDestinationLibrary => 'Destination Steam library';
 
   @override
@@ -9415,6 +9462,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goldbergGenerateInfo => 'Generate game configuration';
+
+  @override
+  String get goldbergGeneratingInfo => 'Generating…';
+
+  @override
+  String get goldbergGenerationLeavePageWarning =>
+      'Leaving this page will interrupt generation.';
 
   @override
   String get goldbergGenerateHint =>

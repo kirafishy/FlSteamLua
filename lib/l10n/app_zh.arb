@@ -254,6 +254,9 @@
   "quickStartSources": "已启用 {count} 个已配置来源",
   "quickStartStep": "{current} / {total}",
   "updateKeySubscriptions": "更新密钥订阅",
+  "keyCacheUpdateDepotSummary": "Depot 密钥：共 {total} 条，新增 {added} 条，移除 {removed} 条，变更 {changed} 条",
+  "keyCacheUpdateTokenSummary": "应用令牌：共 {total} 条，新增 {added} 条，移除 {removed} 条，变更 {changed} 条",
+  "keyCacheUpdateSkippedSummary": "已跳过无效数据：Depot 密钥 {depots} 条，应用令牌 {tokens} 条",
   "launch": "启动 {value1}",
   "stop": "关闭 {value1}",
   "deleteLuaRecord": "删除 Lua？",
@@ -506,7 +509,18 @@
   "dataManagement": "数据管理",
   "storageUsage": "存储占用",
   "storageLocations": "存储位置",
-  "storageLocationsDescription": "缓存、备份、下载和日志目录可以独立设置；Lua 目录仍由 Steam 与游戏文件设置管理。",
+  "storageLocationsDescription": "点击对应项目打开目录；Lua 目录仍由 Steam 与游戏文件设置管理。",
+  "storageBasePath": "基本路径",
+  "storageBasePathDescription": "应用数据、缓存、下载、备份和日志统一保存在基本路径下。更改路径会创建数据迁移任务。",
+  "storageMigrationCleanupFailed": "基本路径已更新，但迁移收尾未完成。请查看任务日志。",
+  "storageMigrationProgress": "{file} · {current}/{total}",
+  "@storageMigrationProgress": {
+    "placeholders": {
+      "file": { "type": "String" },
+      "current": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
   "appCache": "缓存",
   "logs": "日志",
   "appData": "应用数据",
@@ -520,10 +534,10 @@
   "scanningStorage": "正在计算存储占用",
   "changeStorageFolder": "更改目录",
   "chooseStorageFolder": "选择存储目录",
-  "storageChangeBlockedByTasks": "请等待正在运行的任务结束后再更改存储目录。",
+  "storageChangeBlockedByTasks": "请等待正在运行的任务结束后再操作。",
   "chooseSeparateStorageFolder": "请选择不与任何存储目录重叠的文件夹。",
   "chooseEmptyStorageFolder": "请选择空的目标文件夹。",
-  "moveStorageData": "移动{name}数据",
+  "moveStorageData": "迁移{name}",
   "@moveStorageData": {
     "placeholders": {
       "name": {
@@ -2255,6 +2269,8 @@
   "lanActiveTransfer": "当前传输",
   "lanRecentTransfers": "最近传输",
   "lanHistoryEmpty": "完成的传输会显示在这里。",
+  "lanClearHistory": "清除记录",
+  "lanRemoveHistoryRecord": "移除此记录",
   "lanDestinationLibrary": "目标 Steam 库",
   "lanSteamRestartNotice": "FlSteamLua 会立即识别游戏；Steam 需要重启后刷新已安装列表。",
   "lanForgetDevice": "忘记设备",
@@ -3877,6 +3893,8 @@
   "offlinePatchInvalidUnpackedOutput": "Steamless 没有生成有效的脱壳程序，原文件已保留。",
   "offlinePatchSourceChanged": "运行期间原程序发生变化，请重新选择后再试。",
   "goldbergGenerateInfo": "一键生成配置信息",
+  "goldbergGeneratingInfo": "正在生成…",
+  "goldbergGenerationLeavePageWarning": "离开此页面将中断生成。",
   "goldbergGenerateHint": "按 AppID 获取可用资料，不保证全部获取。现有配置优先保留，生成内容先合并到草稿，点击保存后写入当前配置目录。",
   "goldbergGenerateApplication": "语言、Depot 与分支",
   "goldbergGenerateLocalConfiguration": "本机游戏配置",

@@ -384,6 +384,7 @@ void showAppSuccess(BuildContext context, String text) =>
 String appErrorText(BuildContext context, Object error) {
   final texts = context.l10n;
   if (error is TaskCancelled) return texts.operationCancelled;
+  if (error is TaskExclusiveException) return texts.storageChangeBlockedByTasks;
   if (error is SocketException || error is TimeoutException) {
     return texts.connectionFailedRetry;
   }

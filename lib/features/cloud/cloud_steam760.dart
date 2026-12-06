@@ -68,13 +68,13 @@ extension CloudSteam760 on CloudService {
   ];
 
   Future<void> refreshPluginCapabilities({bool force = false}) async {
-    if (_cloudClosed) return;
+    if (_cloudClosed || _storagePaused) return;
     final config = _kernelRoot().isEmpty ? '' : (await _readKernelConfig()).$2;
     final path = _kernelRoot().isEmpty ? '' : _pluginTarget(config);
     final file = File(path);
     final exists = path.isNotEmpty && await file.exists();
     final stat = exists ? await file.stat() : null;
-    if (_cloudClosed) return;
+    if (_cloudClosed || _storagePaused) return;
     final identity =
         '$path|${stat?.size}|${stat?.modified.microsecondsSinceEpoch}|${stat?.changed.microsecondsSinceEpoch}';
     if (!force && identity == _capabilityIdentity) return;
@@ -88,7 +88,7 @@ extension CloudSteam760 on CloudService {
       }
     }
     if (generation != _capabilityGeneration) return;
-    if (_cloudClosed) return;
+    if (_cloudClosed || _storagePaused) return;
     if (_capabilityIdentity != identity) _providerCapabilities.clear();
     _capabilityIdentity = identity;
     final lost = supportsSteam760 && !capabilities.steam760;

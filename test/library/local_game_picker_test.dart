@@ -6,6 +6,70 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('picker scrolls beneath the shared header and bottom fade', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      LocalGameCatalog(
+        games: List.generate(
+          60,
+          (i) => GameEntry(
+            appId: 1000 + i,
+            name: 'Local game ${i.toString().padLeft(2, '0')}',
+            isInstalled: true,
+          ),
+        ),
+        child: MaterialApp(
+          theme: ui.buildAppTheme(),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: LocalGamePickerButton(onSelected: (_) {})),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Choose a local game'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(ui.SideSheetScaffold);
+    final panel = tester.getRect(sheet);
+    final scroll = find.descendant(
+      of: sheet,
+      matching: find.byType(Scrollable),
+    );
+    final viewport = tester.getRect(scroll);
+    expect(viewport.top, panel.top);
+    expect(viewport.bottom, panel.bottom);
+    final first = tester.getRect(
+      find.byKey(const ValueKey('game-picker-1000')),
+    );
+    expect(
+      first.top,
+      greaterThanOrEqualTo(panel.top + ui.SideSheetScaffold.headerHeight),
+    );
+    final scrollState = tester.state<ScrollableState>(scroll);
+    scrollState.position.jumpTo(140);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(scroll), viewport);
+    expect(
+      find.byKey(const ValueKey('side-sheet-header-scrim')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('side-sheet-bottom-fade')),
+      findsOneWidget,
+    );
+    scrollState.position.jumpTo(scrollState.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final last = tester.getRect(find.byKey(const ValueKey('game-picker-1059')));
+    expect(last.bottom, lessThanOrEqualTo(panel.bottom - 16));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'local picker merges libraries, searches and keeps manual input',
     (tester) async {

@@ -1160,6 +1160,34 @@ abstract class AppLocalizations {
   /// **'Update key subscriptions'**
   String get updateKeySubscriptions;
 
+  /// No description provided for @keyCacheUpdateDepotSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Depot keys: {total} total, {added} added, {removed} removed, {changed} changed'**
+  String keyCacheUpdateDepotSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  );
+
+  /// No description provided for @keyCacheUpdateTokenSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'App tokens: {total} total, {added} added, {removed} removed, {changed} changed'**
+  String keyCacheUpdateTokenSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  );
+
+  /// No description provided for @keyCacheUpdateSkippedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped invalid entries: {depots} depot keys, {tokens} app tokens'**
+  String keyCacheUpdateSkippedSummary(int depots, int tokens);
+
   /// No description provided for @launch.
   ///
   /// In en, this message translates to:
@@ -2647,8 +2675,32 @@ abstract class AppLocalizations {
   /// No description provided for @storageLocationsDescription.
   ///
   /// In en, this message translates to:
-  /// **'Cache, backups, downloads, and logs can use separate folders. Lua stays managed by Steam and game files.'**
+  /// **'Open a location to browse its files. Lua stays managed by Steam and game files.'**
   String get storageLocationsDescription;
+
+  /// No description provided for @storageBasePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Base path'**
+  String get storageBasePath;
+
+  /// No description provided for @storageBasePathDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'App data, cache, downloads, backups, and logs share one base path. Changing it creates a data migration task.'**
+  String get storageBasePathDescription;
+
+  /// No description provided for @storageMigrationCleanupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The base path was updated, but migration cleanup did not finish. Check the task log.'**
+  String get storageMigrationCleanupFailed;
+
+  /// No description provided for @storageMigrationProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{file} · {current}/{total}'**
+  String storageMigrationProgress(String file, String current, String total);
 
   /// No description provided for @appCache.
   ///
@@ -2731,7 +2783,7 @@ abstract class AppLocalizations {
   /// No description provided for @storageChangeBlockedByTasks.
   ///
   /// In en, this message translates to:
-  /// **'Wait for running tasks to finish before changing storage folders.'**
+  /// **'Wait for running tasks to finish before continuing.'**
   String get storageChangeBlockedByTasks;
 
   /// No description provided for @chooseSeparateStorageFolder.
@@ -2749,7 +2801,7 @@ abstract class AppLocalizations {
   /// No description provided for @moveStorageData.
   ///
   /// In en, this message translates to:
-  /// **'Move {name} data'**
+  /// **'Move {name}'**
   String moveStorageData(String name);
 
   /// No description provided for @moveStorageDataDescription.
@@ -10231,6 +10283,18 @@ abstract class AppLocalizations {
   /// **'Completed transfers will appear here.'**
   String get lanHistoryEmpty;
 
+  /// No description provided for @lanClearHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear history'**
+  String get lanClearHistory;
+
+  /// No description provided for @lanRemoveHistoryRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this record'**
+  String get lanRemoveHistoryRecord;
+
   /// No description provided for @lanDestinationLibrary.
   ///
   /// In en, this message translates to:
@@ -15880,6 +15944,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Generate game configuration'**
   String get goldbergGenerateInfo;
+
+  /// No description provided for @goldbergGeneratingInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating…'**
+  String get goldbergGeneratingInfo;
+
+  /// No description provided for @goldbergGenerationLeavePageWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving this page will interrupt generation.'**
+  String get goldbergGenerationLeavePageWarning;
 
   /// No description provided for @goldbergGenerateHint.
   ///

@@ -49,39 +49,44 @@ Future<bool> confirmCloudOperation(
   final accepted = await ui.showModalSideSheet<bool>(
     context: context,
     builder: (sheet) => ui.SideSheetScaffold(
+      fadeBottom: false,
       title: title,
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                ui.SideSheetScaffold.headerHeight + 16,
-                16,
-                24,
-              ),
-              children: [
-                if (explanation != null) ui.ListFooter(text: explanation),
-                ui.generateSection(
-                  items: [
-                    for (final (label, value) in details)
-                      ui.DecorationListItem(
-                        title: Text(label),
-                        subtitle: SelectableText(value),
-                      ),
-                    if (backup)
-                      ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
-                        title: Text(sheet.l10n.cloudPreOperationBackup),
-                      ),
-                    if (stopSteam)
-                      ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.info),
-                        title: Text(sheet.l10n.cloudSteamMustStop),
-                      ),
-                  ],
+            child: ui.FadeEdge(
+              side: ui.FadeEdgeSide.bottom,
+              extent: 24,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(
+                  16,
+                  ui.SideSheetScaffold.headerHeight + 16,
+                  16,
+                  24,
                 ),
-              ],
+                children: [
+                  if (explanation != null) ui.ListFooter(text: explanation),
+                  ui.generateSection(
+                    items: [
+                      for (final (label, value) in details)
+                        ui.DecorationListItem(
+                          title: Text(label),
+                          subtitle: SelectableText(value),
+                        ),
+                      if (backup)
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                          title: Text(sheet.l10n.cloudPreOperationBackup),
+                        ),
+                      if (stopSteam)
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                          title: Text(sheet.l10n.cloudSteamMustStop),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           Padding(
@@ -185,50 +190,49 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
         final files = (snapshot.data ?? <CloudFileInfo>[])
             .where((v) => v.path.toLowerCase().contains(_query))
             .toList();
-        return Padding(
-          padding: const EdgeInsets.only(
-            top: ui.SideSheetScaffold.headerHeight + 16,
-            bottom: 16,
+        return ui.NullStatusSwitcher(
+          isLoading: snapshot.connectionState == ConnectionState.waiting,
+          isEmpty: snapshot.hasError || files.isEmpty,
+          nullStatus: ui.NullStatus(
+            label: snapshot.hasError
+                ? context.l10n.failed
+                : context.l10n.cloudNoFiles,
+            description: snapshot.hasError ? '${snapshot.error}' : null,
           ),
-          child: ui.NullStatusSwitcher(
-            isLoading: snapshot.connectionState == ConnectionState.waiting,
-            isEmpty: snapshot.hasError || files.isEmpty,
-            nullStatus: ui.NullStatus(
-              label: snapshot.hasError
-                  ? context.l10n.failed
-                  : context.l10n.cloudNoFiles,
-              description: snapshot.hasError ? '${snapshot.error}' : null,
-            ),
-            child: ui.CommonScrollBar(
-              controller: null,
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: files.length,
-                itemBuilder: (_, i) => ui.DecorationListItem(
-                  title: SelectableText(files[i].path),
-                  subtitle: Text(
-                    '${formatStorageBytes(files[i].size)}${files[i].modifiedAt == null ? '' : ' · ${files[i].modifiedAt!.toLocal()}'}',
-                  ),
-                  onPressed: files[i].sha256 == null
-                      ? null
-                      : () => ui.showModalSideSheet<void>(
-                          context: context,
-                          builder: (_) => ui.SideSheetScaffold(
-                            title: files[i].path,
-                            body: ListView(
-                              padding: const EdgeInsets.fromLTRB(
-                                16,
-                                ui.SideSheetScaffold.headerHeight + 16,
-                                16,
-                                16,
-                              ),
-                              children: [
-                                SelectableText('SHA256\n${files[i].sha256}'),
-                              ],
+          child: ui.CommonScrollBar(
+            controller: null,
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                ui.SideSheetScaffold.headerHeight + 16,
+                16,
+                24,
+              ),
+              itemCount: files.length,
+              itemBuilder: (_, i) => ui.DecorationListItem(
+                title: SelectableText(files[i].path),
+                subtitle: Text(
+                  '${formatStorageBytes(files[i].size)}${files[i].modifiedAt == null ? '' : ' · ${files[i].modifiedAt!.toLocal()}'}',
+                ),
+                onPressed: files[i].sha256 == null
+                    ? null
+                    : () => ui.showModalSideSheet<void>(
+                        context: context,
+                        builder: (_) => ui.SideSheetScaffold(
+                          title: files[i].path,
+                          body: ListView(
+                            padding: const EdgeInsets.fromLTRB(
+                              16,
+                              ui.SideSheetScaffold.headerHeight + 16,
+                              16,
+                              16,
                             ),
+                            children: [
+                              SelectableText('SHA256\n${files[i].sha256}'),
+                            ],
                           ),
                         ),
-                ),
+                      ),
               ),
             ),
           ),

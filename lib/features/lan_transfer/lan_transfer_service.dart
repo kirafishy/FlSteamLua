@@ -21,14 +21,17 @@ class LanTransferService extends ChangeNotifier {
     required this.library,
     required this.tasks,
     LanTransferEngineTransport? engine,
-  }) : _engine = engine ?? LanTransferEngineClient();
+    LanTransferEngineTransport Function()? engineFactory,
+  }) : _engineFactory = engineFactory ?? LanTransferEngineClient.new,
+       _engine = engine ?? (engineFactory ?? LanTransferEngineClient.new)();
 
   final AppPaths paths;
   final SettingsStore settings;
   final LibraryService library;
   final TaskCenter tasks;
 
-  final LanTransferEngineTransport _engine;
+  LanTransferEngineTransport _engine;
+  final LanTransferEngineTransport Function() _engineFactory;
   StreamSubscription<LanTransferEngineEvent>? _engineEvents;
   final List<LanPeer> _peers = [];
   final List<TransferSession> _sessions = [];
@@ -42,6 +45,7 @@ class LanTransferService extends ChangeNotifier {
   bool _receiveEnabled = false;
   bool _disposed = false;
   bool _shuttingDown = false;
+  bool _storagePaused = false;
   String? _networkError;
   String _fingerprint = '';
   String? _configuredLuaRoot;
@@ -59,6 +63,34 @@ class LanTransferService extends ChangeNotifier {
   }
 
   List<LanTransferOffer> get offers => List.unmodifiable(_offers);
+
+  bool get hasClearableHistory => _sessions.any(canClearHistory);
+
+  bool canClearHistory(TransferSession session) =>
+      session.isTerminal &&
+      (!session.belongsToSendBatch || batch(session.batchId!)!.isFinished);
+
+  Future<void> clearHistory({Iterable<String>? sessionIds}) async {
+    final ids = sessionIds?.toList(growable: false);
+    if (ids != null && ids.isEmpty) return;
+    await initialize();
+    final result = _map(
+      await _engine.request('history.clear', {'sessionIds': ?ids}),
+    );
+    final revision = (result['revision'] as num).toInt();
+    final removedIds = (result['removedIds'] as List)
+        .cast<String>()
+        .where((id) => (_acceptedSessionRevisions[id] ?? -1) <= revision)
+        .toSet();
+    // Keep the clear response as an ordering floor for delayed native events.
+    for (final id in removedIds) {
+      _acceptedSessionRevisions[id] = revision;
+    }
+    _sessions.removeWhere((session) => removedIds.contains(session.id));
+    _offers.removeWhere((offer) => removedIds.contains(offer.sessionId));
+    _emit();
+  }
+
   List<TransferSession> batchSessions(String batchId) => List.unmodifiable(
     _sessions.where(
       (session) => session.belongsToSendBatch && session.batchId == batchId,
@@ -402,6 +434,11 @@ class LanTransferService extends ChangeNotifier {
   }
 
   Future<({int bytes, int files})> chunkCacheStats() async {
+    if (_storagePaused) {
+      throw StateError(
+        localizationsFor(settings.language).storageChangeBlockedByTasks,
+      );
+    }
     await initialize();
     final result = _map(await _engine.request('cache.stats', const {}));
     return (
@@ -464,6 +501,23 @@ class LanTransferService extends ChangeNotifier {
     if (_initialized) await _configure();
   }
 
+  Future<void> pauseForStorageMove() async {
+    _storagePaused = true;
+    await _engineEvents?.cancel();
+    _engineEvents = null;
+    await shutdown();
+    _engine = _engineFactory();
+  }
+
+  Future<void> resumeAfterStorageMove() async {
+    _shuttingDown = false;
+    await initialize();
+  }
+
+  void holdStorageEvents() => _storagePaused = true;
+
+  void releaseStorageEvents() => _storagePaused = false;
+
   Future<void> _configure() async {
     final directories = await library.contentDirectories();
     _configuredLuaRoot = directories.lua;
@@ -489,6 +543,7 @@ class LanTransferService extends ChangeNotifier {
   }
 
   void _engineEvent(LanTransferEngineEvent event) {
+    if (_storagePaused) return;
     switch (event.name) {
       case 'peers.changed':
         final values = event.data['value'];
@@ -590,6 +645,7 @@ class LanTransferService extends ChangeNotifier {
   }
 
   void _syncTask(TransferSession session) {
+    if (_storagePaused) return;
     if (session.belongsToSendBatch) {
       _syncBatchTask(batch(session.batchId!)!);
       return;

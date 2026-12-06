@@ -938,61 +938,66 @@ class _MigrationPreviewSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ui.SideSheetScaffold(
+    fadeBottom: false,
     title: context.l10n.cloudRemotePreview,
     body: Column(
       children: [
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.SideSheetScaffold.headerHeight + 16,
-              16,
-              24,
-            ),
-            children: [
-              Text(
-                '$source → $destination',
-                style: ui.AppTextStyle.headline.of(context),
+          child: ui.FadeEdge(
+            side: ui.FadeEdgeSide.bottom,
+            extent: 24,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                ui.SideSheetScaffold.headerHeight + 16,
+                16,
+                24,
               ),
-              const SizedBox(height: 12),
-              Text(
-                context.l10n.cloudMigrationPreviewSummary(
-                  files.length,
-                  formatStorageBytes(
-                    files.fold<int>(0, (sum, file) => sum + file.size),
+              children: [
+                Text(
+                  '$source → $destination',
+                  style: ui.AppTextStyle.headline.of(context),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  context.l10n.cloudMigrationPreviewSummary(
+                    files.length,
+                    formatStorageBytes(
+                      files.fold<int>(0, (sum, file) => sum + file.size),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              ui.ListFooter(
-                text: files.any((file) => file.conflict)
-                    ? context.l10n.cloudRemoteConflictsNeedReview
-                    : context.l10n.cloudMigrationPreserveSource,
-              ),
-              if (steamRunning)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: ui.ListFooter(text: context.l10n.cloudSteamMustStop),
+                const SizedBox(height: 12),
+                ui.ListFooter(
+                  text: files.any((file) => file.conflict)
+                      ? context.l10n.cloudRemoteConflictsNeedReview
+                      : context.l10n.cloudMigrationPreserveSource,
                 ),
-              ui.generateSection(
-                items: [
-                  for (final file in files)
-                    ui.DecorationListItem(
-                      title: SelectableText(file.path),
-                      subtitle: Text(
-                        '${formatStorageBytes(file.size)}${file.conflict ? '\nSHA256 ${file.destinationDigest}\n→ ${file.sourceDigest}' : ''}',
+                if (steamRunning)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ui.ListFooter(text: context.l10n.cloudSteamMustStop),
+                  ),
+                ui.generateSection(
+                  items: [
+                    for (final file in files)
+                      ui.DecorationListItem(
+                        title: SelectableText(file.path),
+                        subtitle: Text(
+                          '${formatStorageBytes(file.size)}${file.conflict ? '\nSHA256 ${file.destinationDigest}\n→ ${file.sourceDigest}' : ''}',
+                        ),
+                        trailing: ui.MetaChip(
+                          label: file.identical
+                              ? context.l10n.cloudRemoteSameContent
+                              : file.conflict
+                              ? context.l10n.cloudRemoteConflicts
+                              : context.l10n.cloudRemoteFilesToCopy,
+                        ),
                       ),
-                      trailing: ui.MetaChip(
-                        label: file.identical
-                            ? context.l10n.cloudRemoteSameContent
-                            : file.conflict
-                            ? context.l10n.cloudRemoteConflicts
-                            : context.l10n.cloudRemoteFilesToCopy,
-                      ),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         Padding(

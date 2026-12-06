@@ -1,0 +1,11 @@
+{
+  "captures": [
+    "01-data-management-wide.png",
+    "02-data-management-large-text.png",
+    "03-data-management-large-text-locations.png",
+    "04-data-management-migrating-wide.png",
+    "05-data-management-migration-task.png",
+    "06-data-management-relocated-wide.png"
+  ],
+  "timeout_seconds": 55
+}

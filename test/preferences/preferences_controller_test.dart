@@ -165,6 +165,24 @@ void main() {
     expect(release?.version, 'v0.2.0');
   });
 
+  test('storage migration pauses and restores periodic refreshes', () async {
+    var refreshes = 0;
+    final preferences = create(refresh: () async => refreshes++);
+    await preferences.initialize();
+    final old = timers.at(const Duration(seconds: 30));
+    await preferences.pauseForStorageMove();
+    expect(timers.active, isEmpty);
+    old.fire();
+    await _drain();
+    expect(refreshes, 0);
+    await preferences.resumeAfterStorageMove();
+    final resumed = timers.at(const Duration(seconds: 30));
+    expect(resumed, isNot(same(old)));
+    resumed.fire();
+    await _drain();
+    expect(refreshes, 1);
+  });
+
   test(
     'library refresh uses the saved interval and cancels when disabled',
     () async {

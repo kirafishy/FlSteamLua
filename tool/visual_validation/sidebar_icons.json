@@ -1,0 +1,8 @@
+{
+  "captures": [
+    "01-sidebar-icons-expanded.png",
+    "02-sidebar-icons-compact.png",
+    "03-sidebar-icons-family-selected.png"
+  ],
+  "timeout_seconds": 40
+}

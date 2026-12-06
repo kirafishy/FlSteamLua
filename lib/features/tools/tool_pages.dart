@@ -650,60 +650,6 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   }
 }
 
-class ToolFoldersPage extends StatelessWidget {
-  const ToolFoldersPage({
-    super.key,
-    required this.service,
-    required this.logsPath,
-    required this.backupsPath,
-  });
-
-  final ToolsService service;
-  final String logsPath;
-  final String backupsPath;
-
-  Future<void> _open(BuildContext context, String path) async {
-    try {
-      await service.openPath(path);
-    } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
-    title: context.l10n.applicationFolders,
-    body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
-        context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
-      ),
-      children: [
-        ui.generateSection(
-          title: context.l10n.applicationFolders,
-          items: [
-            _FolderCard(
-              glyph: ui.AppGlyphs.logs,
-              title: context.l10n.logFolder,
-              path: logsPath,
-              onPressed: () => _open(context, logsPath),
-            ),
-            _FolderCard(
-              glyph: ui.AppGlyphs.cloudSync,
-              title: context.l10n.backupFolder,
-              path: backupsPath,
-              onPressed: () => _open(context, backupsPath),
-            ),
-          ],
-          footer: context.l10n.applicationFoldersFooter,
-        ),
-      ],
-    ),
-  );
-}
-
 class CoverDownloadPage extends StatefulWidget {
   const CoverDownloadPage({
     super.key,
@@ -917,27 +863,4 @@ class _IconTile extends StatelessWidget {
       child: Center(child: ui.GlyphIcon(glyph, size: 22, color: color)),
     );
   }
-}
-
-class _FolderCard extends StatelessWidget {
-  const _FolderCard({
-    required this.glyph,
-    required this.title,
-    required this.path,
-    required this.onPressed,
-  });
-
-  final ui.Glyph glyph;
-  final String title;
-  final String path;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) => ui.DecorationListItem(
-    leading: ui.GlyphIcon(glyph, size: 20),
-    title: Text(title),
-    subtitle: Text(path, maxLines: 2, overflow: TextOverflow.ellipsis),
-    onPressed: onPressed,
-    trailing: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 20),
-  );
 }

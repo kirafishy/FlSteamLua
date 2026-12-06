@@ -568,6 +568,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get updateKeySubscriptions => '更新密钥订阅';
 
   @override
+  String keyCacheUpdateDepotSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  ) {
+    return 'Depot 密钥：共 $total 条，新增 $added 条，移除 $removed 条，变更 $changed 条';
+  }
+
+  @override
+  String keyCacheUpdateTokenSummary(
+    int total,
+    int added,
+    int removed,
+    int changed,
+  ) {
+    return '应用令牌：共 $total 条，新增 $added 条，移除 $removed 条，变更 $changed 条';
+  }
+
+  @override
+  String keyCacheUpdateSkippedSummary(int depots, int tokens) {
+    return '已跳过无效数据：Depot 密钥 $depots 条，应用令牌 $tokens 条';
+  }
+
+  @override
   String launch(String value1) {
     return '启动 $value1';
   }
@@ -1366,7 +1391,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storageLocationsDescription =>
-      '缓存、备份、下载和日志目录可以独立设置；Lua 目录仍由 Steam 与游戏文件设置管理。';
+      '点击对应项目打开目录；Lua 目录仍由 Steam 与游戏文件设置管理。';
+
+  @override
+  String get storageBasePath => '基本路径';
+
+  @override
+  String get storageBasePathDescription =>
+      '应用数据、缓存、下载、备份和日志统一保存在基本路径下。更改路径会创建数据迁移任务。';
+
+  @override
+  String get storageMigrationCleanupFailed => '基本路径已更新，但迁移收尾未完成。请查看任务日志。';
+
+  @override
+  String storageMigrationProgress(String file, String current, String total) {
+    return '$file · $current/$total';
+  }
 
   @override
   String get appCache => '缓存';
@@ -1408,7 +1448,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chooseStorageFolder => '选择存储目录';
 
   @override
-  String get storageChangeBlockedByTasks => '请等待正在运行的任务结束后再更改存储目录。';
+  String get storageChangeBlockedByTasks => '请等待正在运行的任务结束后再操作。';
 
   @override
   String get chooseSeparateStorageFolder => '请选择不与任何存储目录重叠的文件夹。';
@@ -1418,7 +1458,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String moveStorageData(String name) {
-    return '移动$name数据';
+    return '迁移$name';
   }
 
   @override
@@ -5487,6 +5527,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get lanHistoryEmpty => '完成的传输会显示在这里。';
 
   @override
+  String get lanClearHistory => '清除记录';
+
+  @override
+  String get lanRemoveHistoryRecord => '移除此记录';
+
+  @override
   String get lanDestinationLibrary => '目标 Steam 库';
 
   @override
@@ -8937,6 +8983,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get goldbergGenerateInfo => '一键生成配置信息';
+
+  @override
+  String get goldbergGeneratingInfo => '正在生成…';
+
+  @override
+  String get goldbergGenerationLeavePageWarning => '离开此页面将中断生成。';
 
   @override
   String get goldbergGenerateHint =>

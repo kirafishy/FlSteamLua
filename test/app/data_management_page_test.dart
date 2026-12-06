@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/data_management_page.dart';
+import 'package:fl_steam_lua/app/data_management_service.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
@@ -39,9 +41,34 @@ class _StorageServices extends AppServices {
       library: library,
       tasks: tasks,
     );
+    _storage = DataManagementService(
+      paths: paths,
+      setStorageBasePath: (path) async {
+        await settings.setStorageBasePath(path);
+        paths.configureBasePath(path);
+      },
+      beforeMove: () async {
+        beforeMoves++;
+        if (!moveStarted.isCompleted) moveStarted.complete();
+        await moveGate?.future;
+      },
+      afterMove: () async => afterMoves++,
+      lanCacheStats: _lan.chunkCacheStats,
+      clearLanCache: _lan.clearChunkCache,
+      clearMemoryCache: () {},
+      clearImageCache: () {},
+    );
   }
 
   late final _StorageLanService _lan;
+  late final DataManagementService _storage;
+  final moveStarted = Completer<void>();
+  Completer<void>? moveGate;
+  int beforeMoves = 0;
+  int afterMoves = 0;
+
+  @override
+  DataManagementService get dataManagement => _storage;
 
   @override
   _StorageLanService get lanTransfer => _lan;
@@ -112,7 +139,6 @@ void main() {
 
       expect(find.text('Storage usage'), findsOneWidget);
       expect(find.text('Storage locations'), findsOneWidget);
-      expect(find.text('Cleanup'), findsOneWidget);
       expect(find.text('50%'), findsWidgets);
       expect(find.text('25%'), findsWidgets);
       expect(find.text('4.00 KB'), findsOneWidget);
@@ -193,9 +219,10 @@ void main() {
             widget is ui.TonalButton &&
             widget.label.startsWith('Clear cache ·'),
       );
-      await tester.scrollUntilVisible(clear, 400);
+      await tester.scrollUntilVisible(clear, 400, scrollable: _pageScroll);
       await Scrollable.ensureVisible(tester.element(clear), alignment: .5);
       await tester.pumpAndSettle();
+      expect(find.text('Cleanup'), findsOneWidget);
       await tester.tap(clear);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -283,7 +310,7 @@ void main() {
             widget is ui.TonalButton &&
             widget.label.startsWith('Clear cache ·'),
       );
-      await tester.scrollUntilVisible(clear, 400);
+      await tester.scrollUntilVisible(clear, 400, scrollable: _pageScroll);
       await tester.pumpAndSettle();
       await tester.tap(clear);
       await tester.pumpAndSettle();
@@ -291,29 +318,7 @@ void main() {
         await tester.tap(find.text('Confirm'));
         await Future<void>.delayed(const Duration(milliseconds: 20));
       });
-      await tester.pumpAndSettle();
-      for (
-        var attempt = 0;
-        attempt < 100 && services.tasks.runningCount > 0;
-        attempt++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-      }
-      await tester.pump();
-      for (
-        var attempt = 0;
-        attempt < 100 &&
-            find.text('Calculating storage usage').evaluate().isNotEmpty;
-        attempt++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-      }
+      await _waitPageReady(tester, services);
       await tester.pumpAndSettle();
       expect(services.lanTransfer.clears, 1);
       expect(services.tasks.tasks.single.status, TaskStatus.succeeded);
@@ -327,116 +332,357 @@ void main() {
     }
   });
 
-  for (final scenario in [
-    'nonempty destination',
-    'same as downloads',
-    'inside downloads',
-    'contains downloads',
-  ]) {
-    testWidgets('restoring cache rejects a $scenario', (tester) async {
-      late Directory directory;
-      late AppServices services;
-      late String source;
-      late String destination;
-      File? document;
-      await tester.runAsync(() async {
-        directory = await Directory.systemTemp.createTemp(
-          'flsteam-storage-location-ui-',
-        );
-        services = AppServices(AppPaths(p.join(directory.path, 'app')));
-        await services.paths.initialize();
-        await services.settings.set('language', 'en');
-        source = p.join(directory.path, 'current-cache');
-        await Directory(source).create();
-        destination = p.join(services.paths.root, 'cache');
-        await services.settings.setStorageLocation('cache', source);
-        if (scenario == 'nonempty destination') {
-          document = File(p.join(destination, 'report.txt'));
-          await document!.writeAsString('user data');
-        } else {
-          final downloads = switch (scenario) {
-            'same as downloads' => destination,
-            'inside downloads' => p.dirname(destination),
-            _ => p.join(destination, 'downloads'),
-          };
-          await Directory(downloads).create(recursive: true);
-          await services.settings.setStorageLocation('downloads', downloads);
+  testWidgets(
+    'one base path controls storage and every folder opens directly',
+    (tester) async {
+      final fixture = await _DataPageFixture.create(tester);
+      final opened = <String>[];
+      await fixture.mount(
+        tester,
+        folderOpener: (path) async {
+          opened.add(path);
+          return true;
+        },
+      );
+      Future<void> openTarget(Finder target) async {
+        await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+        await tester.pumpAndSettle();
+        final previous = opened.length;
+        await tester.tap(target);
+        for (
+          var attempt = 0;
+          attempt < 50 && opened.length == previous;
+          attempt++
+        ) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
         }
-        await services.lanTransfer.shutdown();
-      });
-      tester.view.physicalSize = const Size(1100, 1100);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
-      try {
-        await tester.pumpWidget(
-          MaterialApp(
-            locale: const Locale('en'),
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            theme: ui.buildAppTheme(),
-            home: ui.StatusManager(
-              child: DataManagementPage(services: services),
-            ),
+        expect(opened.length, previous + 1);
+      }
+
+      final base = find.byKey(const ValueKey('storage-base-path'));
+      expect(base, findsOneWidget);
+      expect(
+        find.descendant(of: base, matching: find.text('Base path')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: base, matching: find.text(fixture.source)),
+        findsOneWidget,
+      );
+      expect(find.byType(ui.CommonPopupBox), findsNothing);
+      expect(find.byTooltip('Manage'), findsNothing);
+
+      final root = find.byKey(const ValueKey('storage-open-root'));
+      await tester.ensureVisible(root);
+      await openTarget(root);
+      expect(opened, [fixture.source]);
+      for (final category in storageCategories) {
+        final row = find.byKey(ValueKey('storage-location-$category'));
+        await tester.scrollUntilVisible(row, 300, scrollable: _pageScroll);
+        await tester.ensureVisible(row);
+        await tester.pump();
+        final open = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == 'Open folder',
           ),
         );
-        for (
-          var attempt = 0;
-          attempt < 50 &&
-              find.text('Calculating storage usage').evaluate().isNotEmpty;
-          attempt++
-        ) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-        }
-        final texts = localizationsFor('en');
-        final cacheRow = find.byKey(const ValueKey('storage-location-cache'));
-        await tester.ensureVisible(cacheRow);
-        await tester.tap(
-          find.descendant(of: cacheRow, matching: find.byTooltip(texts.manage)),
+        expect(open, findsOneWidget);
+        final icon = tester.widget<IconButton>(open);
+        expect((icon.icon as ui.GlyphIcon).glyph, ui.AppGlyphs.openExternal);
+        expect(icon.onPressed, isNotNull);
+        await openTarget(open);
+        expect(
+          opened.last,
+          fixture.services.dataManagement.storageLocation(category),
         );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.tap(find.text(texts.restoreDefault));
-        // Popup actions run after the return animation completes.
-        await tester.pumpAndSettle();
-        final error = scenario == 'nonempty destination'
-            ? texts.chooseEmptyStorageFolder
-            : texts.chooseSeparateStorageFolder;
-        for (
-          var attempt = 0;
-          attempt < 50 && find.text(error).evaluate().isEmpty;
-          attempt++
-        ) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump();
-        }
-        await tester.pump(const Duration(milliseconds: 450));
-
-        expect(find.text(error), findsOneWidget);
-        expect(find.byType(ui.CommonDialog), findsNothing);
-        expect(services.paths.storageLocation('cache'), source);
-        expect(services.settings.storageLocations['cache'], source);
-        expect(services.tasks.tasks, isEmpty);
-        expect(await tester.runAsync(() => Directory(source).exists()), isTrue);
-        if (document != null) {
-          expect(
-            await tester.runAsync(() => document!.readAsString()),
-            'user data',
-          );
-        }
-        expect(tester.takeException(), isNull);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        services.dispose();
-        await tester.runAsync(() => directory.delete(recursive: true));
+        await openTarget(
+          find.descendant(of: row, matching: find.byType(ListTile)),
+        );
+        expect(
+          opened.last,
+          fixture.services.dataManagement.storageLocation(category),
+        );
+        expect(
+          opened.length,
+          1 + (storageCategories.indexOf(category) + 1) * 2,
+        );
       }
-    });
+      expect(fixture.services.tasks.tasks, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final cancelPicker in [true, false]) {
+    testWidgets(
+      '${cancelPicker ? 'picker' : 'confirmation'} cancellation keeps the base path',
+      (tester) async {
+        final fixture = await _DataPageFixture.create(tester);
+        String? pickedFrom;
+        await fixture.mount(
+          tester,
+          pickBasePath: (current) async {
+            pickedFrom = current;
+            return cancelPicker ? null : fixture.destination;
+          },
+        );
+        await _tapBasePath(tester);
+        if (!cancelPicker) {
+          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+        expect(pickedFrom, fixture.source);
+        expect(fixture.services.paths.root, fixture.source);
+        expect(fixture.services.tasks.tasks, isEmpty);
+        expect(fixture.services.beforeMoves, 0);
+        expect(await tester.runAsync(fixture.sample.exists), isTrue);
+        expect(
+          await tester.runAsync(() => Directory(fixture.destination).exists()),
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
+
+  testWidgets(
+    'base path migration moves all data and refreshes every location',
+    (tester) async {
+      final fixture = await _DataPageFixture.create(tester);
+      final services = fixture.services;
+      services.moveGate = Completer<void>();
+      await fixture.mount(
+        tester,
+        pickBasePath: (_) async => fixture.destination,
+      );
+      await _tapBasePath(tester);
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Confirm'));
+        await services.moveStarted.future;
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(services.tasks.runningCount, 1);
+      expect(
+        services.tasks.tasks.single.title,
+        localizationsFor('en').moveStorageData(localizationsFor('en').appData),
+      );
+      var otherActionExecuted = false;
+      await expectLater(
+        services.tasks.run('other', (_) async {
+          otherActionExecuted = true;
+        }),
+        throwsA(isA<TaskExclusiveException>()),
+      );
+      expect(otherActionExecuted, isFalse);
+      expect(services.tasks.tasks, hasLength(1));
+      expect(services.tasks.runningCount, 1);
+      for (final key in [
+        'storage-base-path',
+        'storage-open-root',
+        ...storageCategories.map((name) => 'storage-location-$name'),
+      ]) {
+        final finder = find.byKey(ValueKey(key));
+        await tester.scrollUntilVisible(finder, 300, scrollable: _pageScroll);
+        await tester.ensureVisible(finder);
+        await tester.pump();
+        final row = tester.widget<ui.DecorationListItem>(finder);
+        expect(row.enabled, isFalse);
+        expect(row.onPressed, isNull);
+        for (final icon in tester.widgetList<IconButton>(
+          find.descendant(of: finder, matching: find.byType(IconButton)),
+        )) {
+          expect(icon.onPressed, isNull);
+        }
+      }
+      services.moveGate!.complete();
+      await fixture.waitReady(tester);
+      expect(services.tasks.tasks.single.status, TaskStatus.succeeded);
+      expect(services.paths.root, fixture.destination);
+      expect(services.settings.storageBasePath, fixture.destination);
+      expect(services.beforeMoves, 1);
+      expect(services.afterMoves, 1);
+      expect(await tester.runAsync(fixture.sample.exists), isFalse);
+      expect(
+        await tester.runAsync(
+          () => File(
+            p.join(fixture.destination, 'custom', 'keep.txt'),
+          ).readAsString(),
+        ),
+        'fixture outside counted categories',
+      );
+      for (final category in storageCategories) {
+        final row = find.byKey(ValueKey('storage-location-$category'));
+        await tester.scrollUntilVisible(row, 300, scrollable: _pageScroll);
+        final widget = tester.widget<ui.DecorationListItem>(row);
+        expect(widget.enabled, isTrue);
+        expect(
+          (widget.subtitle as Text).data,
+          contains(services.dataManagement.storageLocation(category)),
+        );
+        expect((widget.subtitle as Text).data, contains(fixture.destination));
+        expect((widget.subtitle as Text).data, isNot(contains(fixture.source)));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('cancelling a migration keeps the original root and files', (
+    tester,
+  ) async {
+    final fixture = await _DataPageFixture.create(tester);
+    final services = fixture.services;
+    services.moveGate = Completer<void>();
+    await fixture.mount(tester, pickBasePath: (_) async => fixture.destination);
+    await _tapBasePath(tester);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Confirm'));
+      await services.moveStarted.future;
+    });
+    final task = services.tasks.tasks.single;
+    services.tasks.cancel(task.id);
+    services.moveGate!.complete();
+    await fixture.waitReady(tester);
+    expect(task.status, TaskStatus.cancelled);
+    expect(services.paths.root, fixture.source);
+    expect(
+      await tester.runAsync(fixture.sample.readAsString),
+      'fixture outside counted categories',
+    );
+    expect(find.byKey(const ValueKey('storage-base-path')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+Future<void> _tapBasePath(WidgetTester tester) async {
+  final row = find.byKey(const ValueKey('storage-base-path'));
+  await tester.ensureVisible(row);
+  await tester.runAsync(() async {
+    await tester.tap(row);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+  });
+  await tester.pumpAndSettle();
+}
+
+Finder get _pageScroll => find
+    .descendant(
+      of: find.byType(DataManagementPage),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
+Future<void> _waitPageReady(WidgetTester tester, AppServices services) async {
+  for (var attempt = 0; attempt < 100; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+    final scaffold = tester.widget<ui.CommonScaffold>(
+      find.descendant(
+        of: find.byType(DataManagementPage),
+        matching: find.byType(ui.CommonScaffold),
+      ),
+    );
+    if (services.tasks.runningCount == 0 && !scaffold.isLoading) {
+      await tester.pump(const Duration(milliseconds: 300));
+      return;
+    }
+  }
+  fail('The data management page did not finish its storage operation.');
+}
+
+class _DataPageFixture {
+  _DataPageFixture(
+    this.directory,
+    this.services,
+    this.source,
+    this.destination,
+    this.sample,
+  );
+
+  final Directory directory;
+  final _StorageServices services;
+  final String source;
+  final String destination;
+  final File sample;
+
+  static Future<_DataPageFixture> create(WidgetTester tester) async {
+    late _DataPageFixture fixture;
+    await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp(
+        'storage-base-page-',
+      );
+      final source = p.join(directory.path, 'app');
+      final services = _StorageServices(AppPaths(source));
+      await services.paths.initialize();
+      await services.settings.set('language', 'en');
+      for (final category in appStorageDirectories) {
+        await File(
+          services.paths.file(p.join(category, 'sample.bin')),
+        ).writeAsBytes(List.filled(1024, 1));
+      }
+      final sample = File(services.paths.file('custom/keep.txt'));
+      await sample.parent.create(recursive: true);
+      await sample.writeAsString('fixture outside counted categories');
+      fixture = _DataPageFixture(
+        directory,
+        services,
+        source,
+        p.join(directory.path, 'relocated'),
+        sample,
+      );
+    });
+    tester.view.physicalSize = const Size(1100, 1300);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() async {
+      if (fixture.services.tasks.runningCount > 0) {
+        fixture.services.tasks.requestCancellation();
+        if (fixture.services.moveGate?.isCompleted == false) {
+          fixture.services.moveGate!.complete();
+        }
+        await tester.pump();
+        await tester.runAsync(
+          () => fixture.services.tasks.cancelAndWait().timeout(
+            const Duration(seconds: 3),
+          ),
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      fixture.services.dispose();
+      await tester.runAsync(() => fixture.directory.delete(recursive: true));
+    });
+    return fixture;
+  }
+
+  Future<void> mount(
+    WidgetTester tester, {
+    Future<bool> Function(String)? folderOpener,
+    Future<String?> Function(String)? pickBasePath,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: ui.buildAppTheme(),
+        home: ui.StatusManager(
+          child: DataManagementPage(
+            services: services,
+            folderOpener: folderOpener ?? (_) async => true,
+            pickBasePath: pickBasePath,
+          ),
+        ),
+      ),
+    );
+    await waitReady(tester);
+  }
+
+  Future<void> waitReady(WidgetTester tester) =>
+      _waitPageReady(tester, services);
 }

@@ -15,6 +15,248 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test(
+    'history clearing is available only for terminal complete groups',
+    () async {
+      await _withService((service, settings, engine) async {
+        engine.restoredSessions = [
+          {..._sessionJson('single'), 'status': 'completed'},
+          _batchSessionJson(
+            'finished:a',
+            status: 'completed',
+            batchId: 'finished',
+          ),
+          _batchSessionJson(
+            'finished:b',
+            status: 'failed',
+            batchId: 'finished',
+          ),
+          _batchSessionJson('active:a', status: 'completed', batchId: 'active'),
+          _batchSessionJson('active:b', status: 'paused', batchId: 'active'),
+          _batchSessionJson('partial:a', status: 'failed', batchId: 'partial'),
+        ];
+        await service.initialize();
+        expect(service.hasClearableHistory, isTrue);
+        expect(
+          service.sessions
+              .where(service.canClearHistory)
+              .map((entry) => entry.id),
+          unorderedEquals(['single', 'finished:a', 'finished:b']),
+        );
+        final requestsBefore = engine.requests.length;
+        await service.clearHistory(sessionIds: const []);
+        expect(engine.requests, hasLength(requestsBefore));
+      });
+    },
+  );
+
+  test(
+    'history clear response suppresses late snapshots and keeps active data',
+    () async {
+      await _withService((service, settings, engine) async {
+        final finished = {..._sessionJson('finished'), 'revision': 1};
+        final active = {
+          ..._sessionJson('active'),
+          'status': 'paused',
+          'revision': 2,
+        };
+        engine.restoredSessions = [finished, active];
+        await service.initialize();
+        final activeSession = service.activeSessions.single;
+        final response = Completer<dynamic>();
+        final started = Completer<void>();
+        engine.pendingResponses['history.clear'] = response;
+        engine.requestStarts['history.clear'] = started;
+        final clearing = service.clearHistory(sessionIds: ['finished']);
+        await started.future;
+        expect(service.sessions, hasLength(2));
+        response.complete({
+          'removedIds': ['finished'],
+          'revision': 5,
+        });
+        await clearing;
+        engine.emit('session.updated', {...finished, 'revision': 4});
+        await Future<void>.delayed(Duration.zero);
+        expect(service.sessions, [same(activeSession)]);
+        expect(service.hasClearableHistory, isFalse);
+        expect(service.tasks.runningCount, 1);
+        expect(
+          engine.requests
+              .singleWhere((entry) => entry.$1 == 'history.clear')
+              .$2,
+          {
+            'sessionIds': ['finished'],
+          },
+        );
+        expect(
+          engine.requests.where(
+            (entry) =>
+                entry.$1 == 'cache.clear' ||
+                entry.$1 == 'session.cancel' ||
+                entry.$1 == 'trust.set',
+          ),
+          isEmpty,
+        );
+        // The same receive ID may represent a new transfer after clearing.
+        engine.emit('session.updated', {
+          ...finished,
+          'status': 'transferring',
+          'revision': 6,
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(service.sessions, hasLength(2));
+        expect(service.activeSessions, hasLength(2));
+      });
+    },
+  );
+
+  test(
+    'a delayed history clear response keeps a newer receive invitation',
+    () async {
+      await _withService((service, settings, engine) async {
+        final failed = {
+          ..._sessionJson('receive:retry'),
+          'direction': 'receive',
+          'revision': 1,
+        };
+        engine.restoredSessions = [failed];
+        await service.initialize();
+        final response = Completer<dynamic>();
+        final started = Completer<void>();
+        engine.pendingResponses['history.clear'] = response;
+        engine.requestStarts['history.clear'] = started;
+        final clearing = service.clearHistory();
+        await started.future;
+        engine.emit('session.updated', {
+          ...failed,
+          'status': 'waitingForApproval',
+          'revision': 7,
+        });
+        engine.emit('offer.received', {
+          'sessionId': 'receive:retry',
+          'bundleId': 'retry',
+          'gameName': 'Fixture',
+          'peer': {'fingerprint': 'PEER'},
+        });
+        await Future<void>.delayed(Duration.zero);
+        final invitation = service.offers.single;
+        final replacement = service.sessions.single;
+        response.complete({
+          'removedIds': ['receive:retry'],
+          'revision': 5,
+        });
+        await clearing;
+        expect(service.sessions, [same(replacement)]);
+        expect(service.offers, [same(invitation)]);
+        expect(service.activeSessions, [same(replacement)]);
+        engine.emit('session.updated', {...failed, 'revision': 6});
+        await Future<void>.delayed(Duration.zero);
+        expect(service.sessions.single.revision, 7);
+        expect(service.offers, [same(invitation)]);
+      });
+    },
+  );
+
+  test(
+    'bulk history clearing uses native IDs and preserves rows on failure',
+    () async {
+      await _withService((service, settings, engine) async {
+        engine.restoredSessions = [
+          _batchSessionJson('finished:a', status: 'completed'),
+          _batchSessionJson('finished:b', status: 'failed'),
+          {..._sessionJson('active'), 'status': 'paused'},
+        ];
+        await service.initialize();
+        var response = Completer<dynamic>();
+        engine.pendingResponses['history.clear'] = response;
+        var started = Completer<void>();
+        engine.requestStarts['history.clear'] = started;
+        final failure = expectLater(service.clearHistory(), throwsStateError);
+        await started.future;
+        response.completeError(StateError('fixture removal failed'));
+        await failure;
+        expect(service.sessions, hasLength(3));
+        expect(service.sendBatches, hasLength(1));
+        expect(service.hasClearableHistory, isTrue);
+
+        response = Completer<dynamic>();
+        engine.pendingResponses['history.clear'] = response;
+        started = Completer<void>();
+        engine.requestStarts['history.clear'] = started;
+        final clearing = service.clearHistory();
+        await started.future;
+        response.complete({
+          'removedIds': ['finished:a', 'finished:b'],
+          'revision': 10,
+        });
+        await clearing;
+        expect(service.sessions.single.id, 'active');
+        expect(service.sendBatches, isEmpty);
+        expect(service.hasClearableHistory, isFalse);
+        expect(engine.requests.last.$1, 'history.clear');
+        expect(engine.requests.last.$2, isEmpty);
+      });
+    },
+  );
+
+  test(
+    'storage migration restarts the engine with the new base directory',
+    () async {
+      final root = await Directory.systemTemp.createTemp('fl-lan-storage-');
+      final paths = AppPaths(p.join(root.path, 'app'));
+      await paths.initialize();
+      final settings = SettingsStore(paths);
+      final tasks = TaskCenter();
+      final library = LibraryService(paths: paths, settings: settings);
+      final engines = <_FakeEngine>[];
+      final service = LanTransferService(
+        paths: paths,
+        settings: settings,
+        tasks: tasks,
+        library: library,
+        engineFactory: () {
+          final engine = _FakeEngine();
+          engines.add(engine);
+          return engine;
+        },
+      );
+      try {
+        await service.initialize();
+        await service.pauseForStorageMove();
+        await expectLater(service.chunkCacheStats(), throwsStateError);
+        expect(engines, hasLength(2));
+        expect(engines.last.startCount, 0);
+        expect(engines.last.requests, isEmpty);
+        paths.configureBasePath(p.join(root.path, 'moved'));
+        await service.resumeAfterStorageMove();
+        service.releaseStorageEvents();
+        expect(engines, hasLength(2));
+        expect(engines.last.startCount, 1);
+        final configuration = engines.last.requests
+            .firstWhere((request) => request.$1 == 'configure')
+            .$2;
+        expect(
+          configuration['dataDir'],
+          paths.file('data/lan_transfer_engine'),
+        );
+        expect(
+          configuration['keyCacheRoot'],
+          paths.file('cache/key-subscriptions'),
+        );
+        expect(service.initialized, isTrue);
+        expect(await service.chunkCacheStats(), (bytes: 0, files: 0));
+        expect(engines.last.startCount, 1);
+      } finally {
+        await service.shutdown();
+        service.dispose();
+        library.dispose();
+        tasks.dispose();
+        settings.dispose();
+        await root.delete(recursive: true);
+      }
+    },
+  );
+
   test('preparing session maps deferred patch details', () {
     final session = transferSessionFromEngine({
       ..._sessionJson('send:patch'),

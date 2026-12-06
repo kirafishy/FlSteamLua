@@ -158,10 +158,10 @@ void main() {
         (entry) => entry.source == LogSource.kernel,
       );
       await application.flush();
-      final oldDirectory = paths.directory('logs');
-      final destination = p.join(temp.path, 'moved-application-logs');
+      final oldDirectory = Directory(paths.root);
+      final destination = p.join(temp.path, 'moved-application-data');
       await oldDirectory.rename(destination);
-      paths.configureStorageLocations({'logs': destination});
+      paths.configureBasePath(destination);
       await application.reopen();
       final applicationEntries = logs.entries.where(
         (entry) => entry.source == LogSource.application,

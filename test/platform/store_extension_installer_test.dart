@@ -75,6 +75,46 @@ void main() {
   tearDown(() => root.delete(recursive: true));
 
   test(
+    'base relocation updates only registrations owned by its old directory',
+    () async {
+      await installer.installSteam();
+      final previous = installer.dataDirectory;
+      final moved = p.join(root.path, 'moved-data');
+      await Directory(previous).rename(moved);
+      const unrelated =
+          r'HKCU\Software\Microsoft\Edge\NativeMessagingHosts\com.flsteamlua.store|';
+      registry[unrelated] = 'unrelated-manifest.json';
+      final relocated = StoreExtensionInstaller(
+        executable: p.join(root.path, 'app', 'FlSteamLua.exe'),
+        dataDirectory: moved,
+        runner: (_, args) async {
+          final value = args.contains('/v') ? args[args.indexOf('/v') + 1] : '';
+          final entry = '${args[1]}|$value';
+          if (args.first == 'query') {
+            return ProcessResult(
+              1,
+              registry.containsKey(entry) ? 0 : 1,
+              '    $value    REG_SZ    ${registry[entry]}\r\n',
+              '',
+            );
+          }
+          if (args.first == 'add') {
+            registry[entry] = args[args.indexOf('/d') + 1];
+          }
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      await relocated.relocateRegistration(previous);
+      expect(registry['$key|path'], p.join(moved, 'steam', 'steam-store.crx'));
+      expect(
+        registry[r'HKCU\Software\Google\Chrome\NativeMessagingHosts\com.flsteamlua.store|'],
+        p.join(moved, 'native-host', 'manifest.json'),
+      );
+      expect(registry[unrelated], 'unrelated-manifest.json');
+    },
+  );
+
+  test(
     'install, update and uninstall only own the deployed extension',
     () async {
       registry['unrelated|path'] = 'keep';

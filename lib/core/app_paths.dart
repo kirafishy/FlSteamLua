@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 const appStorageDirectories = ['cache', 'backups', 'downloads', 'logs', 'data'];
 
 class AppPaths {
-  AppPaths(this.root);
+  AppPaths(String root) : defaultRoot = p.normalize(p.absolute(root));
 
   factory AppPaths.platform() {
     final base =
@@ -15,35 +15,26 @@ class AppPaths {
     return AppPaths(p.join(base, 'FlSteamLua'));
   }
 
-  final String root;
-  final Map<String, String> _storageLocations = {};
+  final String defaultRoot;
+  String? _basePath;
 
-  Map<String, String> get storageLocations =>
-      Map.unmodifiable(_storageLocations);
+  String get root => _basePath ?? defaultRoot;
 
-  String storageLocation(String name) =>
-      _storageLocations[name] ?? p.normalize(p.join(root, name));
+  String storageLocation(String name) => p.join(root, name);
 
-  void configureStorageLocations(Map<String, String> locations) {
-    _storageLocations.clear();
-    for (final name in appStorageDirectories) {
-      final value = locations[name]?.trim();
-      if (value == null || value.isEmpty || !p.isAbsolute(value)) continue;
-      _storageLocations[name] = p.normalize(p.absolute(value));
+  void configureBasePath(String? basePath) {
+    final value = basePath?.trim();
+    if (value == null || value.isEmpty) {
+      _basePath = null;
+      return;
     }
+    if (!p.isAbsolute(value)) {
+      throw ArgumentError.value(basePath, 'basePath', 'Expected absolute path');
+    }
+    _basePath = p.normalize(value);
   }
 
-  String file(String relative) {
-    final normalized = p.normalize(relative);
-    final parts = p.split(normalized);
-    if (parts.length == 1) {
-      return _storageLocations[parts.first] ?? p.join(root, normalized);
-    }
-    final base = _storageLocations[parts.first];
-    return base == null
-        ? p.join(root, normalized)
-        : p.joinAll([base, ...parts.skip(1)]);
-  }
+  String file(String relative) => p.join(root, p.normalize(relative));
 
   Directory directory(String relative) => Directory(file(relative));
 

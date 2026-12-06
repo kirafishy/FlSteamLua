@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
 import '../core/app_paths.dart';
 import '../core/storage_manager.dart';
+import '../core/task_center.dart';
 import '../platform/desktop/folder_launcher.dart';
 import '../ui/context.dart';
 import '../ui/localization.dart';
@@ -17,9 +17,16 @@ import 'backup_recovery_sheet.dart';
 import 'widgets.dart';
 
 class DataManagementPage extends StatefulWidget {
-  const DataManagementPage({super.key, required this.services});
+  const DataManagementPage({
+    super.key,
+    required this.services,
+    this.folderOpener,
+    this.pickBasePath,
+  });
 
   final AppServices services;
+  final Future<bool> Function(String path)? folderOpener;
+  final Future<String?> Function(String currentPath)? pickBasePath;
 
   @override
   State<DataManagementPage> createState() => _DataManagementPageState();
@@ -107,32 +114,25 @@ class _DataManagementPageState extends State<DataManagementPage> {
   String _storageLocation(String name) =>
       services.dataManagement.storageLocation(name);
 
-  bool _editable(String name) => name != 'data' && name != 'kernel-backups';
-
-  Future<void> _openFolder(String name) async {
-    final directory = Directory(_storageLocation(name));
+  Future<void> _openDirectory(String path) async {
+    final directory = Directory(path);
     await directory.create(recursive: true);
-    if (!await openFolder(directory.path)) {
+    if (!await (widget.folderOpener ?? openFolder)(directory.path)) {
       throw StateError('Could not open folder');
     }
   }
 
-  Future<void> _changeFolder(String name) async {
+  Future<void> _changeBasePath() async {
     if (!_canRunStorageOperation()) return;
-    final current = paths.storageLocation(name);
-    final selected = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: context.l10n.chooseStorageFolder,
-      initialDirectory: Directory(p.dirname(current)).existsSync()
-          ? p.dirname(current)
-          : null,
-    );
+    final current = paths.root;
+    final selected = widget.pickBasePath == null
+        ? await FilePicker.platform.getDirectoryPath(
+            dialogTitle: context.l10n.chooseStorageFolder,
+            initialDirectory: Directory(current).existsSync() ? current : null,
+          )
+        : await widget.pickBasePath!(current);
     if (selected == null || !mounted) return;
-    await _moveFolder(name, selected);
-  }
-
-  Future<void> _useDefaultFolder(String name) async {
-    if (!_canRunStorageOperation()) return;
-    await _moveFolder(name, p.join(paths.root, name));
+    await _moveBasePath(selected);
   }
 
   bool _canRunStorageOperation() {
@@ -145,12 +145,11 @@ class _DataManagementPageState extends State<DataManagementPage> {
     return false;
   }
 
-  Future<void> _moveFolder(String name, String destination) async {
+  Future<void> _moveBasePath(String destination) async {
     final localeText = context.l10n;
-    final label = _label(context, name);
     final StorageMovePlan? plan;
     try {
-      plan = await services.dataManagement.prepareMove(name, destination);
+      plan = await services.dataManagement.prepareMove(destination);
     } on StorageMoveException catch (error) {
       if (mounted) {
         ui.showAppError(context, switch (error.failure) {
@@ -170,21 +169,44 @@ class _DataManagementPageState extends State<DataManagementPage> {
     final confirmed =
         await ui.AppDialogs.confirm(
           context,
-          title: localeText.moveStorageData(label),
+          title: localeText.moveStorageData(localeText.appData),
           message: localeText.moveStorageDataDescription,
         ) ??
         false;
-    if (!confirmed || !mounted) return;
-    setState(() => _busy = name);
+    if (!confirmed || !mounted || !_canRunStorageOperation()) return;
+    setState(() => _busy = 'move');
     try {
-      await services.tasks.run(localeText.moveStorageData(label), (task) async {
+      final storage = services.dataManagement;
+      await services.tasks.run(localeText.moveStorageData(localeText.appData), (
+        task,
+      ) async {
         task.report(localeText.preparingStorageFolder);
-        await services.dataManagement.move(movePlan, task: task);
-      });
+        await storage.move(
+          movePlan,
+          task: task,
+          onProgress: (progress) => task.reportProgress(
+            progress.relativePath.isEmpty
+                ? localeText.preparingStorageFolder
+                : localeText.storageMigrationProgress(
+                    progress.relativePath,
+                    formatStorageBytes(progress.bytes),
+                    formatStorageBytes(progress.totalBytes),
+                  ),
+            progress.fraction,
+          ),
+        );
+      }, exclusive: true);
       if (mounted) {
         ui.showAppSuccess(context, context.l10n.storageFolderUpdated);
         await _refresh();
       }
+    } on StorageMoveCommittedException {
+      if (mounted) {
+        ui.showAppError(context, localeText.storageMigrationCleanupFailed);
+        await _refresh();
+      }
+    } on TaskCancelled {
+      if (mounted) ui.showAppFeedback(context, localeText.operationCancelled);
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     } finally {
@@ -241,7 +263,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
       ui.DashboardIconButton(
         glyph: ui.AppGlyphs.refresh,
         tooltip: context.l10n.refresh,
-        onPressed: _loading ? null : _refresh,
+        onPressed: _loading || _busy != null ? null : _refresh,
       ),
     ],
     body: ListView(
@@ -254,6 +276,31 @@ class _DataManagementPageState extends State<DataManagementPage> {
       children: [
         _storageOverview(context),
         const SizedBox(height: 16),
+        ui.generateSection(
+          items: [
+            ui.DecorationListItem(
+              key: const ValueKey('storage-base-path'),
+              enabled: _busy == null,
+              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              title: Text(context.l10n.storageBasePath),
+              subtitle: Text(paths.root),
+              trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+              onPressed: _busy == null ? _changeBasePath : null,
+            ),
+            ui.DecorationListItem(
+              key: const ValueKey('storage-open-root'),
+              enabled: _busy == null,
+              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              title: Text(context.l10n.applicationFolders),
+              subtitle: Text(context.l10n.openFolder),
+              trailing: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+              onPressed: _busy == null
+                  ? () => showAction(context, () => _openDirectory(paths.root))
+                  : null,
+            ),
+          ],
+          footer: context.l10n.storageBasePathDescription,
+        ),
         ui.generateSection(
           title: context.l10n.storageLocations,
           items: [for (final name in _categories) _storageRow(context, name)],
@@ -385,9 +432,9 @@ class _DataManagementPageState extends State<DataManagementPage> {
   Widget _storageRow(BuildContext context, String name) {
     final usage = _usage[name];
     final path = _storageLocation(name);
-    final editable = _editable(name);
     return ui.DecorationListItem(
       key: ValueKey('storage-location-$name'),
+      enabled: _busy == null,
       leading: SizedBox.square(
         dimension: 20,
         child: Center(
@@ -408,7 +455,9 @@ class _DataManagementPageState extends State<DataManagementPage> {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      onPressed: () => showAction(context, () => _openFolder(name)),
+      onPressed: _busy == null
+          ? () => showAction(context, () => _openDirectory(path))
+          : null,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -433,45 +482,12 @@ class _DataManagementPageState extends State<DataManagementPage> {
             ],
           ),
           const SizedBox(width: 6),
-          SizedBox.square(
-            dimension: kMinInteractiveDimension,
-            child: editable
-                ? ui.CommonPopupBox(
-                    targetBuilder: (open) => Center(
-                      child: IconButton(
-                        tooltip: context.l10n.manage,
-                        onPressed: _busy == null ? open : null,
-                        icon: _busy == name
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: ui.CommonCircleLoading(size: 18),
-                              )
-                            : const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
-                      ),
-                    ),
-                    popupBuilder: (_) => ui.CommonPopupMenu(
-                      items: [
-                        ui.CommonPopupMenuItem(
-                          label: context.l10n.changeStorageFolder,
-                          glyph: ui.AppGlyphs.edit,
-                          onPressed: () => _changeFolder(name),
-                        ),
-                        ui.CommonPopupMenuItem(
-                          label: context.l10n.openFolder,
-                          glyph: ui.AppGlyphs.resources,
-                          onPressed: () =>
-                              showAction(context, () => _openFolder(name)),
-                        ),
-                        ui.CommonPopupMenuItem(
-                          label: context.l10n.restoreDefault,
-                          glyph: ui.AppGlyphs.reset,
-                          section: const ui.CommonPopupMenuSection(),
-                          onPressed: () => _useDefaultFolder(name),
-                        ),
-                      ],
-                    ),
-                  )
+          IconButton(
+            tooltip: context.l10n.openFolder,
+            onPressed: _busy == null
+                ? () => showAction(context, () => _openDirectory(path))
                 : null,
+            icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 20),
           ),
         ],
       ),

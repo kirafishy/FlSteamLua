@@ -52,7 +52,7 @@ class FileRecoveryStore {
   final FileRecoveryWriter _write;
   static const _folders = ['library', 'lua', 'content-imports'];
   static const _extensions = {'.lua', '.manifest', '.bin'};
-  String get _root => p.normalize(p.absolute(paths.storageLocation('backups')));
+  String get _root => p.normalize(p.absolute(paths.file('backups')));
   String get _index => p.join(_root, 'file-recovery-index');
 
   String _indexPath(String relative) =>

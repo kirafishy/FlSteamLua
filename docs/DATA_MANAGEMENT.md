@@ -10,16 +10,24 @@ file count of each application-owned directory:
 - `data`: application state, including content-source configuration and the LAN
   transfer engine state.
 
-The cache, backups, downloads and logs locations can be changed independently.
-Existing contents are copied first and the old directory is removed only after
-the copy succeeds. The data directory remains alongside the application state so
-the running LAN engine keeps one stable data location. Lua continues to be
-managed from Steam and game files.
+The page provides one base path for application-owned files, including the
+directories above and root-level tool packages. Changing it starts a migration
+task. Existing files are copied before the new path is committed; cancellation
+or a failed copy leaves the original data in place. Runtime services are paused
+for the move and resumed against the selected path.
+The migration runs as an exclusive task so new downloads and other tasks cannot
+write into the old directory during the copy.
 
-Location overrides are stored in `settings.json` under `storageLocations`.
-`AppPaths` resolves the first path segment against those overrides, so existing
-services continue to use relative paths such as `backups/cloud` or
-`cache/covers` without business-specific branching.
+The location is stored under `storageBasePath` in `settings.json`. That settings
+file stays in the default application directory so the next launch can locate
+the selected base path. Per-directory overrides are no longer read or written.
+`AppPaths` resolves application-relative paths against the single base path.
+Lua, Steam installations, game directories and external CloudRedirect settings
+remain managed by their own features.
+
+The application-directory entry and each storage-category button open their
+current directories. The former separate application-folders tool is now part
+of this page.
 
 Clearing the cache removes the configured cache directory, key-cache memory,
 Flutter's image cache and LAN transfer chunk caches. Backups, downloads,

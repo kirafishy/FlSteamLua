@@ -275,9 +275,184 @@ void main() {
       runner: stage,
     );
     await expectLater(service.download(win64.version), throwsFormatException);
+    expect(service.downloadDirectories.contains(win64.version.id), isTrue);
     expect(await File(p.join(steam, 'steam.exe')).readAsString(), 'old-exe');
     expect(await service.backups(), isEmpty);
   });
+  test(
+    'local download directories include partial files and refresh on delete',
+    () async {
+      await service.latest();
+      expect(service.downloadDirectories.contains(win64.version.id), isFalse);
+      final partial = File(
+        p.join(service.directory(win64.version), 'public.zip.fixture.part'),
+      );
+      await partial.parent.create(recursive: true);
+      await partial.writeAsBytes([1, 2, 3]);
+      await service.refreshLocal();
+      expect(service.downloadDirectories.contains(win64.version.id), isTrue);
+      expect(service.downloadedCounts[win64.version.id], 0);
+      await service.removeDownload(win64.version);
+      expect(service.downloadDirectories.contains(win64.version.id), isFalse);
+      expect(service.downloadedCounts[win64.version.id], 0);
+    },
+  );
+  test(
+    'download progress uses total bytes across package boundaries and resume',
+    () async {
+      service.dispose();
+      service = create(
+        client: MockClient.streaming((request, _) async {
+          final bytes = win64.files[request.url.pathSegments.last]!;
+          final start = request.headers['range'] == null ? 0 : 3;
+          return http.StreamedResponse(
+            Stream.fromIterable([
+              bytes.sublist(start, start + 1),
+              bytes.sublist(start + 1),
+            ]),
+            start == 0 ? 200 : 206,
+            headers: start == 0
+                ? const {}
+                : {
+                    'content-range':
+                        'bytes $start-${bytes.length - 1}/${bytes.length}',
+                  },
+          );
+        }),
+      );
+      final files = win64.version.files;
+      final first = files.first;
+      final partial = File(
+        p.join(service.directory(win64.version), '${first.name}.part'),
+      );
+      await partial.parent.create(recursive: true);
+      await partial.writeAsBytes(win64.files[first.name]!.sublist(0, 3));
+      final progress = <double>[];
+      final task = TaskProgress('download-fixture', 'download');
+      await service.download(
+        win64.version,
+        context: TaskContext(task, () {
+          if (task.progress case final value?) progress.add(value);
+        }),
+      );
+      expect(progress.last, 1);
+      for (var i = 1; i < progress.length; i++) {
+        expect(
+          progress[i],
+          greaterThanOrEqualTo(progress[i - 1]),
+          reason: 'Package transitions must keep total progress: $progress',
+        );
+      }
+      expect(progress[1], closeTo(4 / win64.version.size, 0.000001));
+      await service.verify(win64.version);
+    },
+  );
+  test('cached packages count toward total download progress', () async {
+    final files = win64.version.files;
+    final cached = files.first;
+    final target = File(p.join(service.directory(win64.version), cached.name));
+    await target.parent.create(recursive: true);
+    await target.writeAsBytes(win64.files[cached.name]!);
+    final progress = <double>[];
+    final task = TaskProgress('cached-download-fixture', 'download');
+    await service.download(
+      win64.version,
+      context: TaskContext(task, () {
+        if (task.progress case final value?) progress.add(value);
+      }),
+    );
+    final cachedProgress = cached.size / win64.version.size;
+    expect(progress, contains(closeTo(cachedProgress, 0.000001)));
+    expect(progress.last, 1);
+    for (var i = 1; i < progress.length; i++) {
+      expect(progress[i], greaterThanOrEqualTo(progress[i - 1]));
+    }
+  });
+  test(
+    'retry starts at retained total bytes and resumes an interrupted package',
+    () async {
+      final files = win64.version.files;
+      final interrupted = files.first;
+      final cached = files.last;
+      final ranges = <String?>[];
+      var interrupt = true;
+      service.dispose();
+      service = create(
+        client: MockClient.streaming((request, _) async {
+          final name = request.url.pathSegments.last;
+          final bytes = win64.files[name]!;
+          final range = request.headers['range'];
+          if (name == interrupted.name) ranges.add(range);
+          if (name == interrupted.name && interrupt) {
+            interrupt = false;
+            return http.StreamedResponse(
+              (() async* {
+                yield bytes.sublist(0, 3);
+                throw const HttpException('fixture transfer interrupted');
+              })(),
+              200,
+            );
+          }
+          final start = range == null
+              ? 0
+              : int.parse(RegExp(r'^bytes=(\d+)-$').firstMatch(range)![1]!);
+          return http.StreamedResponse(
+            Stream.fromIterable([
+              bytes.sublist(start, start + 1),
+              bytes.sublist(start + 1),
+            ]),
+            start == 0 ? 200 : 206,
+            headers: start == 0
+                ? const {}
+                : {
+                    'content-range':
+                        'bytes $start-${bytes.length - 1}/${bytes.length}',
+                  },
+          );
+        }),
+      );
+      final folder = service.directory(win64.version);
+      final cachedTarget = File(p.join(folder, cached.name));
+      await cachedTarget.parent.create(recursive: true);
+      await cachedTarget.writeAsBytes(win64.files[cached.name]!);
+      final original = TaskProgress('interrupted-download', 'download');
+      await expectLater(
+        service.download(win64.version, context: TaskContext(original, () {})),
+        throwsA(isA<HttpException>()),
+      );
+      final partial = File(p.join(folder, '${interrupted.name}.part'));
+      expect(await partial.length(), 3);
+
+      final progress = <double>[];
+      final retried = TaskProgress('retried-download', 'download');
+      await service.download(
+        win64.version,
+        context: TaskContext(retried, () {
+          if (retried.progress case final value?) progress.add(value);
+        }),
+      );
+      expect(ranges, [null, 'bytes=3-']);
+      expect(
+        progress.first,
+        closeTo((cached.size + 3) / win64.version.size, 0.000001),
+      );
+      expect(original.progress, progress.first);
+      expect(original.outputPath, folder);
+      expect(progress.last, 1);
+      for (var i = 1; i < progress.length; i++) {
+        expect(progress[i], greaterThanOrEqualTo(progress[i - 1]));
+      }
+      expect(await partial.exists(), isFalse);
+      for (final file in files) {
+        expect(
+          await File(p.join(folder, file.name)).readAsBytes(),
+          win64.files[file.name],
+        );
+      }
+      expect(retried.outputPath, folder);
+      await service.verify(win64.version);
+    },
+  );
   test(
     'resume requests the correct range and verifies completed bytes',
     () async {

@@ -60,46 +60,40 @@ class _EditorDevelopmentGuideState extends State<_EditorDevelopmentGuide> {
   @override
   Widget build(BuildContext context) => ui.SideSheetScaffold(
     title: context.l10n.editorDevelopmentGuide,
-    body: Padding(
-      padding: const EdgeInsets.only(top: ui.SideSheetScaffold.headerHeight),
-      child: FutureBuilder<String>(
-        future: _document,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: ui.CommonCircleLoading.page());
-          }
-          if (snapshot.hasError) {
-            return ui.NullStatus(
-              illustration: ui.NullStatusIllustration.error,
-              label: context.l10n.operationFailed,
-              description: snapshot.error.toString(),
-              action: ui.TonalButton(
-                label: context.l10n.retry,
-                onPressed: () => setState(() {
-                  _document = _bundle.loadString(_asset);
-                }),
-              ),
-            );
-          }
-          return ui.CommonScrollBar(
-            controller: _scrollController,
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.both,
-              child: SingleChildScrollView(
-                key: const ValueKey('editor-development-guide-scroll'),
-                controller: _scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  24,
-                  24,
-                  24,
-                  24 + MediaQuery.paddingOf(context).bottom,
-                ),
-                child: ui.ReleaseNotes(data: snapshot.requireData),
-              ),
+    body: FutureBuilder<String>(
+      future: _document,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: ui.CommonCircleLoading.page());
+        }
+        if (snapshot.hasError) {
+          return ui.NullStatus(
+            illustration: ui.NullStatusIllustration.error,
+            label: context.l10n.operationFailed,
+            description: snapshot.error.toString(),
+            action: ui.TonalButton(
+              label: context.l10n.retry,
+              onPressed: () => setState(() {
+                _document = _bundle.loadString(_asset);
+              }),
             ),
           );
-        },
-      ),
+        }
+        return ui.CommonScrollBar(
+          controller: _scrollController,
+          child: SingleChildScrollView(
+            key: const ValueKey('editor-development-guide-scroll'),
+            controller: _scrollController,
+            padding: EdgeInsets.fromLTRB(
+              24,
+              ui.SideSheetScaffold.headerHeight + 24,
+              24,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: ui.ReleaseNotes(data: snapshot.requireData),
+          ),
+        );
+      },
     ),
   );
 }

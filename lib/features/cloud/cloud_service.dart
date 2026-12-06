@@ -19,6 +19,7 @@ import '../../core/release_repository.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
+import '../../platform/desktop/update_service.dart' show compareVersions;
 import '../../ui/localization.dart';
 import '../library/process_observer.dart';
 import 'remote/folder_store.dart';
@@ -111,6 +112,8 @@ class CloudService extends ChangeNotifier {
   late final CloudOAuth oauth;
   static const _pluginMetadataFile = 'data/cloud-redirect-plugin.json';
   CloudPluginRelease? _latestPluginRelease;
+  final ValueNotifier<int> _pluginRevision = ValueNotifier(0);
+  ValueListenable<int> get pluginRevision => _pluginRevision;
   final Map<String, Future<CloudPluginRelease>> _pluginReleaseRequests = {};
   final Map<String, Future<CloudPluginRelease>> _pluginReleaseResults = {};
   static const providers = [
@@ -162,6 +165,8 @@ class CloudService extends ChangeNotifier {
   String? _watchedPluginDirectory;
   int _capabilityGeneration = 0;
   bool _cloudClosed = false;
+  bool _storagePaused = false;
+  bool _resumeStorageWatcher = false;
   StreamSubscription<FileSystemEvent>? _pluginWatcher;
   Timer? _probeDebounce;
   bool _mutating = false;
@@ -806,6 +811,7 @@ class CloudService extends ChangeNotifier {
       await _rollbackPluginRecovery(original);
       rethrow;
     }
+    _pluginRevision.value++;
   }
 
   Map<String, dynamic> _r2Config(Map<String, dynamic> value) => {
@@ -1657,11 +1663,28 @@ class CloudService extends ChangeNotifier {
     await _worker.close();
   }
 
+  Future<void> pauseForStorageMove() async {
+    _resumeStorageWatcher = _capabilityIdentity != null;
+    _storagePaused = true;
+    _capabilityGeneration++;
+    _probeDebounce?.cancel();
+    await _pluginWatcher?.cancel();
+    _pluginWatcher = null;
+    _watchedPluginDirectory = null;
+  }
+
+  Future<void> resumeAfterStorageMove() async {
+    _storagePaused = false;
+    _inventoryIdentity = null;
+    if (_resumeStorageWatcher) await refreshPluginCapabilities(force: true);
+  }
+
   @override
   void dispose() {
     unawaited(shutdown());
     _rollbackHttpRequests.close();
     if (_ownsClient) client.close();
+    _pluginRevision.dispose();
     super.dispose();
   }
 }

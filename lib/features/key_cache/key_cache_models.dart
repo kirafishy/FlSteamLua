@@ -109,6 +109,36 @@ class KeyCacheData {
   final Map<int, String> appTokens;
 }
 
+class KeyCacheChanges {
+  const KeyCacheChanges({
+    required this.total,
+    required this.added,
+    required this.removed,
+    required this.changed,
+    required this.skipped,
+  });
+
+  final int total;
+  final int added;
+  final int removed;
+  final int changed;
+  final int skipped;
+}
+
+class KeyCacheUpdateResult {
+  const KeyCacheUpdateResult({
+    required this.sourceId,
+    required this.sourceName,
+    required this.depotKeys,
+    required this.appTokens,
+  });
+
+  final String sourceId;
+  final String sourceName;
+  final KeyCacheChanges depotKeys;
+  final KeyCacheChanges appTokens;
+}
+
 class KeyCacheLuaPreview {
   const KeyCacheLuaPreview({
     required this.appId,

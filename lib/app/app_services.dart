@@ -4,11 +4,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../core/app_paths.dart';
 import '../core/settings_store.dart';
 import '../core/steam_client_status.dart';
 import '../core/task_center.dart';
+import '../core/steam_process_actions.dart';
 import '../features/achievements/achievement_service.dart';
 import '../features/cloud/cloud_service.dart';
 import '../features/content_sources/content_import_service.dart';
@@ -18,7 +20,9 @@ import '../features/kernel/kernel_service.dart';
 import '../features/kernel/kernel_setup_service.dart';
 import '../features/key_cache/key_cache_service.dart';
 import '../features/lan_transfer/lan_transfer_service.dart';
+import '../features/lan_transfer/lan_transfer_engine_client.dart';
 import '../features/library/library_service.dart';
+import '../features/library/process_observer.dart';
 import '../features/logs/app_log_service.dart';
 import '../features/logs/log_entry.dart';
 import '../features/logs/log_service.dart';
@@ -33,9 +37,9 @@ import '../features/preferences/preferences_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
 import '../features/tools/tools_page.dart';
-import '../platform/desktop/update_service.dart';
 import '../platform/windows/dedicated_steam_launcher.dart';
 import '../platform/windows/dedicated_steam_shortcut.dart';
+import '../platform/desktop/store_extension_installer.dart';
 import 'trainer_lifecycle.dart';
 import 'data_management_service.dart';
 import '../ui/localization.dart';
@@ -45,7 +49,15 @@ final appServicesProvider = Provider<AppServices>((ref) {
 });
 
 class AppServices extends ChangeNotifier {
-  AppServices(this.paths) {
+  AppServices(
+    this.paths, {
+    StoreExtensionInstaller? storeExtensions,
+    DedicatedSteamLauncher? dedicatedLauncher,
+    DedicatedSteamShortcut? dedicatedShortcut,
+    LibraryProcessRunner? libraryProcessRunner,
+    ProcessSnapshotReader? libraryProcessSnapshotReader,
+    LanTransferEngineTransport Function()? lanEngineFactory,
+  }) {
     settings = SettingsStore(paths);
     _httpOverrides = AppHttpOverrides(
       settings,
@@ -54,12 +66,16 @@ class AppServices extends ChangeNotifier {
     HttpOverrides.global = _httpOverrides;
     store = StoreService(settings: settings);
     network = NetworkPreferences(settings);
-    dedicatedSteamLauncher = DedicatedSteamLauncher();
-    dedicatedSteamShortcut = DedicatedSteamShortcut();
+    dedicatedSteamLauncher = dedicatedLauncher ?? DedicatedSteamLauncher();
+    dedicatedSteamShortcut = dedicatedShortcut ?? DedicatedSteamShortcut();
+    this.storeExtensions =
+        storeExtensions ?? StoreExtensionInstaller(paths: paths);
     library = LibraryService(
       paths: paths,
       settings: settings,
       dedicatedLauncher: dedicatedSteamLauncher,
+      processRunner: libraryProcessRunner,
+      processSnapshotReader: libraryProcessSnapshotReader,
       canApplyManifestOverrides: () async {
         await kernel.refreshInstallation();
         return kernel.installed.installed && kernel.installed.enabled;
@@ -140,6 +156,7 @@ class AppServices extends ChangeNotifier {
       settings: settings,
       library: library,
       tasks: tasks,
+      engineFactory: lanEngineFactory,
     );
     tools = ToolsController(
       library: library,
@@ -162,6 +179,7 @@ class AppServices extends ChangeNotifier {
       settings: settings,
       library: library,
       tasks: tasks,
+      cloud: cloud,
       keyCacheUpdateDue: () => tasks.run(
         localizationsFor(settings.language).updateKeySubscriptions,
         (task) => keyCache.updateDue(task: task),
@@ -182,20 +200,7 @@ class AppServices extends ChangeNotifier {
         if (!installed.installed) return null;
         return tasks.run(
           localizationsFor(settings.language).checkCloudPluginUpdate,
-          (task) async {
-            final release = await cloud.refreshPluginRelease(context: task);
-            final installation = await cloud.installedPluginMetadata();
-            final currentVersion =
-                installed.managedVersion ?? installed.version;
-            final sourceChanged =
-                installation != null &&
-                installation.repository != release.repository.value;
-            return currentVersion == null ||
-                    sourceChanged ||
-                    compareVersions(release.tag, currentVersion) > 0
-                ? release
-                : null;
-          },
+          (task) => cloud.refreshPluginRelease(context: task),
         );
       },
     );
@@ -238,7 +243,9 @@ class AppServices extends ChangeNotifier {
   late final PreferencesController preferences;
   late final DataManagementService dataManagement = DataManagementService(
     paths: paths,
-    setStorageLocation: setStorageLocation,
+    setStorageBasePath: setStorageBasePath,
+    beforeMove: _pauseStorage,
+    afterMove: _resumeStorage,
     lanCacheStats: () => lanTransfer.chunkCacheStats(),
     clearLanCache: () => lanTransfer.clearChunkCache(),
     clearMemoryCache: () => keyCache.clearMemoryCache(),
@@ -253,14 +260,19 @@ class AppServices extends ChangeNotifier {
   late final NetworkPreferences network;
   late final DedicatedSteamLauncher dedicatedSteamLauncher;
   late final DedicatedSteamShortcut dedicatedSteamShortcut;
+  late final StoreExtensionInstaller storeExtensions;
   late final AppHttpOverrides _httpOverrides;
   late final AchievementService achievements;
   late final SteamClientStatus steamStatus;
   bool initialized = false;
+  bool _storageMoving = false;
+  bool _resumePreferences = false;
+  bool _resumeMonitoring = false;
+  bool _resumeLan = false;
   final List<String> startupErrors = [];
 
   void _settingsChanged() {
-    paths.configureStorageLocations(settings.storageLocations);
+    paths.configureBasePath(settings.storageBasePath);
     applicationLog.setCaptureEnabled(settings.appLogCaptureEnabled);
     store.language = steamLanguageFor(settings.language);
     final region = settings
@@ -270,7 +282,7 @@ class AppServices extends ChangeNotifier {
     if (RegExp(r'^[A-Z]{2}$').hasMatch(region)) {
       store.countryCode = region;
     }
-    unawaited(_syncDedicatedLaunchConfig());
+    if (!_storageMoving) unawaited(_syncDedicatedLaunchConfig());
   }
 
   Future<void> _syncDedicatedLaunchConfig() async {
@@ -284,18 +296,31 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
-    await paths.initialize();
+    await Directory(paths.defaultRoot).create(recursive: true);
     try {
       await settings.load();
     } catch (error) {
       startupErrors.add('Settings: $error');
     }
-    paths.configureStorageLocations(settings.storageLocations);
+    paths.configureBasePath(settings.storageBasePath);
     await paths.initialize();
     applicationLog.setCaptureEnabled(settings.appLogCaptureEnabled);
     await applicationLog.initialize();
     try {
       await kernel.syncManifestConfiguration();
+      if (kernel.installMode == KernelInstallMode.dedicatedDirectory &&
+          await File(
+            p.join(kernel.installRoot, 'OpenSteamTool.dll'),
+          ).exists()) {
+        await dedicatedSteamLauncher.prepare(
+          steamRoot: kernel.steamRoot,
+          kernelRoot: kernel.installRoot,
+        );
+        await dedicatedSteamShortcut.refreshIfExists(
+          appExecutable: Platform.resolvedExecutable,
+          kernelRoot: kernel.installRoot,
+        );
+      }
     } catch (error) {
       startupErrors.add('Kernel manifest proxy: $error');
     }
@@ -341,18 +366,105 @@ class AppServices extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setStorageLocation(String name, String? path) async {
-    final previous = settings.storageLocations[name];
-    await settings.setStorageLocation(name, path);
+  Future<void> setStorageBasePath(String path) async {
+    final previous = paths.root;
+    var shortcutUpdated = false;
+    paths.configureBasePath(path);
     try {
-      paths.configureStorageLocations(settings.storageLocations);
       await paths.initialize();
-      if (name == 'logs') await applicationLog.reopen();
+      if (kernel.installMode == KernelInstallMode.dedicatedDirectory) {
+        await dedicatedSteamLauncher.prepare(
+          steamRoot: kernel.steamRoot,
+          kernelRoot: kernel.installRoot,
+        );
+      }
+      await tools.trainers.relocateStoragePaths(previous, paths.root);
+      await storeExtensions.relocateRegistration(
+        p.join(previous, 'store-extension'),
+      );
+      if (kernel.installMode == KernelInstallMode.dedicatedDirectory) {
+        await dedicatedSteamShortcut.refreshIfExists(
+          appExecutable: Platform.resolvedExecutable,
+          kernelRoot: kernel.installRoot,
+        );
+        shortcutUpdated = true;
+      }
+      await settings.setStorageBasePath(path);
+      tasks.relocateOutputPaths(previous, paths.root);
     } catch (_) {
-      await settings.setStorageLocation(name, previous);
-      paths.configureStorageLocations(settings.storageLocations);
+      final rejected = paths.root;
+      paths.configureBasePath(previous);
+      await tools.trainers.loadBindings();
+      await storeExtensions.relocateRegistration(
+        p.join(rejected, 'store-extension'),
+      );
+      if (shortcutUpdated) {
+        await dedicatedSteamShortcut.refreshIfExists(
+          appExecutable: Platform.resolvedExecutable,
+          kernelRoot: kernel.installRoot,
+        );
+      }
       rethrow;
     }
+  }
+
+  Future<void> _pauseStorage() async {
+    if (lanTransfer.activeSessions.isNotEmpty) {
+      throw StateError(
+        localizationsFor(settings.language).storageChangeBlockedByTasks,
+      );
+    }
+    _storageMoving = true;
+    _resumePreferences = false;
+    _resumeMonitoring = false;
+    _resumeLan = false;
+    lanTransfer.holdStorageEvents();
+    if (kernel.installMode == KernelInstallMode.dedicatedDirectory &&
+        await library.isSteamRunning()) {
+      throw const SteamRunningException();
+    }
+    if (preferences.initialized) {
+      _resumePreferences = true;
+      await preferences.pauseForStorageMove();
+    }
+    _resumeMonitoring = library.processMonitoring;
+    await library.stopProcessMonitoring();
+    await _trainerLifecycle.idle;
+    await cloud.pauseForStorageMove();
+    if (lanTransfer.initialized) {
+      _resumeLan = true;
+      await lanTransfer.pauseForStorageMove();
+    }
+    await applicationLog.pauseForStorageMove();
+    await settings.flush();
+  }
+
+  Future<void> _resumeStorage() async {
+    if (!_storageMoving) return;
+    Object? failure;
+    StackTrace? failureStack;
+    Future<void> restore(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (error, stack) {
+        failure ??= error;
+        failureStack ??= stack;
+      }
+    }
+
+    try {
+      await restore(applicationLog.reopen);
+      if (initialized) await restore(kernel.loadLocal);
+      await restore(cloud.resumeAfterStorageMove);
+      if (_resumeLan) await restore(lanTransfer.resumeAfterStorageMove);
+      if (_resumeMonitoring) await restore(library.startProcessMonitoring);
+      if (_resumePreferences) await restore(preferences.resumeAfterStorageMove);
+    } finally {
+      lanTransfer.releaseStorageEvents();
+      _storageMoving = false;
+      notifyListeners();
+    }
+    if (failure != null) Error.throwWithStackTrace(failure!, failureStack!);
   }
 
   Future<void> shutdown() async {

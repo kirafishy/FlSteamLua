@@ -242,27 +242,23 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
       ],
       body: ui.CommonScrollBar(
         controller: _scroll,
-        child: ui.FadeEdge(
-          side: ui.FadeEdgeSide.bottom,
-          extent: 16,
-          child: SingleChildScrollView(
-            key: const ValueKey('lua-structure-scroll'),
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.pageContentTopInset + 8,
-              16,
-              24,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_loading) const ui.CommonCircleLoading(),
-                ...sections,
-                if (catalog == null && !_loading)
-                  ui.ListFooter(text: l10n.contentImportSteamCmdDlcUnavailable),
-              ],
-            ),
+        child: SingleChildScrollView(
+          key: const ValueKey('lua-structure-scroll'),
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.pageContentTopInset + 8,
+            16,
+            24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_loading) const ui.CommonCircleLoading(),
+              ...sections,
+              if (catalog == null && !_loading)
+                ui.ListFooter(text: l10n.contentImportSteamCmdDlcUnavailable),
+            ],
           ),
         ),
       ),

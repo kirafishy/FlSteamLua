@@ -80,7 +80,7 @@ class DedicatedSteamLauncher {
     ProcessResult? lastResult;
     for (var attempt = 0; attempt < 2; attempt++) {
       await prepare(steamRoot: steamRoot, kernelRoot: kernelRoot);
-      final result = await _runner(helper.path, const []);
+      final result = await _runner(helper.path, ['--kernel-root', kernelRoot]);
       if (result.exitCode == 0) return;
       lastResult = result;
       if (attempt == 0) {

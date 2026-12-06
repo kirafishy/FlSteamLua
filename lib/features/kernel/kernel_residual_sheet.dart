@@ -232,6 +232,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
     final result = _result;
     final cleanable = result?.cleanableCount ?? 0;
     return ui.SideSheetScaffold(
+      fadeBottom: false,
       title: context.l10n.kernelScanTitle,
       actions: [
         ui.SideSheetHeaderButton(
@@ -260,110 +261,116 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
       body: Column(
         children: [
           Expanded(
-            child: ui.NullStatusSwitcher(
-              isLoading: _scanning,
-              isEmpty: result?.hasResiduals != true,
-              nullStatus: ui.NullStatus(
-                label: context.l10n.kernelResidualNoResults,
-                illustration: ui.NullStatusIllustration.data,
-              ),
-              child: ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  ui.pageToolbarHeight + 12,
-                  16,
-                  24,
+            child: ui.FadeEdge(
+              side: ui.FadeEdgeSide.bottom,
+              extent: 24,
+              child: ui.NullStatusSwitcher(
+                isLoading: _scanning,
+                isEmpty: result?.hasResiduals != true,
+                nullStatus: ui.NullStatus(
+                  label: context.l10n.kernelResidualNoResults,
+                  illustration: ui.NullStatusIllustration.data,
                 ),
-                children: [
-                  if (result != null)
-                    ui.ListFooter(
-                      text: context.l10n.kernelScanSummary(
-                        result.items.length,
-                        result.cleanableCount,
-                        _size(result.totalBytes),
-                      ),
-                    ),
-                  for (final category in KernelResidualCategory.values)
-                    if (result?.items.any(
-                          (item) => item.category == category,
-                        ) ==
-                        true)
-                      ui.generateSection(
-                        title: _categoryLabel(context, category),
-                        items: [
-                          for (final item in result!.items)
-                            if (item.category == category)
-                              ui.DecorationListItem(
-                                leading: ui.GlyphIcon(_categoryGlyph(category)),
-                                title: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        item.displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _severityChip(context, item.severity),
-                                  ],
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(item.relativePath),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${item.isDirectory ? context.l10n.kernelResidualDirectory : context.l10n.kernelResidualFile} · '
-                                        '${_size(item.sizeBytes)} · ${item.fileCount} ${context.l10n.files}',
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        _categoryDescription(
-                                          context,
-                                          item.category,
-                                        ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                onPressed: item.canClean
-                                    ? () => _toggle(item)
-                                    : null,
-                                trailing: item.canClean
-                                    ? ui.CommonCheckBox(
-                                        value: _selected.contains(item.id),
-                                        isCircle: true,
-                                        onChanged: (_) => _toggle(item),
-                                      )
-                                    : Tooltip(
-                                        message: context
-                                            .l10n
-                                            .kernelResidualReportOnly,
-                                        child: const ui.GlyphIcon(
-                                          ui.AppGlyphs.lock,
-                                          size: 20,
-                                        ),
-                                      ),
-                              ),
-                        ],
-                      ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    ui.pageToolbarHeight + 12,
+                    16,
+                    24,
+                  ),
+                  children: [
+                    if (result != null)
+                      ui.ListFooter(
+                        text: context.l10n.kernelScanSummary(
+                          result.items.length,
+                          result.cleanableCount,
+                          _size(result.totalBytes),
                         ),
                       ),
-                    ),
-                ],
+                    for (final category in KernelResidualCategory.values)
+                      if (result?.items.any(
+                            (item) => item.category == category,
+                          ) ==
+                          true)
+                        ui.generateSection(
+                          title: _categoryLabel(context, category),
+                          items: [
+                            for (final item in result!.items)
+                              if (item.category == category)
+                                ui.DecorationListItem(
+                                  leading: ui.GlyphIcon(
+                                    _categoryGlyph(category),
+                                  ),
+                                  title: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          item.displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _severityChip(context, item.severity),
+                                    ],
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(item.relativePath),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          '${item.isDirectory ? context.l10n.kernelResidualDirectory : context.l10n.kernelResidualFile} · '
+                                          '${_size(item.sizeBytes)} · ${item.fileCount} ${context.l10n.files}',
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          _categoryDescription(
+                                            context,
+                                            item.category,
+                                          ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  onPressed: item.canClean
+                                      ? () => _toggle(item)
+                                      : null,
+                                  trailing: item.canClean
+                                      ? ui.CommonCheckBox(
+                                          value: _selected.contains(item.id),
+                                          isCircle: true,
+                                          onChanged: (_) => _toggle(item),
+                                        )
+                                      : Tooltip(
+                                          message: context
+                                              .l10n
+                                              .kernelResidualReportOnly,
+                                          child: const ui.GlyphIcon(
+                                            ui.AppGlyphs.lock,
+                                            size: 20,
+                                          ),
+                                        ),
+                                ),
+                          ],
+                        ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

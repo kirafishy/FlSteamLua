@@ -274,6 +274,31 @@
     "description": "The native name of this language, shown in the language picker."
   },
   "updateKeySubscriptions": "Update key subscriptions",
+  "keyCacheUpdateDepotSummary": "Depot keys: {total} total, {added} added, {removed} removed, {changed} changed",
+  "@keyCacheUpdateDepotSummary": {
+    "placeholders": {
+      "total": { "type": "int" },
+      "added": { "type": "int" },
+      "removed": { "type": "int" },
+      "changed": { "type": "int" }
+    }
+  },
+  "keyCacheUpdateTokenSummary": "App tokens: {total} total, {added} added, {removed} removed, {changed} changed",
+  "@keyCacheUpdateTokenSummary": {
+    "placeholders": {
+      "total": { "type": "int" },
+      "added": { "type": "int" },
+      "removed": { "type": "int" },
+      "changed": { "type": "int" }
+    }
+  },
+  "keyCacheUpdateSkippedSummary": "Skipped invalid entries: {depots} depot keys, {tokens} app tokens",
+  "@keyCacheUpdateSkippedSummary": {
+    "placeholders": {
+      "depots": { "type": "int" },
+      "tokens": { "type": "int" }
+    }
+  },
   "launch": "Launch {value1}",
   "@launch": {
     "placeholders": {
@@ -657,7 +682,18 @@
   "dataManagement": "Data management",
   "storageUsage": "Storage usage",
   "storageLocations": "Storage locations",
-  "storageLocationsDescription": "Cache, backups, downloads, and logs can use separate folders. Lua stays managed by Steam and game files.",
+  "storageLocationsDescription": "Open a location to browse its files. Lua stays managed by Steam and game files.",
+  "storageBasePath": "Base path",
+  "storageBasePathDescription": "App data, cache, downloads, backups, and logs share one base path. Changing it creates a data migration task.",
+  "storageMigrationCleanupFailed": "The base path was updated, but migration cleanup did not finish. Check the task log.",
+  "storageMigrationProgress": "{file} · {current}/{total}",
+  "@storageMigrationProgress": {
+    "placeholders": {
+      "file": { "type": "String" },
+      "current": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
   "appCache": "Cache",
   "logs": "Logs",
   "appData": "App data",
@@ -671,10 +707,10 @@
   "scanningStorage": "Calculating storage usage",
   "changeStorageFolder": "Change folder",
   "chooseStorageFolder": "Choose storage folder",
-  "storageChangeBlockedByTasks": "Wait for running tasks to finish before changing storage folders.",
+  "storageChangeBlockedByTasks": "Wait for running tasks to finish before continuing.",
   "chooseSeparateStorageFolder": "Choose a folder that does not overlap any storage location.",
   "chooseEmptyStorageFolder": "Choose an empty destination folder.",
-  "moveStorageData": "Move {name} data",
+  "moveStorageData": "Move {name}",
   "@moveStorageData": {
     "placeholders": {
       "name": {
@@ -2627,6 +2663,8 @@
   "lanActiveTransfer": "Active transfer",
   "lanRecentTransfers": "Recent transfers",
   "lanHistoryEmpty": "Completed transfers will appear here.",
+  "lanClearHistory": "Clear history",
+  "lanRemoveHistoryRecord": "Remove this record",
   "lanDestinationLibrary": "Destination Steam library",
   "lanSteamRestartNotice": "FlSteamLua sees the game immediately. Restart Steam after installation to refresh its installed-game list.",
   "lanForgetDevice": "Forget device",
@@ -4389,6 +4427,8 @@
   "offlinePatchInvalidUnpackedOutput": "Steamless did not produce a valid unpacked executable. The original file was preserved.",
   "offlinePatchSourceChanged": "The original executable changed during unpacking. Select it again and retry.",
   "goldbergGenerateInfo": "Generate game configuration",
+  "goldbergGeneratingInfo": "Generating…",
+  "goldbergGenerationLeavePageWarning": "Leaving this page will interrupt generation.",
   "goldbergGenerateHint": "Fetch available definitions for this AppID; some data may be unavailable. Existing configuration takes priority. Generated content is staged in the draft and written to the current location only when saved.",
   "goldbergGenerateApplication": "Languages, depots and branches",
   "goldbergGenerateLocalConfiguration": "Local game configuration",

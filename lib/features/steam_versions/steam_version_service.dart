@@ -57,6 +57,7 @@ class SteamVersionService extends ChangeNotifier {
   final Map<String, String> _resolvedSnapshots = {};
   List<SteamClientVersion> get versions => List.unmodifiable(_versions);
   final Map<String, int> downloadedCounts = {};
+  final Set<String> downloadDirectories = {};
   SteamClientInstallation? installed;
   bool busy = false;
   String? lastError;
@@ -157,10 +158,16 @@ class SteamVersionService extends ChangeNotifier {
 
   Future<void> refreshLocal() async {
     installed = await inspectInstallation(settings.steamPath);
+    downloadedCounts.clear();
+    downloadDirectories.clear();
     for (final version in _versions) {
+      final folder = directory(version);
+      if (await Directory(folder).exists()) {
+        downloadDirectories.add(version.id);
+      }
       var count = 0;
       for (final file in version.files) {
-        final local = File(p.join(directory(version), file.name));
+        final local = File(p.join(folder, file.name));
         if (await local.exists() && await local.length() == file.size) count++;
       }
       downloadedCounts[version.id] = count;
@@ -516,25 +523,35 @@ class SteamVersionService extends ChangeNotifier {
     version = await _resolveVersion(version, context: context);
     final folder = Directory(directory(version));
     await folder.create(recursive: true);
+    downloadDirectories.add(version.id);
+    context?.setOutputPath(folder.path);
     await _writeBytes(
       File(p.join(folder.path, 'steam_client_${version.arch}.manifest')),
       utf8.encode(version.manifest),
     );
     final files = version.files;
     final totalBytes = files.fold<int>(0, (sum, file) => sum + file.size);
-    var completedBytes = 0;
-    for (var i = 0; i < files.length; i++) {
+    final localBytes = <SteamPackageFile, int>{};
+    for (final file in files) {
       context?.checkCancelled();
-      final file = files[i];
+      final target = File(p.join(folder.path, file.name));
+      localBytes[file] = await _validPackage(target, file)
+          ? file.size
+          : await _preparePartial(target, file);
+    }
+    var completedBytes = localBytes.values.fold<int>(
+      0,
+      (sum, size) => sum + size,
+    );
+    for (final file in files) {
+      context?.checkCancelled();
       context?.reportProgress(
         texts.steamVersionDownloading(file.name),
-        i / files.length,
+        completedBytes / totalBytes,
       );
+      if (localBytes[file] == file.size) continue;
       final target = File(p.join(folder.path, file.name));
-      if (await _validPackage(target, file)) {
-        completedBytes += file.size;
-        continue;
-      }
+      final otherBytes = completedBytes - localBytes[file]!;
       final candidates = [
         Uri.parse('$cdn/${file.name}'),
         if (version.snapshot != null)
@@ -550,11 +567,10 @@ class SteamVersionService extends ChangeNotifier {
             target,
             file,
             context,
-            progressStart: totalBytes == 0 ? 0 : completedBytes / totalBytes,
-            progressEnd: totalBytes == 0
-                ? 1
-                : (completedBytes + file.size) / totalBytes,
+            progressStart: otherBytes / totalBytes,
+            progressEnd: (otherBytes + file.size) / totalBytes,
           );
+          context?.setOutputPath(folder.path);
           failure = null;
           break;
         } on TaskCancelled {
@@ -564,8 +580,9 @@ class SteamVersionService extends ChangeNotifier {
         }
       }
       if (failure != null) throw failure;
-      completedBytes += file.size;
+      completedBytes = otherBytes + file.size;
     }
+    context?.reportProgress(texts.steamVersionDownloadedVerified, 1);
     context?.setOutputPath(folder.path);
     await refreshLocal();
   });
@@ -574,6 +591,19 @@ class SteamVersionService extends ChangeNotifier {
       await file.exists() &&
       await file.length() == expected.size &&
       (await sha256.bind(file.openRead()).first).toString() == expected.sha256;
+  Future<int> _preparePartial(File target, SteamPackageFile expected) async {
+    final partial = File('${target.path}.part');
+    final offset = await partial.exists() ? await partial.length() : 0;
+    if (offset < expected.size) return offset;
+    if (offset == expected.size && await _validPackage(partial, expected)) {
+      if (await target.exists()) await target.delete();
+      await partial.rename(target.path);
+      return offset;
+    }
+    await partial.delete();
+    return 0;
+  }
+
   Future<void> _downloadFile(
     Uri uri,
     File target,
@@ -582,20 +612,8 @@ class SteamVersionService extends ChangeNotifier {
     required double progressStart,
     required double progressEnd,
   }) async {
-    final partial = File('${target.path}.part');
-    var offset = await partial.exists() ? await partial.length() : 0;
-    if (offset > expected.size) {
-      await partial.delete();
-      offset = 0;
-    }
-    if (offset == expected.size && await _validPackage(partial, expected)) {
-      await partial.rename(target.path);
-      return;
-    }
-    if (offset == expected.size) {
-      await partial.delete();
-      offset = 0;
-    }
+    final offset = await _preparePartial(target, expected);
+    if (offset == expected.size) return;
     await _downloads.file(
       uri,
       target,

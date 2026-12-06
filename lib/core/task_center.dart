@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 enum TaskStatus { running, succeeded, failed, cancelled }
 
@@ -8,6 +9,10 @@ class TaskCancelled implements Exception {
   const TaskCancelled();
   @override
   String toString() => 'Task cancelled';
+}
+
+class TaskExclusiveException implements Exception {
+  const TaskExclusiveException();
 }
 
 class TaskProgress {
@@ -21,10 +26,17 @@ class TaskProgress {
   TaskStatus status = TaskStatus.running;
   double? progress;
   String message = '';
+  String? resultSummary;
   String? outputPath;
   Object? error;
   bool cancellationRequested = false;
   final List<String> logs = [];
+  Future<void> Function(TaskContext)? _retryAction;
+  bool _exclusive = false;
+
+  bool get canRetry =>
+      _retryAction != null &&
+      (status == TaskStatus.failed || status == TaskStatus.cancelled);
 }
 
 class TaskContext {
@@ -61,6 +73,11 @@ class TaskContext {
     _notify();
   }
 
+  void setResultSummary(String summary) {
+    task.resultSummary = summary;
+    _notify();
+  }
+
   void _appendLog(String message) {
     final value = message.trim();
     if (value.isEmpty || task.logs.lastOrNull == value) return;
@@ -72,6 +89,7 @@ class TaskCenter extends ChangeNotifier {
   final List<TaskProgress> _tasks = [];
   int _sequence = 0;
   Completer<void>? _idle;
+  TaskProgress? _exclusiveTask;
   List<TaskProgress> get tasks => List.unmodifiable(_tasks);
   int get runningCount =>
       _tasks.where((t) => t.status == TaskStatus.running).length;
@@ -81,14 +99,48 @@ class TaskCenter extends ChangeNotifier {
     Future<T> Function(TaskContext) action, {
     int? appId,
     Object? details,
+    bool retryable = false,
+    bool exclusive = false,
   }) async {
+    _ensureCanStart(exclusive);
     final task = TaskProgress(
       '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
       title,
       appId: appId,
       details: details,
-    );
+    ).._exclusive = exclusive;
+    if (retryable) {
+      task._retryAction = (context) async {
+        await action(context);
+      };
+    }
     _tasks.insert(0, task);
+    return _execute(task, action);
+  }
+
+  Future<void> retry(String id) async {
+    final task = _tasks.firstWhere((task) => task.id == id);
+    _ensureCanStart(task._exclusive);
+    if (!task.canRetry) return;
+    await _execute(task, task._retryAction!);
+  }
+
+  void _ensureCanStart(bool exclusive) {
+    if (_exclusiveTask != null || exclusive && runningCount > 0) {
+      throw const TaskExclusiveException();
+    }
+  }
+
+  Future<T> _execute<T>(
+    TaskProgress task,
+    Future<T> Function(TaskContext) action,
+  ) async {
+    if (task._exclusive) _exclusiveTask = task;
+    task
+      ..status = TaskStatus.running
+      ..cancellationRequested = false
+      ..error = null
+      ..resultSummary = null;
     if (_idle == null || _idle!.isCompleted) {
       _idle = Completer<void>();
     }
@@ -97,6 +149,7 @@ class TaskCenter extends ChangeNotifier {
       final result = await action(TaskContext(task, notifyListeners));
       task.status = TaskStatus.succeeded;
       task.progress = 1;
+      task._retryAction = null;
       return result;
     } on TaskCancelled {
       task.status = TaskStatus.cancelled;
@@ -106,12 +159,14 @@ class TaskCenter extends ChangeNotifier {
       task.error = error;
       rethrow;
     } finally {
+      if (task._exclusive) _exclusiveTask = null;
       notifyListeners();
       if (runningCount == 0) _idle?.complete();
     }
   }
 
   TaskContext begin(String title, {int? appId, String? actionId}) {
+    _ensureCanStart(false);
     final task = TaskProgress(
       '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
       title,
@@ -162,6 +217,17 @@ class TaskCenter extends ChangeNotifier {
 
   void clearCompleted() {
     _tasks.removeWhere((task) => task.status != TaskStatus.running);
+    notifyListeners();
+  }
+
+  void relocateOutputPaths(String source, String destination) {
+    for (final task in _tasks) {
+      final output = task.outputPath;
+      if (output != null &&
+          (p.equals(source, output) || p.isWithin(source, output))) {
+        task.outputPath = p.join(destination, p.relative(output, from: source));
+      }
+    }
     notifyListeners();
   }
 

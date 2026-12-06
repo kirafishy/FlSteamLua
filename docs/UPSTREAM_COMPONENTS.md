@@ -49,6 +49,14 @@ popup menu expose editing and connection tests. Existing grouped
 `AppDialogs.confirm`, adapted from upstream `common/dialog.dart`. Storage forms
 only edit configuration; explicit read/write tests act on saved profiles.
 
+`CommonScaffold` and `SideSheetScaffold` both reuse the migrated
+`FloatingHeader` from upstream `ui/sheet_header.dart` for their toolbar scrim.
+Side sheets compose the existing `FadeEdge` at the bottom of the body; scrolling
+lists keep toolbar and bottom clearance in their content padding so rows pass
+through the fades. Sheets with fixed footer actions set `fadeBottom: false`
+and apply the same bottom fade only to their scrolling region. Image previews
+keep their canvas and thumbnail controls outside this list treatment.
+
 ## Migrated
 
 - `activate_box.dart`
@@ -93,6 +101,10 @@ only edit configuration; explicit read/write tests act on saved profiles.
   preview sheets.
 - `FormPage` uses `FloatingHeader` and `CommonCircleLoading`.
 - `NullStatusSwitcher` uses `CommonCircleLoading.page`.
+- `CollapsibleSection` keeps FlClash's `SizeTransition` below the fixed header,
+  so height, clipping and entry motion follow the same controller. Its box
+  adapter retains all entries during folding; the inner `AnimatedSize` handles
+  asynchronous content changes without delaying the fold.
 - `NullStatus` uses `scrollable: false` when embedded in a list or sliver. Its
   content then grows within the page's scroll view; minimum-height constraints
   preserve empty-state spacing without adding a nested viewport.
@@ -279,6 +291,13 @@ load, while details fetch only the selected manifest. Steam update switches were
 removed from both this page and installation confirmation; the settings page
 continues to own them.
 
+Version actions use `DecorationListItem.enabled` to compose the existing
+`DisabledMask` inside the shared card's rounded clipping. Read-only rows retain
+their normal appearance, while unavailable actions are dimmed without changing
+their layout. Operation results use shared feedback instead of inline cards.
+Interrupted Steam downloads opt into task retry; the task panel reuses the
+compact `TonalButton` and resumes the original download task.
+
 
 ## Author support (2026-11-06)
 
@@ -390,7 +409,8 @@ surface, primary-colored short indicator, hover/focus response, animated glyphs,
 and 320 ms indicator movement. Categories describe game features rather than
 files. Disabled categories retain gray labels and explanatory tooltips; they do
 not accept selection or keyboard activation. Narrow windows use a horizontal
-category strip. The shared document
+category strip with the same full-round `CommonCard` buttons, selected fill,
+padding and spacing as the log page filters. The shared document
 selector displays a business name; menu subtitles retain the underlying path.
 Save and Cancel stay in the app bar. The host can embed this editor directly in
 the offline page's route and supply toolbar actions and a back callback. Actions
@@ -405,6 +425,11 @@ vertical padding inside the scroll view; the fixed editor controls stay outside
 the fade.
 Document and visual/raw mode changes use the existing `FadeThroughBox` body
 transition, while the fixed editor controls retain their position.
+
+While game configuration is being generated, this editor reuses the local
+`FileDropOverlay` surface with `CommonCircleLoading` and localized status and
+exit text. Closing the progress sheet leaves this page mask visible; leaving
+the editor or its active shell tab cancels generation before results are staged.
 
 The small `InfoTooltip` control is extracted from CloudRedirect's `_info`
 presentation. The document selector and known INI fields expose their localized

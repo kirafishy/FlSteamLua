@@ -1535,29 +1535,23 @@ void main() {
     },
   );
 
-  test(
-    'moving backup storage preserves deployed snapshot references',
-    () async {
-      await File(p.join(game.path, 'api.dll')).writeAsString('original');
-      final first = await installFiles({'api.dll': 'first'}, id: 'first');
-      final second = await installFiles({'api.dll': 'second'}, id: 'second');
-      final old = Directory(paths.storageLocation('backups'));
-      final moved = p.join(temporary.path, 'moved-backups');
-      await old.rename(moved);
-      paths.configureStorageLocations({'backups': moved});
-      await patching.executeUninstall(
-        await patching.prepareUninstall(target(), second.installation.id),
-      );
-      expect(await File(p.join(game.path, 'api.dll')).readAsString(), 'first');
-      await patching.executeUninstall(
-        await patching.prepareUninstall(target(), first.installation.id),
-      );
-      expect(
-        await File(p.join(game.path, 'api.dll')).readAsString(),
-        'original',
-      );
-    },
-  );
+  test('moving base storage preserves deployed snapshot references', () async {
+    await File(p.join(game.path, 'api.dll')).writeAsString('original');
+    final first = await installFiles({'api.dll': 'first'}, id: 'first');
+    final second = await installFiles({'api.dll': 'second'}, id: 'second');
+    final old = Directory(paths.root);
+    final moved = p.join(temporary.path, 'moved-data');
+    await old.rename(moved);
+    paths.configureBasePath(moved);
+    await patching.executeUninstall(
+      await patching.prepareUninstall(target(), second.installation.id),
+    );
+    expect(await File(p.join(game.path, 'api.dll')).readAsString(), 'first');
+    await patching.executeUninstall(
+      await patching.prepareUninstall(target(), first.installation.id),
+    );
+    expect(await File(p.join(game.path, 'api.dll')).readAsString(), 'original');
+  });
 
   test(
     'failed recovery retains evidence and only explicit recovery restores files',

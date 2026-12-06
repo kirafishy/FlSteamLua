@@ -11,6 +11,45 @@ class StorageUsage {
   final int files;
 }
 
+enum StorageMoveFailure { overlappingFolder, nonemptyFolder }
+
+class StorageMoveException implements Exception {
+  const StorageMoveException(this.failure);
+
+  final StorageMoveFailure failure;
+}
+
+class StorageMoveCommittedException implements Exception {
+  const StorageMoveCommittedException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => cause.toString();
+}
+
+class StorageMoveProgress {
+  const StorageMoveProgress({
+    required this.relativePath,
+    required this.bytes,
+    required this.totalBytes,
+    required this.files,
+    required this.totalFiles,
+  });
+
+  final String relativePath;
+  final int bytes;
+  final int totalBytes;
+  final int files;
+  final int totalFiles;
+
+  double get fraction => totalBytes > 0
+      ? bytes / totalBytes
+      : totalFiles > 0
+      ? files / totalFiles
+      : 1;
+}
+
 Future<StorageUsage> measureStorageDirectory(String path) async {
   final directory = Directory(path);
   if (!await directory.exists()) {
@@ -41,44 +80,184 @@ Future<void> moveStorageDirectory(
   String sourcePath,
   String destinationPath, {
   TaskContext? task,
+  Future<void> Function()? commit,
+  bool Function(String relativePath)? include,
+  Set<String> preservedDestinationFiles = const {},
+  void Function(StorageMoveProgress progress)? onProgress,
 }) async {
   final source = Directory(p.normalize(p.absolute(sourcePath)));
   final destination = Directory(p.normalize(p.absolute(destinationPath)));
   if (p.equals(source.path, destination.path)) return;
-  if (p.isWithin(source.path, destination.path) ||
-      p.isWithin(destination.path, source.path)) {
-    throw ArgumentError('Storage folders cannot contain one another');
-  }
-  await destination.create(recursive: true);
-  if (!await destination.list(followLinks: false).isEmpty) {
-    throw StateError('Destination storage folder must be empty');
-  }
-  if (!await source.exists()) return;
+  await validateStorageMoveDestination(
+    source.path,
+    destination.path,
+    preservedDestinationFiles: preservedDestinationFiles,
+  );
 
-  var processed = 0;
-  await for (final entity in source.list(recursive: true, followLinks: false)) {
-    task?.checkCancelled();
-    if (entity is Link) {
-      throw FileSystemException(
-        'Linked storage entries are not supported',
-        entity.path,
-      );
-    }
-    final relative = p.relative(entity.path, from: source.path);
-    final target = p.join(destination.path, relative);
-    if (entity is Directory) {
-      await Directory(target).create(recursive: true);
-    } else if (entity is File) {
-      await Directory(p.dirname(target)).create(recursive: true);
-      await entity.copy(target);
-      processed++;
-      if (processed == 1 || processed % 50 == 0) {
-        task?.report('Copying $relative');
+  final files = <({File file, String relative, int size})>[];
+  final directories = <Directory>[];
+  if (await source.exists()) {
+    await for (final entity in source.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      task?.checkCancelled();
+      final relative = p.relative(entity.path, from: source.path);
+      if (include != null && !include(relative)) continue;
+      if (entity is Link) {
+        throw FileSystemException(
+          'Linked storage entries are not supported',
+          entity.path,
+        );
+      }
+      if (entity is Directory) {
+        directories.add(entity);
+      } else if (entity is File) {
+        files.add((
+          file: entity,
+          relative: relative,
+          size: await entity.length(),
+        ));
       }
     }
   }
-  task?.checkCancelled();
-  await source.delete(recursive: true);
+  final totalBytes = files.fold<int>(0, (sum, entry) => sum + entry.size);
+  var bytes = 0;
+  var processed = 0;
+  void report(String relativePath) {
+    onProgress?.call(
+      StorageMoveProgress(
+        relativePath: relativePath,
+        bytes: bytes,
+        totalBytes: totalBytes,
+        files: processed,
+        totalFiles: files.length,
+      ),
+    );
+  }
+
+  final createdFiles = <File>[];
+  final createdDirectories = <Directory>[];
+  Future<void> createDirectory(String path) async {
+    final directory = Directory(path);
+    if (await directory.exists()) return;
+    await createDirectory(p.dirname(path));
+    await directory.create();
+    createdDirectories.add(directory);
+  }
+
+  Future<void> removeEmptyDirectories(Iterable<Directory> entries) async {
+    for (final entry in entries) {
+      if (await entry.exists() &&
+          await entry.list(followLinks: false).isEmpty) {
+        await entry.delete();
+      }
+    }
+  }
+
+  var committed = false;
+  try {
+    await createDirectory(destination.path);
+    report('');
+    for (final directory in directories) {
+      task?.checkCancelled();
+      await createDirectory(
+        p.join(destination.path, p.relative(directory.path, from: source.path)),
+      );
+    }
+    for (final entry in files) {
+      task?.checkCancelled();
+      final target = File(p.join(destination.path, entry.relative));
+      await createDirectory(target.parent.path);
+      await target.create(exclusive: true);
+      createdFiles.add(target);
+      final input = await entry.file.open();
+      RandomAccessFile? output;
+      try {
+        output = await target.open(mode: FileMode.writeOnly);
+        while (true) {
+          task?.checkCancelled();
+          final chunk = await input.read(1024 * 1024);
+          if (chunk.isEmpty) break;
+          await output.writeFrom(chunk);
+          bytes += chunk.length;
+          report(entry.relative);
+        }
+        await output.flush();
+      } finally {
+        await input.close();
+        await output?.close();
+      }
+      processed++;
+      report(entry.relative);
+    }
+    task?.checkCancelled();
+    await commit?.call();
+    committed = true;
+  } catch (_) {
+    if (!committed) {
+      for (final file in createdFiles.reversed) {
+        if (await file.exists()) await file.delete();
+      }
+      await removeEmptyDirectories(createdDirectories.reversed);
+    }
+    rethrow;
+  }
+
+  try {
+    for (final entry in files) {
+      await entry.file.delete();
+    }
+    directories.sort(
+      (a, b) => p.split(b.path).length.compareTo(p.split(a.path).length),
+    );
+    await removeEmptyDirectories([...directories, source]);
+  } catch (error, stack) {
+    Error.throwWithStackTrace(StorageMoveCommittedException(error), stack);
+  }
+}
+
+Future<void> validateStorageMoveDestination(
+  String source,
+  String destination, {
+  Set<String> preservedDestinationFiles = const {},
+}) async {
+  final resolvedSource = await _resolveStorageDirectory(source);
+  final resolvedDestination = await _resolveStorageDirectory(destination);
+  if (p.equals(resolvedSource, resolvedDestination) ||
+      p.isWithin(resolvedSource, resolvedDestination) ||
+      p.isWithin(resolvedDestination, resolvedSource)) {
+    throw const StorageMoveException(StorageMoveFailure.overlappingFolder);
+  }
+  final target = Directory(destination);
+  if (await target.exists()) {
+    await for (final entry in target.list(followLinks: false)) {
+      if (entry is File &&
+          preservedDestinationFiles.contains(p.basename(entry.path))) {
+        continue;
+      }
+      throw const StorageMoveException(StorageMoveFailure.nonemptyFolder);
+    }
+  }
+}
+
+Future<String> _resolveStorageDirectory(String path) async {
+  final absolute = p.normalize(p.absolute(path));
+  final type = await FileSystemEntity.type(absolute, followLinks: false);
+  if (type == FileSystemEntityType.directory) {
+    return Directory(absolute).resolveSymbolicLinks();
+  }
+  if (type != FileSystemEntityType.notFound) {
+    throw FileSystemException(
+      'Expected an unlinked storage directory',
+      absolute,
+    );
+  }
+  if (p.equals(absolute, p.dirname(absolute))) {
+    throw FileSystemException('Storage volume does not exist', absolute);
+  }
+  final parent = await _resolveStorageDirectory(p.dirname(absolute));
+  return p.join(parent, p.basename(absolute));
 }
 
 String formatStorageBytes(num bytes) {

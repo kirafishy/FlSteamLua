@@ -1,0 +1,9 @@
+{
+  "captures": [
+    "01-goldberg-generating-overlay-1280.png",
+    "02-goldberg-generating-overlay-large-text-760.png",
+    "03-goldberg-generation-completed-760.png",
+    "04-goldberg-category-capsules-scrolled-760.png"
+  ],
+  "timeout_seconds": 45
+}

@@ -240,12 +240,6 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
     return math.min(count.toDouble(), fitting);
   }
 
-  int _unfoldingCount(int count) {
-    final fitting =
-        MediaQuery.sizeOf(context).height ~/ kMinInteractiveDimension + 1;
-    return math.min(count, fitting);
-  }
-
   Widget _buildEntry(BuildContext context, int index) => ItemPositionProvider(
     position: ItemPosition.get(index, widget.itemCount),
     child: widget.itemBuilder(context, index),
@@ -255,7 +249,6 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
   Widget build(BuildContext context) {
     final count = widget.itemCount;
     final visible = _visibleCountOf(count);
-    final unfolding = _unfoldingCount(count);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -273,28 +266,29 @@ class _CollapsibleSectionState extends State<CollapsibleSection>
           onFocusHighlight: (value) => setState(() => _headerFocused = value),
           onToggle: _handleToggle,
         ),
-        AnimatedSize(
-          duration: widget.loading
-              ? context.motionDuration(UnfoldEntryTransition.duration)
-              : UnfoldEntryTransition.duration,
-          curve: Curves.easeOutCubic,
+        SizeTransition(
+          sizeFactor: _size,
           alignment: Alignment.topCenter,
           child: _controller.isDismissed
               ? const SizedBox(width: double.infinity)
-              : Column(
-                  children: [
-                    for (
-                      var index = 0;
-                      index < (_controller.isCompleted ? count : unfolding);
-                      index++
-                    )
-                      UnfoldEntryTransition(
-                        animation: _size,
-                        index: index,
-                        visibleCount: visible,
-                        child: _buildEntry(context, index),
-                      ),
-                  ],
+              // Data can change size while open; folding uses the outer clip.
+              : AnimatedSize(
+                  duration: context.motionDuration(
+                    UnfoldEntryTransition.duration,
+                  ),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    children: [
+                      for (var index = 0; index < count; index++)
+                        UnfoldEntryTransition(
+                          animation: _size,
+                          index: index,
+                          visibleCount: visible,
+                          child: _buildEntry(context, index),
+                        ),
+                    ],
+                  ),
                 ),
         ),
       ],

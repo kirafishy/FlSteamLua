@@ -76,6 +76,7 @@ type sessionRuntime struct {
 	batchMembers     []persistedBatchMember
 	done             chan struct{}
 	sendProgress     bool
+	historyRemoved   bool
 }
 
 type persistedSession struct {
@@ -203,6 +204,14 @@ func (e *Engine) Execute(method string, params json.RawMessage) (any, error) {
 		return map[string]any{"discarded": true}, nil
 	case "session.list":
 		return e.listSessions(), nil
+	case "history.clear":
+		var input struct {
+			SessionIDs []string `json:"sessionIds"`
+		}
+		if err := json.Unmarshal(params, &input); err != nil {
+			return nil, fmt.Errorf("invalid history clear parameters: %w", err)
+		}
+		return e.clearHistory(input.SessionIDs)
 	case "send.start":
 		var input struct {
 			PlanID             string   `json:"planId"`
@@ -718,6 +727,9 @@ func (e *Engine) sessionSnapshot(id string) model.Session {
 // one ordering point. The engine counter also covers a replacement runtime
 // with the same session ID; it resets only when the engine process restarts.
 func (e *Engine) sessionSnapshotLocked(runtime *sessionRuntime) model.Session {
+	if runtime.historyRemoved {
+		return runtime.data
+	}
 	runtime.data.Revision = e.snapshotRevision.Add(1)
 	return runtime.data
 }
@@ -732,7 +744,9 @@ func (e *Engine) listSessions() map[string]any {
 	values := make([]model.Session, 0, len(runtimes))
 	for _, runtime := range runtimes {
 		runtime.mu.Lock()
-		values = append(values, e.sessionSnapshotLocked(runtime))
+		if !runtime.historyRemoved {
+			values = append(values, e.sessionSnapshotLocked(runtime))
+		}
 		runtime.mu.Unlock()
 	}
 	sort.Slice(values, func(i, j int) bool { return values[i].CreatedAt > values[j].CreatedAt })
@@ -746,6 +760,10 @@ func (e *Engine) emitSession(runtime *sessionRuntime) {
 	runtime.emitMu.Lock()
 	defer runtime.emitMu.Unlock()
 	runtime.mu.Lock()
+	if runtime.historyRemoved {
+		runtime.mu.Unlock()
+		return
+	}
 	now := time.Now()
 	data := &runtime.data
 	if data.Direction == "send" || data.Direction == "receive" {
@@ -968,6 +986,10 @@ func (e *Engine) persistSession(value *sessionRuntime) error {
 	e.storeMu.Lock()
 	defer e.storeMu.Unlock()
 	value.mu.Lock()
+	if value.historyRemoved {
+		value.mu.Unlock()
+		return nil
+	}
 	persisted := persistedSession{
 		Data: value.data, Plan: value.plan, BasePlan: value.basePlan,
 		PreparedBasePlan: value.preparedBasePlan, Peer: value.peer, BatchMembers: value.batchMembers,

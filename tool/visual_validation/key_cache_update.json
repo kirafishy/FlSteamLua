@@ -1,0 +1,9 @@
+{
+  "captures": [
+    "01-key-update-completed-1280.png",
+    "02-key-update-skipped-log-1280.png",
+    "03-key-update-large-text-760-top.png",
+    "04-key-update-large-text-760-bottom.png"
+  ],
+  "timeout_seconds": 50
+}

@@ -148,6 +148,25 @@ class TrainerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> relocateStoragePaths(String source, String destination) async {
+    _bindings = [
+      for (final binding in _bindings)
+        TrainerBinding(
+          appId: binding.appId,
+          gameName: binding.gameName,
+          gameExecutable: binding.gameExecutable,
+          trainerPath: p.isWithin(source, binding.trainerPath)
+              ? p.join(
+                  destination,
+                  p.relative(binding.trainerPath, from: source),
+                )
+              : binding.trainerPath,
+          enabled: binding.enabled,
+        ),
+    ];
+    if (_bindings.isNotEmpty) await _saveBindings();
+  }
+
   Future<void> saveBinding(TrainerBinding binding) async {
     if (binding.appId <= 0 || !await File(binding.trainerPath).exists()) {
       throw const FileSystemException('Select an existing trainer executable');

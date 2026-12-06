@@ -1,0 +1,19 @@
+{
+  "captures": [
+    "01-task-wide-expanded.png",
+    "01-task-wide-closing-48ms.png",
+    "01-task-wide-closing-120ms.png",
+    "01-task-wide-closing-216ms.png",
+    "01-task-wide-closed.png",
+    "02-box-variable-height-expanded.png",
+    "02-box-variable-height-closing-120ms.png",
+    "02-box-variable-height-closed.png",
+    "03-sliver-control-expanded.png",
+    "03-sliver-control-closing-120ms.png",
+    "03-sliver-control-closed.png",
+    "04-task-narrow-expanded.png",
+    "04-task-narrow-closing-120ms.png",
+    "04-task-narrow-closed.png"
+  ],
+  "timeout_seconds": 65
+}

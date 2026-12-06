@@ -395,18 +395,6 @@ class _ToolsPageState extends State<ToolsPage> {
             onPressed: () =>
                 _push(LogsPage(service: logs, settings: widget.settings)),
           ),
-        _ToolEntry(
-          glyph: ui.AppGlyphs.logs,
-          title: context.l10n.applicationFolders,
-          subtitle: context.l10n.openLogsAndBackups,
-          onPressed: () => _push(
-            ToolFoldersPage(
-              service: _controller.service,
-              logsPath: widget.appPaths.file('logs'),
-              backupsPath: widget.appPaths.file('backups'),
-            ),
-          ),
-        ),
       ],
     };
   }

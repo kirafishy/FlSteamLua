@@ -195,7 +195,21 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final pageActive = TickerMode.valuesOf(context).enabled;
+    if (_generating && !pageActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !TickerMode.valuesOf(context).enabled) {
+          _cancelGeneration();
+        }
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    _cancelGeneration();
     _rawEditor.removeListener(_rawEditorListener);
     _rawEditor.dispose();
     super.dispose();
@@ -238,8 +252,18 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       (_profile?.files.values.any((document) => document.isDirty) ?? false) ||
       (_profile?.pendingAssets.isNotEmpty ?? false);
 
-  bool get _inputBlocked =>
-      widget.busy || _saving || _generating || _loadingAvatar;
+  bool get _pageExitBlocked => widget.busy || _saving || _loadingAvatar;
+
+  bool get _inputBlocked => _pageExitBlocked || _generating;
+
+  void _cancelGeneration() {
+    final session = _generation;
+    if (session != null &&
+        session.task.status == TaskStatus.running &&
+        !session.task.cancellationRequested) {
+      session.tasks.cancel(session.task.id);
+    }
+  }
 
   Future<void> _generateInfo() async {
     if (_generation case final session?
@@ -322,6 +346,9 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
           task: task,
         );
         task.checkCancelled();
+        if (!mounted || !TickerMode.valuesOf(context).enabled) {
+          throw const TaskCancelled();
+        }
         final staged = widget.service.stageGeneratedInfo(
           profile,
           files: result.files,
@@ -509,8 +536,11 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     }
   }
 
-  Future<bool> _canClose(BuildContext context) async {
-    if (_inputBlocked) return false;
+  Future<bool> _canClose(
+    BuildContext context, {
+    bool allowGeneration = false,
+  }) async {
+    if (_pageExitBlocked || (_generating && !allowGeneration)) return false;
     if (_dirty) {
       final discard = await ui.AppDialogs.confirm(
         context,
@@ -525,16 +555,23 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   }
 
   Future<void> _close() async {
-    if (_inputBlocked) return;
+    if (_pageExitBlocked) return;
     if (widget.backAction case final back?) {
-      if (await _canClose(context) && mounted) back();
+      if (await _canClose(context, allowGeneration: true) && mounted) {
+        _cancelGeneration();
+        back();
+      }
     } else {
       Navigator.of(context).maybePop();
     }
   }
 
   Future<bool> _handlePop(BuildContext context) async {
-    if (widget.backAction == null) return _canClose(context);
+    if (widget.backAction == null) {
+      if (!await _canClose(context, allowGeneration: true)) return false;
+      _cancelGeneration();
+      return true;
+    }
     await _close();
     return false;
   }
@@ -603,7 +640,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                 IconButton(
                   key: const ValueKey('goldberg-manager-close'),
                   tooltip: texts.cancel,
-                  onPressed: _inputBlocked ? null : _close,
+                  onPressed: _pageExitBlocked ? null : _close,
                   icon: const ui.GlyphIcon(ui.AppGlyphs.close),
                 ),
                 IconButton(
@@ -615,67 +652,83 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                       : const ui.GlyphIcon(ui.AppGlyphs.check),
                 ),
               ],
-              body: ExcludeFocus(
-                excluding: _inputBlocked,
-                child: AbsorbPointer(
-                  absorbing: _inputBlocked,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) =>
-                        PrimaryScrollController.none(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              16,
-                              constraints.maxWidth >= 860
-                                  ? ui.pageToolbarHeight
-                                  : ui.pageContentTopInset,
-                              16,
-                              24,
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ExcludeFocus(
+                    excluding: _inputBlocked,
+                    child: AbsorbPointer(
+                      absorbing: _inputBlocked,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            PrimaryScrollController.none(
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  constraints.maxWidth >= 860
+                                      ? ui.pageToolbarHeight
+                                      : ui.pageContentTopInset,
+                                  16,
+                                  24,
+                                ),
+                                child: _loading
+                                    ? ui.NullStatus(
+                                        label: texts.goldbergManagerLoading,
+                                        illustration:
+                                            ui.NullStatusIllustration.data,
+                                        scrollable: false,
+                                      )
+                                    : _error != null && _profile == null
+                                    ? ui.NullStatus(
+                                        label: texts.operationFailed,
+                                        description: _error,
+                                        illustration:
+                                            ui.NullStatusIllustration.error,
+                                        scrollable: false,
+                                      )
+                                    : constraints.maxWidth >= 860
+                                    ? Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          SizedBox(
+                                            width: 236,
+                                            child: _navigation(
+                                              definitions,
+                                              horizontal: false,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 24),
+                                          Expanded(child: _editorPane()),
+                                        ],
+                                      )
+                                    : Column(
+                                        children: [
+                                          _navigation(
+                                            definitions,
+                                            horizontal: true,
+                                          ),
+                                          const SizedBox(height: 12),
+                                          Expanded(
+                                            child: _editorPane(topInset: 0),
+                                          ),
+                                        ],
+                                      ),
+                              ),
                             ),
-                            child: _loading
-                                ? ui.NullStatus(
-                                    label: texts.goldbergManagerLoading,
-                                    illustration:
-                                        ui.NullStatusIllustration.data,
-                                    scrollable: false,
-                                  )
-                                : _error != null && _profile == null
-                                ? ui.NullStatus(
-                                    label: texts.operationFailed,
-                                    description: _error,
-                                    illustration:
-                                        ui.NullStatusIllustration.error,
-                                    scrollable: false,
-                                  )
-                                : constraints.maxWidth >= 860
-                                ? Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      SizedBox(
-                                        width: 236,
-                                        child: _navigation(
-                                          definitions,
-                                          horizontal: false,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 24),
-                                      Expanded(child: _editorPane()),
-                                    ],
-                                  )
-                                : Column(
-                                    children: [
-                                      _navigation(
-                                        definitions,
-                                        horizontal: true,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Expanded(child: _editorPane(topInset: 0)),
-                                    ],
-                                  ),
-                          ),
-                        ),
+                      ),
+                    ),
                   ),
-                ),
+                  if (_generating)
+                    Positioned.fill(
+                      child: ui.FileDropOverlay(
+                        key: const ValueKey('goldberg-generating-overlay'),
+                        message: texts.goldbergGeneratingInfo,
+                        description: texts.goldbergGenerationLeavePageWarning,
+                        loading: true,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -695,7 +748,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     );
     if (horizontal) {
       return SizedBox(
-        height: 46,
+        height: ui.TonalButtonSize.section.button,
         child: ui.FadeEdge(
           side: ui.FadeEdgeSide.right,
           child: ListView(
@@ -754,18 +807,14 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
 
   Widget _categoryChip(GoldbergSettingsCategoryDefinition definition) {
     final enabled = widget.capabilities.supportsCategory(definition.category);
-    final chip = ui.TonalChip(
+    final chip = ui.CommonCard(
       key: ValueKey('goldberg-category-${definition.category.name}'),
-      label: definition.label,
-      color: definition.category == _category
-          ? context.colorScheme.primaryContainer
-          : context.colorScheme.surfaceContainerHighest,
-      foregroundColor: !enabled
-          ? context.colorScheme.onSurface.withValues(alpha: .38)
-          : definition.category == _category
-          ? context.colorScheme.onPrimaryContainer
-          : context.colorScheme.onSurfaceVariant,
+      isSelected: definition.category == _category,
+      fillsSelection: true,
+      shape: ui.AppShape.full,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       onPressed: enabled ? () => _selectCategory(definition.category) : null,
+      child: Text(definition.label),
     );
     return enabled
         ? chip

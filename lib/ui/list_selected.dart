@@ -14,6 +14,7 @@ class DecorationListItem extends StatefulWidget {
   final double? minVerticalPadding;
   final bool invalid;
   final bool focusRing;
+  final bool enabled;
 
   const DecorationListItem({
     super.key,
@@ -28,6 +29,7 @@ class DecorationListItem extends StatefulWidget {
     this.minVerticalPadding,
     this.invalid = false,
     this.focusRing = true,
+    this.enabled = true,
   });
 
   @override
@@ -71,29 +73,32 @@ class _DecorationListItemState extends State<DecorationListItem> {
         statesController: _states,
         inert: widget.onPressed == null,
         focusRing: widget.focusRing,
-        onPressed: widget.onPressed,
-        child: LayoutBuilder(
-          builder: (_, constraints) {
-            final tile = ListTile(
-              leading: widget.leading,
-              contentPadding:
-                  widget.contentPadding ??
-                  const EdgeInsets.only(right: 16, left: 16),
-              title: _ListRowSeparatorStart(child: widget.title),
-              subtitle: widget.subtitle,
-              titleTextStyle: context.listTitleStyle,
-              subtitleTextStyle: context.listSubtitleStyle,
-              minVerticalPadding:
-                  widget.minVerticalPadding ?? listRowVerticalPadding,
-              minTileHeight: listRowMinHeight,
-              horizontalTitleGap: widget.horizontalTitleGap,
-              trailing: widget.trailing,
-            );
-            if (constraints.maxHeight >= double.infinity) {
-              return tile;
-            }
-            return SizedBox(height: constraints.maxHeight, child: tile);
-          },
+        onPressed: widget.enabled ? widget.onPressed : null,
+        child: DisabledMask(
+          disabled: !widget.enabled,
+          child: LayoutBuilder(
+            builder: (_, constraints) {
+              final tile = ListTile(
+                leading: widget.leading,
+                contentPadding:
+                    widget.contentPadding ??
+                    const EdgeInsets.only(right: 16, left: 16),
+                title: _ListRowSeparatorStart(child: widget.title),
+                subtitle: widget.subtitle,
+                titleTextStyle: context.listTitleStyle,
+                subtitleTextStyle: context.listSubtitleStyle,
+                minVerticalPadding:
+                    widget.minVerticalPadding ?? listRowVerticalPadding,
+                minTileHeight: listRowMinHeight,
+                horizontalTitleGap: widget.horizontalTitleGap,
+                trailing: widget.trailing,
+              );
+              if (constraints.maxHeight >= double.infinity) {
+                return tile;
+              }
+              return SizedBox(height: constraints.maxHeight, child: tile);
+            },
+          ),
         ),
       ),
     );

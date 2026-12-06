@@ -259,6 +259,7 @@ extension CloudPluginRecovery on CloudService {
       await _rollbackPluginRecovery(original);
       rethrow;
     }
+    _pluginRevision.value++;
   }
 
   Future<Map<File, List<int>?>> _pluginRecoveryRollbackFiles(

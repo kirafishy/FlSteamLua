@@ -14,7 +14,7 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('fl-app-logs-');
-    paths = AppPaths(root.path);
+    paths = AppPaths('${root.path}/app');
     logs = AppLogService(paths: paths);
   });
 
@@ -231,10 +231,10 @@ void main() {
     await logs.initialize();
     logs.record(LogLevel.info, 'test', 'Already persisted');
     await logs.flush();
-    final oldDirectory = paths.directory('logs');
-    final destination = '${root.path}/moved-logs';
+    final oldDirectory = Directory(paths.root);
+    final destination = '${root.path}/moved-data';
     await oldDirectory.rename(destination);
-    paths.configureStorageLocations({'logs': destination});
+    paths.configureBasePath(destination);
     logs.record(LogLevel.info, 'test', 'Queued during move');
     final reopened = logs.reopen();
     logs.record(LogLevel.info, 'test', 'Recorded while reopening');
@@ -258,13 +258,32 @@ void main() {
     expect(logs.persistenceError, isNull);
   });
 
+  test('paused storage buffers logs until the base path is rebound', () async {
+    await logs.initialize();
+    logs.record(LogLevel.info, 'fixture', 'Before move');
+    await logs.pauseForStorageMove();
+    logs.record(LogLevel.info, 'fixture', 'During move');
+    final original = Directory(paths.root);
+    final moved = '${root.path}/moved-storage';
+    await original.rename(moved);
+    paths.configureBasePath(moved);
+    await logs.reopen();
+    logs.record(LogLevel.info, 'fixture', 'After move');
+    await logs.flush();
+    final messages = (await File(
+      paths.file('logs/application.jsonl'),
+    ).readAsLines()).map((line) => (jsonDecode(line) as Map)['message']);
+    expect(messages, ['Before move', 'During move', 'After move']);
+    expect(await original.exists(), isFalse);
+  });
+
   test(
     'reopen does not copy memory history into an empty new directory',
     () async {
       await logs.initialize();
       logs.record(LogLevel.info, 'test', 'Old directory event');
       await logs.flush();
-      paths.configureStorageLocations({'logs': '${root.path}/new-logs'});
+      paths.configureBasePath('${root.path}/new-data');
       await logs.reopen();
       logs.record(LogLevel.info, 'test', 'New directory event');
       await logs.flush();
@@ -341,6 +360,7 @@ void main() {
   test(
     'persistence failure is exposed while in-memory logging remains usable',
     () async {
+      await Directory(paths.root).create(recursive: true);
       await File(paths.file('logs')).writeAsString('blocks directory');
       logs.record(LogLevel.info, 'startup', 'Actual startup');
       await logs.initialize();

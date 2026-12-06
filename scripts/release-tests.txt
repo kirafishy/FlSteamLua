@@ -1,23 +1,47 @@
-# v0.1.33 scope compared with published v0.1.32.
+# v0.1.34 scope compared with published v0.1.33.
 # Release version and changed localized messages.
 test/core/app_changelog_test.dart
 test/l10n/localization_test.dart
 
-# Local account discovery and the shared avatar picker.
-test/library/library_service_test.dart
-test/library/steam_account_picker_test.dart
+# One storage base, fixed bootstrap settings, migration and service rebinding.
+test/core/storage_manager_test.dart
+test/app/data_management_service_test.dart
+test/app/data_management_page_test.dart
+test/app/storage_base_lifecycle_test.dart
 
-# Adjacent .bak backups, missing originals, and per-file restore contracts.
+# Moved native-host registrations, dedicated launcher and recovery paths.
+test/platform/store_extension_installer_test.dart
+test/platform/dedicated_steam_launcher_test.dart
+test/kernel/kernel_install_mode_test.dart
+test/kernel/kernel_recovery_test.dart
+test/library/file_recovery_test.dart
+
+# Existing downloads, deployed backups and logs follow the current base.
+test/patching/patch_download_store_test.dart
+test/patching/patch_library_test.dart
 test/patching/patching_test.dart
-test/patching/patching_page_test.dart
-test/patching/patch_file_management_test.dart
-test/patching/patch_files_sheet_test.dart
-test/patching/online_fix_config_service_test.dart
-test/patching/offline_patch_page_test.dart
+test/logs/app_log_service_test.dart
+test/logs/log_service_test.dart
 
-# Goldberg avatar persistence and the default configuration location.
-test/patching/goldberg_account_avatar_test.dart
-test/patching/goldberg_game_settings_test.dart
-test/patching/goldberg_generated_draft_test.dart
-test/patching/goldberg_settings_page_test.dart
+# Exclusive storage operations, download retries and retained task results.
+test/core/core_test.dart
+test/core/task_center_exclusive_test.dart
+test/core/task_center_retry_test.dart
+test/app/task_panel_test.dart
+test/steam_versions/steam_version_service_test.dart
+test/steam_versions/steam_versions_page_test.dart
+
+# Subscription schema parsing, update totals and cloud-plugin update badges.
+test/key_cache/key_cache_service_test.dart
+test/preferences/preferences_controller_test.dart
+test/preferences/cloud_plugin_update_sync_test.dart
+
+# Persistent LAN history removal and active/batch transfer boundaries.
+test/lan_transfer/lan_transfer_service_test.dart
+test/lan_transfer/lan_transfer_history_page_test.dart
+
+# Generation blocks editing, allows leaving and discards cancelled late results.
 test/patching/goldberg_generation_page_test.dart
+
+# Collapsing rows, side-sheet fades, sidebar glyphs and other visual changes
+# are covered by their targeted Windows visual scenarios, outside this list.

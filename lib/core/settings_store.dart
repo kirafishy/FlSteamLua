@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import 'app_release.dart';
 import 'app_paths.dart';
@@ -57,25 +58,25 @@ class SettingsStore extends ChangeNotifier {
       ? appGiteeRepository
       : appRepository;
 
-  Map<String, String> get storageLocations {
-    final value = _values['storageLocations'];
-    if (value is! Map) return const {};
-    return {
-      for (final entry in value.entries)
-        if (entry.key is String && entry.value is String)
-          entry.key as String: entry.value as String,
-    };
-  }
+  String get storageBasePath => get<String>('storageBasePath', '');
+
+  File get _file => File(p.join(paths.defaultRoot, 'settings.json'));
 
   T get<T>(String key, T fallback) =>
       _values[key] is T ? _values[key] as T : fallback;
 
   Future<void> load() async {
-    final file = File(paths.file('settings.json'));
+    final file = _file;
     if (await file.exists()) {
       final decoded = jsonDecode(await file.readAsString());
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Invalid application settings');
+      }
+      final basePath = decoded['storageBasePath'];
+      if (basePath != null &&
+          (basePath is! String ||
+              basePath.isNotEmpty && !p.isAbsolute(basePath))) {
+        throw const FormatException('Invalid storage base path');
       }
       _values = decoded;
     }
@@ -101,14 +102,14 @@ class SettingsStore extends ChangeNotifier {
     bool notify = true,
   }) {
     final write = _writes.then((_) async {
-      final updated = {..._values, key: value()};
-      await Directory(paths.root).create(recursive: true);
-      final temp = File(paths.file('settings.json.tmp'));
+      final updated = {..._values, key: value()}..remove('storageLocations');
+      await Directory(paths.defaultRoot).create(recursive: true);
+      final temp = File(p.join(paths.defaultRoot, 'settings.json.tmp'));
       await temp.writeAsString(
         const JsonEncoder.withIndent('  ').convert(updated),
         flush: true,
       );
-      await temp.rename(paths.file('settings.json'));
+      await temp.rename(_file.path);
       _values = updated;
       if (notify) notifyListeners();
     });
@@ -118,13 +119,17 @@ class SettingsStore extends ChangeNotifier {
 
   Future<void> flush() => _writes;
 
-  Future<void> setStorageLocation(String name, String? path) {
-    final locations = {...storageLocations};
-    if (path == null || path.trim().isEmpty) {
-      locations.remove(name);
-    } else {
-      locations[name] = path;
+  Future<void> setStorageBasePath(String? path) {
+    final value = path?.trim() ?? '';
+    if (value.isNotEmpty && !p.isAbsolute(value)) {
+      throw ArgumentError.value(path, 'path', 'Expected absolute path');
     }
-    return set('storageLocations', locations);
+    final normalized = value.isEmpty ? '' : p.normalize(value);
+    return set(
+      'storageBasePath',
+      normalized.isEmpty || p.equals(normalized, paths.defaultRoot)
+          ? ''
+          : normalized,
+    );
   }
 }

@@ -469,6 +469,7 @@ class LanTransferPage extends StatefulWidget {
 
 class _LanTransferPageState extends State<LanTransferPage> {
   bool _changingReceive = false;
+  bool _clearingHistory = false;
   late final PageController _sectionController = PageController();
   int _section = 0;
 
@@ -514,6 +515,17 @@ class _LanTransferPageState extends State<LanTransferPage> {
       if (mounted) ui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _changingReceive = false);
+    }
+  }
+
+  Future<void> _clearHistory({Iterable<String>? sessionIds}) async {
+    setState(() => _clearingHistory = true);
+    try {
+      await service.clearHistory(sessionIds: sessionIds);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _clearingHistory = false);
     }
   }
 
@@ -606,6 +618,14 @@ class _LanTransferPageState extends State<LanTransferPage> {
     return ui.CommonScaffold(
       title: context.l10n.lanTransfer,
       actions: [
+        ui.DashboardIconButton(
+          key: const ValueKey('lan-clear-history'),
+          glyph: ui.AppGlyphs.broom,
+          tooltip: context.l10n.lanClearHistory,
+          onPressed: service.hasClearableHistory && !_clearingHistory
+              ? _clearHistory
+              : null,
+        ),
         ui.DashboardIconButton(
           glyph: ui.AppGlyphs.refresh,
           tooltip: context.l10n.lanRefreshDevices,
@@ -826,21 +846,29 @@ class _LanTransferPageState extends State<LanTransferPage> {
   ) => ListView(
     padding: EdgeInsets.zero,
     children: [
-      ui.generateSection(
+      ui.generateAnimatedSection(
         items: [
           if (recent.isEmpty && batches.isEmpty)
             ui.DecorationListItem(
+              key: const ValueKey('lan-history-empty'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.clock, size: 20),
               title: Text(context.l10n.lanHistoryEmpty),
             ),
           for (final batch in batches)
             _BatchSummaryRow(
+              key: ValueKey('lan-history-batch-${batch.id}'),
               batch: batch,
               service: service,
               settings: widget.settings,
+              onClearHistory: _clearingHistory
+                  ? null
+                  : () => _clearHistory(
+                      sessionIds: batch.sessions.map((session) => session.id),
+                    ),
             ),
           for (final session in recent)
             ui.DecorationListItem(
+              key: ValueKey('lan-history-row-${session.id}'),
               leading: ui.GlyphIcon(
                 session.direction == TransferDirection.send
                     ? ui.AppGlyphs.upload
@@ -851,13 +879,31 @@ class _LanTransferPageState extends State<LanTransferPage> {
               subtitle: Text(
                 '${session.peer.alias} · ${formatTransferBytes(session.transferredBytes)}',
               ),
-              trailing: ui.MetaChip(
-                label: switch (session.status) {
-                  TransferSessionStatus.completed => context.l10n.lanCompleted,
-                  TransferSessionStatus.rejected => context.l10n.lanRejected,
-                  TransferSessionStatus.cancelled => context.l10n.lanCancelled,
-                  _ => context.l10n.lanFailed,
-                },
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ui.DashboardIconButton(
+                    key: ValueKey('lan-clear-history-${session.id}'),
+                    glyph: ui.AppGlyphs.delete,
+                    tooltip: context.l10n.lanRemoveHistoryRecord,
+                    onPressed:
+                        service.canClearHistory(session) && !_clearingHistory
+                        ? () => _clearHistory(sessionIds: [session.id])
+                        : null,
+                  ),
+                  const SizedBox(width: 8),
+                  ui.MetaChip(
+                    label: switch (session.status) {
+                      TransferSessionStatus.completed =>
+                        context.l10n.lanCompleted,
+                      TransferSessionStatus.rejected =>
+                        context.l10n.lanRejected,
+                      TransferSessionStatus.cancelled =>
+                        context.l10n.lanCancelled,
+                      _ => context.l10n.lanFailed,
+                    },
+                  ),
+                ],
               ),
               onPressed: () => openLanTransferSessionPage(
                 context,
@@ -875,14 +921,17 @@ class _LanTransferPageState extends State<LanTransferPage> {
 
 class _BatchSummaryRow extends StatelessWidget {
   const _BatchSummaryRow({
+    super.key,
     required this.batch,
     required this.service,
     required this.settings,
+    this.onClearHistory,
   });
 
   final SessionBatch batch;
   final LanTransferService service;
   final SettingsStore settings;
+  final VoidCallback? onClearHistory;
 
   @override
   Widget build(BuildContext context) => ui.DecorationListItem(
@@ -897,7 +946,21 @@ class _BatchSummaryRow extends StatelessWidget {
         batch.cancelledCount,
       ),
     ),
-    trailing: Text(formatTransferSpeed(batch.speed)),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (batch.isFinished) ...[
+          ui.DashboardIconButton(
+            key: ValueKey('lan-clear-history-batch-${batch.id}'),
+            glyph: ui.AppGlyphs.delete,
+            tooltip: context.l10n.lanRemoveHistoryRecord,
+            onPressed: onClearHistory,
+          ),
+          const SizedBox(width: 8),
+        ],
+        Text(formatTransferSpeed(batch.speed)),
+      ],
+    ),
     onPressed: () => openLanTransferSessionPage(
       context,
       service: service,
@@ -935,58 +998,57 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
     return ui.SideSheetScaffold(
       title: context.l10n.lanSendGame,
       searchState: _search,
-      body: Padding(
-        padding: EdgeInsets.only(
-          top: ui.SideSheetScaffold.headerHeight + 16,
-          bottom: 16 + MediaQuery.paddingOf(context).bottom,
+      body: ui.NullStatusSwitcher(
+        isEmpty: games.isEmpty,
+        nullStatus: ui.NullStatus(
+          label: _query.isEmpty
+              ? context.l10n.noInstalledGamesToTransfer
+              : context.l10n.noSearchResults,
+          description: _query.isEmpty
+              ? context.l10n.installGameBeforeTransfer
+              : null,
+          illustration: ui.NullStatusIllustration.steam,
         ),
-        child: ui.NullStatusSwitcher(
-          isEmpty: games.isEmpty,
-          nullStatus: ui.NullStatus(
-            label: _query.isEmpty
-                ? context.l10n.noInstalledGamesToTransfer
-                : context.l10n.noSearchResults,
-            description: _query.isEmpty
-                ? context.l10n.installGameBeforeTransfer
-                : null,
-            illustration: ui.NullStatusIllustration.steam,
+        child: ListView.separated(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            ui.SideSheetScaffold.headerHeight + 16,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
           ),
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: games.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final game = games[index];
-              return ui.CommonCard(
-                padding: const EdgeInsets.all(14),
-                onPressed: () => Navigator.pop(context, game),
-                child: Row(
-                  children: [
-                    const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 22),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            game.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.listTitleStyle,
-                          ),
-                          Text(
-                            'AppID ${game.appId} · ${formatTransferBytes(game.sizeOnDisk)}',
-                            style: ui.AppTextStyle.caption1.of(context),
-                          ),
-                        ],
-                      ),
+          itemCount: games.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) {
+            final game = games[index];
+            return ui.CommonCard(
+              padding: const EdgeInsets.all(14),
+              onPressed: () => Navigator.pop(context, game),
+              child: Row(
+                children: [
+                  const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          game.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.listTitleStyle,
+                        ),
+                        Text(
+                          'AppID ${game.appId} · ${formatTransferBytes(game.sizeOnDisk)}',
+                          style: ui.AppTextStyle.caption1.of(context),
+                        ),
+                      ],
                     ),
-                    const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
-                  ],
-                ),
-              );
-            },
-          ),
+                  ),
+                  const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
@@ -1120,195 +1182,194 @@ class _SendGameSheetState extends State<_SendGameSheet> {
         plan?.optionalFiles ?? const <LanTransferOptionalFile>[];
     return ui.SideSheetScaffold(
       title: context.l10n.lanSendGame,
-      body: Padding(
-        padding: EdgeInsets.only(
-          top: ui.SideSheetScaffold.headerHeight + 16,
-          bottom: 16 + MediaQuery.paddingOf(context).bottom,
-        ),
-        child: _error != null
-            ? ui.NullStatus(
-                label: context.l10n.lanFailed,
-                description: '$_error',
-                illustration: ui.NullStatusIllustration.error,
-              )
-            : plan == null
-            ? Center(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16),
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const ui.CommonCircleLoading.page(),
-                      const SizedBox(height: 18),
-                      Text(
-                        task?.message.isNotEmpty == true
-                            ? task!.message
-                            : context.l10n.lanPreparing,
-                        textAlign: TextAlign.center,
-                        style: ui.AppTextStyle.subheadline.of(context),
-                      ),
-                      const SizedBox(height: 12),
-                      ui.CommonProgressBar(value: task?.progress, height: 5),
-                    ],
-                  ),
+      body: _error != null
+          ? ui.NullStatus(
+              label: context.l10n.lanFailed,
+              description: '$_error',
+              illustration: ui.NullStatusIllustration.error,
+            )
+          : plan == null
+          ? Center(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ui.CommonCircleLoading.page(),
+                    const SizedBox(height: 18),
+                    Text(
+                      task?.message.isNotEmpty == true
+                          ? task!.message
+                          : context.l10n.lanPreparing,
+                      textAlign: TextAlign.center,
+                      style: ui.AppTextStyle.subheadline.of(context),
+                    ),
+                    const SizedBox(height: 12),
+                    ui.CommonProgressBar(value: task?.progress, height: 5),
+                  ],
                 ),
-              )
-            : ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  ui.generateSection(
-                    title: context.l10n.lanChooseDevices,
-                    items: [
-                      for (final peer in peers)
-                        ui.DecorationListItem(
-                          key: ValueKey('lan-peer-${peer.fingerprint}'),
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.devices,
-                            size: 20,
-                          ),
-                          title: Text(peer.alias),
-                          subtitle: Text(peer.address),
-                          isSelected: _peerIds.contains(peer.fingerprint),
-                          trailing: SizedBox.square(
-                            dimension: ui.SelectionCheck.size,
-                            child: _peerIds.contains(peer.fingerprint)
-                                ? const ui.SelectionCheck()
-                                : null,
-                          ),
-                          onPressed: _sending
-                              ? null
-                              : () => setState(() {
-                                  if (!_peerIds.add(peer.fingerprint)) {
-                                    _peerIds.remove(peer.fingerprint);
-                                  }
-                                }),
+              ),
+            )
+          : ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                ui.SideSheetScaffold.headerHeight + 16,
+                16,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                ui.generateSection(
+                  title: context.l10n.lanChooseDevices,
+                  items: [
+                    for (final peer in peers)
+                      ui.DecorationListItem(
+                        key: ValueKey('lan-peer-${peer.fingerprint}'),
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.devices,
+                          size: 20,
                         ),
-                      if (peers.isEmpty)
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.wifiOff,
-                            size: 20,
-                          ),
-                          title: Text(context.l10n.lanNoDevices),
-                          subtitle: Text(context.l10n.lanNoDevicesDescription),
+                        title: Text(peer.alias),
+                        subtitle: Text(peer.address),
+                        isSelected: _peerIds.contains(peer.fingerprint),
+                        trailing: SizedBox.square(
+                          dimension: ui.SelectionCheck.size,
+                          child: _peerIds.contains(peer.fingerprint)
+                              ? const ui.SelectionCheck()
+                              : null,
                         ),
-                    ],
-                    footer: peers.isEmpty
-                        ? null
-                        : context.l10n.lanSelectedDevices(selectedPeers.length),
-                  ),
+                        onPressed: _sending
+                            ? null
+                            : () => setState(() {
+                                if (!_peerIds.add(peer.fingerprint)) {
+                                  _peerIds.remove(peer.fingerprint);
+                                }
+                              }),
+                      ),
+                    if (peers.isEmpty)
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.wifiOff,
+                          size: 20,
+                        ),
+                        title: Text(context.l10n.lanNoDevices),
+                        subtitle: Text(context.l10n.lanNoDevicesDescription),
+                      ),
+                  ],
+                  footer: peers.isEmpty
+                      ? null
+                      : context.l10n.lanSelectedDevices(selectedPeers.length),
+                ),
+                const SizedBox(height: 18),
+                ui.generateSection(
+                  title: context.l10n.lanContentToTransfer,
+                  items: [
+                    ui.DecorationListItem(
+                      leading: const ui.GlyphIcon(
+                        ui.AppGlyphs.layers,
+                        size: 20,
+                      ),
+                      title: Text(context.l10n.lanCompressionEnabled),
+                      subtitle: Text(context.l10n.lanCompressionDescription),
+                      trailing: ui.CommonSwitch(
+                        value: _compressionEnabled,
+                        semanticLabel: context.l10n.lanCompressionEnabled,
+                        onChanged: _sending
+                            ? null
+                            : (value) =>
+                                  setState(() => _compressionEnabled = value),
+                      ),
+                    ),
+                    if (plan.patchedFiles.isNotEmpty)
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.warning,
+                          size: 20,
+                        ),
+                        title: Text(context.l10n.lanPatchedFiles),
+                        subtitle: Text(context.l10n.lanPatchedCandidateHint),
+                        trailing: Text(
+                          '${plan.patchedFiles.length} · ${formatTransferBytes(plan.patchedBytes)}',
+                        ),
+                        onPressed: () => _showPatchedFiles(plan.patchedFiles),
+                      ),
+                    _ComponentRow(
+                      glyph: ui.AppGlyphs.verified,
+                      title: context.l10n.lanOfficialFiles,
+                      count: plan.officialFiles,
+                      bytes: plan.officialBytes,
+                      required: true,
+                    ),
+                    _ComponentRow(
+                      glyph: ui.AppGlyphs.code,
+                      title: context.l10n.lanLuaAndManifests,
+                      count: plan.manifestFiles + (plan.luaAvailable ? 1 : 0),
+                      bytes: plan.manifestBytes,
+                      required: true,
+                      extraText: plan.luaAvailable
+                          ? '${widget.game.appId}.lua${plan.luaEnabled ? '' : ' · ${context.l10n.luaDisabled}'}'
+                          : null,
+                    ),
+                  ],
+                  footer: extraEntries.isEmpty
+                      ? context.l10n.lanSteamRestartNotice
+                      : null,
+                ),
+                if (extraEntries.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   ui.generateSection(
-                    title: context.l10n.lanContentToTransfer,
+                    title: context.l10n.lanExtraFiles,
                     items: [
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.layers,
+                          ui.AppGlyphs.importFile,
                           size: 20,
                         ),
-                        title: Text(context.l10n.lanCompressionEnabled),
-                        subtitle: Text(context.l10n.lanCompressionDescription),
-                        trailing: ui.CommonSwitch(
-                          value: _compressionEnabled,
-                          semanticLabel: context.l10n.lanCompressionEnabled,
-                          onChanged: _sending
-                              ? null
-                              : (value) =>
-                                    setState(() => _compressionEnabled = value),
+                        title: Text(context.l10n.lanExtraFiles),
+                        subtitle: Text(
+                          context.l10n.fileCount('${_extraIds.length}'),
                         ),
-                      ),
-                      if (plan.patchedFiles.isNotEmpty)
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.warning,
-                            size: 20,
-                          ),
-                          title: Text(context.l10n.lanPatchedFiles),
-                          subtitle: Text(context.l10n.lanPatchedCandidateHint),
-                          trailing: Text(
-                            '${plan.patchedFiles.length} · ${formatTransferBytes(plan.patchedBytes)}',
-                          ),
-                          onPressed: () => _showPatchedFiles(plan.patchedFiles),
+                        trailing: const ui.GlyphIcon(
+                          ui.AppGlyphs.chevronForward,
+                          size: 18,
                         ),
-                      _ComponentRow(
-                        glyph: ui.AppGlyphs.verified,
-                        title: context.l10n.lanOfficialFiles,
-                        count: plan.officialFiles,
-                        bytes: plan.officialBytes,
-                        required: true,
-                      ),
-                      _ComponentRow(
-                        glyph: ui.AppGlyphs.code,
-                        title: context.l10n.lanLuaAndManifests,
-                        count: plan.manifestFiles + (plan.luaAvailable ? 1 : 0),
-                        bytes: plan.manifestBytes,
-                        required: true,
-                        extraText: plan.luaAvailable
-                            ? '${widget.game.appId}.lua${plan.luaEnabled ? '' : ' · ${context.l10n.luaDisabled}'}'
-                            : null,
+                        onPressed: () => _chooseExtras(extraEntries),
                       ),
                     ],
-                    footer: extraEntries.isEmpty
-                        ? context.l10n.lanSteamRestartNotice
-                        : null,
-                  ),
-                  if (extraEntries.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    ui.generateSection(
-                      title: context.l10n.lanExtraFiles,
-                      items: [
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.importFile,
-                            size: 20,
-                          ),
-                          title: Text(context.l10n.lanExtraFiles),
-                          subtitle: Text(
-                            context.l10n.fileCount('${_extraIds.length}'),
-                          ),
-                          trailing: const ui.GlyphIcon(
-                            ui.AppGlyphs.chevronForward,
-                            size: 18,
-                          ),
-                          onPressed: () => _chooseExtras(extraEntries),
-                        ),
-                      ],
-                      footer: context.l10n.lanExtrasWarning,
-                    ),
-                  ],
-                  if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
-                    const SizedBox(height: 18),
-                  if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
-                    ui.CommonCard(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              plan.warnings.isEmpty
-                                  ? context.l10n.lanNoManifestWarning
-                                  : plan.warnings.join('\n'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 18),
-                  ui.TonalButton(
-                    size: ui.TonalButtonSize.section,
-                    glyph: ui.AppGlyphs.send,
-                    label: _sending
-                        ? context.l10n.lanPreparing
-                        : context.l10n.lanSendGame,
-                    onPressed: selectedPeers.isEmpty || _sending ? null : _send,
+                    footer: context.l10n.lanExtrasWarning,
                   ),
                 ],
-              ),
-      ),
+                if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
+                  const SizedBox(height: 18),
+                if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
+                  ui.CommonCard(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            plan.warnings.isEmpty
+                                ? context.l10n.lanNoManifestWarning
+                                : plan.warnings.join('\n'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                ui.TonalButton(
+                  size: ui.TonalButtonSize.section,
+                  glyph: ui.AppGlyphs.send,
+                  label: _sending
+                      ? context.l10n.lanPreparing
+                      : context.l10n.lanSendGame,
+                  onPressed: selectedPeers.isEmpty || _sending ? null : _send,
+                ),
+              ],
+            ),
     );
   }
 
@@ -1342,31 +1403,30 @@ class _PatchedFilesSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ui.SideSheetScaffold(
     title: context.l10n.lanPatchedFiles,
-    body: Padding(
-      padding: EdgeInsets.only(
-        top: ui.SideSheetScaffold.headerHeight + 16,
-        bottom: 16 + MediaQuery.paddingOf(context).bottom,
+    body: ListView(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        ui.SideSheetScaffold.headerHeight + 16,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
       ),
-      child: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          ui.generateSection(
-            title: context.l10n.lanPatchedFiles,
-            items: [
-              for (final file in files)
-                ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
-                  title: Text(file.relativePath),
-                  subtitle: Text(
-                    '${formatTransferBytes(file.actualSize)} · ${file.reason == 'size' ? context.l10n.lanFileSizeDiffers : context.l10n.lanContentDiffers}',
-                  ),
-                  trailing: Text(formatTransferBytes(file.expectedSize)),
+      children: [
+        ui.generateSection(
+          title: context.l10n.lanPatchedFiles,
+          items: [
+            for (final file in files)
+              ui.DecorationListItem(
+                leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                title: Text(file.relativePath),
+                subtitle: Text(
+                  '${formatTransferBytes(file.actualSize)} · ${file.reason == 'size' ? context.l10n.lanFileSizeDiffers : context.l10n.lanContentDiffers}',
                 ),
-            ],
-            footer: context.l10n.lanPatchedCandidateHint,
-          ),
-        ],
-      ),
+                trailing: Text(formatTransferBytes(file.expectedSize)),
+              ),
+          ],
+          footer: context.l10n.lanPatchedCandidateHint,
+        ),
+      ],
     ),
   );
 }
@@ -1414,43 +1474,42 @@ class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
           onPressed: () => Navigator.pop(context, _selected),
         ),
       ],
-      body: Padding(
-        padding: EdgeInsets.only(
-          top: ui.SideSheetScaffold.headerHeight + 16,
-          bottom: 16 + MediaQuery.paddingOf(context).bottom,
+      body: ui.NullStatusSwitcher(
+        isEmpty: entries.isEmpty,
+        nullStatus: ui.NullStatus(
+          label: _query.isEmpty
+              ? context.l10n.noAdditionalFiles
+              : context.l10n.noSearchResults,
+          illustration: ui.NullStatusIllustration.data,
         ),
-        child: ui.NullStatusSwitcher(
-          isEmpty: entries.isEmpty,
-          nullStatus: ui.NullStatus(
-            label: _query.isEmpty
-                ? context.l10n.noAdditionalFiles
-                : context.l10n.noSearchResults,
-            illustration: ui.NullStatusIllustration.data,
-          ),
-          child: ui.CommonScrollBar(
+        child: ui.CommonScrollBar(
+          controller: _scroll,
+          child: ListView.builder(
             controller: _scroll,
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: entries.length,
-              itemBuilder: (context, index) {
-                final entry = entries[index];
-                return ui.ItemPositionProvider(
-                  position: ui.ItemPosition.get(index, entries.length),
-                  child: _OptionalFileRow(
-                    entry: entry,
-                    selected: _selected.contains(entry.id),
-                    onChanged: (enabled) => setState(() {
-                      if (enabled) {
-                        _selected.add(entry.id);
-                      } else {
-                        _selected.remove(entry.id);
-                      }
-                    }),
-                  ),
-                );
-              },
+            padding: EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              return ui.ItemPositionProvider(
+                position: ui.ItemPosition.get(index, entries.length),
+                child: _OptionalFileRow(
+                  entry: entry,
+                  selected: _selected.contains(entry.id),
+                  onChanged: (enabled) => setState(() {
+                    if (enabled) {
+                      _selected.add(entry.id);
+                    } else {
+                      _selected.remove(entry.id);
+                    }
+                  }),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1482,132 +1541,130 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
       _target ??= targets.firstOrNull;
       return ui.SideSheetScaffold(
         title: context.l10n.lanIncomingTransferTitle(widget.offer.gameName),
-        body: Padding(
-          padding: EdgeInsets.only(
-            top: ui.SideSheetScaffold.headerHeight + 16,
-            bottom: 16 + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: snapshot.connectionState != ConnectionState.done
-              ? const Center(child: ui.CommonCircleLoading.page())
-              : ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    ui.generateSection(
-                      title: context.l10n.lanTransfer,
-                      items: [
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.devices,
-                            size: 20,
-                          ),
-                          title: Text(widget.offer.peer.alias),
-                          subtitle: Text(
-                            context.l10n.lanTransferFromDevice(
-                              widget.offer.peer.address,
-                            ),
+        body: snapshot.connectionState != ConnectionState.done
+            ? const Center(child: ui.CommonCircleLoading.page())
+            : ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  ui.SideSheetScaffold.headerHeight + 16,
+                  16,
+                  24 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  ui.generateSection(
+                    title: context.l10n.lanTransfer,
+                    items: [
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.devices,
+                          size: 20,
+                        ),
+                        title: Text(widget.offer.peer.alias),
+                        subtitle: Text(
+                          context.l10n.lanTransferFromDevice(
+                            widget.offer.peer.address,
                           ),
                         ),
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.importFile,
-                            size: 20,
-                          ),
-                          title: Text(context.l10n.lanGameFiles),
-                          subtitle: Text(
-                            '${formatTransferBytes(widget.offer.selectedBytes)} · ${widget.offer.fileCount}',
-                          ),
+                      ),
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.importFile,
+                          size: 20,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    ui.generateSection(
-                      title: context.l10n.lanDestinationLibrary,
-                      items: [
-                        for (final target in targets)
-                          ui.DecorationListItem(
-                            key: ValueKey('lan-target-$target'),
-                            leading: const ui.GlyphIcon(
-                              ui.AppGlyphs.resources,
-                              size: 20,
-                            ),
-                            title: Text(target),
-                            isSelected: _target == target,
-                            trailing: _target == target
-                                ? const ui.SelectionCheck()
-                                : null,
-                            onPressed: _accepting
-                                ? null
-                                : () => setState(() => _target = target),
-                          ),
-                        ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.lock,
-                            size: 20,
-                          ),
-                          title: Text(context.l10n.lanRememberDevice),
-                          subtitle: Text(context.l10n.lanRememberDeviceHint),
-                          onPressed: () =>
-                              setState(() => _remember = !_remember),
-                          trailing: ui.CommonSwitch(
-                            value: _remember,
-                            onChanged: (value) =>
-                                setState(() => _remember = value),
-                          ),
+                        title: Text(context.l10n.lanGameFiles),
+                        subtitle: Text(
+                          '${formatTransferBytes(widget.offer.selectedBytes)} · ${widget.offer.fileCount}',
                         ),
-                        if (targets.isEmpty)
-                          ui.DecorationListItem(
-                            leading: const ui.GlyphIcon(
-                              ui.AppGlyphs.warning,
-                              size: 20,
-                            ),
-                            title: Text(context.l10n.lanNoLibrary),
-                          ),
-                      ],
-                      footer: context.l10n.lanSelectDestinationDescription,
-                    ),
-                    if (widget.offer.warnings.isNotEmpty) ...[
-                      const SizedBox(height: 18),
-                      ui.CommonCard(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(widget.offer.warnings.join('\n')),
                       ),
                     ],
-                    const SizedBox(height: 20),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextButton(
-                            onPressed: _accepting
-                                ? null
-                                : () async {
-                                    await widget.service.rejectOffer(
-                                      widget.offer,
-                                    );
-                                    if (context.mounted) Navigator.pop(context);
-                                  },
-                            child: Text(context.l10n.lanReject),
+                  ),
+                  const SizedBox(height: 18),
+                  ui.generateSection(
+                    title: context.l10n.lanDestinationLibrary,
+                    items: [
+                      for (final target in targets)
+                        ui.DecorationListItem(
+                          key: ValueKey('lan-target-$target'),
+                          leading: const ui.GlyphIcon(
+                            ui.AppGlyphs.resources,
+                            size: 20,
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        ui.TonalButton(
-                          glyph: ui.AppGlyphs.check,
-                          label: _remember
-                              ? context.l10n.lanAcceptAndRemember
-                              : context.l10n.lanAccept,
-                          onPressed: _accepting || _target == null
+                          title: Text(target),
+                          isSelected: _target == target,
+                          trailing: _target == target
+                              ? const ui.SelectionCheck()
+                              : null,
+                          onPressed: _accepting
                               ? null
-                              : _accept,
+                              : () => setState(() => _target = target),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      context.l10n.lanSteamRestartNotice,
-                      style: ui.AppTextStyle.caption1.of(context),
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(
+                          ui.AppGlyphs.lock,
+                          size: 20,
+                        ),
+                        title: Text(context.l10n.lanRememberDevice),
+                        subtitle: Text(context.l10n.lanRememberDeviceHint),
+                        onPressed: () => setState(() => _remember = !_remember),
+                        trailing: ui.CommonSwitch(
+                          value: _remember,
+                          onChanged: (value) =>
+                              setState(() => _remember = value),
+                        ),
+                      ),
+                      if (targets.isEmpty)
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(
+                            ui.AppGlyphs.warning,
+                            size: 20,
+                          ),
+                          title: Text(context.l10n.lanNoLibrary),
+                        ),
+                    ],
+                    footer: context.l10n.lanSelectDestinationDescription,
+                  ),
+                  if (widget.offer.warnings.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    ui.CommonCard(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(widget.offer.warnings.join('\n')),
                     ),
                   ],
-                ),
-        ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: _accepting
+                              ? null
+                              : () async {
+                                  await widget.service.rejectOffer(
+                                    widget.offer,
+                                  );
+                                  if (context.mounted) Navigator.pop(context);
+                                },
+                          child: Text(context.l10n.lanReject),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ui.TonalButton(
+                        glyph: ui.AppGlyphs.check,
+                        label: _remember
+                            ? context.l10n.lanAcceptAndRemember
+                            : context.l10n.lanAccept,
+                        onPressed: _accepting || _target == null
+                            ? null
+                            : _accept,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    context.l10n.lanSteamRestartNotice,
+                    style: ui.AppTextStyle.caption1.of(context),
+                  ),
+                ],
+              ),
       );
     },
   );

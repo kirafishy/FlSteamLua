@@ -80,7 +80,10 @@ class _OfflinePatchReleasesSheetState extends State<OfflinePatchReleasesSheet> {
     });
     try {
       final page = refresh ? 1 : _page;
-      final result = await widget.service.releases(page: page, tool: widget.tool);
+      final result = await widget.service.releases(
+        page: page,
+        tool: widget.tool,
+      );
       final installed = await widget.service.inspect(tool: widget.tool);
       if (!mounted) return;
       setState(() {
@@ -110,7 +113,12 @@ class _OfflinePatchReleasesSheetState extends State<OfflinePatchReleasesSheet> {
         widget.tool == OfflinePatchTool.goldberg
             ? context.l10n.offlinePatchGoldbergPackages
             : context.l10n.offlinePatchSteamlessPackages,
-        (task) => widget.service.install(release, asset, tool: widget.tool, task: task),
+        (task) => widget.service.install(
+          release,
+          asset,
+          tool: widget.tool,
+          task: task,
+        ),
       );
       await widget.onInstalled?.call();
       final installed = await widget.service.inspect(tool: widget.tool);
@@ -219,43 +227,41 @@ class _OfflinePatchReleasesSheetState extends State<OfflinePatchReleasesSheet> {
         icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 20),
       ),
     ],
-    body: Padding(
-      padding: const EdgeInsets.only(
-        top: ui.SideSheetScaffold.headerHeight + 8,
-      ),
-      child: ui.NullStatusSwitcher(
-        isLoading: _loading && _releases.isEmpty,
-        isEmpty: _releases.isEmpty,
-        nullStatus: ui.NullStatus(
-          label: _failed
-              ? context.l10n.operationFailed
-              : context.l10n.offlinePatchNoReleases,
-          action: ui.TonalButton(
-            label: context.l10n.refresh,
-            glyph: ui.AppGlyphs.refresh,
-            onPressed: () => _load(refresh: true),
-          ),
+    body: ui.NullStatusSwitcher(
+      isLoading: _loading && _releases.isEmpty,
+      isEmpty: _releases.isEmpty,
+      nullStatus: ui.NullStatus(
+        label: _failed
+            ? context.l10n.operationFailed
+            : context.l10n.offlinePatchNoReleases,
+        action: ui.TonalButton(
+          label: context.l10n.refresh,
+          glyph: ui.AppGlyphs.refresh,
+          onPressed: () => _load(refresh: true),
         ),
-        child: ui.CommonScrollBar(
+      ),
+      child: ui.CommonScrollBar(
+        controller: _scroll,
+        child: ListView(
+          key: const ValueKey('offline-release-list'),
           controller: _scroll,
-          child: ListView(
-            key: const ValueKey('offline-release-list'),
-            controller: _scroll,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              for (final release in _releases) _release(release),
-              if (_loading) const Center(child: ui.CommonCircleLoading()),
-              if (_hasMore && !_loading)
-                Center(
-                  child: ui.TonalButton(
-                    label: _failed
-                        ? context.l10n.refresh
-                        : context.l10n.loadMore,
-                    onPressed: _installing == null ? _load : null,
-                  ),
-                ),
-            ],
+          padding: const EdgeInsets.fromLTRB(
+            16,
+            ui.SideSheetScaffold.headerHeight + 16,
+            16,
+            24,
           ),
+          children: [
+            for (final release in _releases) _release(release),
+            if (_loading) const Center(child: ui.CommonCircleLoading()),
+            if (_hasMore && !_loading)
+              Center(
+                child: ui.TonalButton(
+                  label: _failed ? context.l10n.refresh : context.l10n.loadMore,
+                  onPressed: _installing == null ? _load : null,
+                ),
+              ),
+          ],
         ),
       ),
     ),

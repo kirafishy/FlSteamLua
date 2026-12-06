@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_install_paths.dart';
 import 'package:fl_steam_lua/platform/windows/dedicated_steam_launcher.dart';
 import 'package:fl_steam_lua/platform/windows/dedicated_steam_shortcut.dart';
@@ -43,10 +44,24 @@ void main() {
 
     expect(calls, hasLength(2));
     expect(calls.every((call) => call.$1 == helper.path), isTrue);
-    expect(calls.every((call) => call.$2.isEmpty), isTrue);
+    expect(
+      calls.every(
+        (call) =>
+            call.$2.length == 2 &&
+            call.$2.first == '--kernel-root' &&
+            call.$2.last == kernel.path,
+      ),
+      isTrue,
+    );
     final config = File(p.join(kernel.path, 'launch.ini')).readAsStringSync();
     expect(config, contains('SteamRoot=${steam.path}'));
     expect(config, contains('KernelRoot=${kernel.path}'));
+  });
+
+  test('dedicated kernel follows the current base path', () {
+    final paths = AppPaths(p.join(Directory.systemTemp.path, 'default-data'));
+    paths.configureBasePath(p.join(Directory.systemTemp.path, 'moved-data'));
+    expect(defaultDedicatedKernelRoot(paths), paths.file('ost'));
   });
 
   test('shortcut targets the dedicated helper and carries its root', () async {
@@ -83,6 +98,49 @@ void main() {
     expect(environment?['FLSTEAM_LAUNCHER_TARGET'], helper.path);
     expect(environment?['FLSTEAM_LAUNCHER_ROOT'], kernel.path);
   });
+
+  for (final exists in [false, true]) {
+    test(
+      'refresh only updates an ${exists ? 'existing' : 'absent'} dedicated shortcut',
+      () async {
+        final root = await Directory.systemTemp.createTemp(
+          'fl-dedicated-refresh-',
+        );
+        addTearDown(() => root.delete(recursive: true));
+        final app = Directory(p.join(root.path, 'app'))..createSync();
+        File(
+          p.join(app.path, 'dedicated_steam_launcher.exe'),
+        ).writeAsStringSync('fixture');
+        final calls = <(List<String>, Map<String, String>)>[];
+        final shortcut = DedicatedSteamShortcut(
+          runner: (_, arguments, environment) async {
+            calls.add((arguments, environment));
+            return ProcessResult(
+              1,
+              0,
+              calls.length == 1 ? (exists ? 'exists' : '') : 'fixture.lnk',
+              '',
+            );
+          },
+        );
+        await shortcut.refreshIfExists(
+          appExecutable: p.join(app.path, 'fl_steam_lua.exe'),
+          kernelRoot: p.join(root.path, 'moved', 'ost'),
+        );
+        expect(calls, hasLength(exists ? 2 : 1));
+        if (exists) {
+          expect(
+            calls.last.$1.last,
+            contains(r"$shortcut.Arguments = '--kernel-root"),
+          );
+          expect(
+            calls.last.$2['FLSTEAM_LAUNCHER_ROOT'],
+            p.join(root.path, 'moved', 'ost'),
+          );
+        }
+      },
+    );
+  }
 
   test(
     'removes only the dedicated shortcut and permits repeated removal',

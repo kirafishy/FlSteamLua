@@ -222,56 +222,58 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
           icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
         ),
       ],
-      body: Padding(
-        padding: const EdgeInsets.only(top: ui.SideSheetScaffold.headerHeight),
-        child: ui.NullStatusSwitcher(
-          isLoading: _loading,
-          isEmpty: _error != null || files.isEmpty,
-          isSearching: _error == null && _query.isNotEmpty,
-          searchStatus: ui.NullStatus(
-            label: texts.noSearchResults,
-            illustration: ui.NullStatusIllustration.search,
-          ),
-          nullStatus: ui.NullStatus(
-            label: _error == null
-                ? texts.patchNoManagedFiles
-                : texts.patchFilesInspectFailed,
-            description: _error?.toString(),
-            illustration: _error == null
-                ? ui.NullStatusIllustration.data
-                : ui.NullStatusIllustration.error,
-            action: _error == null
-                ? null
-                : ui.TonalButton(
-                    label: texts.retry,
-                    onPressed: _busy ? null : _refresh,
-                  ),
-          ),
-          child: ui.CommonScrollBar(
+      body: ui.NullStatusSwitcher(
+        isLoading: _loading,
+        isEmpty: _error != null || files.isEmpty,
+        isSearching: _error == null && _query.isNotEmpty,
+        searchStatus: ui.NullStatus(
+          label: texts.noSearchResults,
+          illustration: ui.NullStatusIllustration.search,
+        ),
+        nullStatus: ui.NullStatus(
+          label: _error == null
+              ? texts.patchNoManagedFiles
+              : texts.patchFilesInspectFailed,
+          description: _error?.toString(),
+          illustration: _error == null
+              ? ui.NullStatusIllustration.data
+              : ui.NullStatusIllustration.error,
+          action: _error == null
+              ? null
+              : ui.TonalButton(
+                  label: texts.retry,
+                  onPressed: _busy ? null : _refresh,
+                ),
+        ),
+        child: ui.CommonScrollBar(
+          controller: _scroll,
+          child: ListView.builder(
             controller: _scroll,
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              itemCount: files.length + 2,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return ui.generateSection(
-                    items: [
-                      ui.DecorationListItem(
-                        title: Text(installation.label ?? installation.kind),
-                        subtitle: Text(
-                          '${texts.gameBuildVersion(installation.gameVersion)}'
-                          ' · ${texts.patchFileCount('${_snapshot?.files.length ?? 0}')}\n'
-                          '${installation.installedAt.toLocal().toString().split('.').first}',
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                if (index == 1) return const ui.ListSectionGap();
-                return _fileRow(files[index - 2], index - 2, files.length);
-              },
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24,
             ),
+            itemCount: files.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return ui.generateSection(
+                  items: [
+                    ui.DecorationListItem(
+                      title: Text(installation.label ?? installation.kind),
+                      subtitle: Text(
+                        '${texts.gameBuildVersion(installation.gameVersion)}'
+                        ' · ${texts.patchFileCount('${_snapshot?.files.length ?? 0}')}\n'
+                        '${installation.installedAt.toLocal().toString().split('.').first}',
+                      ),
+                    ),
+                  ],
+                );
+              }
+              if (index == 1) return const ui.ListSectionGap();
+              return _fileRow(files[index - 2], index - 2, files.length);
+            },
           ),
         ),
       ),

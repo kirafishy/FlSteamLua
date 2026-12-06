@@ -1,29 +1,22 @@
-import 'dart:io';
-
 import 'package:path/path.dart' as p;
 
 import '../core/app_paths.dart';
 import '../core/storage_manager.dart';
 import '../core/task_center.dart';
 
+export '../core/storage_manager.dart'
+    show
+        StorageMoveException,
+        StorageMoveFailure,
+        StorageMoveProgress,
+        StorageMoveCommittedException;
+
 const storageCategories = [...appStorageDirectories, 'kernel-backups'];
-
-enum StorageMoveFailure { overlappingFolder, nonemptyFolder }
-
-class StorageMoveException implements Exception {
-  const StorageMoveException(this.failure);
-
-  final StorageMoveFailure failure;
-}
+const _bootstrapFiles = {'settings.json', 'settings.json.tmp'};
 
 class StorageMovePlan {
-  const StorageMovePlan({
-    required this.name,
-    required this.source,
-    required this.destination,
-  });
+  const StorageMovePlan({required this.source, required this.destination});
 
-  final String name;
   final String source;
   final String destination;
 }
@@ -41,19 +34,23 @@ class StorageInventory {
 class DataManagementService {
   DataManagementService({
     required this.paths,
-    required this.setStorageLocation,
+    required this.setStorageBasePath,
     required this.lanCacheStats,
     required this.clearLanCache,
     required this.clearMemoryCache,
     required this.clearImageCache,
+    this.beforeMove,
+    this.afterMove,
   });
 
   final AppPaths paths;
-  final Future<void> Function(String name, String path) setStorageLocation;
+  final Future<void> Function(String path) setStorageBasePath;
   final Future<({int bytes, int files})> Function() lanCacheStats;
   final Future<void> Function() clearLanCache;
   final void Function() clearMemoryCache;
   final void Function() clearImageCache;
+  final Future<void> Function()? beforeMove;
+  final Future<void> Function()? afterMove;
 
   String storageLocation(String name) => name == 'kernel-backups'
       ? paths.file(p.join('kernel-packages', 'backup'))
@@ -76,32 +73,63 @@ class DataManagementService {
     return StorageInventory(usage: Map.fromEntries(usage), lanCache: lanCache);
   }
 
-  Future<StorageMovePlan?> prepareMove(String name, String destination) async {
-    final source = paths.storageLocation(name);
-    final target = p.normalize(p.absolute(destination));
+  Future<StorageMovePlan?> prepareMove(String destination) async {
+    final source = paths.root;
+    final value = destination.trim();
+    if (value.isEmpty || !p.isAbsolute(value)) {
+      throw ArgumentError.value(
+        destination,
+        'destination',
+        'Expected absolute path',
+      );
+    }
+    final target = p.normalize(value);
     if (p.equals(source, target)) return null;
-    if (storageCategories.any((category) {
-      final location = storageLocation(category);
-      return p.equals(location, target) ||
-          p.isWithin(location, target) ||
-          p.isWithin(target, location);
-    })) {
-      throw const StorageMoveException(StorageMoveFailure.overlappingFolder);
-    }
-    final directory = Directory(target);
-    if (await directory.exists() && !await directory.list().isEmpty) {
-      throw const StorageMoveException(StorageMoveFailure.nonemptyFolder);
-    }
-    return StorageMovePlan(name: name, source: source, destination: target);
+    await validateStorageMoveDestination(
+      source,
+      target,
+      preservedDestinationFiles: _preservedDestinationFiles(target),
+    );
+    return StorageMovePlan(source: source, destination: target);
   }
 
-  Future<void> move(StorageMovePlan plan, {TaskContext? task}) async {
-    await moveStorageDirectory(plan.source, plan.destination, task: task);
+  Set<String> _preservedDestinationFiles(String destination) =>
+      p.equals(destination, paths.defaultRoot) ? _bootstrapFiles : const {};
+
+  Future<void> move(
+    StorageMovePlan plan, {
+    TaskContext? task,
+    void Function(StorageMoveProgress progress)? onProgress,
+  }) async {
+    var committed = false;
     try {
-      await setStorageLocation(plan.name, plan.destination);
-    } catch (_) {
-      await moveStorageDirectory(plan.destination, plan.source);
-      rethrow;
+      await beforeMove?.call();
+      await moveStorageDirectory(
+        plan.source,
+        plan.destination,
+        task: task,
+        commit: () async {
+          await setStorageBasePath(plan.destination);
+          committed = true;
+        },
+        include: (relative) =>
+            p.dirname(relative) != '.' || !_bootstrapFiles.contains(relative),
+        preservedDestinationFiles: _preservedDestinationFiles(plan.destination),
+        onProgress: onProgress,
+      );
+      task?.setOutputPath(plan.destination);
+    } finally {
+      try {
+        await afterMove?.call();
+      } catch (error, stack) {
+        if (committed) {
+          Error.throwWithStackTrace(
+            StorageMoveCommittedException(error),
+            stack,
+          );
+        }
+        rethrow;
+      }
     }
   }
 

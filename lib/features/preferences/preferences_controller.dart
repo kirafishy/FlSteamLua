@@ -37,6 +37,7 @@ class PreferencesController extends ChangeNotifier {
     Future<void> Function()? libraryRefresh,
     this.kernelUpdateCheck,
     this.cloudPluginUpdateCheck,
+    this.cloud,
     this.keyCacheUpdateDue,
     this.watchFiles = true,
     bool? supportsStartup,
@@ -61,6 +62,7 @@ class PreferencesController extends ChangeNotifier {
   final bool watchFiles;
   final Future<void> Function()? kernelUpdateCheck;
   final Future<CloudPluginRelease?> Function()? cloudPluginUpdateCheck;
+  final CloudService? cloud;
   final Future<void> Function()? keyCacheUpdateDue;
   final StartupRegistration _startup;
   final PreferencesTimerFactory _periodic;
@@ -102,6 +104,7 @@ class PreferencesController extends ChangeNotifier {
   Object? backgroundError;
 
   bool get isCheckingUpdate => _updateWork != null;
+  bool get initialized => _initialized;
   bool get autoRefresh => settings.get<bool>('autoLibraryRefresh', true);
   bool get autoUpdateCheck => settings.get<bool>('autoCheckUpdates', true);
   bool get autoKernelUpdateCheck =>
@@ -122,12 +125,13 @@ class PreferencesController extends ChangeNotifier {
     cloudPluginDefaultRepository,
   );
 
-  Future<void> initialize() async {
+  Future<void> initialize({bool runDueChecks = true}) async {
     if (_initialized) return;
     _initialized = true;
     settings.addListener(_settingsChanged);
     library.addListener(_libraryChanged);
-    _settingsChanged();
+    cloud?.pluginRevision.addListener(_cloudPluginChanged);
+    _settingsChanged(runDueChecks: runDueChecks);
     await refreshPlatformState();
   }
 
@@ -174,7 +178,7 @@ class PreferencesController extends ChangeNotifier {
   Future<void> setAutoKeyCacheUpdate(bool enabled) =>
       settings.set('autoUpdateKeyCache', enabled);
 
-  void _settingsChanged() {
+  void _settingsChanged({bool runDueChecks = true}) {
     if (_stopping || _disposed) return;
     final refresh = '$autoRefresh:$refreshSeconds';
     if (_refreshSignature != refresh) {
@@ -205,13 +209,15 @@ class PreferencesController extends ChangeNotifier {
       }
       if (autoUpdateCheck && _configuredRepository(repo)) {
         final interval = Duration(seconds: appUpdateIntervalSeconds);
-        _launch(
-          repositoryChanged
-              ? () async {
-                  await checkUpdates();
-                }
-              : _checkAppUpdateIfDue,
-        );
+        if (runDueChecks) {
+          _launch(
+            repositoryChanged
+                ? () async {
+                    await checkUpdates();
+                  }
+                : _checkAppUpdateIfDue,
+          );
+        }
         _updateTimer = _periodic(interval, (_) {
           _launch(_checkAppUpdateIfDue);
         });
@@ -224,7 +230,7 @@ class PreferencesController extends ChangeNotifier {
       _kernelUpdateTimer = null;
       if (autoKernelUpdateCheck && kernelUpdateCheck != null) {
         final interval = Duration(seconds: kernelUpdateIntervalSeconds);
-        _launch(_checkKernelUpdateIfDue);
+        if (runDueChecks) _launch(_checkKernelUpdateIfDue);
         _kernelUpdateTimer = _periodic(interval, (_) {
           _launch(_checkKernelUpdateIfDue);
         });
@@ -246,9 +252,11 @@ class PreferencesController extends ChangeNotifier {
       }
       if (autoCloudPluginUpdateCheck && cloudPluginUpdateCheck != null) {
         final interval = Duration(seconds: cloudPluginUpdateIntervalSeconds);
-        _launch(
-          () => _checkCloudPluginUpdateIfDue(force: cloudRepositoryChanged),
-        );
+        if (runDueChecks) {
+          _launch(
+            () => _checkCloudPluginUpdateIfDue(force: cloudRepositoryChanged),
+          );
+        }
         _cloudPluginUpdateTimer = _periodic(interval, (_) {
           _launch(_checkCloudPluginUpdateIfDue);
         });
@@ -259,7 +267,7 @@ class PreferencesController extends ChangeNotifier {
       _keyCacheTimer?.cancel();
       _keyCacheTimer = null;
       if (autoKeyCacheUpdate && keyCacheUpdateDue != null) {
-        _launch(_updateKeyCache);
+        if (runDueChecks) _launch(_updateKeyCache);
         _keyCacheTimer = _periodic(const Duration(hours: 1), (_) {
           _launch(_updateKeyCache);
         });
@@ -484,12 +492,7 @@ class PreferencesController extends ChangeNotifier {
   Future<void> _runCloudPluginUpdateCheck(String repository) async {
     try {
       final release = await cloudPluginUpdateCheck!();
-      if (!_stopping &&
-          autoCloudPluginUpdateCheck &&
-          _cloudPluginRepository == repository) {
-        cloudPluginUpdateRelease = release;
-        _emit();
-      }
+      await _updateCloudPluginCandidate(release, repository);
     } finally {
       if (_cloudPluginRepository == repository) {
         await settings.set(
@@ -498,6 +501,57 @@ class PreferencesController extends ChangeNotifier {
         );
       }
     }
+  }
+
+  Future<void> _updateCloudPluginCandidate(
+    CloudPluginRelease? release,
+    String repository, {
+    bool onlyIfUnchanged = false,
+  }) async {
+    final previous = cloudPluginUpdateRelease;
+    final service = cloud;
+    while (!_stopping &&
+        autoCloudPluginUpdateCheck &&
+        _cloudPluginRepository == repository) {
+      final revision = service?.pluginRevision.value;
+      final available =
+          release != null &&
+          (service == null || await service.pluginUpdateAvailable(release));
+      if (_stopping ||
+          !autoCloudPluginUpdateCheck ||
+          _cloudPluginRepository != repository) {
+        return;
+      }
+      // Installation may finish while the local version is being inspected.
+      if (revision != service?.pluginRevision.value) continue;
+      if (onlyIfUnchanged && !identical(cloudPluginUpdateRelease, previous)) {
+        return;
+      }
+      final candidate = available ? release : null;
+      if (!identical(candidate, cloudPluginUpdateRelease)) {
+        cloudPluginUpdateRelease = candidate;
+        _emit();
+      }
+      return;
+    }
+  }
+
+  void _cloudPluginChanged() {
+    var release = cloudPluginUpdateRelease;
+    final latest = cloud?.latestPluginRelease;
+    if (latest != null &&
+        (release == null || compareVersions(latest.tag, release.tag) > 0)) {
+      release = latest;
+    }
+    if (!autoCloudPluginUpdateCheck || release == null) return;
+    final candidate = release;
+    _launch(
+      () => _updateCloudPluginCandidate(
+        candidate,
+        candidate.repository.value,
+        onlyIfUnchanged: true,
+      ),
+    );
   }
 
   Future<ApplicationRelease?> _checkUpdates(String repository) async {
@@ -630,6 +684,7 @@ class PreferencesController extends ChangeNotifier {
     if (_initialized) {
       settings.removeListener(_settingsChanged);
       library.removeListener(_libraryChanged);
+      cloud?.pluginRevision.removeListener(_cloudPluginChanged);
     }
     _refreshTimer?.cancel();
     _updateTimer?.cancel();
@@ -673,6 +728,20 @@ class PreferencesController extends ChangeNotifier {
     } catch (_) {
       /* Background state retains errors. */
     }
+  }
+
+  Future<void> pauseForStorageMove() => shutdown();
+
+  Future<void> resumeAfterStorageMove() async {
+    _stopping = false;
+    _initialized = false;
+    _refreshSignature = null;
+    _updateSignature = null;
+    _kernelUpdateSignature = null;
+    _cloudPluginUpdateSignature = null;
+    _keyCacheEnabled = null;
+    _watchSignature = null;
+    await initialize(runDueChecks: false);
   }
 
   void _emit() {

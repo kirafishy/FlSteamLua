@@ -1,0 +1,9 @@
+{
+  "captures": [
+    "01-lan-history-controls-1280.png",
+    "02-lan-history-removal-intermediate-1280.png",
+    "03-lan-history-after-removal-large-text-760.png",
+    "04-lan-history-cleared-large-text-760.png"
+  ],
+  "timeout_seconds": 55
+}

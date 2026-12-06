@@ -114,9 +114,9 @@ class LibraryService extends ChangeNotifier {
        _validationDelay = validationDelay ?? Future<void>.delayed,
        _canApplyManifestOverrides =
            canApplyManifestOverrides ?? (() async => true),
-       _dedicatedRoot = p.normalize(
-         p.absolute(dedicatedRoot ?? defaultDedicatedKernelRoot()),
-       ),
+       _dedicatedRoot = dedicatedRoot == null
+           ? null
+           : p.normalize(p.absolute(dedicatedRoot)),
        _dedicatedLauncher =
            dedicatedLauncher ??
            DedicatedSteamLauncher(executable: Platform.resolvedExecutable);
@@ -133,7 +133,7 @@ class LibraryService extends ChangeNotifier {
   final Future<bool> Function() _canApplyManifestOverrides;
   final Map<int, _PendingLuaValidation> _pendingLuaValidations = {};
   final Map<int, Future<void>> _validationRequests = {};
-  final String _dedicatedRoot;
+  final String? _dedicatedRoot;
   final DedicatedSteamLauncher _dedicatedLauncher;
   List<GameEntry> _games = [];
   List<SteamLocalAccount> _accounts = [];
@@ -201,6 +201,8 @@ class LibraryService extends ChangeNotifier {
       unawaited(refreshRunningProcesses());
     });
   }
+
+  bool get processMonitoring => _processMonitoring;
 
   Future<void> stopProcessMonitoring() async {
     _processMonitoring = false;

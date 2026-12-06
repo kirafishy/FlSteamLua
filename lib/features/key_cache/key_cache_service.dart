@@ -14,6 +14,7 @@ import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
+import '../../ui/localization.dart';
 import '../steam_protocol/app_info.dart';
 import '../steam_protocol/steam_protocol_service.dart'
     show SteamProtocolService;
@@ -21,6 +22,7 @@ import '../manifests/manifest_http_host.dart';
 import '../manifests/manifest_script_runner.dart';
 import '../network/network_preferences.dart';
 import 'key_cache_models.dart';
+import 'key_cache_update_summary.dart';
 
 export 'key_cache_models.dart';
 
@@ -224,7 +226,10 @@ class KeyCacheService extends ChangeNotifier {
     if (await cache.exists()) await cache.delete(recursive: true);
   });
 
-  Future<void> update(String id, {TaskContext? task}) => _serialize(() async {
+  Future<KeyCacheUpdateResult> update(
+    String id, {
+    TaskContext? task,
+  }) => _serialize(() async {
     await load();
     var source = _source(id);
     if (!source.enabled) throw StateError('This subscription is disabled');
@@ -275,12 +280,16 @@ class KeyCacheService extends ChangeNotifier {
     final depotText = downloads[0];
     final tokenText = downloads[1];
     task?.report('Validating key cache');
-    final data = await _parseCacheAsync(depotText, tokenText);
+    final parsed = await _parseCacheAsync(depotText, tokenText);
+    final data = parsed.data;
     if (data.depotKeys.isEmpty || data.appTokens.isEmpty) {
       throw const FormatException(
         'A subscription must contain depot keys and app access tokens',
       );
     }
+    task?.checkCancelled();
+    final previous = await _readCache(id);
+    final result = await _summarizeUpdateAsync(source, previous, parsed);
     task?.checkCancelled();
     final plain = jsonEncode({
       'depotKeys': {
@@ -292,25 +301,44 @@ class KeyCacheService extends ChangeNotifier {
     });
     final protected = await _transformAsync(plain, _protect);
     task?.checkCancelled();
-    await _writeAtomic(File(_cachePath(id)), protected);
+    final cacheFile = File(_cachePath(id));
+    final previousProtected = await cacheFile.exists()
+        ? await cacheFile.readAsString()
+        : null;
+    await _writeAtomic(cacheFile, protected);
     _cacheMemory[id] = data;
     final updated = source.copyWith(
       lastUpdated: DateTime.now().toUtc(),
       depotCount: data.depotKeys.length,
       tokenCount: data.appTokens.length,
     );
-    await _saveConfig([
-      for (final value in _subscriptions) value.id == id ? updated : value,
-    ]);
-    task?.report(
-      'Updated ${data.depotKeys.length} depot keys, ${data.appTokens.length} tokens',
-      1,
+    try {
+      await _saveConfig([
+        for (final value in _subscriptions) value.id == id ? updated : value,
+      ]);
+    } catch (_) {
+      _cacheMemory[id] = previous;
+      if (previousProtected == null) {
+        await cacheFile.delete();
+      } else {
+        await _writeAtomic(cacheFile, previousProtected);
+      }
+      rethrow;
+    }
+    final summary = formatKeyCacheUpdateSummary(
+      result,
+      localizationsFor(settings.language),
     );
+    task?.setResultSummary(summary);
+    task?.report(summary, 1);
+    task?.log(summary);
+    return result;
   });
 
-  Future<void> updateDue({TaskContext? task}) async {
+  Future<List<KeyCacheUpdateResult>> updateDue({TaskContext? task}) async {
     await load();
     final now = DateTime.now().toUtc();
+    final results = <KeyCacheUpdateResult>[];
     for (final source in [..._subscriptions]) {
       task?.checkCancelled();
       if (source.enabled &&
@@ -318,9 +346,18 @@ class KeyCacheService extends ChangeNotifier {
           (source.lastUpdated == null ||
               now.difference(source.lastUpdated!).inHours >=
                   source.intervalHours)) {
-        await update(source.id, task: task);
+        results.add(await update(source.id, task: task));
       }
     }
+    if (results.isNotEmpty) {
+      final l10n = localizationsFor(settings.language);
+      final summary = results
+          .map((result) => formatKeyCacheUpdateSummary(result, l10n))
+          .join('\n\n');
+      task?.setResultSummary(summary);
+      task?.report(summary, 1);
+    }
+    return List.unmodifiable(results);
   }
 
   Future<KeyCacheData> readCache(String sourceId) async {
@@ -617,8 +654,74 @@ class KeyCacheService extends ChangeNotifier {
   }
 }
 
-Future<KeyCacheData> _parseCacheAsync(String depots, String tokens) =>
-    Isolate.run(() => parseKeyCache(depots, tokens));
+Future<_ParsedKeyCache> _parseCacheAsync(String depots, String tokens) =>
+    Isolate.run(() => _parseKeyCache(depots, tokens, downloaded: true));
+
+class _ParsedKeyCache {
+  const _ParsedKeyCache(this.data, this.skippedDepots, this.skippedTokens);
+
+  final KeyCacheData data;
+  final int skippedDepots;
+  final int skippedTokens;
+}
+
+Future<KeyCacheUpdateResult> _summarizeUpdateAsync(
+  KeyCacheSubscription source,
+  KeyCacheData previous,
+  _ParsedKeyCache parsed,
+) => Isolate.run(() => _summarizeUpdate(source, previous, parsed));
+
+KeyCacheUpdateResult _summarizeUpdate(
+  KeyCacheSubscription source,
+  KeyCacheData previous,
+  _ParsedKeyCache parsed,
+) {
+  KeyCacheChanges compare(
+    Map<int, String> before,
+    Map<int, String> after,
+    int skipped, {
+    bool hexadecimal = false,
+  }) {
+    var added = 0;
+    var changed = 0;
+    var removed = 0;
+    for (final entry in after.entries) {
+      final old = before[entry.key];
+      if (old == null) {
+        added++;
+      } else if (old != entry.value &&
+          (!hexadecimal || old.toLowerCase() != entry.value.toLowerCase())) {
+        changed++;
+      }
+    }
+    for (final id in before.keys) {
+      if (!after.containsKey(id)) removed++;
+    }
+    return KeyCacheChanges(
+      total: after.length,
+      added: added,
+      removed: removed,
+      changed: changed,
+      skipped: skipped,
+    );
+  }
+
+  return KeyCacheUpdateResult(
+    sourceId: source.id,
+    sourceName: source.name,
+    depotKeys: compare(
+      previous.depotKeys,
+      parsed.data.depotKeys,
+      parsed.skippedDepots,
+      hexadecimal: true,
+    ),
+    appTokens: compare(
+      previous.appTokens,
+      parsed.data.appTokens,
+      parsed.skippedTokens,
+    ),
+  );
+}
 
 Future<String> _transformAsync(
   String value,
@@ -651,8 +754,15 @@ Future<SteamAppInfo> _parseRemoteAppAsync(int appId, String text) =>
 Future<SteamAppInfo> _parseLocalAppAsync(int appId, String text) =>
     Isolate.run(() => _parseApp(appId, jsonDecode(text)));
 
-KeyCacheData parseKeyCache(String depotJson, String tokenJson) {
-  Map<int, String> parse(String text, {required bool token}) {
+KeyCacheData parseKeyCache(String depotJson, String tokenJson) =>
+    _parseKeyCache(depotJson, tokenJson, downloaded: false).data;
+
+_ParsedKeyCache _parseKeyCache(
+  String depotJson,
+  String tokenJson, {
+  required bool downloaded,
+}) {
+  (Map<int, String>, int) parse(String text, {required bool token}) {
     dynamic decoded;
     try {
       decoded = jsonDecode(text);
@@ -663,33 +773,56 @@ KeyCacheData parseKeyCache(String depotJson, String tokenJson) {
       throw const FormatException('Key cache must be a JSON object');
     }
     final result = <int, String>{};
+    final ids = <int>{};
+    var skipped = 0;
     for (final entry in decoded.entries) {
       final id = int.tryParse(entry.key);
-      if (id == null ||
-          id < (token ? 0 : 1) ||
-          id > 0xffffffff ||
-          entry.value is! String) {
+      if (id == null || id < (token ? 0 : 1) || id > 0xffffffff) {
+        if (downloaded) {
+          skipped++;
+          continue;
+        }
         throw const FormatException('Invalid key cache ID or value type');
       }
-      final rawValue = entry.value as String;
+      if (!ids.add(id)) {
+        throw const FormatException('Duplicate normalized cache ID');
+      }
+      if (entry.value is! String) {
+        if (downloaded) {
+          skipped++;
+          continue;
+        }
+        throw const FormatException('Invalid key cache ID or value type');
+      }
+      var rawValue = entry.value as String;
+      if (downloaded) {
+        rawValue = rawValue.trim();
+        if (token && RegExp(r'^\+\d{1,20}$').hasMatch(rawValue)) {
+          rawValue = rawValue.substring(1);
+        }
+      }
       final value = token ? _normalizeToken(rawValue) : rawValue;
       if (value == null ||
           (!token && !RegExp(r'^[A-Fa-f0-9]{64}$').hasMatch(value))) {
+        if (downloaded) {
+          skipped++;
+          continue;
+        }
         throw FormatException(
           'Invalid ${token ? 'app token' : 'depot key'} for $id',
         );
       }
-      if (result.containsKey(id)) {
-        throw const FormatException('Duplicate normalized cache ID');
-      }
-      result[id] = value;
+      result[id] = !token && downloaded ? value.toLowerCase() : value;
     }
-    return Map.unmodifiable(result);
+    return (Map.unmodifiable(result), skipped);
   }
 
-  return KeyCacheData(
-    depotKeys: parse(depotJson, token: false),
-    appTokens: parse(tokenJson, token: true),
+  final depots = parse(depotJson, token: false);
+  final tokens = parse(tokenJson, token: true);
+  return _ParsedKeyCache(
+    KeyCacheData(depotKeys: depots.$1, appTokens: tokens.$1),
+    depots.$2,
+    tokens.$2,
   );
 }
 

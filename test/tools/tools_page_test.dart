@@ -84,6 +84,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Authorization'), findsOneWidget);
+      expect(
+        find.text(localizationsFor('en').applicationFolders),
+        findsNothing,
+      );
       expect(find.text('Denuvo authorization'), findsOneWidget);
       expect(find.text('Denuvo ticket extraction'), findsOneWidget);
       expect(find.text('KS to Lua'), findsOneWidget);

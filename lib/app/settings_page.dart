@@ -184,7 +184,11 @@ class SettingsPage extends StatelessWidget {
                 key: const ValueKey('steam-store-integration-settings'),
                 glyph: ui.AppGlyphs.link,
                 title: context.l10n.steamStoreIntegration,
-                onPressed: () => onOpenPage(const SteamStoreIntegrationPage()),
+                onPressed: () => onOpenPage(
+                  SteamStoreIntegrationPage(
+                    extensions: services.storeExtensions,
+                  ),
+                ),
               ),
               _SettingsRow(
                 key: const ValueKey('data-management-settings'),

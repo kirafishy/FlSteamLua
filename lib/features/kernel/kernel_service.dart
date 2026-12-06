@@ -214,9 +214,9 @@ class KernelService extends ChangeNotifier {
        _ownsClient = client == null,
        _isSteamRunning = isSteamRunning ?? _steamRunning,
        _fileWriter = fileWriter ?? _writeFile,
-       _dedicatedRoot = p.normalize(
-         p.absolute(dedicatedRoot ?? defaultDedicatedKernelRoot()),
-       ),
+       _dedicatedRoot = dedicatedRoot == null
+           ? null
+           : p.normalize(p.absolute(dedicatedRoot)),
        _manifestCodeSources = manifestCodeSources ?? _noManifestCodeSources,
        _resolveManifestRequestCode =
            resolveManifestRequestCode ?? _noManifestRequestCode,
@@ -229,7 +229,7 @@ class KernelService extends ChangeNotifier {
   late final DownloadManager _downloads = DownloadManager(_client);
   final Future<bool> Function() _isSteamRunning;
   final KernelFileWriter _fileWriter;
-  final String _dedicatedRoot;
+  final String? _dedicatedRoot;
   final Future<String> Function()? createDedicatedShortcut;
   final Future<void> Function()? removeDedicatedShortcut;
   final ManifestCodeSourceProvider _manifestCodeSources;
@@ -250,7 +250,8 @@ class KernelService extends ChangeNotifier {
 
   String get steamRoot => settings.steamPath;
   AppLocalizations get _texts => localizationsFor(settings.language);
-  String get dedicatedRoot => _dedicatedRoot;
+  String get dedicatedRoot =>
+      _dedicatedRoot ?? defaultDedicatedKernelRoot(paths);
   KernelInstallMode get installMode => kernelInstallModeOf(settings);
   String get installRoot => installMode == KernelInstallMode.dedicatedDirectory
       ? dedicatedRoot

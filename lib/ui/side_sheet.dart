@@ -10,6 +10,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
 import 'context.dart';
+import 'edge_fade.dart';
 import 'elastic_press.dart';
 import 'goo.dart';
 import 'icons/icons.dart';
@@ -21,6 +22,7 @@ import 'scroll.dart';
 import 'search_field.dart';
 import 'search_state.dart';
 import 'shape.dart';
+import 'sheet_header.dart';
 import 'surface.dart';
 import 'color.dart';
 import 'typography.dart';
@@ -170,6 +172,7 @@ class SideSheetScaffold extends StatefulWidget {
     this.leading,
     this.titleWidget,
     this.searchState,
+    this.fadeBottom = true,
   });
 
   static const headerHeight = pageToolbarHeight;
@@ -181,6 +184,9 @@ class SideSheetScaffold extends StatefulWidget {
   final Widget? leading;
   final Widget? titleWidget;
   final AppBarSearchState? searchState;
+
+  /// Fixed footer actions own their scrollable content's fade instead.
+  final bool fadeBottom;
 
   @override
   State<SideSheetScaffold> createState() => _SideSheetScaffoldState();
@@ -491,16 +497,25 @@ class _SideSheetScaffoldState extends State<SideSheetScaffold>
     final color = SurfaceLevel.page.colorOf(context.colorScheme);
     return Stack(
       children: [
-        Positioned.fill(child: widget.body),
+        Positioned.fill(
+          child: widget.fadeBottom
+              ? FadeEdge(
+                  key: const ValueKey('side-sheet-bottom-fade'),
+                  side: FadeEdgeSide.bottom,
+                  child: widget.body,
+                )
+              : widget.body,
+        ),
         Positioned(
           top: 0,
           left: 0,
           right: 0,
           height: SideSheetScaffold._fadeHeight,
           child: IgnorePointer(
-            child: KeyedSubtree(
+            child: FloatingHeader(
               key: const ValueKey('side-sheet-header-scrim'),
-              child: _SideSheetHeaderScrim(color: color),
+              backgroundColor: color,
+              child: const SizedBox.expand(),
             ),
           ),
         ),
@@ -558,39 +573,6 @@ class SideSheetHeaderButton extends StatelessWidget {
 }
 
 Widget _barButton(Widget child) => ElasticPress(child: child);
-
-class _SideSheetHeaderScrim extends StatelessWidget {
-  const _SideSheetHeaderScrim({required this.color});
-
-  static const _alpha = .9;
-  static const _fadeSteps = 8;
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    const start = .5;
-    final stops = <double>[0];
-    final colors = <Color>[color.withValues(alpha: _alpha)];
-    for (var index = 0; index <= _fadeSteps; index++) {
-      final t = index / _fadeSteps;
-      stops.add(start + (1 - start) * t);
-      colors.add(
-        color.withValues(alpha: _alpha * (1 - Curves.easeInOut.transform(t))),
-      );
-    }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: stops,
-          colors: colors,
-        ),
-      ),
-    );
-  }
-}
 
 // iOS 27's bar search, as the simulator shows it. Opening, its button group
 // gives up the search button and the field grows out of what is left, about

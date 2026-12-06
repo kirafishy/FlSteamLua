@@ -173,6 +173,17 @@ try {
     foreach ($document in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot $document) -Destination $releaseDirectory -Force
     }
+    # Local Debug builds and Go's running-executable backup can outlive a Release build.
+    $developmentBackup = Join-Path $releaseTemp "packaging-$([Guid]::NewGuid().ToString('N'))"
+    foreach ($relativePath in @('data\flutter_assets\kernel_blob.bin', 'lan_transfer_engine.exe~')) {
+        $developmentFile = Join-Path $releaseDirectory $relativePath
+        if (Test-Path -LiteralPath $developmentFile -PathType Leaf) {
+            New-Item -ItemType Directory -Path $developmentBackup -Force | Out-Null
+            Move-Item -LiteralPath $developmentFile -Destination (
+                Join-Path $developmentBackup ([IO.Path]::GetFileName($developmentFile))
+            )
+        }
+    }
     New-Item -ItemType Directory -Force -Path $outputDirectory | Out-Null
     $zip = Join-Path $outputDirectory "FlSteamLua-$version-windows-x64.zip"
     Compress-Archive -Path (Join-Path $releaseDirectory '*') -DestinationPath $zip -Force

@@ -21,7 +21,7 @@ FlSteamLua 的局域网传输由独立 Go 进程 `lan_transfer_engine.exe` 完�
   `peer.probe`、`plan.prepare`、`plan.discard`、`send.start`、`send.batch.start`、
   `batch.pause`、`batch.resume`、`batch.cancel`、
   `offer.accept`、`offer.reject`、`session.pause`、`session.resume`、
-  `session.cancel`、`session.list`、`trust.set`、`cache.stats`、`cache.clear` 和 `shutdown`。
+  `session.cancel`、`session.list`、`history.clear`、`trust.set`、`cache.stats`、`cache.clear` 和 `shutdown`。
 - Dart 不保存完整 chunk 列表。计划以 `planId` 留在 Go 引擎中，界面只接收文件
   分类、大小、数量和可选附件摘要。
 
@@ -165,6 +165,12 @@ Finish、Cancel、Error 和文件重算请求。
   恢复任务，由发送端继续；接收端再次确认同一计划，只请求缺失块。
 - “传输暂存”统计和清理操作访问实际的 `steamapps/.flsteamlua/incoming`。
   活动或暂停任务须先结束/取消再清理，清理后失去断点数据。
+- “清除记录”删除已完成、失败、拒绝和取消的历史元数据，支持工具栏批量清除和
+  逐条移除，重启后不会恢复。活动或暂停任务保留，多设备发送须整批结束后才能
+  按整批清除；此操作保留游戏文件、传输暂存及已信任设备。
+- `history.clear` 的可选 `sessionIds` 指定待移除记录，省略时清除全部可清理历史，
+  空数组不清除任何记录；指定已结束批次中的成员会移除整批。响应包含实际删除的
+  `removedIds` 及 `revision`，界面据此忽略清除前发出的迟到会话快照。
 
 ## 界面行为
 

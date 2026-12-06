@@ -854,7 +854,7 @@ class _AppShellState extends State<AppShell> {
     final count = services.tasks.runningCount;
     return _FooterButton(
       icon: Icons.download_outlined,
-      glyph: ui.AppGlyphs.cloudDownload,
+      glyph: ui.AppGlyphs.logs,
       label: context.l10n.tasks,
       progress: progress,
       compactBadgeCount: count == 0 ? null : count,
@@ -1015,8 +1015,8 @@ class _AppShellState extends State<AppShell> {
           label: context.l10n.cloudSaves,
         ),
         ui.SidebarDestination(
-          icon: Icons.link,
-          glyph: ui.AppGlyphs.link,
+          icon: Icons.groups_outlined,
+          selectedIcon: Icons.groups,
           label: context.l10n.familySharing,
         ),
       ];

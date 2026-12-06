@@ -53,13 +53,19 @@ void main() {
         );
         expect(scroll.controller, isNotNull);
         expect(scroll.controller!.position.maxScrollExtent, greaterThan(0));
+        final fade = find.byKey(const ValueKey('side-sheet-bottom-fade'));
+        expect(fade, findsOneWidget);
+        expect(tester.widget<ui.FadeEdge>(fade).side, ui.FadeEdgeSide.bottom);
         expect(
-          find.ancestor(
-            of: find.byType(ui.FadeEdge),
-            matching: find.byType(ui.CommonScrollBar),
-          ),
+          find.descendant(of: fade, matching: find.byType(ui.CommonScrollBar)),
           findsOneWidget,
         );
+        final viewport = tester.getRect(
+          find.byKey(const ValueKey('editor-development-guide-scroll')),
+        );
+        final sheet = tester.getRect(find.byType(ui.SideSheetScaffold));
+        expect(viewport.top, sheet.top);
+        expect(viewport.bottom, sheet.bottom);
         expect(tester.takeException(), isNull);
         await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
         await tester.pumpAndSettle();

@@ -10,6 +10,7 @@ import 'loading.dart';
 import 'metrics.dart';
 import 'popup.dart';
 import 'shape.dart';
+import 'sheet_header.dart';
 import 'surface.dart';
 import 'search_state.dart';
 import 'toolbar_search.dart';
@@ -95,9 +96,10 @@ class CommonScaffold extends StatelessWidget {
             right: 0,
             height: pageContentTopInset,
             child: IgnorePointer(
-              child: _HeaderScrim(
+              child: FloatingHeader(
                 key: const ValueKey('common-scaffold-header-scrim'),
-                color: pageColor,
+                backgroundColor: pageColor,
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -233,39 +235,6 @@ class _TitleMenuButton extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _HeaderScrim extends StatelessWidget {
-  const _HeaderScrim({super.key, required this.color});
-
-  static const _alpha = .9;
-  static const _fadeSteps = 8;
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    const start = .5;
-    final stops = <double>[0];
-    final colors = <Color>[color.withValues(alpha: _alpha)];
-    for (var i = 0; i <= _fadeSteps; i++) {
-      final t = i / _fadeSteps;
-      stops.add(start + (1 - start) * t);
-      colors.add(
-        color.withValues(alpha: _alpha * (1 - Curves.easeInOut.transform(t))),
-      );
-    }
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: stops,
-          colors: colors,
-        ),
-      ),
-    );
-  }
 }
 
 class CommonToolbarGroup extends StatelessWidget {

@@ -35,10 +35,12 @@ class TaskPanel extends StatelessWidget {
         ),
       ],
       body: Padding(
-        padding: EdgeInsets.only(
-          top: ui.SideSheetScaffold.headerHeight + 16,
-          bottom: 16 + MediaQuery.paddingOf(context).bottom,
-        ),
+        padding: tasks.tasks.isEmpty
+            ? EdgeInsets.only(
+                top: ui.SideSheetScaffold.headerHeight + 16,
+                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+              )
+            : EdgeInsets.zero,
         child: ui.NullStatusSwitcher(
           isEmpty: tasks.tasks.isEmpty,
           nullStatus: ui.NullStatus(
@@ -47,7 +49,12 @@ class TaskPanel extends StatelessWidget {
             illustration: ui.NullStatusIllustration.data,
           ),
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              ui.SideSheetScaffold.headerHeight + 16,
+              16,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
             itemCount: tasks.tasks.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
@@ -69,6 +76,7 @@ class TaskPanel extends StatelessWidget {
                 task: task,
                 tasks: tasks,
                 onPressed: open,
+                onRetry: task.canRetry ? () => _retry(context, task) : null,
                 onCancel: onCancelTask == null
                     ? null
                     : () {
@@ -82,6 +90,14 @@ class TaskPanel extends StatelessWidget {
       ),
     ),
   );
+
+  Future<void> _retry(BuildContext context, TaskProgress task) async {
+    try {
+      await tasks.retry(task.id);
+    } catch (error) {
+      if (context.mounted) ui.showAppError(context, error);
+    }
+  }
 
   Future<void> _openGeneration(
     BuildContext context,
@@ -109,12 +125,14 @@ class _TaskCard extends StatelessWidget {
     required this.tasks,
     this.onPressed,
     this.onCancel,
+    this.onRetry,
   });
 
   final TaskProgress task;
   final TaskCenter tasks;
   final VoidCallback? onPressed;
   final VoidCallback? onCancel;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -122,13 +140,19 @@ class _TaskCard extends StatelessWidget {
     final progress = task.progress?.clamp(0.0, 1.0);
     final percent = progress == null ? null : (progress * 100).round();
     final showProgress = running || task.outputPath != null;
+    final resultSummary = task.status == TaskStatus.succeeded
+        ? task.resultSummary
+        : null;
     final detail =
-        task.status == TaskStatus.succeeded && task.outputPath != null
-        ? task.outputPath!
-        : (task.error == null ? null : ui.appErrorText(context, task.error!)) ??
-              (task.cancellationRequested && running
-                  ? context.l10n.cancelling
-                  : task.message);
+        resultSummary ??
+        (task.status == TaskStatus.succeeded && task.outputPath != null
+            ? task.outputPath!
+            : (task.error == null
+                      ? null
+                      : ui.appErrorText(context, task.error!)) ??
+                  (task.cancellationRequested && running
+                      ? context.l10n.cancelling
+                      : task.message));
     final color = switch (task.status) {
       TaskStatus.failed => context.colorScheme.error,
       TaskStatus.succeeded => context.colorScheme.primary,
@@ -167,6 +191,13 @@ class _TaskCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onRetry != null)
+                  ui.TonalButton(
+                    key: ValueKey('task-retry-${task.id}'),
+                    size: ui.TonalButtonSize.compact,
+                    label: context.l10n.retry,
+                    onPressed: onRetry,
+                  ),
                 if (running)
                   IconButton(
                     onPressed: task.cancellationRequested
@@ -206,8 +237,10 @@ class _TaskCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     detail,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: resultSummary == null ? 2 : null,
+                    overflow: resultSummary == null
+                        ? TextOverflow.ellipsis
+                        : null,
                     style: ui.AppTextStyle.caption1
                         .of(context)
                         .copyWith(
