@@ -1,12 +1,11 @@
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/features/patching/game_patch_navigation_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('patch navigation exposes download, local and Goldberg entries', (
+  testWidgets('patch navigation preserves the selected game for each entry', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(900, 700);
@@ -27,28 +26,35 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: GamePatchNavigationPage(
           game: game,
-          games: [game],
           onOpenDownloads: (_) => opened.add('downloads'),
           onOpenLocalPatches: (_) => opened.add('local'),
-          onOpenGoldberg: (selected) =>
-              opened.add('goldberg:${selected.appId}'),
+          onOpenOfflinePatch: (selected) =>
+              opened.add('offline:${selected?.appId}'),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('patch-navigation-downloads')), findsOneWidget);
-    expect(find.byKey(const ValueKey('patch-navigation-local')), findsOneWidget);
-    expect(find.byKey(const ValueKey('patch-navigation-goldberg')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('patch-navigation-downloads')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('patch-navigation-local')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('patch-navigation-offline')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('patch-navigation-downloads')));
     await tester.tap(find.byKey(const ValueKey('patch-navigation-local')));
-    await tester.tap(find.byKey(const ValueKey('patch-navigation-goldberg')));
-    expect(opened, ['downloads', 'local', 'goldberg:123']);
+    await tester.tap(find.byKey(const ValueKey('patch-navigation-offline')));
+    expect(opened, ['downloads', 'local', 'offline:123']);
   });
 
-  testWidgets('Goldberg entry is disabled when no installed game is available', (
-    tester,
-  ) async {
+  testWidgets('offline entry opens without an installed game', (tester) async {
+    var opened = false;
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -57,19 +63,20 @@ void main() {
         home: GamePatchNavigationPage(
           onOpenDownloads: (_) {},
           onOpenLocalPatches: (_) {},
-          onOpenGoldberg: (_) => fail('No game is installed'),
+          onOpenOfflinePatch: (game) {
+            expect(game, isNull);
+            opened = true;
+          },
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    final row = tester.widget<ui.DecorationListItem>(
-      find.byKey(const ValueKey('patch-navigation-goldberg')),
-    );
-    expect(row.onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('patch-navigation-offline')));
+    expect(opened, isTrue);
   });
 
-  testWidgets('Goldberg asks for an installed target when none is selected', (
+  testWidgets('offline entry preserves an uninstalled selected game', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(900, 700);
@@ -78,11 +85,6 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     GameEntry? opened;
-    const installed = GameEntry(
-      appId: 123,
-      name: 'Installed game',
-      installPath: 'C:/Steam/steamapps/common/Game',
-    );
     const uninstalled = GameEntry(appId: 456, name: 'Uninstalled game');
     await tester.pumpWidget(
       MaterialApp(
@@ -90,22 +92,19 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: GamePatchNavigationPage(
-          games: const [installed, uninstalled],
+          game: uninstalled,
           onOpenDownloads: (_) {},
           onOpenLocalPatches: (_) {},
-          onOpenGoldberg: (game) => opened = game,
+          onOpenOfflinePatch: (game) => opened = game,
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('patch-navigation-goldberg')));
+    await tester.tap(find.byKey(const ValueKey('patch-navigation-offline')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Installed game'), findsOneWidget);
     expect(find.text('Uninstalled game'), findsNothing);
-    await tester.tap(find.text('Installed game'));
-    await tester.pumpAndSettle();
-    expect(opened?.appId, 123);
+    expect(opened?.appId, 456);
     expect(tester.takeException(), isNull);
   });
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
-import '../library/game_picker_sheet.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 
@@ -9,34 +8,19 @@ class GamePatchNavigationPage extends StatelessWidget {
   const GamePatchNavigationPage({
     super.key,
     this.game,
-    this.games = const [],
     required this.onOpenDownloads,
     required this.onOpenLocalPatches,
-    required this.onOpenGoldberg,
+    required this.onOpenOfflinePatch,
   });
 
   final GameEntry? game;
-  final List<GameEntry> games;
   final ValueChanged<GameEntry?> onOpenDownloads;
   final ValueChanged<GameEntry?> onOpenLocalPatches;
-  final ValueChanged<GameEntry> onOpenGoldberg;
-
-  Future<void> _openGoldberg(BuildContext context) async {
-    final installedGames = games
-        .where((item) => item.installPath != null)
-        .toList();
-    final target = game?.installPath != null
-        ? game
-        : await showGamePickerSheet(context, installedGames);
-    if (target != null) onOpenGoldberg(target);
-  }
+  final ValueChanged<GameEntry?> onOpenOfflinePatch;
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final hasInstalledGame =
-        game?.installPath != null ||
-        games.any((item) => item.installPath != null);
     return ui.CommonScaffold(
       title: texts.patchSettings,
       body: ListView(
@@ -67,14 +51,12 @@ class GamePatchNavigationPage extends StatelessWidget {
                 onPressed: () => onOpenLocalPatches(game),
               ),
               ui.DecorationListItem(
-                key: const ValueKey('patch-navigation-goldberg'),
+                key: const ValueKey('patch-navigation-offline'),
                 leading: const ui.GlyphIcon(ui.AppGlyphs.memory),
-                title: Text(texts.goldbergEmulator),
-                subtitle: Text(texts.goldbergDescription),
+                title: Text(texts.offlinePatchTitle),
+                subtitle: Text(texts.offlinePatchDescription),
                 trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
-                onPressed: !hasInstalledGame
-                    ? null
-                    : () => _openGoldberg(context),
+                onPressed: () => onOpenOfflinePatch(game),
               ),
             ],
           ),

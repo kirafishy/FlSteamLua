@@ -18,6 +18,11 @@ import 'localization.dart';
 import 'dialogs.dart';
 import '../core/task_center.dart';
 import '../features/cloud/remote/remote_store.dart';
+import '../features/patching/goldberg_capabilities.dart';
+import '../features/patching/offline_patch_backup.dart';
+import '../features/patching/offline_patch_config.dart';
+import '../features/patching/offline_patch_service.dart';
+import '../features/patching/steamless_service.dart';
 
 const _actionMinDuration = Duration(seconds: 6);
 const _maxBufferedMessages = 8;
@@ -383,6 +388,50 @@ String appErrorText(BuildContext context, Object error) {
     return texts.connectionFailedRetry;
   }
   if (error is FileSystemException) return texts.fileOperationFailedHint;
+  if (error is OfflinePatchConfigException) {
+    return texts.offlinePatchInvalidConfiguration;
+  }
+  if (error is GoldbergUnsupportedFeatureException) {
+    return texts.offlinePatchUnsupportedFeature;
+  }
+  if (error is OfflinePatchBackupException) {
+    return switch (error.code) {
+      'busy' => texts.offlinePatchBusy,
+      'invalidDirectory' => texts.offlinePatchInvalidDirectory,
+      _ => texts.offlinePatchInvalidBackup,
+    };
+  }
+  if (error is SteamlessException) {
+    return switch (error.code) {
+      'notInstalled' => texts.offlinePatchSteamlessPackages,
+      'invalidDirectory' => texts.offlinePatchInvalidDirectory,
+      'invalidExecutable' => texts.offlinePatchInvalidExecutable,
+      'invalidOutput' => texts.offlinePatchInvalidUnpackedOutput,
+      'sourceChanged' => texts.offlinePatchSourceChanged,
+      _ => texts.offlinePatchToolFailed,
+    };
+  }
+  if (error is OfflinePatchException) {
+    return switch (error.code) {
+      'busy' => texts.offlinePatchBusy,
+      'notInstalled' => texts.offlinePatchToolMissing,
+      'invalidRelease' => texts.offlinePatchInvalidRelease,
+      'invalidArchive' => texts.offlinePatchInvalidArchive,
+      'unsupportedRelease' => texts.offlinePatchUnsupportedRelease,
+      'downloadFailed' => texts.offlinePatchDownloadFailed,
+      'toolFailed' => texts.offlinePatchToolFailed,
+      'invalidDirectory' => texts.offlinePatchInvalidDirectory,
+      'invalidInstallation' => texts.offlinePatchInstallationInvalid,
+      'invalidConfig' => texts.offlinePatchInvalidConfiguration,
+      'steamApiMissing' => texts.offlinePatchSteamApiMissing,
+      'executableRequired' => texts.offlinePatchExecutableRequired,
+      'invalidExecutable' => texts.offlinePatchInvalidExecutable,
+      'invalidPe' || 'unsupportedArchitecture' => texts.offlinePatchInvalidPe,
+      'invalidBackup' => texts.offlinePatchInvalidBackup,
+      'openFailed' => texts.offlinePatchOpenFailed,
+      _ => texts.operationFailedDetails,
+    };
+  }
   if (error is RemoteStoreException) {
     return switch (error.statusCode) {
       401 || 403 => texts.remoteCredentialsRejected,

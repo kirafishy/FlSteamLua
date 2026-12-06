@@ -20,7 +20,7 @@ import '../features/lan_transfer/lan_transfer_models.dart';
 import '../features/lan_transfer/lan_transfer_page.dart';
 import '../features/library/game_file_validation.dart';
 import '../features/patching/patching_page.dart';
-import '../features/patching/goldberg_page.dart';
+import '../features/patching/offline_patch_page.dart';
 import '../features/patching/game_patch_navigation_page.dart';
 import '../features/steam_protocol/steam_account_page.dart';
 import '../features/steam_protocol/steam_avatar.dart';
@@ -604,7 +604,6 @@ class _AppShellState extends State<AppShell> {
   void _openPatches([GameEntry? game]) => _push(
     GamePatchNavigationPage(
       game: game,
-      games: services.library.games,
       onOpenDownloads: (game) => _push(
         GamePatchDownloadPage(
           tasks: services.tasks,
@@ -632,19 +631,19 @@ class _AppShellState extends State<AppShell> {
                   .firstOrNull,
         ),
       ),
-      onOpenGoldberg: _openGoldberg,
+      onOpenOfflinePatch: _openOfflinePatch,
     ),
   );
 
-  void _openGoldberg(GameEntry game) => _push(
-    GoldbergPage(
-      paths: services.paths,
-      settings: services.settings,
+  void _openOfflinePatch(GameEntry? game) => _push(
+    OfflinePatchPage(
+      service: services.offlinePatch,
+      infoGenerator: services.goldbergGameInfo,
       tasks: services.tasks,
       game: game,
-      patching: services.patching,
-      emulator: services.emulator,
-      goldberg: services.goldberg,
+      games: services.library.games,
+      loadSteamAccounts: services.library.listAccounts,
+      loadGameSteamLanguage: services.library.readGameSteamLanguage,
     ),
   );
 

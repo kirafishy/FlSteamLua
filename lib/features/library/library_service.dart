@@ -1029,11 +1029,14 @@ class LibraryService extends ChangeNotifier {
       throw StateError('Game is already running');
     }
     final executable = game.executablePath;
-    if (executable == null || !await File(executable).exists()) {
-      final suffix = launchArguments.isEmpty
-          ? ''
-          : '//${Uri.encodeComponent(launchArguments.join(' '))}';
-      await _launchSteamUri('steam://rungameid/$appId$suffix');
+    // OnlineFix hooks Steam's game launch, so it must not launch the EXE directly.
+    if (launchArguments.contains('-onlinefix') ||
+        executable == null ||
+        !await File(executable).exists()) {
+      final uri = launchArguments.isEmpty
+          ? 'steam://rungameid/$appId'
+          : 'steam://run/$appId//${Uri.encodeComponent(launchArguments.join(' '))}/';
+      await _launchSteamUri(uri);
       return;
     }
     if (Platform.isWindows) {
@@ -1210,6 +1213,88 @@ class LibraryService extends ChangeNotifier {
   Future<void> refreshAccounts() async {
     _accounts = await listAccounts();
     _emit();
+  }
+
+  Future<String?> readSpacewarLanguage() async {
+    final file = _spacewarManifestFile();
+    if (file == null || !await file.exists()) return null;
+    final state = _spacewarManifestState(Kv1.parse(await file.readAsString()));
+    for (final section in ['UserConfig', 'MountedConfig']) {
+      final config = _mapValue(state, section);
+      final language = config == null ? '' : _stringValue(config, 'language');
+      if (language.isNotEmpty) return language;
+    }
+    return '';
+  }
+
+  /// Reads the language selected for an installed game from its Steam
+  /// appmanifest. UserConfig is authoritative when both manifest sections
+  /// contain a language; MountedConfig is used when there is no user value.
+  Future<String?> readGameSteamLanguage(GameEntry game) async {
+    final libraryPath = game.libraryPath;
+    if (libraryPath == null || libraryPath.isEmpty) return null;
+    final file = File(
+      p.join(libraryPath, 'steamapps', 'appmanifest_${game.appId}.acf'),
+    );
+    if (!await file.exists()) return null;
+    final manifest = Kv1.parse(await file.readAsString(encoding: utf8));
+    final state = _mapValue(manifest, 'AppState');
+    if (state == null) return null;
+    for (final section in ['UserConfig', 'MountedConfig']) {
+      final config = _mapValue(state, section);
+      final language = config == null
+          ? ''
+          : _stringValue(config, 'language').trim();
+      if (language.isNotEmpty) return language;
+    }
+    return null;
+  }
+
+  Future<void> setSpacewarLanguage(String language) async {
+    if (!RegExp(r'^[a-z]+$').hasMatch(language)) {
+      throw const FormatException('Invalid Steam language code');
+    }
+    if (await isSteamRunning()) throw const SteamRunningException();
+    final file = _spacewarManifestFile();
+    if (file == null || !await file.exists()) {
+      throw StateError('Spacewar is not installed');
+    }
+    final manifest = Kv1.parse(await file.readAsString());
+    final state = _spacewarManifestState(manifest);
+    for (final section in ['UserConfig', 'MountedConfig']) {
+      final config =
+          _mapValue(state, section) ?? (state[section] = <String, dynamic>{});
+      final key = config.keys.firstWhere(
+        (key) => key.toLowerCase() == 'language',
+        orElse: () => 'language',
+      );
+      config[key] = language;
+    }
+    await _atomicWrite(file, utf8.encode(Kv1.stringify(manifest)));
+  }
+
+  File? _spacewarManifestFile() {
+    final game = _games.where((game) => game.appId == 480).firstOrNull;
+    if (game == null || !game.isInstalled || game.libraryPath == null) {
+      return null;
+    }
+    return File(p.join(game.libraryPath!, 'steamapps', 'appmanifest_480.acf'));
+  }
+
+  static Map<String, dynamic> _spacewarManifestState(
+    Map<String, dynamic> manifest,
+  ) {
+    final state = _mapValue(manifest, 'AppState');
+    if (state == null || _stringValue(state, 'appid') != '480') {
+      throw const FormatException('Invalid Spacewar manifest');
+    }
+    for (final entry in state.entries) {
+      if (['userconfig', 'mountedconfig'].contains(entry.key.toLowerCase()) &&
+          entry.value is! Map) {
+        throw const FormatException('Invalid Spacewar language configuration');
+      }
+    }
+    return state;
   }
 
   Future<SteamUpdateControlSettings> readSteamUpdateControl() async {

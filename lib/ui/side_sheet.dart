@@ -167,6 +167,7 @@ class SideSheetScaffold extends StatefulWidget {
     required this.title,
     required this.body,
     this.actions = const [],
+    this.leading,
     this.titleWidget,
     this.searchState,
   });
@@ -177,6 +178,7 @@ class SideSheetScaffold extends StatefulWidget {
   final String title;
   final Widget body;
   final List<Widget> actions;
+  final Widget? leading;
   final Widget? titleWidget;
   final AppBarSearchState? searchState;
 
@@ -392,12 +394,14 @@ class _SideSheetScaffoldState extends State<SideSheetScaffold>
         motion: _searchMotion,
         width: _sheetButton,
         liftOf: (frame) => frame.glassLift,
-        child: SideSheetHeaderButton(
-          key: const ValueKey('side-sheet-close'),
-          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-          icon: const GlyphIcon(AppGlyphs.close, size: 24),
-          onPressed: () => Navigator.pop(context),
-        ),
+        child:
+            widget.leading ??
+            SideSheetHeaderButton(
+              key: const ValueKey('side-sheet-close'),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+              icon: const GlyphIcon(AppGlyphs.close, size: 24),
+              onPressed: () => Navigator.pop(context),
+            ),
       ),
     );
     final barSearch = state.searchState != null && _searchFillsBar;

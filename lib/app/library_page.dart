@@ -1311,7 +1311,7 @@ class _LibraryPageState extends State<LibraryPage> {
         key: const ValueKey('library-spacewar-480'),
         glyph: ui.AppGlyphs.connections,
         tooltip: context.l10n.spacewar480,
-        onPressed: () => showSpacewarSetupSheet(context),
+        onPressed: () => showSpacewarSetupSheet(context, library: _library),
       ),
     ui.CommonPopupBox(
       key: const ValueKey('library-import-menu'),

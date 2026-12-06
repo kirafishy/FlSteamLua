@@ -318,7 +318,7 @@ uses the existing `showFormSheet` / `FormPage` / `FormRow` composition from the
 FlClash profile-edit pattern. Download previews, results and local generation
 retain the shared side-sheet framework; source editing commits only on Save.
 
-## Game patches and Goldberg
+## Game patches and offline patching
 
 V38 installation configuration uses `SideSheetScaffold`, `SideSheetHeaderButton`,
 `FormRowSelect`, and `FormRowTextField`. The patch-specific adapter discovers
@@ -362,19 +362,85 @@ Package options use `showFormSheet`, `FormPage` and `FormRow`, following
 `views/profiles/edit.dart`. `patch_operation_sheet.dart` supplies patch-specific
 target, Build, mapping and file-change data to `showModalSideSheet` and
 `SideSheetScaffold`. Install and uninstall use the same shared frame for their
-different change lists. Package details, game binding, Spacewar setup and
-Goldberg DLL selection also compose the existing side-sheet and row components.
+different change lists. Package details, game binding and Spacewar setup
+also compose the existing side-sheet and row components.
 FlClash does not have a game-patch transaction or layered-restoration workflow;
 these adapters provide business data and actions without adding another modal
 or presentation layer.
 
-Goldberg keeps a secondary `CommonScaffold` page for cached/deployed versions,
-actual DLL and configuration locations, and restore actions. Its multi-field
-configuration forms use the existing `showFormSheet`/`FormPage`/`FormRow` stack;
-complex JSON remains an explicit editing action. Patch operations report through
-the shared task panel and feedback components. Component reuse describes the
-source and integration choices; it is not a claim of rendered visual parity or
-real-game acceptance.
+`OfflinePatchPage` replaces the standalone Goldberg deployment page. It adapts
+the grouped operations from FlClash `views/tools.dart` and shared form rows for
+the deployment state. Available game/account/language values fill the basic
+form automatically. `CommonScaffold` owns the toolbar, and `NullStatus` offers
+installation when Goldberg is absent. Independent Goldberg and Steamless
+release histories use `showModalSideSheet`, `SideSheetScaffold`, shared rows,
+and `ReleaseNotes`, following the kernel package selector. Steamless is an
+explicit optional operation; task output uses the existing task panel.
+FlClash has no game deployment or backup model, so Dart business services handle
+DLL/loader installation, configuration generation, and adjacent `.bak` recovery
+while the page retains the shared presentation.
+
+`GoldbergGameSettingsPage` is the full-page editor for installed game files. It
+follows FlClash `pages/editor.dart` (`EditorPage`/`EditorView`) and
+`features/form/map_edit_view.dart` / `list_editor_page.dart`, reusing
+`CommonScaffold`, app-bar search, `CommonCodeEditor`, `SegmentedControl`, grouped
+rows, and shared entry forms. Wide-window categories use `SidebarNavigationList`,
+extracted from the main shell's sidebar presentation: the same gray selected
+surface, primary-colored short indicator, hover/focus response, animated glyphs,
+and 320 ms indicator movement. Categories describe game features rather than
+files. Disabled categories retain gray labels and explanatory tooltips; they do
+not accept selection or keyboard activation. Narrow windows use a horizontal
+category strip. The shared document
+selector displays a business name; menu subtitles retain the underlying path.
+Save and Cancel stay in the app bar. The host can embed this editor directly in
+the offline page's route and supply toolbar actions and a back callback. Actions
+that replace the editor share its dirty-draft confirmation. Installed metadata
+supplies the actual configuration locations; an app-bar popup selects between
+their parent profiles when there is more than one. Each edits its own
+`steam_settings` files. Leaving or changing location asks before discarding a
+dirty draft. The business name remains a separate `Text` beside the popup arrow,
+outside the popup's source-opacity subtree. Each vertical pane uses its own
+`CommonScrollBar` around `FadeEdge(side: both, extent: 16)`, with 16-pixel
+vertical padding inside the scroll view; the fixed editor controls stay outside
+the fade.
+Document and visual/raw mode changes use the existing `FadeThroughBox` body
+transition, while the fixed editor controls retain their position.
+
+The small `InfoTooltip` control is extracted from CloudRedirect's `_info`
+presentation. The document selector and known INI fields expose their localized
+explanations through this shared hover/tap control. A separate format-and-editing
+action opens the shared side-sheet frame with file syntax and examples on demand.
+The help model derives descriptions from the package examples and README; viewing
+help or example text does not modify the draft.
+
+The upstream map/list pages use Riverpod and do not provide Goldberg's JSON/TXT
+codecs. `ui/CommonJsonEditor` is a controlled tree adapter over
+`CollapsibleSection`, `FormRow`, `CommonSwitch`, and `showFormSheet`; it edits
+nested objects, arrays, strings, numbers, booleans, and null values through typed
+controls. The feature-level `GoldbergTextEditor` uses the same list and form
+components for leaderboard fields, clan fields, key/value mappings, and plain
+lines. Its codecs preserve comments and untouched entries. INI editing uses the
+package-derived field schema and a small entry form for dynamic DLC, path, cloud
+directory, or custom keys. The page owns scrolling, the shared draft, validation,
+and persistence rather than introducing a second presentation system.
+Standalone add actions and setting rows use `generateGroup` to provide the
+shared first/last corner positions. JSON container actions form separate
+groups, contiguous scalar rows form complete groups, and nested containers keep
+their headers outside those groups with the whole container indented. These
+compositions retain the shared component defaults.
+
+Visual and raw modes edit the same document draft. Local Steam accounts,
+the current game's AppID, the deployment defaults, and the game's Steam
+manifest language have explicit shortcuts; none writes to disk before Save.
+Language shortcuts appear only in the same `FormRowSelect` menu, with the
+source label and the actual language code as its subtitle.
+Package examples supply field metadata and defaults separately from file content.
+Saving writes only dirty files at the selected location and does not copy the
+example directory or synchronize other locations.
+The installed game's build selects the single-player preset restrictions.
+Disabled field help remains readable, and the same capability model checks raw
+and dynamic entry changes at Save. These are FlSteamLua mode restrictions rather
+than a general claim about networking support in upstream regular binaries.
 
 ## Cloud storage and maintenance
 
@@ -591,6 +657,11 @@ reported to the popup positioner grows and shrinks. This lets a menu near the
 screen bottom move gradually as a submenu opens and return smoothly when it
 closes, while menus with enough space keep their pinned corner.
 
+The Spacewar setup sheet reuses FlClash `ToolsView`'s `ListItem.options`
+language selector. `PopupValueText` renders its final text directly when motion
+is disabled, avoiding the zero-duration `AnimatedSize` layout error during a
+language change; the ordinary value transition is unchanged.
+
 Library game menus use a nine-row visibility cap through `CommonPopupMenu`.
 `ContextMenuRegion` forwards that optional cap so card buttons, right-click
 menus and list rows share the same height, within the screen's available space.
@@ -674,6 +745,13 @@ asynchronously resolved game name while preserving manual edits on ordinary
 parent rebuilds. This extends the pinned FlClash search state synchronization
 without changing its layout or motion. Game binding, archive selection and
 installation remain business logic in the patch feature.
+
+OnlineFix666 reuses the same `OnlineFixListView` grouped rows, covers and page
+capsule as Online-Fix.me. Its cloud-drive detail adapter composes
+`SideSheetScaffold`, `DecorationListItem`, `TonalButton` and
+`ExpandableTextCard`; the upstream has no cloud-drive acquisition workflow.
+The adapter opens the source's public redirect links in the browser and keeps
+access-code copying separate from archive download and installation.
 
 ## LAN multi-device sending
 

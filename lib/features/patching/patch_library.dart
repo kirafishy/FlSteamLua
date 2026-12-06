@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
 import '../../core/task_center.dart';
+import '../tools/online/online_fix_666_service.dart';
 import '../tools/online/online_services.dart';
 import 'game_patch_source.dart';
 import 'patch_download_store.dart';
@@ -29,16 +30,21 @@ class PatchLibrary extends ChangeNotifier {
   PatchLibrary({
     required this.paths,
     required this.onlineFix,
+    OnlineFix666Service? onlineFix666,
     GamePatchSourceService? catalog,
   }) : catalog = catalog ?? GamePatchSourceService(paths: paths),
+       onlineFix666 = onlineFix666 ?? OnlineFix666Service(),
        downloads = GamePatchDownloadStore(paths),
+       _ownsOnlineFix666 = onlineFix666 == null,
        _ownsCatalog = catalog == null;
 
   final AppPaths paths;
   final OnlineFixService onlineFix;
+  final OnlineFix666Service onlineFix666;
   final GamePatchSourceService catalog;
   final GamePatchDownloadStore downloads;
   final bool _ownsCatalog;
+  final bool _ownsOnlineFix666;
 
   File archiveFile(GamePatchDownloadRecord record) =>
       File(paths.file(record.archiveRelativePath));
@@ -274,6 +280,7 @@ class PatchLibrary extends ChangeNotifier {
   @override
   void dispose() {
     if (_ownsCatalog) catalog.close();
+    if (_ownsOnlineFix666) onlineFix666.close();
     super.dispose();
   }
 }

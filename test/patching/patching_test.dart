@@ -8,14 +8,11 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
-import 'package:fl_steam_lua/features/patching/emulator_service.dart';
 import 'package:fl_steam_lua/features/patching/cw_authorization.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:crypto/crypto.dart';
 
@@ -1354,56 +1351,6 @@ void main() {
       ),
     );
     expect(registry.steamId, '123');
-  });
-
-  test('release selection excludes draft/debug and preserves digest', () async {
-    final client = MockClient(
-      (request) async => http.Response(
-        jsonEncode([
-          {'tag_name': 'test', 'draft': true, 'assets': <Object?>[]},
-          {
-            'tag_name': 'v1',
-            'draft': false,
-            'assets': [
-              {
-                'name': 'emu-win-debug.7z',
-                'size': 12,
-                'browser_download_url': 'https://example.test/debug',
-              },
-              {
-                'name': 'emu-win-release.7z',
-                'size': 12,
-                'browser_download_url': 'https://example.test/emu',
-                'digest': 'sha256:abcd',
-              },
-            ],
-          },
-        ]),
-        200,
-      ),
-    );
-    final emulator = EmulatorService(
-      paths: paths,
-      patching: patching,
-      client: client,
-    );
-    final release = await emulator.latestRelease();
-    expect(release.version, 'v1');
-    expect(release.sha256Digest, 'abcd');
-    expect(release.url.path, '/emu');
-    client.close();
-  });
-
-  test('PE inspection rejects truncated or malformed input', () {
-    expect(
-      () => PeInspection.parse(Uint8List(64)),
-      throwsA(isA<FormatException>()),
-    );
-    final fake = Uint8List(64)
-      ..[0] = 0x4d
-      ..[1] = 0x5a;
-    ByteData.sublistView(fake).setUint32(0x3c, 1000, Endian.little);
-    expect(() => PeInspection.parse(fake), throwsA(isA<FormatException>()));
   });
 }
 

@@ -86,9 +86,70 @@ Unsupported or ambiguous code is rejected. Existing `FindOrCreateKey` and
 - SteamKit2 supplies protocol references under LGPL 2.1. The retained license
   text was retrieved from `https://raw.githubusercontent.com/SteamRE/SteamKit/master/LICENSE`.
   Record exact protocol source revisions next to any copied definitions.
-- Steamless unpackers are CC BY-NC-ND 4.0 and are excluded from this port.
-  Do not inherit the old blanket description of the entire cracking tool tree
-  as MIT when documenting dependencies.
+- Steamless and its unpackers retain the upstream CC BY-NC-ND 4.0 license.
+  Their source is excluded from this port; the optional standalone CLI integration
+  is described below. Do not describe the entire older cracking-tool tree as MIT.
+
+## Offline deployment and optional Steamless
+
+`OfflinePatchService`, `OfflinePatchBackupStore`, and `GoldbergCapabilities`
+implement FlSteamLua's deployment, configuration, and backup behavior in Dart.
+There is no SteamAutoCrack runtime dependency, embedded processing-core bridge,
+or upstream tool-config adapter in this workflow. Goldberg and Steamless are
+independent external packages selected from the respective upstream repositories'
+release histories and downloaded only when installed.
+
+Goldberg package source: `Detanup01/gbe_fork`, the maintained fork of the original
+Goldberg emulator. The local package reference inspected for this adapter is
+`release-2026_09_27` / `emu-win-release-vs22.7z`. Deployment structure and settings
+semantics follow its `README.release.md`, `experimental/README.experimental.md`,
+`steamclient_experimental` loader files, and `steam_settings.EXAMPLE` templates.
+The downloaded package supplies its binaries and examples; it is not bundled in
+the application. The regular, experimental, and Steam client deployment choices
+refer to those package layouts.
+
+`GoldbergGameInfoService` collects definitions in Dart using the application's
+own Steam CM implementation: AppInfo, read-only game statistics schema,
+`Inventory.GetItemDefMeta#1`, and `PublishedFile.GetDetails#1`. Official Steam
+HTTP endpoints provide inventory archives, published controller VDFs, and
+achievement images. The collector may read the matching shared Steam schema
+cache when an online schema is unavailable. The AppInfo and controller codecs
+follow the data conversions inspected in
+`SteamAutoCrack.Core/Utils/EMUGameInfo.cs` and the Goldberg release examples;
+controller conversion preserves repeated KV1 keys and emits Goldberg action-set
+text rather than raw VDF. This remains an application implementation, with no
+SteamAutoCrack process dependency.
+
+Generation reports each category independently and does not guarantee complete
+retrieval. Results merge into the selected configuration draft with existing
+values taking precedence; controller documents and image bytes stay in memory
+until explicit Save includes them in the adjacent `.bak` transaction. The game
+manifest records managed paths and metadata, not a copy of those contents.
+
+SteamToolPlus (`Jingluohi/SteamToolPlus`) was inspected locally at
+`47ae73a916cf5f4a51a72e7f7dd6363df81e8ac9` for its configuration organization and
+deployment choices. Its regular/single-player versus LAN mode labels inform
+FlSteamLua's product presets; they are not evidence that an upstream regular
+Goldberg binary lacks LAN support. The installed game metadata controls the
+editor's preset restrictions. The presentation remains the FlClash component
+adaptation described above, and the deployment implementation is Dart.
+
+Steamless package source: `atom0s/Steamless`. The inspected release package is
+`Steamless.v3.1.0.5.zip`. The original CC BY-NC-ND 4.0 terms remain applicable to
+Steamless; neither its source nor a modified unpacker is copied into FlSteamLua.
+The user installs the unmodified upstream release separately. FlSteamLua invokes
+its `Steamless.CLI.exe` as an independent process, with its own `Plugins`
+directory, only for an explicit executable-unpack action. The CLI argument
+contract was checked against the upstream `Steamless.CLI/Program.cs`: `--quiet`,
+selected `--keepbind` / `--keepstub` / `--realign` / `--recalcchecksum` / `--exp`
+switches, then the input path. The resulting `<input>.unpacked.exe` is checked before
+replacement. This behavioral inspection does not import that source.
+
+Goldberg deployment and optional Steamless replacement share FlSteamLua's
+adjacent `.bak` backup store and Restore action. The manifest tracks managed
+paths, original-existence flags, created directories, and deployment metadata;
+it is not a second repository of original file bytes. Package replacement and
+game restoration are separate operations.
 
 ## Updating references
 

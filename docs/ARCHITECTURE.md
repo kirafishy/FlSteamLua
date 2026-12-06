@@ -17,10 +17,11 @@ navigation. Shutdown requests cancellation before joining background work and
 closing the native achievement worker. Preferences own timers and filesystem
 watchers; they stop before service disposal.
 
-`AppServices` also owns `PatchLibrary`, `PatchingService`, `EmulatorService` and
-`GoldbergConfigService`. Patch pages observe these shared instances rather than
-creating download clients or installers. Leaving a page does not cancel its
-download; explicit task cancellation and application shutdown use `TaskCenter`.
+`AppServices` also owns `PatchLibrary`, `PatchingService`,
+`OfflinePatchService`, and `GoldbergGameInfoService`. Patch pages observe these
+shared instances rather than creating download clients or installers. Leaving
+a page does not cancel its download; explicit task cancellation and application
+shutdown use `TaskCenter`.
 Shutdown waits for tasks before service disposal closes the owned HTTP clients.
 
 `DownloadManager` owns HTTP transfer mechanics for user-visible downloads:
@@ -228,8 +229,12 @@ The generated supported locale list drives the application and language picker.
 `GamePatchDownloadPage` switches between the game patch catalogue and OnlineFix;
 the dedicated OnlineFix action opens that source directly. Local management groups
 installed patches, downloaded packages and configuration scripts. Game selection
-and search belong to the toolbar. Secondary menus open Goldberg configuration,
-ticket credentials and Spacewar setup. Patch uninstall warnings and the Lua
+and search belong to the toolbar. The offline patch entry opens independently of
+the installed Steam library. It provides a deployment form before installation
+and a full-page editor for the installed game's actual configuration. Tool
+release selection uses right-side sheets. Secondary menus retain
+ticket credentials and Spacewar setup.
+Patch uninstall warnings and the Lua
 library context menu share `requestGameFileValidation`, which confirms the action
 and calls `LibraryService.validateGameFiles` to request Steam's own validation.
 
@@ -309,22 +314,98 @@ for direct installation. They may still be downloaded or imported and opened in
 their containing directory. Retained format suffixes preserve multi-volume
 identity after content-addressed renaming.
 
-Goldberg release archives are also versioned by actual content, independently of
-their release tag. `cache/goldberg/current.json` atomically selects a release
-label and archive digest; immutable objects live under `objects/<digest>`.
-Downloading a replacement for the same tag cannot overwrite an earlier object.
-Deployment scans actual Steam API DLL locations, validates their PE architecture
-and lets the user choose the x86/x64 targets, including nested directories. The
-prepared DLL bytes and deployed version remain fixed when a newer cache version
-is downloaded.
+Offline patch deployment is implemented in Dart by `OfflinePatchService`.
+Goldberg and Steamless are independent downloads from their upstream GitHub
+release histories; neither tool is bundled. Packages are installed under
+`data/offline-patch/tools/<tool>/`, with separate installation records. Replacing
+a package overwrites that tool installation without retaining a tool backup.
+Deployment choices in `data/offline-patch/deployment.json` are separate from the
+replaceable packages.
 
-Goldberg DLLs and configuration use the same installation-plan and restoration
-mechanism as ordinary patches. Configuration is written to `steam_settings`
-beside the selected actual API DLL directory. Each configuration directory has
-one resource identity, so repeated saves or imports update its managed record.
-DLL uninstall and configuration restoration are separate actions: removing the
-DLL deployment leaves configuration and game saves alone. Configuration editing
-retains grouped forms, explicit JSON editing, and ZIP import/export.
+`OfflinePatchConfig` holds the selected `regular`, `experimental`, or
+`steamClient` build, account, language, and save-path choices. The deployment
+form fills available game/account/language information automatically and permits
+editing before application. The service validates PE architectures, installs
+the selected Steam API DLLs or the Steam client loader, extracts Steam interface
+names from the original DLLs, and writes the basic game configuration. It records
+the deployed build/version, executable/launcher, binary digests, and actual
+`steam_settings` locations as `OfflineGameInstallation` metadata. Progress and
+output belong to `TaskCenter`.
+
+The `regular` deployment is FlSteamLua's single-player preset. This is a product
+mode restriction, not a claim that all upstream regular Goldberg binaries lack
+LAN support. `GoldbergCapabilities` follows the game's installed build metadata:
+the single-player preset keeps LAN and overlay categories visible but disabled
+and locks the associated INI fields. Compatibility fields such as `offline`
+remain editable. Raw text, dynamic entries, and storage Save use the same
+capability checks; unchanged pre-existing restricted values are preserved.
+
+`GoldbergGameSettingsService` reads and saves the game's actual `steam_settings`
+files. The installed locations select the appropriate DLL/loader parent instead
+of creating a separate configuration at an unrelated root. Each location has its
+own profile; Save writes only dirty documents there. Raw text, original text,
+and package example text remain separate so loading never deploys examples.
+`GoldbergSettingsSchema` supplies package-derived INI metadata and JSON/TXT codecs.
+`GoldbergGameSettingsPage` shares one draft between visual and raw modes, with
+app-bar Save/Cancel, search, categories, file selection, and optional host tools.
+Its host can embed the editor in the same route; returning, changing location,
+or a host action that discards the editor confirms unsaved edits first.
+
+The editor's explicit Generate action calls `GoldbergGameInfoService` through
+`TaskCenter`. It uses the application's own Steam CM transport for AppInfo,
+read-only statistics schema, inventory-definition digest, and PublishedFile
+details. Official Steam HTTP endpoints supply inventory definitions, controller
+VDFs, and achievement images. If the schema request fails, the collector may
+read Steam's shared game-schema cache. It does not export player statistics,
+achievement unlocks, or owned inventory. Application, DLC, achievements,
+statistics, inventory, controllers, and images receive independent availability
+reports; complete retrieval is not guaranteed.
+
+The host supplies the selected configuration parent, game root, known installed
+games, and the draft's account/language to `GoldbergLocalContext`. A read-only
+adapter checks the matching Steam manifest for the installed build and explicitly
+mounted branch, fills application paths only for verified installations, and
+extracts interface versions from the original adjacent API DLL `.bak` files.
+These local facts join the generated draft and receive their own availability
+rows. Installed build metadata takes precedence over newer online branch data;
+the latter's timestamp is omitted when it refers to a different build.
+
+`GoldbergGenerationSession` stays attached to its task entry. The editor's
+AppBar reopens an active session, while either task panel can reopen a running,
+finished, failed, or cancelled report using the same future. Dismissing the sheet
+does not cancel the task or stage the result twice. The running sheet uses shared
+animated progress components, with stage ranges and completed-item counts.
+
+`stageGeneratedInfo` merges available definitions into the selected location's
+current draft, with existing values and unsaved edits taking precedence. The
+controller codec produces action-set documents; referenced images remain in
+`pendingAssets`. Generation writes no game files. Explicit Save writes dirty
+documents and pending assets through the game's `.bak` transaction; its manifest
+tracks managed paths and metadata rather than storing generated file contents.
+
+The editor composes FlClash editor and map/list patterns. `CommonJsonEditor`
+provides typed recursive JSON editing; `GoldbergTextEditor` maps leaderboard,
+clan, key/value, and line formats onto shared rows and entry forms. INI forms
+support explicit dynamic entries. Account, AppID, and language shortcuts stage
+edits until Save. `LibraryService` reads the selected game's Steam manifest
+language locally, preferring `UserConfig` to `MountedConfig`.
+
+`OfflinePatchBackupStore` preserves an existing file's first original in the
+adjacent `<file>.bak` and retains that backup across redeployment. Its game-local
+manifest tracks managed paths, original-existence flags, created directories,
+and installation metadata; it does not store original file bytes. Restore
+recovers originals and removes tracked additions. This mechanism is separate
+from managed online-patch snapshots.
+
+Steamless is an explicit optional operation on the chosen game EXE, implemented
+by `SteamlessService` invoking the independently installed `Steamless.CLI.exe`.
+An options side sheet precedes execution. It edits a draft of the five official
+CLI switches: keep `.bind`, keep DOS stub, realign sections, recalculate checksum,
+and experimental features. Cancel leaves the saved preferences and game intact;
+confirm persists the preferences and starts the task. It runs `--quiet` plus the
+selected switches against a staged copy, validates `<input>.unpacked.exe`, and
+replaces the game EXE through the same `.bak` transaction. It is not an automatic
+deployment step and uses the same game Restore action as Goldberg deployment.
 
 ## Ticket credentials
 

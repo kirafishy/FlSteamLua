@@ -1,0 +1,32 @@
+{
+  "captures": [
+    "01-install-form-missing-goldberg-1280.png",
+    "02-install-large-text-760.png",
+    "03-steamless-history-1280.png",
+    "04-manual-unpack-before-deploy-1280.png",
+    "05-goldberg-history-entering-1280.png",
+    "06-goldberg-history-1280.png",
+    "07-goldberg-installing-1280.png",
+    "08-deployed-editor-1280.png",
+    "09-navigation-entering-1280.png",
+    "10-language-sources-1280.png",
+    "11-user-groups-1280.png",
+    "12-format-help-1280.png",
+    "13-game-scroll-edges-1280.png",
+    "14-json-visual-1280.png",
+    "15-json-raw-1280.png",
+    "16-file-menu-large-text-760.png",
+    "17-appid-large-text-760.png",
+    "18-user-large-text-760.png",
+    "19-reentered-editor-1280.png",
+    "20-restored-install-form-1280.png",
+    "21-generation-running-1280.png",
+    "22-generation-partial-report-1280.png",
+    "23-generated-controller-draft-1280.png",
+    "24-steamless-options-1280.png",
+    "25-steamless-options-large-text-760.png",
+    "26-generation-progress-entering-1280.png",
+    "27-generation-progress-advanced-1280.png"
+  ],
+  "timeout_seconds": 120
+}

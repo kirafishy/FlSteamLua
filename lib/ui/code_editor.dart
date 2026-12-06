@@ -7,7 +7,10 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:re_highlight/languages/javascript.dart';
+import 'package:re_highlight/languages/ini.dart';
+import 'package:re_highlight/languages/json.dart';
 import 'package:re_highlight/languages/lua.dart';
+import 'package:re_highlight/languages/plaintext.dart';
 import 'package:re_highlight/styles/atom-one-dark.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
 
@@ -23,7 +26,7 @@ import 'search_field.dart';
 import 'surface.dart';
 import 'typography.dart';
 
-enum CodeEditorLanguage { lua, javaScript }
+enum CodeEditorLanguage { lua, javaScript, json, ini, plainText }
 
 /// Owns document, selection, history, find and view settings for one editor.
 class CodeEditorController extends ChangeNotifier {
@@ -239,6 +242,9 @@ class _CommonCodeEditorState extends State<CommonCodeEditor> {
                   language: switch (widget.language) {
                     CodeEditorLanguage.lua => langLua,
                     CodeEditorLanguage.javaScript => langJavascript,
+                    CodeEditorLanguage.json => langJson,
+                    CodeEditorLanguage.ini => langIni,
+                    CodeEditorLanguage.plainText => langPlaintext,
                   },
                   editorTheme: _editorTheme,
                   selectionStyle: _selectionStyle,

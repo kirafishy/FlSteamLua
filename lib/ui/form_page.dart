@@ -9,8 +9,10 @@ import 'icons/icons.dart';
 import 'localization.dart';
 import 'loading.dart';
 import 'metrics.dart';
+import 'scroll.dart';
 import 'sheet_header.dart';
 import 'shape.dart';
+import 'side_sheet.dart';
 import 'surface.dart';
 import 'switch.dart';
 import 'typography.dart';
@@ -87,6 +89,63 @@ class FormPage extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Grouped form rows with cancel and save actions in the side sheet toolbar.
+class FormSideSheet extends StatelessWidget {
+  const FormSideSheet({
+    super.key,
+    required this.title,
+    required this.onSave,
+    required this.children,
+    this.saveLabel,
+    this.saving = false,
+    this.canSave = true,
+    this.onCancel,
+  });
+
+  final String title;
+  final VoidCallback onSave;
+  final List<Widget> children;
+  final String? saveLabel;
+  final bool saving;
+  final bool canSave;
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) => SideSheetScaffold(
+    title: title,
+    leading: SideSheetHeaderButton(
+      key: const ValueKey('form-side-sheet-cancel'),
+      tooltip: context.l10n.cancel,
+      onPressed: saving && onCancel == null
+          ? null
+          : onCancel ?? () => Navigator.of(context).pop(),
+      icon: const GlyphIcon(AppGlyphs.close, size: 24),
+    ),
+    actions: [
+      SideSheetHeaderButton(
+        key: const ValueKey('form-side-sheet-save'),
+        tooltip: saveLabel ?? context.l10n.save,
+        onPressed: saving || !canSave ? null : onSave,
+        icon: saving
+            ? const CommonCircleLoading(size: 20)
+            : const GlyphIcon(AppGlyphs.check, size: 24),
+      ),
+    ],
+    body: CommonScrollBar(
+      controller: null,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          SideSheetScaffold.headerHeight + 16,
+          16,
+          20,
+        ),
+        children: children,
+      ),
+    ),
+  );
 }
 
 class _FormBody extends StatelessWidget {

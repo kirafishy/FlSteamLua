@@ -14950,6 +14950,1122 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloading manifest from {host}'**
   String manifestProgressDownloading(String host);
+
+  /// No description provided for @onlineFix666PatchSource.
+  ///
+  /// In en, this message translates to:
+  /// **'OnlineFix666'**
+  String get onlineFix666PatchSource;
+
+  /// No description provided for @cloudDriveLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud drive links'**
+  String get cloudDriveLinks;
+
+  /// No description provided for @onlineFix666CloudDriveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the source\'s cloud drive link in your browser.'**
+  String get onlineFix666CloudDriveHint;
+
+  /// No description provided for @openCloudDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'Open cloud drive'**
+  String get openCloudDrive;
+
+  /// No description provided for @cloudDriveAccessCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Access code: {code}'**
+  String cloudDriveAccessCode(String code);
+
+  /// No description provided for @copyCloudDriveAccessCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy access code'**
+  String get copyCloudDriveAccessCode;
+
+  /// No description provided for @noCloudDriveLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'No cloud drive links available'**
+  String get noCloudDriveLinks;
+
+  /// No description provided for @offlinePatchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline patch'**
+  String get offlinePatchTitle;
+
+  /// No description provided for @offlinePatchDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy Goldberg and edit the game configuration'**
+  String get offlinePatchDescription;
+
+  /// No description provided for @offlinePatchToolMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Goldberg has not been downloaded'**
+  String get offlinePatchToolMissing;
+
+  /// No description provided for @offlinePatchToolMissingDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a GitHub release to install and configure the tool.'**
+  String get offlinePatchToolMissingDescription;
+
+  /// No description provided for @offlinePatchNoReleases.
+  ///
+  /// In en, this message translates to:
+  /// **'No installable Windows packages'**
+  String get offlinePatchNoReleases;
+
+  /// No description provided for @offlinePatchPrerelease.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-release'**
+  String get offlinePatchPrerelease;
+
+  /// No description provided for @offlinePatchInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get offlinePatchInstalled;
+
+  /// No description provided for @offlinePatchReleaseNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Release notes'**
+  String get offlinePatchReleaseNotes;
+
+  /// No description provided for @offlinePatchTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Target game'**
+  String get offlinePatchTarget;
+
+  /// No description provided for @offlinePatchAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam AppID'**
+  String get offlinePatchAppId;
+
+  /// No description provided for @offlinePatchRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore original files'**
+  String get offlinePatchRestore;
+
+  /// No description provided for @offlinePatchRestoreConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore original files from .bak backups and remove patch files deployed by this app?'**
+  String get offlinePatchRestoreConfirm;
+
+  /// No description provided for @offlinePatchGameLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Game language'**
+  String get offlinePatchGameLanguage;
+
+  /// No description provided for @offlinePatchComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Operation completed'**
+  String get offlinePatchComplete;
+
+  /// No description provided for @offlinePatchInvalidConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the configuration values.'**
+  String get offlinePatchInvalidConfiguration;
+
+  /// No description provided for @offlinePatchPackageSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MiB'**
+  String offlinePatchPackageSize(String size);
+
+  /// No description provided for @offlinePatchBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the current tool operation to finish.'**
+  String get offlinePatchBusy;
+
+  /// No description provided for @offlinePatchInvalidRelease.
+  ///
+  /// In en, this message translates to:
+  /// **'The release information is invalid. Refresh and try again.'**
+  String get offlinePatchInvalidRelease;
+
+  /// No description provided for @offlinePatchInvalidArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'The release package is missing required files or contains invalid binaries.'**
+  String get offlinePatchInvalidArchive;
+
+  /// No description provided for @offlinePatchUnsupportedRelease.
+  ///
+  /// In en, this message translates to:
+  /// **'This release has no supported Windows package.'**
+  String get offlinePatchUnsupportedRelease;
+
+  /// No description provided for @offlinePatchDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not retrieve the GitHub release. Check the connection and try again.'**
+  String get offlinePatchDownloadFailed;
+
+  /// No description provided for @offlinePatchToolFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The tool failed. Check the task log.'**
+  String get offlinePatchToolFailed;
+
+  /// No description provided for @offlinePatchInstallationInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The tool installation is incomplete. Install the selected release again.'**
+  String get offlinePatchInstallationInvalid;
+
+  /// No description provided for @offlinePatchOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the folder.'**
+  String get offlinePatchOpenFailed;
+
+  /// No description provided for @offlinePatchInvalidDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an existing game folder.'**
+  String get offlinePatchInvalidDirectory;
+
+  /// No description provided for @spacewarLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiplayer language'**
+  String get spacewarLanguage;
+
+  /// No description provided for @spacewarLanguageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to games using AppID 480 for multiplayer. Close Steam before changing this setting, then start Steam again to apply it.'**
+  String get spacewarLanguageHint;
+
+  /// No description provided for @spacewarLanguageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Spacewar to change the multiplayer language.'**
+  String get spacewarLanguageUnavailable;
+
+  /// No description provided for @spacewarLanguageSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Language saved. Start Steam again to apply it.'**
+  String get spacewarLanguageSaved;
+
+  /// No description provided for @installSpacewar.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Spacewar'**
+  String get installSpacewar;
+
+  /// No description provided for @goldbergCategoryMain.
+  ///
+  /// In en, this message translates to:
+  /// **'Main configuration'**
+  String get goldbergCategoryMain;
+
+  /// No description provided for @goldbergCategoryUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Player and saves'**
+  String get goldbergCategoryUser;
+
+  /// No description provided for @goldbergCategoryApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Game and DLCs'**
+  String get goldbergCategoryApp;
+
+  /// No description provided for @goldbergCategoryOverlay.
+  ///
+  /// In en, this message translates to:
+  /// **'In-game overlay'**
+  String get goldbergCategoryOverlay;
+
+  /// No description provided for @goldbergCategoryAchievements.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievements'**
+  String get goldbergCategoryAchievements;
+
+  /// No description provided for @goldbergCategoryStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics'**
+  String get goldbergCategoryStats;
+
+  /// No description provided for @goldbergCategoryItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory'**
+  String get goldbergCategoryItems;
+
+  /// No description provided for @goldbergCategoryMods.
+  ///
+  /// In en, this message translates to:
+  /// **'Workshop'**
+  String get goldbergCategoryMods;
+
+  /// No description provided for @goldbergCategoryLeaderboards.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaderboards'**
+  String get goldbergCategoryLeaderboards;
+
+  /// No description provided for @goldbergCategoryController.
+  ///
+  /// In en, this message translates to:
+  /// **'Controller'**
+  String get goldbergCategoryController;
+
+  /// No description provided for @goldbergCategoryNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network and multiplayer'**
+  String get goldbergCategoryNetwork;
+
+  /// No description provided for @goldbergCategoryMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'Other settings'**
+  String get goldbergCategoryMetadata;
+
+  /// No description provided for @goldbergSectionMainGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get goldbergSectionMainGeneral;
+
+  /// No description provided for @goldbergSectionMainStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics'**
+  String get goldbergSectionMainStats;
+
+  /// No description provided for @goldbergSectionMainConnectivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Connectivity'**
+  String get goldbergSectionMainConnectivity;
+
+  /// No description provided for @goldbergSectionMainMisc.
+  ///
+  /// In en, this message translates to:
+  /// **'Miscellaneous'**
+  String get goldbergSectionMainMisc;
+
+  /// No description provided for @goldbergSectionAppPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Application paths'**
+  String get goldbergSectionAppPaths;
+
+  /// No description provided for @goldbergSectionCloudGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud save settings'**
+  String get goldbergSectionCloudGeneral;
+
+  /// No description provided for @goldbergSectionCloudWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows cloud paths'**
+  String get goldbergSectionCloudWindows;
+
+  /// No description provided for @goldbergSectionCloudLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux cloud paths'**
+  String get goldbergSectionCloudLinux;
+
+  /// No description provided for @goldbergSectionOverlayGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay behavior'**
+  String get goldbergSectionOverlayGeneral;
+
+  /// No description provided for @goldbergSectionOverlayHotkeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay hotkeys'**
+  String get goldbergSectionOverlayHotkeys;
+
+  /// No description provided for @goldbergSectionOverlayAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay appearance'**
+  String get goldbergSectionOverlayAppearance;
+
+  /// No description provided for @goldbergNamedSection.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}'**
+  String goldbergNamedSection(String name);
+
+  /// No description provided for @goldbergNamedSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}'**
+  String goldbergNamedSetting(String name);
+
+  /// No description provided for @goldbergFieldIpCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Reported country code'**
+  String get goldbergFieldIpCountry;
+
+  /// No description provided for @goldbergFieldAltSteamId.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternate SteamID'**
+  String get goldbergFieldAltSteamId;
+
+  /// No description provided for @goldbergFieldAltSteamIdCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Calls before switching SteamID'**
+  String get goldbergFieldAltSteamIdCount;
+
+  /// No description provided for @goldbergFieldSavesFolderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Save folder name'**
+  String get goldbergFieldSavesFolderName;
+
+  /// No description provided for @goldbergFieldEnableAccountAvatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable account avatar'**
+  String get goldbergFieldEnableAccountAvatar;
+
+  /// No description provided for @goldbergFieldSteamDeck.
+  ///
+  /// In en, this message translates to:
+  /// **'Pretend to run on Steam Deck'**
+  String get goldbergFieldSteamDeck;
+
+  /// No description provided for @goldbergFieldSteamHardwareType.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam hardware type'**
+  String get goldbergFieldSteamHardwareType;
+
+  /// No description provided for @goldbergFieldSteamHardwareDefaultConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware default profile'**
+  String get goldbergFieldSteamHardwareDefaultConfig;
+
+  /// No description provided for @goldbergFieldIsUnderProton.
+  ///
+  /// In en, this message translates to:
+  /// **'Pretend to run under Proton'**
+  String get goldbergFieldIsUnderProton;
+
+  /// No description provided for @goldbergFieldBranchName.
+  ///
+  /// In en, this message translates to:
+  /// **'Current branch'**
+  String get goldbergFieldBranchName;
+
+  /// No description provided for @goldbergFieldIsBetaBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Report beta branch'**
+  String get goldbergFieldIsBetaBranch;
+
+  /// No description provided for @goldbergFieldControllerType.
+  ///
+  /// In en, this message translates to:
+  /// **'Controller type'**
+  String get goldbergFieldControllerType;
+
+  /// No description provided for @goldbergFieldCreateSpecificCloudDirs.
+  ///
+  /// In en, this message translates to:
+  /// **'Create configured cloud directories'**
+  String get goldbergFieldCreateSpecificCloudDirs;
+
+  /// No description provided for @goldbergFieldOverlayHotkey.
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide overlay'**
+  String get goldbergFieldOverlayHotkey;
+
+  /// No description provided for @goldbergManagerSearchFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Search files'**
+  String get goldbergManagerSearchFiles;
+
+  /// No description provided for @goldbergManagerVisualMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Visual'**
+  String get goldbergManagerVisualMode;
+
+  /// No description provided for @goldbergManagerTextMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get goldbergManagerTextMode;
+
+  /// No description provided for @goldbergManagerSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get goldbergManagerSave;
+
+  /// No description provided for @goldbergManagerClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get goldbergManagerClose;
+
+  /// No description provided for @goldbergManagerUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved'**
+  String get goldbergManagerUnsaved;
+
+  /// No description provided for @goldbergManagerLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading settings…'**
+  String get goldbergManagerLoading;
+
+  /// No description provided for @goldbergManagerNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No settings files'**
+  String get goldbergManagerNoFiles;
+
+  /// No description provided for @goldbergManagerNoSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching settings files'**
+  String get goldbergManagerNoSearchResults;
+
+  /// No description provided for @goldbergManagerAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get goldbergManagerAdd;
+
+  /// No description provided for @goldbergManagerDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get goldbergManagerDelete;
+
+  /// No description provided for @goldbergManagerAddEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Add entry'**
+  String get goldbergManagerAddEntry;
+
+  /// No description provided for @goldbergManagerInvalidText.
+  ///
+  /// In en, this message translates to:
+  /// **'The text is not valid for this setting.'**
+  String get goldbergManagerInvalidText;
+
+  /// No description provided for @goldbergManagerKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get goldbergManagerKey;
+
+  /// No description provided for @goldbergManagerValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
+  String get goldbergManagerValue;
+
+  /// No description provided for @goldbergManagerId.
+  ///
+  /// In en, this message translates to:
+  /// **'ID'**
+  String get goldbergManagerId;
+
+  /// No description provided for @goldbergManagerSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Section'**
+  String get goldbergManagerSection;
+
+  /// No description provided for @goldbergManagerLineEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Line editor'**
+  String get goldbergManagerLineEditor;
+
+  /// No description provided for @goldbergManagerSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration saved'**
+  String get goldbergManagerSaved;
+
+  /// No description provided for @goldbergManagerDiscardMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'There are unsaved changes. Discard them before closing?'**
+  String get goldbergManagerDiscardMessage;
+
+  /// No description provided for @goldbergManagerLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load configuration'**
+  String get goldbergManagerLoadFailed;
+
+  /// No description provided for @goldbergManagerEntries.
+  ///
+  /// In en, this message translates to:
+  /// **'Entries'**
+  String get goldbergManagerEntries;
+
+  /// No description provided for @goldbergManagerEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry {index}'**
+  String goldbergManagerEntry(int index);
+
+  /// No description provided for @goldbergManagerKeyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This key cannot be empty.'**
+  String get goldbergManagerKeyRequired;
+
+  /// No description provided for @goldbergManagerInvalidJsonValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid JSON value.'**
+  String get goldbergManagerInvalidJsonValue;
+
+  /// No description provided for @goldbergManagerSelectLocalAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Select local Steam account'**
+  String get goldbergManagerSelectLocalAccount;
+
+  /// No description provided for @goldbergManagerFillCurrentAppId.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill current game\'s AppID'**
+  String get goldbergManagerFillCurrentAppId;
+
+  /// No description provided for @goldbergManagerUseConfiguredToolLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the language selected in the patch tool'**
+  String get goldbergManagerUseConfiguredToolLanguage;
+
+  /// No description provided for @goldbergManagerUseGameLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the language selected for this Steam game'**
+  String get goldbergManagerUseGameLanguage;
+
+  /// No description provided for @goldbergConfigField.
+  ///
+  /// In en, this message translates to:
+  /// **'{field, select, new_app_ticket{Generate modern application tickets} gc_token{Include Game Coordinator token} block_unknown_clients{Block unknown clients} steam_deck{Report Steam Deck hardware} steam_hardware_type{Steam hardware type} steam_hardware_default_config{Hardware default profile} is_under_proton{Report running under Proton} enable_account_avatar{Enable account avatars} enable_voice_chat{Enable voice chat} immediate_gameserver_stats{Immediately synchronize server statistics} matchmaking_server_list_actual_type{Return actual server list types} matchmaking_server_details_via_source_query{Query server details using Source} crash_printer_location{Crash report location} disable_leaderboards_create_unknown{Prevent unknown leaderboard creation} allow_unknown_stats{Allow unknown statistics} stat_achievement_progress_functionality{Track statistics linked to achievements} save_only_higher_stat_achievement_progress{Save only higher achievement progress} paginated_achievements_icons{Achievement icons per batch} record_playtime{Record playtime} pause_total_when_unfocused{Pause total playtime when unfocused} pause_session_when_unfocused{Pause session playtime when unfocused} disable_lan_only{Allow external network requests} disable_networking{Disable Steam networking} listen_port{Listening port} offline{Report Steam offline mode} disable_sharing_stats_with_gameserver{Prevent sharing statistics with servers} disable_source_query{Disable Source server queries} share_leaderboards_over_network{Share leaderboards over the network} disable_lobby_creation{Prevent lobby creation} download_steamhttp_requests{Download Steam HTTP responses} achievements_bypass{Always accept achievement updates} force_steamhttp_success{Force Steam HTTP requests to succeed} disable_steamoverlaygameid_env_var{Omit SteamOverlayGameId environment variable} enable_steam_preowned_ids{Enable predefined owned AppIDs} steam_game_stats_reports_dir{Game statistics report directory} free_weekend{Report a free weekend account} use_32bit_inventory_item_ids{Use 32-bit inventory item IDs} account_name{Account name} account_steamid{Account SteamID64} language{Game language} ip_country{Reported country code} ticket{Encrypted application ticket} alt_steamid{Alternate SteamID} alt_steamid_count{Calls before switching SteamID} local_save_path{Local save path} saves_folder_name{Save folder name} is_beta_branch{Report beta branch} branch_name{Current branch} unlock_all{Unlock all DLCs} steam_input{Enable Steam Input} type{Type} create_default_dir{Create the default cloud directory} create_specific_dirs{Create configured cloud directories} enable_experimental_overlay{Enable experimental overlay} hook_delay_sec{Renderer hook delay in seconds} renderer_detector_timeout_sec{Renderer detection timeout in seconds} disable_achievement_notification{Disable achievement notifications} disable_friend_notification{Disable friend notifications} disable_achievement_progress{Disable achievement progress notifications} disable_warning_any{Disable all overlay warnings} disable_warning_bad_appid{Disable invalid AppID warnings} disable_warning_local_save{Disable local save warnings} upload_achievements_icons_to_gpu{Upload achievement icons to the GPU} fps_averaging_window{Frames averaged for FPS} overlay_always_show_user_info{Always show user information} overlay_always_show_fps{Always show FPS} overlay_always_show_frametime{Always show frame time} overlay_always_show_playtime{Always show playtime} enable_screenshot{Enable screenshots} show_button_user_info{Show user information button} show_button_achievements{Show achievements button} show_button_test_achievement{Show test achievement button} show_button_copy_id{Show copy ID button} show_button_screenshots{Show screenshots button} show_button_history{Show notification history button} show_button_settings{Show settings button} show_checkbox_fps{Show FPS checkbox} show_checkbox_frametime{Show frame time checkbox} show_checkbox_playtime{Show playtime checkbox} key_combo{Overlay hotkey} screenshot_combo{Screenshot hotkey} Font_Override{Custom font file} Font_Override_Achievement_Title{Achievement title font} Font_Override_Achievement_Description{Achievement description font} Font_Size{Font size} Font_Size_FPS{FPS font size} Font_Size_Achievement_Title{Achievement title font size} Font_Size_Achievement_Description{Achievement description font size} Font_Achievement_Title_Bold{Bold achievement titles} Icon_Size{Icon size} Font_Glyph_Extra_Spacing_x{Horizontal character spacing} Font_Glyph_Extra_Spacing_y{Vertical character spacing} Notification_R{Notification background red} Notification_G{Notification background green} Notification_B{Notification background blue} Notification_A{Notification background alpha} Notification_Rounding{Notification corner radius} Notification_Margin_x{Notification horizontal margin} Notification_Margin_y{Notification vertical margin} Notification_Animation{Notification animation duration} Notification_Duration_Progress{Progress notification duration} Notification_Duration_Achievement{Achievement notification duration} Notification_Duration_Invitation{Invitation notification duration} Notification_Duration_Chat{Chat notification duration} Notification_Duration_Screenshot{Screenshot notification duration} Achievement_Notification_Delay{Achievement notification delay} Achievement_Unlock_Datetime_Format{Achievement unlock date format} Screenshot_Datetime_Format{Screenshot date format} Show_Notification_History{Show notification history} Show_Achievement_List{Show achievement list} Unlocked_Expanded{Expand unlocked achievements by default} Locked_Expanded{Expand locked achievements by default} Show_Playtime_In_User_Info{Show playtime in user information} Background_R{Overlay background red} Background_G{Overlay background green} Background_B{Overlay background blue} Background_A{Overlay background alpha} Element_R{Element red} Element_G{Element green} Element_B{Element blue} Element_A{Element alpha} ElementHovered_R{Hovered element red} ElementHovered_G{Hovered element green} ElementHovered_B{Hovered element blue} ElementHovered_A{Hovered element alpha} ElementActive_R{Active element red} ElementActive_G{Active element green} ElementActive_B{Active element blue} ElementActive_A{Active element alpha} PosAchievement{Achievement notification position} PosInvitation{Invitation notification position} PosChatMsg{Chat notification position} Stats_Background_R{Statistics background red} Stats_Background_G{Statistics background green} Stats_Background_B{Statistics background blue} Stats_Background_A{Statistics background alpha} Stats_Text_R{Statistics text red} Stats_Text_G{Statistics text green} Stats_Text_B{Statistics text blue} Stats_Text_A{Statistics text alpha} Stats_Pos_x{Statistics horizontal position} Stats_Pos_y{Statistics vertical position} name{Name} displayName{Display name} description{Description} hidden{Hidden} icon{Icon path} icongray{Locked icon path} unlock_percentage{Global unlock percentage} default{Default value} global{Global value} build_id{Build ID} protected{Password protected branch} time_updated{Last updated time} quantity{Quantity} definition{Item definition} title{Title} primary_filename{Primary filename} preview_filename{Preview filename} gc_profile{Game Coordinator profile} gc_version{Game Coordinator version} other{{field}}}'**
+  String goldbergConfigField(String field);
+
+  /// No description provided for @jsonEditorKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get jsonEditorKey;
+
+  /// No description provided for @jsonEditorType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get jsonEditorType;
+
+  /// No description provided for @jsonEditorObject.
+  ///
+  /// In en, this message translates to:
+  /// **'Object'**
+  String get jsonEditorObject;
+
+  /// No description provided for @jsonEditorArray.
+  ///
+  /// In en, this message translates to:
+  /// **'Array'**
+  String get jsonEditorArray;
+
+  /// No description provided for @jsonEditorString.
+  ///
+  /// In en, this message translates to:
+  /// **'String'**
+  String get jsonEditorString;
+
+  /// No description provided for @jsonEditorNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Number'**
+  String get jsonEditorNumber;
+
+  /// No description provided for @jsonEditorBoolean.
+  ///
+  /// In en, this message translates to:
+  /// **'Boolean'**
+  String get jsonEditorBoolean;
+
+  /// No description provided for @jsonEditorNull.
+  ///
+  /// In en, this message translates to:
+  /// **'Null'**
+  String get jsonEditorNull;
+
+  /// No description provided for @jsonEditorDuplicateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'This key already exists.'**
+  String get jsonEditorDuplicateKey;
+
+  /// No description provided for @goldbergLeaderboardSortMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort method'**
+  String get goldbergLeaderboardSortMethod;
+
+  /// No description provided for @goldbergLeaderboardDisplayType.
+  ///
+  /// In en, this message translates to:
+  /// **'Display type'**
+  String get goldbergLeaderboardDisplayType;
+
+  /// No description provided for @goldbergClanTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Clan tag'**
+  String get goldbergClanTag;
+
+  /// No description provided for @goldbergDocumentName.
+  ///
+  /// In en, this message translates to:
+  /// **'{document, select, main{Main configuration} user{Player identity and saves} app{Application and DLCs} overlay{Overlay and notifications} achievements{Achievement definitions} stats{Statistics} items{Item definitions} default_items{Initial inventory} leaderboards{Leaderboards} mods{Workshop mods} branches{Game branches} gc{Game Coordinator} broadcasts{Broadcast destinations} invites{Automatic invitations} depots{Installed depots} installed_apps{Installed applications} keys{Product keys} groups{Joined Steam groups} clans{Group names and clan tags} languages{Supported languages} appid{Game AppID} interfaces{Steam interface versions} game_controls{Gameplay controls} menu_controls{Menu controls} controller{Controller action mappings} other{Additional configuration}}'**
+  String goldbergDocumentName(String document);
+
+  /// No description provided for @goldbergDocumentSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{document, select, main{Configure authentication tickets, networking, statistics and game compatibility.} user{Set the player name, SteamID64, language and save location reported to the game.} app{Configure the active branch, DLCs, Steam Input and cloud save directories.} overlay{Configure the experimental in-game overlay, notifications, hotkeys and appearance.} achievements{Define internal achievement names, display text and achievement icons.} stats{Define the statistics the game can read or update, their types, initial values and global values.} items{Configure names, types and other game-specific properties by item definition ID.} default_items{Assign an item definition and initial quantity to each inventory instance.} leaderboards{Define leaderboard names, sort methods and score display types.} mods{Provide mod titles, files and previews by Workshop file ID.} branches{List branches and build information that the game can query.} gc{Specify a Game Coordinator profile and version.} broadcasts{Specify additional IP addresses or domains for network discovery broadcasts.} invites{Specify SteamID64 values whose game or lobby invitations are accepted automatically.} depots{Report installed depot IDs; some games use these to identify DLCs.} installed_apps{Report the listed AppIDs as installed; this does not install any games.} keys{Provide CD keys or proof-of-purchase keys requested by the game.} groups{Report the Steam group IDs the player has joined.} clans{Configure group IDs, names and the clan tags shown in games.} languages{List supported Steam API language codes; the first entry is also the fallback language.} appid{Specify the Steam AppID used by this game.} interfaces{Record the interface version names used by the original Steam API.} game_controls{Bind buttons, sticks and triggers to the gameplay action set.} menu_controls{Bind navigation, select, back and other actions in the menu action set.} controller{Configure another controller action set for this game.} other{Edit additional configuration for this game.}}'**
+  String goldbergDocumentSummary(String document);
+
+  /// No description provided for @goldbergDocumentFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'{format, select, ini{INI: use [section] headers and key=value entries. Booleans use 1 for enabled and 0 for disabled. Enter numbers directly and keep only the options you need to override. Lines beginning with # or ; are comments.} achievements{JSON array: each entry is an achievement object, and name is its internal game identifier. icon and icongray paths are relative to steam_settings; unlock_percentage is 0–100. Keep the original value types.} stats{JSON array: each entry contains name, type, default and global. Use int, float or avgrate for type, with matching default and global values.} items{JSON object: each key is an item definition ID and each value is its property object. Use IDs and properties belonging to the game, and retain unknown properties.} default_items{JSON object: each key is an inventory instance ID. definition refers to an item definition ID, and quantity is its initial amount. This is separate from item definitions.} mods{JSON object keyed by Workshop file ID. primary_filename names a file under steam_settings/mods/the-ID; preview_filename names an image under steam_settings/mod_images/the-ID.} branches{JSON array: entries describe branches and may contain name, description, protected, build_id and time_updated. The application setting branch_name must match a name here.} gc{JSON object: gc_profile is a profile name and gc_version is a version number. Use values appropriate for the game.} leaderboards{One NAME=sort=display entry per line. sort: 0=none, 1=ascending, 2=descending. display: 0=none, 1=numeric, 2=seconds, 3=milliseconds. Use the internal leaderboard names queried by the game.} broadcasts{Enter one IP address or domain per line, without key=value syntax. These are destinations for discovery broadcast packets.} invites{Enter one SteamID64 per line. An existing empty file accepts invitations from anyone. When IDs are listed, only their invitations are accepted automatically; other invitations remain in the overlay.} depots{Enter one decimal depot ID per line. Do not substitute an AppID or a depot manifest ID.} installed_apps{Enter one decimal AppID per line. 4294967295 is not allowed. Removing the file differs from saving an empty file, which represents an empty list.} keys{Enter AppID=product-key on each line. Lines beginning with # are comments, and blank lines are ignored. Account passwords do not belong here.} groups{Enter one 64-bit Steam group ID per line, rather than a player SteamID64, group URL, name or tag.} clans{Each line contains a group ID, name and tag separated by tabs; visual editing inserts the separators. Use a valid 64-bit group ID.} languages{Enter one Steam API language code per line, such as english, schinese or japanese. The player language should be listed here; otherwise the emulator uses the first entry.} appid{The file contains one decimal AppID, optionally followed by a newline. Do not enter a game name or store URL.} interfaces{Enter one interface version identifier from the original DLL per line, such as SteamClient015. Generate these from the original game DLL instead of guessing version numbers.} controller{Use action=button on each line, separating multiple buttons with commas. Sticks and triggers may use action=analog-input=input-mode. Action names and action-set filenames must match the game; controller support is for XInput.} text{Plain text configuration: enter one line at a time according to the game or tool version, preserving the meaning of existing entries.} json{Use a valid JSON object or array, double-quoted strings, no comments and no trailing commas. Preserve existing properties and value types.} other{Plain text configuration: enter one line at a time according to the game or tool version, preserving the meaning of existing entries.}}'**
+  String goldbergDocumentFormat(String format);
+
+  /// No description provided for @goldbergFieldDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'{field, select, new_app_ticket{Generate a modern authentication ticket; very old games may need this disabled.} gc_token{Include a Game Coordinator token in the modern authentication ticket.} block_unknown_clients{Make the game server accept connections only from legitimate Steam clients and known emulators.} steam_deck{Legacy Steam Deck switch. This option is deprecated; use the Steam hardware type instead.} steam_hardware_type{0=ordinary device, 1=Steam Deck, 2=Steam Machine, 3=Steam Frame. This changes the hardware type reported to the game.} steam_hardware_default_config{0=automatic or unspecified; 1/2/3/4=low/medium/high/maximum; 5/6/7=Deck/Machine/Frame. When unspecified, the emulator can derive a profile from the hardware type.} is_under_proton{Report to the game that it is running under Proton.} enable_account_avatar{Enable account avatars; an avatar image must also be provided.} enable_voice_chat{Enable experimental voice chat. The package notes that it can increase resource usage, reduce performance or cause crashes.} immediate_gameserver_stats{Synchronize user statistics and achievements immediately instead of waiting for the next callback. The package recommends leaving this disabled.} matchmaking_server_list_actual_type{Return the requested server-list type instead of always reporting LAN servers. The package notes that this can break some games.} matchmaking_server_details_via_source_query{Retrieve matchmaking server details with a real Source query instead of local broadcast data. The package notes that this can break some games.} crash_printer_location{Output file for basic crash logging. Relative paths start at the emulator DLL directory; leave empty to keep it unspecified.} disable_leaderboards_create_unknown{Disable the default behavior that creates unknown leaderboards and reports successful lookups.} allow_unknown_stats{Allow updates to statistics missing from the definitions; otherwise those requests are rejected.} stat_achievement_progress_functionality{Write progress and show overlay notifications for statistics tied to achievements. Disable this to reduce disk writes and notifications from frequent updates.} save_only_higher_stat_achievement_progress{Save linked achievement progress only when it increases, avoiding repeated lower-value writes. The statistic itself is unchanged.} paginated_achievements_icons{Achievements whose icons are loaded per callback; each has locked and unlocked icons. -1 disables loading and 0 loads on demand. Large batches can delay startup.} record_playtime{Record playtime.txt in the game GSE save directory, updating every minute and continuing across launches.} pause_total_when_unfocused{Pause total playtime recording while the game window is unfocused.} pause_session_when_unfocused{Pause session playtime recording while the game window is unfocused.} disable_lan_only{Windows experimental builds only: stop hooking system networking APIs and allow external requests.} disable_networking{Disable Steam networking interfaces and related features such as lobbies. Direct system-network requests remain possible.} listen_port{UDP/TCP listening port, 0–65535, default 47584. Players connecting together should use the same port.} offline{Report Steam offline mode, mainly changing BLoggedOn. This does not disconnect system networking.} disable_sharing_stats_with_gameserver{Do not share statistics or achievements with game servers; also disable ISteamGameServerStats.} disable_source_query{Do not send game-server details to the server browser. Applies only to game servers.} share_leaderboards_over_network{Share leaderboard scores with players on the same network and game. Synchronization may be incomplete.} disable_lobby_creation{Prevent the game from creating lobbies through Steam matchmaking.} download_steamhttp_requests{Download Steam HTTP responses into steam_settings/http. External requests must be allowed and Steam networking enabled; native system HTTP calls are not covered.} achievements_bypass{Make the achievement-setting API always return success as a compatibility workaround.} force_steamhttp_success{Make Steam HTTP sends always return success as a compatibility workaround.} disable_steamoverlaygameid_env_var{Omit SteamOverlayGameId to help Steam Input work when the game is added as a non-Steam title.} enable_steam_preowned_ids{Include the emulator preset list of owned application and DLC IDs, used by some Source games.} steam_game_stats_reports_dir{Write ISteamGameStats reports here. Empty disables output and the directory must be writable. Relative paths start at the DLL directory.} free_weekend{Report the player as a free-weekend participant, which can affect game-specific rewards or achievements.} use_32bit_inventory_item_ids{Generate only 32-bit inventory instance IDs for older games that mishandle 64-bit IDs.} account_name{The player name reported to the game; it can be selected from a local Steam account.} account_steamid{SteamID64 reported to the game. Enter decimal digits or select a local account. The emulator ignores invalid IDs and generates another one.} ticket{A Base64-encoded encrypted application ticket. Paste the encoded value without quotes or line breaks.} alt_steamid{An alternate SteamID for encrypted saves; set this only when an existing save requires that identity.} alt_steamid_count{Number of API calls before the emulator switches to the alternate SteamID.} language{Use a Steam API language code listed in supported languages, such as english or schinese.} ip_country{The two-letter ISO country code returned to the game, such as US or CN.} local_save_path{Override global save and settings storage with an absolute path or a path relative to the emulator DLL. Setting this makes the emulator ignore the global settings directory.} saves_folder_name{Base folder name for global saves. Used only when no local save path is set.} is_beta_branch{Report a beta branch instead of the default non-beta branch.} branch_name{The active branch name must exist in the branch definitions; otherwise the emulator uses public.} unlock_all{1 reports all DLCs as unlocked; 0 reports only the listed DLCs. Some games check hidden or nonexistent DLCs, so choose according to the game.} steam_input{Enable Steam Input. Action sets in the controller directory also enable it automatically; controller support is for XInput.} controller_type{Controller type reported to Steam Input; choose an Xbox, PlayStation or Switch identifier.} create_default_dir{Create the default cloud-save directory for the current account and AppID under Steam userdata at startup.} create_specific_dirs{Create the cloud-save directories listed for the current OS at startup, for games that require them to exist.} dlc_entry{Use a decimal DLC AppID as the key and the DLC name as its value, with one entry per DLC. Replace example IDs with game-specific ones.} app_path{Use an application or DLC AppID as the key and its install directory as the value. Relative paths start at the Steam API DLL directory; an empty value explicitly reports no path.} cloud_path{Use keys such as dir1 and dir2 for directories to create at startup. The example shows the double-colon syntax for cloud directory variables.} enable_experimental_overlay{Enable the experimental in-game overlay; a supporting emulator build is required, and crashes are possible.} hook_delay_sec{Seconds to wait before attempting to detect and hook a renderer such as DirectX or OpenGL.} renderer_detector_timeout_sec{Renderer detection timeout, in seconds.} disable_achievement_notification{Hide achievement-unlock notifications without changing achievement state.} disable_friend_notification{Hide notifications for friend invitations and chat messages.} disable_achievement_progress{Hide achievement-progress notifications without changing achievement or statistic progress.} disable_warning_any{Hide all warnings in the overlay.} disable_warning_bad_appid{Hide invalid-AppID warnings in the overlay.} disable_warning_local_save{Hide local-save configuration warnings in the overlay.} upload_achievements_icons_to_gpu{Upload achievement icons to the GPU for display. Disabling avoids frame drops from repeated failed uploads, but the overlay will not show the icons.} fps_averaging_window{Frames used to average FPS and frame time, minimum 1. Larger values smooth the display but hide short-term changes.} overlay_always_show_user_info{Keep user information visible when the main overlay is closed.} overlay_always_show_fps{Keep FPS visible without opening the main overlay.} overlay_always_show_frametime{Keep frame time visible without opening the main overlay.} overlay_always_show_playtime{Keep playtime visible without opening the main overlay.} enable_screenshot{Enable the screenshot hotkey. Disabling it leaves the screenshot gallery and pinned images available.} overlay_button{Show or hide the corresponding overlay button or checkbox: 1=show, 0=hide.} key_combo{Hotkey to show or hide the overlay; join keys with +, for example shift + tab.} screenshot_combo{Screenshot hotkey, using the same syntax as the overlay hotkey, for example f12.} font_file{Custom TrueType font. Absolute paths are allowed; relative paths are searched in this game steam_settings/fonts first, then the global fonts directory. Empty uses the default font.} font_size{Global overlay font size. Multiples of 16 are recommended for the built-in font.} independent_font_size{Independent font size; values at or below 0 use the global overlay font size.} font_achievement_title_bold{Use bold text for achievement titles without changing their descriptions.} icon_size{Size used when loading achievement icons, affecting both overlay icons and images returned by related APIs.} glyph_spacing{Extra horizontal or vertical spacing between font characters.} color{Red, green, blue or alpha component of the color, normally 0–1. Alpha 0 is transparent and 1 is opaque.} active_color{Color component for active interface elements. The package default -1 keeps the default configuration; otherwise use 0–1.} notification_rounding{Corner rounding for notification backgrounds.} notification_margin{Horizontal or vertical margin around notifications.} notification_animation{Notification animation duration in seconds; 0 disables animation.} notification_duration{How long this notification type stays visible, in seconds.} achievement_notification_delay{Minimum seconds between achievement notifications; 0 displays all notifications immediately.} datetime_format{Use strftime date/time syntax. Output is limited to 79 characters; longer output uses the built-in format.} show_notification_history{Show notification history by default when the overlay opens.} show_achievement_list{Show the achievement-list window by default when the overlay opens.} unlocked_expanded{Expand unlocked achievements by default when the achievement list opens.} locked_expanded{Expand locked achievements by default when the achievement list opens.} show_playtime_in_user_info{Show playtime in user information; playtime recording must also be enabled in the main configuration.} notification_position{Notification position: top/bot means top/bottom, and left/center/right selects its horizontal alignment.} stats_pos_x{Horizontal FPS-panel position, 0–1: 0=left and 1=right.} stats_pos_y{Vertical FPS-panel position, 0–1: 0=top and 1=bottom.} other{}}'**
+  String goldbergFieldDescription(String field);
+
+  /// No description provided for @goldbergFormatHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Format and editing guide'**
+  String get goldbergFormatHelpTitle;
+
+  /// No description provided for @goldbergFormatHelpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Format and editing guide'**
+  String get goldbergFormatHelpAction;
+
+  /// No description provided for @goldbergExampleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Format example'**
+  String get goldbergExampleTitle;
+
+  /// No description provided for @goldbergFieldKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration key'**
+  String get goldbergFieldKeyLabel;
+
+  /// No description provided for @goldbergFormatHelpExampleNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Examples explain the format only. Replace IDs, names and paths with values for this game; examples are not written automatically.'**
+  String get goldbergFormatHelpExampleNote;
+
+  /// No description provided for @offlinePatchInstallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Install offline patch'**
+  String get offlinePatchInstallTitle;
+
+  /// No description provided for @offlinePatchDeploy.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy'**
+  String get offlinePatchDeploy;
+
+  /// No description provided for @offlinePatchBasicSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Basic settings'**
+  String get offlinePatchBasicSettings;
+
+  /// No description provided for @offlinePatchBuildMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Deployment mode'**
+  String get offlinePatchBuildMode;
+
+  /// No description provided for @offlinePatchBuildSingle.
+  ///
+  /// In en, this message translates to:
+  /// **'Single player · Standard Steam API'**
+  String get offlinePatchBuildSingle;
+
+  /// No description provided for @offlinePatchBuildLan.
+  ///
+  /// In en, this message translates to:
+  /// **'LAN multiplayer · Steam API'**
+  String get offlinePatchBuildLan;
+
+  /// No description provided for @offlinePatchBuildClient.
+  ///
+  /// In en, this message translates to:
+  /// **'LAN multiplayer · SteamClient injection'**
+  String get offlinePatchBuildClient;
+
+  /// No description provided for @offlinePatchGameExecutable.
+  ///
+  /// In en, this message translates to:
+  /// **'Game executable'**
+  String get offlinePatchGameExecutable;
+
+  /// No description provided for @offlinePatchSteamSavePath.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Steam save location'**
+  String get offlinePatchSteamSavePath;
+
+  /// No description provided for @offlinePatchSteamSaveUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available after selecting a local Steam account and game.'**
+  String get offlinePatchSteamSaveUnavailable;
+
+  /// No description provided for @offlinePatchSteamless.
+  ///
+  /// In en, this message translates to:
+  /// **'Steamless unpacking'**
+  String get offlinePatchSteamless;
+
+  /// No description provided for @offlinePatchUnpackAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpack manually'**
+  String get offlinePatchUnpackAction;
+
+  /// No description provided for @offlinePatchUtilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Patch tools'**
+  String get offlinePatchUtilities;
+
+  /// No description provided for @offlinePatchGoldbergPackages.
+  ///
+  /// In en, this message translates to:
+  /// **'Goldberg versions'**
+  String get offlinePatchGoldbergPackages;
+
+  /// No description provided for @offlinePatchSteamlessPackages.
+  ///
+  /// In en, this message translates to:
+  /// **'Steamless versions'**
+  String get offlinePatchSteamlessPackages;
+
+  /// No description provided for @offlinePatchRedeploy.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeploy'**
+  String get offlinePatchRedeploy;
+
+  /// No description provided for @offlinePatchUnsupportedFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'This option is unavailable with the installed single-player patch.'**
+  String get offlinePatchUnsupportedFeature;
+
+  /// No description provided for @offlinePatchSteamApiMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No Steam API DLL was found in the selected directory.'**
+  String get offlinePatchSteamApiMissing;
+
+  /// No description provided for @offlinePatchExecutableRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Select the game executable first.'**
+  String get offlinePatchExecutableRequired;
+
+  /// No description provided for @offlinePatchInvalidExecutable.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a valid Windows executable inside the game directory.'**
+  String get offlinePatchInvalidExecutable;
+
+  /// No description provided for @offlinePatchInvalidPe.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is not a supported Windows x86 or x64 executable.'**
+  String get offlinePatchInvalidPe;
+
+  /// No description provided for @offlinePatchInvalidBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup record could not be read. See details.'**
+  String get offlinePatchInvalidBackup;
+
+  /// No description provided for @offlinePatchInvalidUnpackedOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Steamless did not produce a valid unpacked executable. The original file was preserved.'**
+  String get offlinePatchInvalidUnpackedOutput;
+
+  /// No description provided for @offlinePatchSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The original executable changed during unpacking. Select it again and retry.'**
+  String get offlinePatchSourceChanged;
+
+  /// No description provided for @goldbergGenerateInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate game configuration'**
+  String get goldbergGenerateInfo;
+
+  /// No description provided for @goldbergGenerateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch available definitions for this AppID; some data may be unavailable. Existing configuration takes priority. Generated content is staged in the draft and written to the current location only when saved.'**
+  String get goldbergGenerateHint;
+
+  /// No description provided for @goldbergGenerateApplication.
+  ///
+  /// In en, this message translates to:
+  /// **'Languages, depots and branches'**
+  String get goldbergGenerateApplication;
+
+  /// No description provided for @goldbergGenerateLocalConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Local game configuration'**
+  String get goldbergGenerateLocalConfiguration;
+
+  /// No description provided for @goldbergGenerateInterfaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Steam interface versions'**
+  String get goldbergGenerateInterfaces;
+
+  /// No description provided for @goldbergGenerateTaskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate configuration · {game}'**
+  String goldbergGenerateTaskTitle(String game);
+
+  /// No description provided for @goldbergGenerateProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{phase} · {completed}/{total}'**
+  String goldbergGenerateProgress(String phase, int completed, int total);
+
+  /// No description provided for @goldbergGenerateDlc.
+  ///
+  /// In en, this message translates to:
+  /// **'DLC definitions'**
+  String get goldbergGenerateDlc;
+
+  /// No description provided for @goldbergGenerateSchema.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement and stat definitions'**
+  String get goldbergGenerateSchema;
+
+  /// No description provided for @goldbergGenerateInventory.
+  ///
+  /// In en, this message translates to:
+  /// **'Item definitions'**
+  String get goldbergGenerateInventory;
+
+  /// No description provided for @goldbergGenerateControllers.
+  ///
+  /// In en, this message translates to:
+  /// **'Controller configuration'**
+  String get goldbergGenerateControllers;
+
+  /// No description provided for @goldbergGenerateImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Achievement icons'**
+  String get goldbergGenerateImages;
+
+  /// No description provided for @goldbergGenerateComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Definition retrieval completed'**
+  String get goldbergGenerateComplete;
+
+  /// No description provided for @goldbergGeneratePartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Some definitions were retrieved'**
+  String get goldbergGeneratePartial;
+
+  /// No description provided for @goldbergGenerateStaged.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} files pending save'**
+  String goldbergGenerateStaged(int count);
+
+  /// No description provided for @goldbergGenerateCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} entries'**
+  String goldbergGenerateCount(int count);
+
+  /// No description provided for @goldbergGenerateCached.
+  ///
+  /// In en, this message translates to:
+  /// **'Using game definitions from the local cache.'**
+  String get goldbergGenerateCached;
+
+  /// No description provided for @goldbergGenerateInvalidData.
+  ///
+  /// In en, this message translates to:
+  /// **'The returned definitions could not be parsed. Existing configuration was preserved.'**
+  String get goldbergGenerateInvalidData;
+
+  /// No description provided for @goldbergGenerateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable. Steam account access may be required, or the game may not publish these definitions.'**
+  String get goldbergGenerateUnavailable;
+
+  /// No description provided for @goldbergGenerateStatusComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrieved'**
+  String get goldbergGenerateStatusComplete;
+
+  /// No description provided for @goldbergGenerateStatusPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial'**
+  String get goldbergGenerateStatusPartial;
+
+  /// No description provided for @goldbergGenerateStatusUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get goldbergGenerateStatusUnavailable;
+
+  /// No description provided for @goldbergGenerateStatusEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No data'**
+  String get goldbergGenerateStatusEmpty;
+
+  /// No description provided for @steamlessConfigurationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Steamless options'**
+  String get steamlessConfigurationTitle;
+
+  /// No description provided for @steamlessKeepBind.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep .bind section'**
+  String get steamlessKeepBind;
+
+  /// No description provided for @steamlessKeepBindHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserve the executable\'s .bind section. Enabled by default.'**
+  String get steamlessKeepBindHelp;
+
+  /// No description provided for @steamlessKeepStub.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep DOS stub'**
+  String get steamlessKeepStub;
+
+  /// No description provided for @steamlessKeepStubHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserve the original DOS stub data.'**
+  String get steamlessKeepStubHelp;
+
+  /// No description provided for @steamlessRealign.
+  ///
+  /// In en, this message translates to:
+  /// **'Realign sections'**
+  String get steamlessRealign;
+
+  /// No description provided for @steamlessRealignHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Realign the sections in the unpacked executable.'**
+  String get steamlessRealignHelp;
+
+  /// No description provided for @steamlessRecalculateChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate checksum'**
+  String get steamlessRecalculateChecksum;
+
+  /// No description provided for @steamlessRecalculateChecksumHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Recalculate the unpacked executable\'s PE checksum.'**
+  String get steamlessRecalculateChecksumHelp;
+
+  /// No description provided for @steamlessExperimental.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental features'**
+  String get steamlessExperimental;
+
+  /// No description provided for @steamlessExperimentalHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable experimental processing provided by the installed Steamless version.'**
+  String get steamlessExperimentalHelp;
+
+  /// No description provided for @steamlessStartUnpack.
+  ///
+  /// In en, this message translates to:
+  /// **'Start unpacking'**
+  String get steamlessStartUnpack;
 }
 
 class _AppLocalizationsDelegate

@@ -25,6 +25,7 @@ class FormRow extends StatelessWidget {
     this.trailing,
     this.invalid = false,
     this.onPressed,
+    this.help,
   });
 
   final String title;
@@ -33,13 +34,23 @@ class FormRow extends StatelessWidget {
   final Widget? trailing;
   final bool invalid;
   final VoidCallback? onPressed;
+  final String? help;
 
   Widget _buildTitle(double maxWidth) {
-    final text = TooltipLabel(
+    final label = TooltipLabel(
       title,
       maxLines: _titleMaxLines,
       style: titleStyle,
     );
+    final text = help == null
+        ? label
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: label),
+              InfoTooltip(message: help!),
+            ],
+          );
     if (trailing == null) {
       return Flexible(child: text);
     }
@@ -288,6 +299,8 @@ class FormRowSelect<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.enabled = true,
+    this.menuItems = const [],
+    this.help,
   });
 
   final String title;
@@ -295,6 +308,8 @@ class FormRowSelect<T> extends StatelessWidget {
   final List<(T?, String)> options;
   final ValueChanged<T?>? onChanged;
   final bool enabled;
+  final List<CommonPopupMenuItem> menuItems;
+  final String? help;
 
   @override
   Widget build(BuildContext context) {
@@ -306,10 +321,12 @@ class FormRowSelect<T> extends StatelessWidget {
     PopupOpen? openMenu;
     return FormRow(
       title: title,
+      help: help,
       onPressed: active ? () => openMenu?.call() : null,
       trailing: CommonPopupBox(
         popupBuilder: (_) => CommonPopupMenu(
           items: [
+            ...menuItems,
             for (final option in options)
               CommonPopupMenuItem(
                 label: option.$2,

@@ -8070,4 +8070,972 @@ class AppLocalizationsZh extends AppLocalizations {
   String manifestProgressDownloading(String host) {
     return '正在从 $host 下载清单';
   }
+
+  @override
+  String get onlineFix666PatchSource => 'OnlineFix666';
+
+  @override
+  String get cloudDriveLinks => '网盘链接';
+
+  @override
+  String get onlineFix666CloudDriveHint => '在浏览器中打开来源网站的网盘链接。';
+
+  @override
+  String get openCloudDrive => '打开网盘';
+
+  @override
+  String cloudDriveAccessCode(String code) {
+    return '提取码：$code';
+  }
+
+  @override
+  String get copyCloudDriveAccessCode => '复制提取码';
+
+  @override
+  String get noCloudDriveLinks => '暂无网盘链接';
+
+  @override
+  String get offlinePatchTitle => '离线补丁';
+
+  @override
+  String get offlinePatchDescription => '部署 Goldberg 并编辑游戏的实际配置';
+
+  @override
+  String get offlinePatchToolMissing => '尚未下载 Goldberg';
+
+  @override
+  String get offlinePatchToolMissingDescription =>
+      '从 GitHub 历史发布中选择版本，安装后配置并运行。';
+
+  @override
+  String get offlinePatchNoReleases => '没有可安装的 Windows 发布包';
+
+  @override
+  String get offlinePatchPrerelease => '预发布';
+
+  @override
+  String get offlinePatchInstalled => '已安装';
+
+  @override
+  String get offlinePatchReleaseNotes => '发布说明';
+
+  @override
+  String get offlinePatchTarget => '目标游戏';
+
+  @override
+  String get offlinePatchAppId => 'Steam AppID';
+
+  @override
+  String get offlinePatchRestore => '恢复原始文件';
+
+  @override
+  String get offlinePatchRestoreConfirm => '将从 .bak 备份还原原文件，并移除本应用部署的补丁文件。';
+
+  @override
+  String get offlinePatchGameLanguage => '游戏语言';
+
+  @override
+  String get offlinePatchComplete => '操作已完成';
+
+  @override
+  String get offlinePatchInvalidConfiguration => '请检查配置项的填写内容。';
+
+  @override
+  String offlinePatchPackageSize(String size) {
+    return '$size MiB';
+  }
+
+  @override
+  String get offlinePatchBusy => '请等待当前工具操作完成。';
+
+  @override
+  String get offlinePatchInvalidRelease => '发布信息不完整，请刷新后重试。';
+
+  @override
+  String get offlinePatchInvalidArchive => '发布包缺少必需文件或包含无效程序。';
+
+  @override
+  String get offlinePatchUnsupportedRelease => '此版本没有可用的 Windows 发布包。';
+
+  @override
+  String get offlinePatchDownloadFailed => '无法获取 GitHub 发布，请检查网络后重试。';
+
+  @override
+  String get offlinePatchToolFailed => '工具执行失败，请查看任务日志。';
+
+  @override
+  String get offlinePatchInstallationInvalid => '工具安装不完整，请重新安装所选版本。';
+
+  @override
+  String get offlinePatchOpenFailed => '无法打开文件夹。';
+
+  @override
+  String get offlinePatchInvalidDirectory => '请选择存在的游戏目录。';
+
+  @override
+  String get spacewarLanguage => '联机语言';
+
+  @override
+  String get spacewarLanguageHint =>
+      '此设置作用于使用 AppID 480 联机的游戏。修改时需退出 Steam，重新启动后生效。';
+
+  @override
+  String get spacewarLanguageUnavailable => '安装 Spacewar 后可切换联机语言。';
+
+  @override
+  String get spacewarLanguageSaved => '语言已保存，重新启动 Steam 后生效。';
+
+  @override
+  String get installSpacewar => '安装 Spacewar';
+
+  @override
+  String get goldbergCategoryMain => '主配置';
+
+  @override
+  String get goldbergCategoryUser => '玩家与存档';
+
+  @override
+  String get goldbergCategoryApp => '游戏与 DLC';
+
+  @override
+  String get goldbergCategoryOverlay => '游戏覆盖层';
+
+  @override
+  String get goldbergCategoryAchievements => '成就';
+
+  @override
+  String get goldbergCategoryStats => '统计';
+
+  @override
+  String get goldbergCategoryItems => '物品库存';
+
+  @override
+  String get goldbergCategoryMods => '创意工坊';
+
+  @override
+  String get goldbergCategoryLeaderboards => '排行榜';
+
+  @override
+  String get goldbergCategoryController => '控制器';
+
+  @override
+  String get goldbergCategoryNetwork => '网络与联机';
+
+  @override
+  String get goldbergCategoryMetadata => '其他设置';
+
+  @override
+  String get goldbergSectionMainGeneral => '通用';
+
+  @override
+  String get goldbergSectionMainStats => '统计';
+
+  @override
+  String get goldbergSectionMainConnectivity => '网络连接';
+
+  @override
+  String get goldbergSectionMainMisc => '其他';
+
+  @override
+  String get goldbergSectionAppPaths => '游戏路径';
+
+  @override
+  String get goldbergSectionCloudGeneral => '云存档设置';
+
+  @override
+  String get goldbergSectionCloudWindows => 'Windows 云存档路径';
+
+  @override
+  String get goldbergSectionCloudLinux => 'Linux 云存档路径';
+
+  @override
+  String get goldbergSectionOverlayGeneral => '覆盖层行为';
+
+  @override
+  String get goldbergSectionOverlayHotkeys => '覆盖层快捷键';
+
+  @override
+  String get goldbergSectionOverlayAppearance => '覆盖层外观';
+
+  @override
+  String goldbergNamedSection(String name) {
+    return '$name';
+  }
+
+  @override
+  String goldbergNamedSetting(String name) {
+    return '$name';
+  }
+
+  @override
+  String get goldbergFieldIpCountry => '上报的国家代码';
+
+  @override
+  String get goldbergFieldAltSteamId => '备用 SteamID';
+
+  @override
+  String get goldbergFieldAltSteamIdCount => '切换 SteamID 前的调用次数';
+
+  @override
+  String get goldbergFieldSavesFolderName => '存档目录名称';
+
+  @override
+  String get goldbergFieldEnableAccountAvatar => '启用账号头像';
+
+  @override
+  String get goldbergFieldSteamDeck => '模拟 Steam Deck';
+
+  @override
+  String get goldbergFieldSteamHardwareType => 'Steam 硬件类型';
+
+  @override
+  String get goldbergFieldSteamHardwareDefaultConfig => '硬件默认配置';
+
+  @override
+  String get goldbergFieldIsUnderProton => '模拟在 Proton 下运行';
+
+  @override
+  String get goldbergFieldBranchName => '当前分支';
+
+  @override
+  String get goldbergFieldIsBetaBranch => '报告为测试分支';
+
+  @override
+  String get goldbergFieldControllerType => '控制器类型';
+
+  @override
+  String get goldbergFieldCreateSpecificCloudDirs => '创建已配置的云存档目录';
+
+  @override
+  String get goldbergFieldOverlayHotkey => '显示或隐藏覆盖层';
+
+  @override
+  String get goldbergManagerSearchFiles => '搜索文件';
+
+  @override
+  String get goldbergManagerVisualMode => '可视化';
+
+  @override
+  String get goldbergManagerTextMode => '文本';
+
+  @override
+  String get goldbergManagerSave => '保存';
+
+  @override
+  String get goldbergManagerClose => '关闭';
+
+  @override
+  String get goldbergManagerUnsaved => '未保存';
+
+  @override
+  String get goldbergManagerLoading => '正在加载设置…';
+
+  @override
+  String get goldbergManagerNoFiles => '没有设置文件';
+
+  @override
+  String get goldbergManagerNoSearchResults => '没有匹配的设置文件';
+
+  @override
+  String get goldbergManagerAdd => '添加';
+
+  @override
+  String get goldbergManagerDelete => '删除';
+
+  @override
+  String get goldbergManagerAddEntry => '添加条目';
+
+  @override
+  String get goldbergManagerInvalidText => '此设置的文本格式无效。';
+
+  @override
+  String get goldbergManagerKey => '键';
+
+  @override
+  String get goldbergManagerValue => '值';
+
+  @override
+  String get goldbergManagerId => 'ID';
+
+  @override
+  String get goldbergManagerSection => '分区';
+
+  @override
+  String get goldbergManagerLineEditor => '逐行编辑';
+
+  @override
+  String get goldbergManagerSaved => '配置已保存';
+
+  @override
+  String get goldbergManagerDiscardMessage => '有未保存的更改。关闭前要放弃这些更改吗？';
+
+  @override
+  String get goldbergManagerLoadFailed => '无法加载配置';
+
+  @override
+  String get goldbergManagerEntries => '条目';
+
+  @override
+  String goldbergManagerEntry(int index) {
+    return '条目 $index';
+  }
+
+  @override
+  String get goldbergManagerKeyRequired => '此键不能为空。';
+
+  @override
+  String get goldbergManagerInvalidJsonValue => '请输入有效的 JSON 值。';
+
+  @override
+  String get goldbergManagerSelectLocalAccount => '选择本机 Steam 账号';
+
+  @override
+  String get goldbergManagerFillCurrentAppId => '填入当前游戏 AppID';
+
+  @override
+  String get goldbergManagerUseConfiguredToolLanguage => '使用补丁工具已选语言';
+
+  @override
+  String get goldbergManagerUseGameLanguage => '使用此 Steam 游戏已选语言';
+
+  @override
+  String goldbergConfigField(String field) {
+    String _temp0 = intl.Intl.selectLogic(field, {
+      'new_app_ticket': '生成新版应用票据',
+      'gc_token': '加入 Game Coordinator 令牌',
+      'block_unknown_clients': '阻止未知客户端',
+      'steam_deck': '模拟 Steam Deck',
+      'steam_hardware_type': 'Steam 硬件类型',
+      'steam_hardware_default_config': '硬件默认配置',
+      'is_under_proton': '模拟在 Proton 下运行',
+      'enable_account_avatar': '启用账号头像',
+      'enable_voice_chat': '启用语音聊天',
+      'immediate_gameserver_stats': '立即同步服务器统计',
+      'matchmaking_server_list_actual_type': '返回实际服务器列表类型',
+      'matchmaking_server_details_via_source_query': '通过 Source 查询服务器详情',
+      'crash_printer_location': '崩溃日志路径',
+      'disable_leaderboards_create_unknown': '禁止自动创建未知排行榜',
+      'allow_unknown_stats': '允许未知统计项',
+      'stat_achievement_progress_functionality': '跟踪关联的统计成就进度',
+      'save_only_higher_stat_achievement_progress': '仅保存更高的成就进度',
+      'paginated_achievements_icons': '每批加载的成就图标数',
+      'record_playtime': '记录游戏时长',
+      'pause_total_when_unfocused': '失焦时暂停总时长',
+      'pause_session_when_unfocused': '失焦时暂停本次时长',
+      'disable_lan_only': '允许外部网络请求',
+      'disable_networking': '禁用 Steam 网络功能',
+      'listen_port': '监听端口',
+      'offline': '模拟 Steam 离线模式',
+      'disable_sharing_stats_with_gameserver': '禁止向游戏服务器共享统计',
+      'disable_source_query': '禁用 Source 服务器查询',
+      'share_leaderboards_over_network': '通过网络共享排行榜',
+      'disable_lobby_creation': '禁止创建大厅',
+      'download_steamhttp_requests': '下载 Steam HTTP 请求响应',
+      'achievements_bypass': '始终接受成就更新',
+      'force_steamhttp_success': '强制 Steam HTTP 请求成功',
+      'disable_steamoverlaygameid_env_var': '不设置 SteamOverlayGameId 环境变量',
+      'enable_steam_preowned_ids': '启用预置已拥有 AppID',
+      'steam_game_stats_reports_dir': '游戏统计报告目录',
+      'free_weekend': '模拟免费周末账号',
+      'use_32bit_inventory_item_ids': '使用 32 位库存物品 ID',
+      'account_name': '账号名称',
+      'account_steamid': '账号 SteamID64',
+      'language': '游戏语言',
+      'ip_country': '上报的国家代码',
+      'ticket': '加密应用票据',
+      'alt_steamid': '备用 SteamID',
+      'alt_steamid_count': '切换备用 SteamID 前的调用次数',
+      'local_save_path': '本地存档路径',
+      'saves_folder_name': '存档文件夹名称',
+      'is_beta_branch': '报告为测试分支',
+      'branch_name': '当前分支',
+      'unlock_all': '解锁所有 DLC',
+      'steam_input': '启用 Steam Input',
+      'type': '类型',
+      'create_default_dir': '创建默认云存档目录',
+      'create_specific_dirs': '创建已配置的云存档目录',
+      'enable_experimental_overlay': '启用实验性覆盖层',
+      'hook_delay_sec': '渲染器 Hook 延迟（秒）',
+      'renderer_detector_timeout_sec': '渲染器检测超时（秒）',
+      'disable_achievement_notification': '禁用成就通知',
+      'disable_friend_notification': '禁用好友通知',
+      'disable_achievement_progress': '禁用成就进度通知',
+      'disable_warning_any': '禁用所有覆盖层警告',
+      'disable_warning_bad_appid': '禁用错误 AppID 警告',
+      'disable_warning_local_save': '禁用本地存档警告',
+      'upload_achievements_icons_to_gpu': '将成就图标上传到 GPU',
+      'fps_averaging_window': 'FPS 平均帧数窗口',
+      'overlay_always_show_user_info': '始终显示用户信息',
+      'overlay_always_show_fps': '始终显示 FPS',
+      'overlay_always_show_frametime': '始终显示帧时间',
+      'overlay_always_show_playtime': '始终显示游戏时长',
+      'enable_screenshot': '启用截图功能',
+      'show_button_user_info': '显示用户信息按钮',
+      'show_button_achievements': '显示成就按钮',
+      'show_button_test_achievement': '显示测试成就按钮',
+      'show_button_copy_id': '显示复制 ID 按钮',
+      'show_button_screenshots': '显示截图按钮',
+      'show_button_history': '显示通知历史按钮',
+      'show_button_settings': '显示设置按钮',
+      'show_checkbox_fps': '显示 FPS 开关',
+      'show_checkbox_frametime': '显示帧时间开关',
+      'show_checkbox_playtime': '显示游戏时长开关',
+      'key_combo': '覆盖层快捷键',
+      'screenshot_combo': '截图快捷键',
+      'Font_Override': '自定义字体文件',
+      'Font_Override_Achievement_Title': '成就标题字体',
+      'Font_Override_Achievement_Description': '成就描述字体',
+      'Font_Size': '字体大小',
+      'Font_Size_FPS': 'FPS 字体大小',
+      'Font_Size_Achievement_Title': '成就标题字体大小',
+      'Font_Size_Achievement_Description': '成就描述字体大小',
+      'Font_Achievement_Title_Bold': '成就标题加粗',
+      'Icon_Size': '图标大小',
+      'Font_Glyph_Extra_Spacing_x': '字体水平字间距',
+      'Font_Glyph_Extra_Spacing_y': '字体垂直字间距',
+      'Notification_R': '通知背景红色分量',
+      'Notification_G': '通知背景绿色分量',
+      'Notification_B': '通知背景蓝色分量',
+      'Notification_A': '通知背景透明度',
+      'Notification_Rounding': '通知圆角',
+      'Notification_Margin_x': '通知水平边距',
+      'Notification_Margin_y': '通知垂直边距',
+      'Notification_Animation': '通知动画时长',
+      'Notification_Duration_Progress': '进度通知时长',
+      'Notification_Duration_Achievement': '成就通知时长',
+      'Notification_Duration_Invitation': '邀请通知时长',
+      'Notification_Duration_Chat': '聊天通知时长',
+      'Notification_Duration_Screenshot': '截图通知时长',
+      'Achievement_Notification_Delay': '成就通知延迟',
+      'Achievement_Unlock_Datetime_Format': '成就解锁时间格式',
+      'Screenshot_Datetime_Format': '截图时间格式',
+      'Show_Notification_History': '显示通知历史',
+      'Show_Achievement_List': '显示成就列表',
+      'Unlocked_Expanded': '默认展开已解锁成就',
+      'Locked_Expanded': '默认展开未解锁成就',
+      'Show_Playtime_In_User_Info': '在用户信息中显示游戏时长',
+      'Background_R': '覆盖层背景红色分量',
+      'Background_G': '覆盖层背景绿色分量',
+      'Background_B': '覆盖层背景蓝色分量',
+      'Background_A': '覆盖层背景透明度',
+      'Element_R': '界面元素红色分量',
+      'Element_G': '界面元素绿色分量',
+      'Element_B': '界面元素蓝色分量',
+      'Element_A': '界面元素透明度',
+      'ElementHovered_R': '悬停元素红色分量',
+      'ElementHovered_G': '悬停元素绿色分量',
+      'ElementHovered_B': '悬停元素蓝色分量',
+      'ElementHovered_A': '悬停元素透明度',
+      'ElementActive_R': '激活元素红色分量',
+      'ElementActive_G': '激活元素绿色分量',
+      'ElementActive_B': '激活元素蓝色分量',
+      'ElementActive_A': '激活元素透明度',
+      'PosAchievement': '成就通知位置',
+      'PosInvitation': '邀请通知位置',
+      'PosChatMsg': '聊天通知位置',
+      'Stats_Background_R': '统计面板背景红色分量',
+      'Stats_Background_G': '统计面板背景绿色分量',
+      'Stats_Background_B': '统计面板背景蓝色分量',
+      'Stats_Background_A': '统计面板背景透明度',
+      'Stats_Text_R': '统计文字红色分量',
+      'Stats_Text_G': '统计文字绿色分量',
+      'Stats_Text_B': '统计文字蓝色分量',
+      'Stats_Text_A': '统计文字透明度',
+      'Stats_Pos_x': '统计面板水平位置',
+      'Stats_Pos_y': '统计面板垂直位置',
+      'name': '名称',
+      'displayName': '显示名称',
+      'description': '说明',
+      'hidden': '隐藏',
+      'icon': '图标路径',
+      'icongray': '未解锁图标路径',
+      'unlock_percentage': '全球解锁率',
+      'default': '默认值',
+      'global': '全局值',
+      'build_id': '版本 ID',
+      'protected': '受密码保护的分支',
+      'time_updated': '上次更新时间',
+      'quantity': '数量',
+      'definition': '物品定义',
+      'title': '标题',
+      'primary_filename': '主文件名',
+      'preview_filename': '预览文件名',
+      'gc_profile': 'Game Coordinator 配置',
+      'gc_version': 'Game Coordinator 版本',
+      'other': '$field',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get jsonEditorKey => '键';
+
+  @override
+  String get jsonEditorType => '类型';
+
+  @override
+  String get jsonEditorObject => '对象';
+
+  @override
+  String get jsonEditorArray => '数组';
+
+  @override
+  String get jsonEditorString => '文本';
+
+  @override
+  String get jsonEditorNumber => '数字';
+
+  @override
+  String get jsonEditorBoolean => '布尔值';
+
+  @override
+  String get jsonEditorNull => '空值';
+
+  @override
+  String get jsonEditorDuplicateKey => '此键已存在。';
+
+  @override
+  String get goldbergLeaderboardSortMethod => '排序方式';
+
+  @override
+  String get goldbergLeaderboardDisplayType => '显示类型';
+
+  @override
+  String get goldbergClanTag => '群组标签';
+
+  @override
+  String goldbergDocumentName(String document) {
+    String _temp0 = intl.Intl.selectLogic(document, {
+      'main': '主配置',
+      'user': '玩家身份与存档',
+      'app': '应用与 DLC',
+      'overlay': '覆盖层与通知',
+      'achievements': '成就定义',
+      'stats': '统计数据',
+      'items': '物品定义',
+      'default_items': '初始库存',
+      'leaderboards': '排行榜',
+      'mods': '创意工坊模组',
+      'branches': '游戏分支',
+      'gc': '游戏协调器',
+      'broadcasts': '广播目标地址',
+      'invites': '自动接受邀请',
+      'depots': '已安装内容库',
+      'installed_apps': '已安装应用',
+      'keys': '产品密钥',
+      'groups': '已加入的 Steam 群组',
+      'clans': '群组名称与标签',
+      'languages': '支持的语言',
+      'appid': '游戏 AppID',
+      'interfaces': 'Steam 接口版本',
+      'game_controls': '游戏操作映射',
+      'menu_controls': '菜单操作映射',
+      'controller': '控制器动作映射',
+      'other': '其他配置',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goldbergDocumentSummary(String document) {
+    String _temp0 = intl.Intl.selectLogic(document, {
+      'main': '设置身份票据、网络联机、统计行为和游戏兼容选项。',
+      'user': '设置游戏读取的昵称、SteamID64、语言和存档位置。',
+      'app': '设置当前分支、DLC、Steam Input 和云存档目录。',
+      'overlay': '设置实验性游戏内覆盖层、通知、快捷键和外观。',
+      'achievements': '定义游戏内部成就名称、显示文本和成就图标。',
+      'stats': '定义游戏可读取和更新的统计项、类型、初始值和全局值。',
+      'items': '按物品定义 ID 配置名称、类型和游戏需要的其他属性。',
+      'default_items': '为库存实例指定物品定义和初始数量。',
+      'leaderboards': '定义排行榜名称、排序方式和分数显示形式。',
+      'mods': '按创意工坊文件 ID 提供模组标题、文件和预览图信息。',
+      'branches': '列出游戏可查询的分支及对应构建信息。',
+      'gc': '指定游戏协调器配置档案及版本。',
+      'broadcasts': '为局域网发现指定额外的广播 IP 或域名。',
+      'invites': '指定会自动接受其游戏或大厅邀请的 SteamID64。',
+      'depots': '向游戏报告已安装的 Depot ID，部分游戏用它识别 DLC。',
+      'installed_apps': '向游戏报告此列表中的 AppID 已安装；这不会安装任何游戏。',
+      'keys': '提供游戏请求的 CD 密钥或购买凭证密钥。',
+      'groups': '向游戏报告已加入的 Steam 群组 ID。',
+      'clans': '配置群组 ID、名称和游戏内显示的群组标签。',
+      'languages': '限制游戏可用的 Steam API 语言代码；第一项也是语言回退值。',
+      'appid': '指定此游戏使用的 Steam AppID。',
+      'interfaces': '记录原始 Steam API 使用的接口版本名称。',
+      'game_controls': '为游戏操作集绑定按钮、摇杆和扳机。',
+      'menu_controls': '为菜单操作集绑定导航、确认、返回等动作。',
+      'controller': '配置本游戏的其他控制器操作集。',
+      'other': '编辑此游戏的附加配置。',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goldbergDocumentFormat(String format) {
+    String _temp0 = intl.Intl.selectLogic(format, {
+      'ini':
+          'INI：使用 [分区] 和 键=值；布尔值 1=启用、0=禁用。数字直接填写，只保留需要覆盖的配置。以 # 或 ; 开头的行是注释。',
+      'achievements':
+          'JSON 数组：每项是一个成就对象；name 是游戏内部名称。icon 和 icongray 使用相对于 steam_settings 的图标路径；unlock_percentage 为 0–100。保持原始字段类型。',
+      'stats':
+          'JSON 数组：每项包含 name、type、default 和 global。type 使用 int、float 或 avgrate；默认值和全局值应与统计类型相符。',
+      'items': 'JSON 对象：键是物品定义 ID，值是物品属性对象。物品 ID 和属性必须与游戏匹配，未认识的属性应保留。',
+      'default_items':
+          'JSON 对象：键是库存实例 ID；definition 指向物品定义 ID，quantity 是初始数量。它与物品定义是两份不同配置。',
+      'mods':
+          'JSON 对象：键为创意工坊文件 ID。primary_filename 指向 steam_settings/mods/该ID 下的文件，preview_filename 指向 steam_settings/mod_images/该ID 下的图片。',
+      'branches':
+          'JSON 数组：每项描述一个分支，可包含 name、description、protected、build_id 和 time_updated。应用配置中的 branch_name 必须与这里的 name 对应。',
+      'gc': 'JSON 对象：gc_profile 是配置档案名称，gc_version 是版本数字；请使用当前游戏适用的值。',
+      'leaderboards':
+          '每行 NAME=sort=display。sort：0=无、1=升序、2=降序；display：0=无、1=数字、2=秒、3=毫秒。名称应与游戏查询的内部排行榜名称一致。',
+      'broadcasts': '每行一个 IP 地址或域名，不使用 键=值；填写模拟器应发送发现广播的目标。',
+      'invites':
+          '每行一个 SteamID64。文件存在但为空时会自动接受任何人的邀请；列出 ID 后，只自动接受这些人的邀请，其他邀请仍通过覆盖层显示。',
+      'depots': '每行一个十进制 Depot ID，不使用 AppID 或内容清单 Manifest ID 代替。',
+      'installed_apps':
+          '每行一个十进制 AppID。4294967295 不允许使用。删除该文件与保存空文件的语义不同；空文件表示一个空列表。',
+      'keys': '每行 AppID=产品密钥。以 # 开头的行是注释，空行会被忽略；不要把账号密码写在这里。',
+      'groups': '每行一个 Steam 群组的 64 位 ID，不填写玩家 SteamID64、群组网址、名称或标签。',
+      'clans': '每行依次填写群组 ID、名称、标签，用制表符分隔；可视化编辑会生成相应分隔符。群组 ID 必须是真实有效的 64 位 ID。',
+      'languages':
+          '每行一个 Steam API 语言码，如 english、schinese、japanese。玩家语言应包含在此列表中；否则模拟器会使用第一项。',
+      'appid': '文件仅包含一个十进制 AppID，可在末尾换行；不要填写游戏名称或商店网址。',
+      'interfaces':
+          '每行一个原始 DLL 中的接口版本标识，如 SteamClient015。应从原始游戏 DLL 生成，不能通过更改数字猜测版本。',
+      'controller':
+          '每行 动作名=按钮名；多个按钮用逗号分隔。摇杆或扳机可用 动作名=模拟输入名=输入模式。动作名和操作集文件名需与游戏一致，当前支持 XInput 控制器。',
+      'text': '纯文本配置；按此游戏或当前工具版本要求逐行填写，保留已有行的含义。',
+      'json': '使用有效的 JSON 对象或数组，文本使用双引号，不添加注释或末尾多余逗号。保留已有字段和值类型。',
+      'other': '纯文本配置；按此游戏或当前工具版本要求逐行填写，保留已有行的含义。',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goldbergFieldDescription(String field) {
+    String _temp0 = intl.Intl.selectLogic(field, {
+      'new_app_ticket': '生成新版认证票据；非常旧的游戏可能需要关闭。',
+      'gc_token': '在新版认证票据中加入 Game Coordinator 令牌。',
+      'block_unknown_clients': '游戏服务器只接受正常 Steam 客户端和已知模拟器的连接。',
+      'steam_deck': '旧版 Steam Deck 模拟开关；此选项已弃用，优先使用 Steam 硬件类型。',
+      'steam_hardware_type':
+          '0=普通设备，1=Steam Deck，2=Steam Machine，3=Steam Frame。此值仅影响向游戏报告的硬件类型。',
+      'steam_hardware_default_config':
+          '0=自动或未指定；1/2/3/4=低/中/高/最高预设；5/6/7=Deck/Machine/Frame。未指定时模拟器可按设备类型选择。',
+      'is_under_proton': '让游戏认为当前运行在 Proton 环境中。',
+      'enable_account_avatar': '启用账号头像功能；还需提供账号头像图片。',
+      'enable_voice_chat': '启用实验性语音聊天；包内说明指出它可能增加占用、降低性能或造成崩溃。',
+      'immediate_gameserver_stats': '立即同步玩家统计与成就，替代等待下一次回调；包内说明不推荐启用。',
+      'matchmaking_server_list_actual_type':
+          '返回游戏请求的真实服务器列表类型，而不是一律返回局域网类型；包内说明指出可能破坏部分游戏。',
+      'matchmaking_server_details_via_source_query':
+          '通过实际 Source 查询获取匹配服务器详情，替代本地广播数据；包内说明指出可能破坏部分游戏。',
+      'crash_printer_location': '基础崩溃日志输出文件；相对路径从模拟器 DLL 所在目录计算，留空时不指定输出。',
+      'disable_leaderboards_create_unknown': '关闭查询未知排行榜时自动创建并返回成功的默认行为。',
+      'allow_unknown_stats': '允许保存未在统计定义中声明的统计项；关闭时这些读写请求会被拒绝。',
+      'stat_achievement_progress_functionality':
+          '统计项关联成就时，更新进度文件和覆盖层通知；高频统计更新时可关闭以减少写盘和通知。',
+      'save_only_higher_stat_achievement_progress':
+          '仅保存更高的关联成就进度，避免反复写入较低值；不改变统计值本身。',
+      'paginated_achievements_icons':
+          '每次回调加载的成就图标数；每个成就含锁定和解锁两张。-1=禁用图标加载，0=按需加载；过大会拖慢启动。',
+      'record_playtime': '在当前游戏的 GSE 存档目录记录 playtime.txt，每分钟更新，重新启动后继续累计。',
+      'pause_total_when_unfocused': '窗口失去焦点时暂停累计总游戏时长。',
+      'pause_session_when_unfocused': '窗口失去焦点时暂停本次会话的游戏时长。',
+      'disable_lan_only': '仅用于 Windows 实验版：不拦截系统网络 API，允许外部网络请求。',
+      'disable_networking': '停用 Steam 网络接口、大厅等功能；不会阻止游戏直接调用系统网络。',
+      'listen_port': 'UDP/TCP 监听端口，范围 0–65535，默认 47584；联机玩家应使用相同端口。',
+      'offline': '向游戏报告 Steam 处于离线模式，主要影响 BLoggedOn 返回值；不会自动断开系统网络。',
+      'disable_sharing_stats_with_gameserver':
+          '不向游戏服务器共享统计或成就，同时禁用 ISteamGameServerStats。',
+      'disable_source_query': '不向服务器浏览器发送游戏服务器详情；仅对游戏服务器有效。',
+      'share_leaderboards_over_network': '与同一网络、同一游戏的其他玩家共享排行榜分数；同步不一定完整。',
+      'disable_lobby_creation': '阻止游戏通过 Steam 匹配接口创建大厅。',
+      'download_steamhttp_requests':
+          '将 Steam HTTP 接口的外部响应下载到 steam_settings/http；需允许外网且保持 Steam 网络启用，不支持游戏直接调用系统 HTTP。',
+      'achievements_bypass': '让设置成就的接口始终返回成功，用于特定游戏的兼容问题。',
+      'force_steamhttp_success': '让 Steam HTTP 发送接口始终返回成功，用于特定游戏的兼容问题。',
+      'disable_steamoverlaygameid_env_var':
+          '不写入 SteamOverlayGameId 环境变量；可用于非 Steam 游戏的 Steam Input 兼容。',
+      'enable_steam_preowned_ids':
+          '加入模拟器预置的已拥有应用和 DLC ID；部分 Source 游戏会使用这些 ID。',
+      'steam_game_stats_reports_dir':
+          '将 ISteamGameStats 报告写入此目录；留空时不写入，目录必须可写。相对路径以 DLL 目录为基准。',
+      'free_weekend': '让游戏将玩家识别为免费周末玩家，可能影响该游戏的奖励或成就逻辑。',
+      'use_32bit_inventory_item_ids': '只生成 32 位库存实例 ID，用于不正确处理 64 位 ID 的旧版游戏。',
+      'account_name': '向游戏报告的玩家昵称，可从本机 Steam 账号快捷选择。',
+      'account_steamid':
+          '向游戏报告的 SteamID64；填写十进制数字，可从本机账号选择。无效值会被模拟器忽略并生成其他 ID。',
+      'ticket': 'Base64 编码的加密应用票据，直接粘贴编码内容，不添加引号或换行。',
+      'alt_steamid': '用于加密存档的备用 SteamID；只在确实需要旧存档身份时填写。',
+      'alt_steamid_count': '接口被调用达到此次数后，模拟器会切换为备用 SteamID。',
+      'language': '填写 Steam API 语言代码，且应包含在支持语言列表中，如 english 或 schinese。',
+      'ip_country': '游戏查询位置时返回的 ISO 两位国家代码，如 US、CN。',
+      'local_save_path': '覆盖全局存档与设置位置；可用绝对路径或相对于模拟器 DLL 的路径，填写后忽略全局设置目录。',
+      'saves_folder_name': '全局存档基础目录名称；仅在未设置本地存档路径时有效。',
+      'is_beta_branch': '让游戏认为当前使用测试分支，而不是默认的正式分支。',
+      'branch_name': '当前分支名称必须也存在于游戏分支定义中；不存在时模拟器使用 public。',
+      'unlock_all':
+          '1=向游戏报告所有 DLC 已解锁；0=仅报告下方列出的 DLC。某些游戏会检查隐藏或虚构 DLC，应按游戏需要选择。',
+      'steam_input':
+          '开启 Steam Input；controller 目录存在操作集时也会自动启用，当前仅支持 XInput 控制器。',
+      'controller_type':
+          '向 Steam Input 报告的控制器型号；选择 Xbox、PlayStation 或 Switch 类型标识。',
+      'create_default_dir': '启动时创建 Steam userdata 下当前账号与 AppID 的默认云存档目录。',
+      'create_specific_dirs': '启动时创建当前系统分区中列出的云存档目录；适合要求目录预先存在的游戏。',
+      'dlc_entry': '键填写十进制 DLC AppID，值填写 DLC 名称；每个 DLC 一条，不使用示例 ID。',
+      'app_path':
+          '键为应用或 DLC AppID，值为安装目录。相对路径以 Steam API DLL 所在目录为基准；留空可显式报告空路径。',
+      'cloud_path': '键使用 dir1、dir2 等；值为启动时需创建的目录。可在示例中查看云目录变量的双冒号写法。',
+      'enable_experimental_overlay': '启用游戏内实验性覆盖层；需要相应模拟器构建，可能导致崩溃。',
+      'hook_delay_sec': '尝试检测和挂接 DirectX、OpenGL 等渲染器前等待的秒数。',
+      'renderer_detector_timeout_sec': '渲染器检测的超时时间，单位为秒。',
+      'disable_achievement_notification': '不显示成就解锁通知；不改变成就状态。',
+      'disable_friend_notification': '不显示好友邀请和聊天消息通知。',
+      'disable_achievement_progress': '不显示成就进度通知；不改变成就或统计进度。',
+      'disable_warning_any': '隐藏覆盖层中的全部警告提示。',
+      'disable_warning_bad_appid': '隐藏覆盖层中的 AppID 异常警告。',
+      'disable_warning_local_save': '隐藏覆盖层中的本地存档配置警告。',
+      'upload_achievements_icons_to_gpu':
+          '将成就图标上传到 GPU 以供显示；关闭可避开持续上传失败导致的掉帧，但覆盖层不再显示图标。',
+      'fps_averaging_window': '计算平均 FPS 和帧时间的帧数，最小为 1；越大越平稳，但短时变化越不明显。',
+      'overlay_always_show_user_info': '持续显示用户信息，即使覆盖层主窗口未展开。',
+      'overlay_always_show_fps': '持续显示 FPS，而不必打开覆盖层主窗口。',
+      'overlay_always_show_frametime': '持续显示帧时间，而不必打开覆盖层主窗口。',
+      'overlay_always_show_playtime': '持续显示游戏时长，而不必打开覆盖层主窗口。',
+      'enable_screenshot': '开启截图快捷键；关闭后截图图库和固定图片功能仍可用。',
+      'overlay_button': '控制覆盖层中对应按钮或复选框是否显示；1=显示，0=隐藏。',
+      'key_combo': '显示或隐藏覆盖层的组合键，用 + 连接，如 shift + tab。',
+      'screenshot_combo': '截图组合键，与覆盖层快捷键使用相同语法，如 f12。',
+      'font_file':
+          '自定义 TrueType 字体；可填写绝对路径。相对路径先在本游戏 steam_settings/fonts 查找，再在全局字体目录查找；留空使用默认字体。',
+      'font_size': '覆盖层全局字号；内置字体推荐使用 16 的倍数。',
+      'independent_font_size': '独立字号；小于或等于 0 时使用覆盖层全局字号。',
+      'font_achievement_title_bold': '为成就标题使用粗体，不影响成就说明文字。',
+      'icon_size': '加载成就图标时使用的尺寸，同时影响覆盖层图标和相关接口返回的图片。',
+      'glyph_spacing': '字体字符的额外水平或垂直间距。',
+      'color': '对应颜色的红、绿、蓝或透明度分量，通常填写 0–1；透明度 0=完全透明，1=不透明。',
+      'active_color': '激活状态界面元素的颜色分量；包内默认 -1 表示保留默认配置，其余使用 0–1。',
+      'notification_rounding': '通知背景的圆角大小。',
+      'notification_margin': '通知与相邻边缘的水平或垂直距离。',
+      'notification_animation': '通知动画时长，单位为秒；0=关闭动画。',
+      'notification_duration': '对应类型通知保留的时长，单位为秒。',
+      'achievement_notification_delay': '两次成就通知之间的最短秒数；0=立即显示所有成就通知。',
+      'datetime_format': '使用 strftime 日期时间格式；输出最多 79 个字符，超过时模拟器使用内置格式。',
+      'show_notification_history': '打开覆盖层时默认显示通知历史面板。',
+      'show_achievement_list': '打开覆盖层时默认显示成就列表窗口。',
+      'unlocked_expanded': '打开成就列表时默认展开已解锁部分。',
+      'locked_expanded': '打开成就列表时默认展开未解锁部分。',
+      'show_playtime_in_user_info': '在用户信息中显示游戏时长；还需在主配置启用时长记录。',
+      'notification_position':
+          '通知显示位置；top/bot 表示上/下，left/center/right 表示左/中/右。',
+      'stats_pos_x': 'FPS 面板横向位置，0–1；0=左，1=右。',
+      'stats_pos_y': 'FPS 面板纵向位置，0–1；0=上，1=下。',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get goldbergFormatHelpTitle => '格式与编写说明';
+
+  @override
+  String get goldbergFormatHelpAction => '格式与编写说明';
+
+  @override
+  String get goldbergExampleTitle => '格式示例';
+
+  @override
+  String get goldbergFieldKeyLabel => '配置键';
+
+  @override
+  String get goldbergFormatHelpExampleNote =>
+      '示例仅用于说明格式；其中 ID、名称和路径应换成当前游戏的实际值，不会自动写入配置。';
+
+  @override
+  String get offlinePatchInstallTitle => '安装离线补丁';
+
+  @override
+  String get offlinePatchDeploy => '部署';
+
+  @override
+  String get offlinePatchBasicSettings => '基础配置';
+
+  @override
+  String get offlinePatchBuildMode => '部署方式';
+
+  @override
+  String get offlinePatchBuildSingle => '单机 · 标准 Steam API';
+
+  @override
+  String get offlinePatchBuildLan => '局域网联机 · Steam API';
+
+  @override
+  String get offlinePatchBuildClient => '局域网联机 · SteamClient 注入';
+
+  @override
+  String get offlinePatchGameExecutable => '游戏主程序';
+
+  @override
+  String get offlinePatchSteamSavePath => '使用 Steam 存档路径';
+
+  @override
+  String get offlinePatchSteamSaveUnavailable => '选择本机 Steam 账号和游戏后可用。';
+
+  @override
+  String get offlinePatchSteamless => 'Steamless 脱壳';
+
+  @override
+  String get offlinePatchUnpackAction => '手动脱壳';
+
+  @override
+  String get offlinePatchUtilities => '补丁工具';
+
+  @override
+  String get offlinePatchGoldbergPackages => 'Goldberg 版本';
+
+  @override
+  String get offlinePatchSteamlessPackages => 'Steamless 版本';
+
+  @override
+  String get offlinePatchRedeploy => '重新部署';
+
+  @override
+  String get offlinePatchUnsupportedFeature => '当前安装的是单机补丁，此项不可编辑。';
+
+  @override
+  String get offlinePatchSteamApiMissing => '所选目录中没有找到 Steam API DLL。';
+
+  @override
+  String get offlinePatchExecutableRequired => '请先选择游戏主程序。';
+
+  @override
+  String get offlinePatchInvalidExecutable => '请选择游戏目录中的有效 Windows 主程序。';
+
+  @override
+  String get offlinePatchInvalidPe => '文件不是受支持的 Windows x86 或 x64 程序。';
+
+  @override
+  String get offlinePatchInvalidBackup => '无法读取备份记录，请查看详细信息。';
+
+  @override
+  String get offlinePatchInvalidUnpackedOutput =>
+      'Steamless 没有生成有效的脱壳程序，原文件已保留。';
+
+  @override
+  String get offlinePatchSourceChanged => '运行期间原程序发生变化，请重新选择后再试。';
+
+  @override
+  String get goldbergGenerateInfo => '一键生成配置信息';
+
+  @override
+  String get goldbergGenerateHint =>
+      '按 AppID 获取可用资料，不保证全部获取。现有配置优先保留，生成内容先合并到草稿，点击保存后写入当前配置目录。';
+
+  @override
+  String get goldbergGenerateApplication => '语言、Depot 与分支';
+
+  @override
+  String get goldbergGenerateLocalConfiguration => '本机游戏配置';
+
+  @override
+  String get goldbergGenerateInterfaces => 'Steam 接口版本';
+
+  @override
+  String goldbergGenerateTaskTitle(String game) {
+    return '生成配置 · $game';
+  }
+
+  @override
+  String goldbergGenerateProgress(String phase, int completed, int total) {
+    return '$phase · $completed/$total';
+  }
+
+  @override
+  String get goldbergGenerateDlc => 'DLC 资料';
+
+  @override
+  String get goldbergGenerateSchema => '成就与统计定义';
+
+  @override
+  String get goldbergGenerateInventory => '物品定义';
+
+  @override
+  String get goldbergGenerateControllers => '手柄配置';
+
+  @override
+  String get goldbergGenerateImages => '成就图标';
+
+  @override
+  String get goldbergGenerateComplete => '资料获取完成';
+
+  @override
+  String get goldbergGeneratePartial => '已获取部分资料';
+
+  @override
+  String goldbergGenerateStaged(int count) {
+    return '$count 个文件待保存';
+  }
+
+  @override
+  String goldbergGenerateCount(int count) {
+    return '$count 项';
+  }
+
+  @override
+  String get goldbergGenerateCached => '使用本机缓存中的游戏定义。';
+
+  @override
+  String get goldbergGenerateInvalidData => '返回资料无法解析，已有配置已保留。';
+
+  @override
+  String get goldbergGenerateUnavailable => '未能获取，可能需要 Steam 登录权限或游戏未提供此类资料。';
+
+  @override
+  String get goldbergGenerateStatusComplete => '已获取';
+
+  @override
+  String get goldbergGenerateStatusPartial => '部分获取';
+
+  @override
+  String get goldbergGenerateStatusUnavailable => '未获取';
+
+  @override
+  String get goldbergGenerateStatusEmpty => '无资料';
+
+  @override
+  String get steamlessConfigurationTitle => 'Steamless 脱壳配置';
+
+  @override
+  String get steamlessKeepBind => '保留 .bind 节';
+
+  @override
+  String get steamlessKeepBindHelp => '保留程序中的 .bind 节，默认开启。';
+
+  @override
+  String get steamlessKeepStub => '保留 DOS stub';
+
+  @override
+  String get steamlessKeepStubHelp => '保留原程序的 DOS stub 数据。';
+
+  @override
+  String get steamlessRealign => '节重对齐';
+
+  @override
+  String get steamlessRealignHelp => '重新对齐脱壳后程序的节布局。';
+
+  @override
+  String get steamlessRecalculateChecksum => '重算校验和';
+
+  @override
+  String get steamlessRecalculateChecksumHelp => '重新计算脱壳后程序的 PE 文件校验和。';
+
+  @override
+  String get steamlessExperimental => '实验性功能';
+
+  @override
+  String get steamlessExperimentalHelp => '启用当前 Steamless 版本提供的实验性处理。';
+
+  @override
+  String get steamlessStartUnpack => '开始脱壳';
 }

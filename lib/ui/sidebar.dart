@@ -42,6 +42,111 @@ class SidebarDestination {
   final String label;
 }
 
+class SidebarNavigationItem<T> {
+  const SidebarNavigationItem({
+    required this.value,
+    required this.label,
+    this.glyph,
+    this.key,
+    this.enabled = true,
+    this.disabledTooltip,
+  });
+
+  final T value;
+  final String label;
+  final Glyph? glyph;
+  final Key? key;
+  final bool enabled;
+  final String? disabledTooltip;
+}
+
+/// The sidebar's selection and input presentation without its page shell.
+/// The parent owns the available width and scrolling.
+class SidebarNavigationList<T> extends StatelessWidget {
+  const SidebarNavigationList({
+    super.key,
+    required this.items,
+    required this.value,
+    required this.onChanged,
+    this.reduceMotion = false,
+  });
+
+  final List<SidebarNavigationItem<T>> items;
+  final T? value;
+  final ValueChanged<T> onChanged;
+  final bool reduceMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _SidebarColors(context.colorScheme);
+    final fontSize = AppTextStyle.subheadline.size;
+    final itemHeight =
+        _itemSize + MediaQuery.textScalerOf(context).scale(fontSize) - fontSize;
+    final selectedIndex = value == null
+        ? -1
+        : items.indexWhere((item) => item.value == value);
+    final style = AppTextStyle.subheadline
+        .of(context)
+        .copyWith(color: colors.label);
+    return Stack(
+      children: [
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, item) in items.indexed)
+              _SidebarButton(
+                key: item.key ?? ValueKey(item.value),
+                colors: colors,
+                height: itemHeight,
+                sideInset: 4,
+                selected: index == selectedIndex,
+                tooltip: item.enabled
+                    ? item.label
+                    : item.disabledTooltip ?? item.label,
+                onTap: item.enabled ? () => onChanged(item.value) : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      AnimatedGlyph(
+                        glyph: item.glyph ?? AppGlyphs.appsList,
+                        filled: index == selectedIndex,
+                      ),
+                      const SizedBox(width: _labelGap),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: item.enabled
+                              ? style
+                              : style.copyWith(
+                                  color: colors.label.withValues(alpha: .38),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (selectedIndex >= 0)
+          _SelectionIndicator(
+            key: const ValueKey('sidebar-navigation-indicator'),
+            color: colors.indicator,
+            index: selectedIndex,
+            start: 4,
+            stride: itemHeight + _itemGap,
+            reduceMotion: reduceMotion || context.disableAnimations,
+          ),
+      ],
+    );
+  }
+}
+
 /// Where the sidebar cannot widen in place, [onToggle] is null and the toggle
 /// opens the expanded pane over the content instead.
 ///
@@ -421,7 +526,7 @@ class _SidebarButton extends StatelessWidget {
   final bool? selected;
   final String tooltip;
   final bool tooltipIsLabel;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Widget child;
 
   @override
@@ -448,9 +553,15 @@ class _SidebarButton extends StatelessWidget {
               overlayColor: colors.overlay,
               child: Tooltip(
                 message: tooltip,
+                triggerMode: onTap == null ? TooltipTriggerMode.tap : null,
                 excludeFromSemantics: !tooltipIsLabel,
                 child: IconTheme.merge(
-                  data: IconThemeData(size: _iconSize, color: colors.icon),
+                  data: IconThemeData(
+                    size: _iconSize,
+                    color: onTap == null
+                        ? colors.icon.withValues(alpha: .38)
+                        : colors.icon,
+                  ),
                   child: SizedBox(height: height, child: child),
                 ),
               ),
@@ -629,6 +740,7 @@ class SidebarFooterButton extends StatelessWidget {
 /// edge catches up, rather than sliding at a fixed size.
 class _SelectionIndicator extends StatefulWidget {
   const _SelectionIndicator({
+    super.key,
     required this.color,
     required this.index,
     required this.start,

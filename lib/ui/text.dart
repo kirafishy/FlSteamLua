@@ -4,6 +4,7 @@ import 'package:emoji_regex/emoji_regex.dart';
 import 'package:flutter/material.dart';
 import 'card.dart';
 import 'effect.dart';
+import 'icons/icons.dart';
 import 'measure.dart';
 import 'shape.dart';
 import 'text_style.dart';
@@ -21,6 +22,29 @@ class CommonTooltip extends StatelessWidget {
     waitDuration: const Duration(milliseconds: 450),
     preferBelow: false,
     child: child,
+  );
+}
+
+/// A compact explanation target following the cloud plugin settings page.
+class InfoTooltip extends StatelessWidget {
+  const InfoTooltip({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => TooltipTheme(
+    data: TooltipTheme.of(context).copyWith(
+      triggerMode: TooltipTriggerMode.tap,
+      constraints: const BoxConstraints(maxWidth: 360),
+      textAlign: TextAlign.start,
+    ),
+    child: CommonTooltip(
+      message: message,
+      child: const Padding(
+        padding: EdgeInsets.all(10),
+        child: GlyphIcon(AppGlyphs.info, size: 18),
+      ),
+    ),
   );
 }
 

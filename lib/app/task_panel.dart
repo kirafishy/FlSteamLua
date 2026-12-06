@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../core/task_center.dart';
+import '../features/patching/goldberg_generation_session.dart';
+import '../features/patching/goldberg_generation_sheet.dart';
 import '../ui/context.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
@@ -53,8 +55,11 @@ class TaskPanel extends StatelessWidget {
               final hasOutput =
                   task.status == TaskStatus.succeeded &&
                   task.outputPath != null;
-              final open =
-                  onTaskPressed != null && (task.actionId != null || hasOutput)
+              final generation = task.details;
+              final open = generation is GoldbergGenerationSession
+                  ? () => _openGeneration(context, generation)
+                  : onTaskPressed != null &&
+                        (task.actionId != null || hasOutput)
                   ? () {
                       Navigator.of(context).pop();
                       onTaskPressed!(task);
@@ -77,6 +82,25 @@ class TaskPanel extends StatelessWidget {
       ),
     ),
   );
+
+  Future<void> _openGeneration(
+    BuildContext context,
+    GoldbergGenerationSession session,
+  ) async {
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context)!;
+    navigator.pop();
+    await route.completed;
+    if (!navigator.mounted) return;
+    await ui.showModalSideSheet<void>(
+      context: navigator.context,
+      builder: (_) => GoldbergGenerationSheet(
+        result: session.result,
+        tasks: session.tasks,
+        task: session.task,
+      ),
+    );
+  }
 }
 
 class _TaskCard extends StatelessWidget {
@@ -153,9 +177,13 @@ class _TaskCard extends StatelessWidget {
                   ),
                 if (!running && onPressed != null)
                   Tooltip(
-                    message: context.l10n.downloadFolder,
-                    child: const ui.GlyphIcon(
-                      ui.AppGlyphs.openExternal,
+                    message: task.details is GoldbergGenerationSession
+                        ? context.l10n.details
+                        : context.l10n.downloadFolder,
+                    child: ui.GlyphIcon(
+                      task.details is GoldbergGenerationSession
+                          ? ui.AppGlyphs.chevronForward
+                          : ui.AppGlyphs.openExternal,
                       size: 18,
                     ),
                   ),

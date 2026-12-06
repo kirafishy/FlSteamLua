@@ -6,6 +6,7 @@ import 'package:ffi/ffi.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
@@ -526,10 +527,199 @@ void main() {
     await library.install(10);
     expect(opened.map((uri) => uri.toString()), [
       'steam://rungameid/10',
-      'steam://rungameid/10//-onlinefix%20-realappid',
+      'steam://run/10//-onlinefix%20-realappid/',
       'steam://install/10',
     ]);
     expect(library.games.single.isRunning, isFalse);
+  });
+
+  for (final arguments in const [
+    ['-onlinefix'],
+    ['-onlinefix', '-realappid'],
+  ]) {
+    test(
+      'installed game online launch ${arguments.join(' ')} goes through Steam',
+      () async {
+        await manifest(steam.path, 10, 'Installed Game');
+        final executable = await write(
+          p.join(steam.path, 'steamapps', 'common', 'game-10', 'game.exe'),
+          'not an executable: Steam must handle this launch',
+        );
+        library.dispose();
+        library = LibraryService(
+          paths: paths,
+          settings: settings,
+          processRunner: (command, args) async =>
+              ProcessResult(1, 0, '"steam.exe","1"', ''),
+          uriOpener: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        );
+        await library.scan();
+        expect(library.games.single.executablePath, executable.path);
+
+        await library.launch(10, launchArguments: arguments);
+
+        expect(opened.map((uri) => uri.toString()), [
+          'steam://run/10//${Uri.encodeComponent(arguments.join(' '))}/',
+        ]);
+        expect(library.games.single.isRunning, isFalse);
+      },
+    );
+  }
+
+  group('Spacewar language', () {
+    test('reads the selected language from a game manifest', () async {
+      await manifest(steam.path, 731, 'Fixture game');
+      final file = File(p.join(steam.path, 'steamapps', 'appmanifest_731.acf'));
+      final parsed = Kv1.parse(await file.readAsString());
+      final state = parsed['AppState'] as Map<String, dynamic>;
+      state['UserConfig'] = {'language': 'german'};
+      state['MountedConfig'] = {'language': 'japanese'};
+      await file.writeAsString(Kv1.stringify(parsed));
+      await library.scan();
+
+      final game = library.games.single;
+      expect(await library.readGameSteamLanguage(game), 'german');
+
+      state['UserConfig'] = <String, dynamic>{};
+      await file.writeAsString(Kv1.stringify(parsed));
+      expect(await library.readGameSteamLanguage(game), 'japanese');
+    });
+
+    test(
+      'reads and updates the installed manifest in a secondary library',
+      () async {
+        final secondary = p.join(fixture.path, 'another-library');
+        await manifest(secondary, 480, 'Spacewar');
+        await write(
+          p.join(steam.path, 'steamapps', 'libraryfolders.vdf'),
+          Kv1.stringify({
+            'libraryfolders': {
+              '0': {'path': steam.path},
+              '1': {'path': secondary},
+            },
+          }),
+        );
+        final file = File(
+          p.join(secondary, 'steamapps', 'appmanifest_480.acf'),
+        );
+        final before = Kv1.parse(await file.readAsString());
+        final state = before['AppState'] as Map<String, dynamic>;
+        state['UserConfig'] = {'language': 'english', 'custom': 'preserve'};
+        state['MountedConfig'] = {'language': 'english', 'BetaKey': 'public'};
+        state['InstalledDepots'] = {
+          '481': {'manifest': '3183503801510301321', 'size': '1906055'},
+        };
+        await file.writeAsString(Kv1.stringify(before));
+        await library.scan();
+
+        expect(await library.readSpacewarLanguage(), 'english');
+        await library.setSpacewarLanguage('schinese');
+
+        state['UserConfig']['language'] = 'schinese';
+        state['MountedConfig']['language'] = 'schinese';
+        expect(Kv1.parse(await file.readAsString()), before);
+        expect(await library.readSpacewarLanguage(), 'schinese');
+        expect(
+          await File(
+            p.join(steam.path, 'steamapps', 'appmanifest_480.acf'),
+          ).exists(),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'reads mounted language and adds a missing user language section',
+      () async {
+        await manifest(steam.path, 480, 'Spacewar');
+        final file = File(
+          p.join(steam.path, 'steamapps', 'appmanifest_480.acf'),
+        );
+        final parsed = Kv1.parse(await file.readAsString());
+        parsed['AppState']['MountedConfig'] = {'language': 'japanese'};
+        await file.writeAsString(Kv1.stringify(parsed));
+        await library.scan();
+
+        expect(await library.readSpacewarLanguage(), 'japanese');
+        await library.setSpacewarLanguage('english');
+
+        final updated = Kv1.parse(await file.readAsString());
+        expect(updated['AppState']['UserConfig']['language'], 'english');
+        expect(updated['AppState']['MountedConfig']['language'], 'english');
+      },
+    );
+
+    test(
+      'refuses writes while Steam is running without changing the manifest',
+      () async {
+        await manifest(steam.path, 480, 'Spacewar');
+        final file = File(
+          p.join(steam.path, 'steamapps', 'appmanifest_480.acf'),
+        );
+        final before = await file.readAsString();
+        library.dispose();
+        library = LibraryService(
+          paths: paths,
+          settings: settings,
+          processRunner: (command, args) async =>
+              ProcessResult(1, 0, '"steam.exe","1"', ''),
+        );
+        await library.scan();
+
+        await expectLater(
+          library.setSpacewarLanguage('schinese'),
+          throwsA(isA<SteamRunningException>()),
+        );
+        expect(await file.readAsString(), before);
+      },
+    );
+
+    test('does not create a manifest for an uninstalled game', () async {
+      await library.scan();
+      expect(await library.readSpacewarLanguage(), isNull);
+      await expectLater(
+        library.setSpacewarLanguage('schinese'),
+        throwsStateError,
+      );
+      expect(
+        await File(
+          p.join(steam.path, 'steamapps', 'appmanifest_480.acf'),
+        ).exists(),
+        isFalse,
+      );
+    });
+
+    test('does not recreate a manifest removed after scanning', () async {
+      await manifest(steam.path, 480, 'Spacewar');
+      await library.scan();
+      final file = File(p.join(steam.path, 'steamapps', 'appmanifest_480.acf'));
+      await file.delete();
+
+      expect(await library.readSpacewarLanguage(), isNull);
+      await expectLater(
+        library.setSpacewarLanguage('schinese'),
+        throwsStateError,
+      );
+      expect(await file.exists(), isFalse);
+    });
+
+    test('does not overwrite a malformed manifest', () async {
+      await manifest(steam.path, 480, 'Spacewar');
+      await library.scan();
+      final file = File(p.join(steam.path, 'steamapps', 'appmanifest_480.acf'));
+      const malformed = '"AppState" { "appid" "480"';
+      await file.writeAsString(malformed);
+
+      await expectLater(library.readSpacewarLanguage(), throwsFormatException);
+      await expectLater(
+        library.setSpacewarLanguage('schinese'),
+        throwsFormatException,
+      );
+      expect(await file.readAsString(), malformed);
+    });
   });
 
   test(

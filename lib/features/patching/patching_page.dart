@@ -15,6 +15,7 @@ import '../../ui/ui.dart' as ui;
 import '../library/game_picker_sheet.dart';
 import '../library/library_service.dart' show SteamLocalAccount;
 import '../tools/online/online_pages.dart';
+import '../tools/online/online_fix_666_view.dart';
 import '../tools/online/online_services.dart';
 import '../tools/tools_service.dart';
 import 'game_patch_source.dart';
@@ -30,7 +31,7 @@ import 'v38_config_sheet.dart';
 
 part 'game_patch_download_page.dart';
 
-enum PatchAcquisitionSource { catalog, onlineFix }
+enum PatchAcquisitionSource { catalog, onlineFix, onlineFix666 }
 
 typedef _GamePatchInstallation = ({
   GameEntry game,
@@ -143,7 +144,7 @@ class _PatchPageState extends State<_PatchPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(_refresh());
-        if (_source == PatchAcquisitionSource.onlineFix) {
+        if (!widget.manager && _source != PatchAcquisitionSource.catalog) {
           unawaited(_searchSelectedGame());
         }
       }
@@ -196,6 +197,13 @@ class _PatchPageState extends State<_PatchPage> {
     if (game == null) return;
     final generation = ++_queryGeneration;
     _searchDebounce?.cancel();
+    if (_source == PatchAcquisitionSource.onlineFix666) {
+      setState(() {
+        _query = game.name;
+        _search = _search.copyWith(query: _query);
+      });
+      return;
+    }
     setState(() {
       _resolvingQuery = true;
       _queryError = null;
@@ -340,7 +348,7 @@ class _PatchPageState extends State<_PatchPage> {
       _recoveryError = null;
     });
     unawaited(_refresh());
-    if (!widget.manager && _source == PatchAcquisitionSource.onlineFix) {
+    if (!widget.manager && _source != PatchAcquisitionSource.catalog) {
       unawaited(_searchSelectedGame());
     }
   }
@@ -365,7 +373,7 @@ class _PatchPageState extends State<_PatchPage> {
     });
     if (source == PatchAcquisitionSource.catalog && !widget.manager) {
       unawaited(_refresh());
-    } else if (source == PatchAcquisitionSource.onlineFix) {
+    } else if (!widget.manager) {
       unawaited(_searchSelectedGame());
     }
   }
@@ -928,7 +936,7 @@ class _PatchPageState extends State<_PatchPage> {
       title: titleWithGame,
       isLoading: _loading || _busy || _resolvingQuery,
       searchState: _search,
-      searchHint: !manager && _source == PatchAcquisitionSource.onlineFix
+      searchHint: !manager && _source != PatchAcquisitionSource.catalog
           ? texts.searchOnlineFixes
           : texts.search,
       actions: [
@@ -994,13 +1002,24 @@ class _PatchPageState extends State<_PatchPage> {
                           PatchAcquisitionSource.onlineFix,
                           texts.onlineFixPatchSource,
                         ),
+                        (
+                          PatchAcquisitionSource.onlineFix666,
+                          texts.onlineFix666PatchSource,
+                        ),
                       ],
                       value: _source,
                       onChanged: _setSource,
                     ),
                   ),
                   Expanded(
-                    child: _source == PatchAcquisitionSource.onlineFix
+                    child: _source == PatchAcquisitionSource.onlineFix666
+                        ? OnlineFix666View(
+                            key: ValueKey('online-fix-666-${_game?.appId}'),
+                            service: widget.library.onlineFix666,
+                            query: _query,
+                            refreshToken: _onlineRefresh,
+                          )
+                        : _source == PatchAcquisitionSource.onlineFix
                         ? _resolvingQuery
                               ? const Center(
                                   child: ui.CommonCircleLoading.page(),

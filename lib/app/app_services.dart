@@ -25,8 +25,8 @@ import '../features/logs/log_service.dart';
 import '../features/manifests/manifest_source_service.dart';
 import '../features/network/network_preferences.dart';
 import '../features/network/network_proxy.dart';
-import '../features/patching/emulator_service.dart';
-import '../features/patching/goldberg_config.dart';
+import '../features/patching/offline_patch_service.dart';
+import '../features/patching/goldberg_game_info_service.dart';
 import '../features/patching/patch_library.dart';
 import '../features/patching/patching_service.dart';
 import '../features/preferences/preferences_controller.dart';
@@ -152,8 +152,11 @@ class AppServices extends ChangeNotifier {
     );
     patching = PatchingService(paths: paths, settings: settings);
     patches = PatchLibrary(paths: paths, onlineFix: tools.onlineFix);
-    emulator = EmulatorService(paths: paths, patching: patching);
-    goldberg = GoldbergConfigService(patching);
+    offlinePatch = OfflinePatchService(paths: paths, settings: settings);
+    goldbergGameInfo = GoldbergGameInfoService(
+      settings: settings,
+      steam: steam,
+    );
     preferences = PreferencesController(
       paths: paths,
       settings: settings,
@@ -229,8 +232,8 @@ class AppServices extends ChangeNotifier {
   late final ToolsController tools;
   late final PatchingService patching;
   late final PatchLibrary patches;
-  late final EmulatorService emulator;
-  late final GoldbergConfigService goldberg;
+  late final OfflinePatchService offlinePatch;
+  late final GoldbergGameInfoService goldbergGameInfo;
   late final TrainerLifecycle _trainerLifecycle;
   late final PreferencesController preferences;
   late final DataManagementService dataManagement = DataManagementService(
@@ -379,7 +382,8 @@ class AppServices extends ChangeNotifier {
     settings.removeListener(_settingsChanged);
     patches.dispose();
     patching.dispose();
-    emulator.close();
+    offlinePatch.close();
+    goldbergGameInfo.close();
     tools.dispose();
     lanTransfer.dispose();
     library.dispose();

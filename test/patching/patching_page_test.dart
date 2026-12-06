@@ -16,6 +16,8 @@ import 'package:fl_steam_lua/features/patching/patching_page.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
 import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
+import 'package:fl_steam_lua/features/tools/online/online_fix_666_service.dart';
+import 'package:fl_steam_lua/features/tools/online/online_fix_666_view.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
@@ -109,6 +111,42 @@ class _ImportLibrary extends PatchLibrary {
   }
 }
 
+class _OnlineFix666 extends OnlineFix666Service {
+  final queries = <String>[];
+
+  @override
+  Future<OnlineFixFeedPage> list({String query = '', int page = 1}) async {
+    queries.add(query);
+    return OnlineFixFeedPage(
+      entries: const [
+        OnlineFixEntry(
+          title: '网盘联机补丁',
+          url: 'https://www.onlinefix666.com/1822.html',
+        ),
+      ],
+      page: page,
+      pages: 1,
+    );
+  }
+
+  @override
+  Future<OnlineFix666Detail> details(String url) async =>
+      const OnlineFix666Detail(
+        entry: OnlineFixEntry(
+          title: '网盘联机补丁',
+          url: 'https://www.onlinefix666.com/1822.html',
+        ),
+        instructions: '将联机补丁解压到游戏目录。',
+        links: [
+          OnlineFix666Link(
+            label: '百度网盘',
+            url: 'https://www.onlinefix666.com/dl/baidu/1822/',
+            accessCode: 'abcd',
+          ),
+        ],
+      );
+}
+
 void main() {
   late Directory directory;
   late AppPaths paths;
@@ -116,6 +154,7 @@ void main() {
   late ToolsService tools;
   late TaskCenter tasks;
   late OnlineFixService online;
+  late _OnlineFix666 online666;
   late PatchLibrary library;
   late PatchingService patching;
   late _Catalog catalog;
@@ -132,8 +171,14 @@ void main() {
     tools = ToolsService(paths: paths, settings: settings);
     tasks = TaskCenter();
     online = _OnlineFix(paths);
+    online666 = _OnlineFix666();
     catalog = _Catalog(paths);
-    library = PatchLibrary(paths: paths, onlineFix: online, catalog: catalog);
+    library = PatchLibrary(
+      paths: paths,
+      onlineFix: online,
+      onlineFix666: online666,
+      catalog: catalog,
+    );
     patching = PatchingService(paths: paths, settings: settings);
   });
 
@@ -141,6 +186,7 @@ void main() {
     library.dispose();
     catalog.close();
     online.dispose();
+    online666.close();
     tools.dispose();
     settings.dispose();
     tasks.dispose();
@@ -340,6 +386,92 @@ void main() {
           .selected,
       isTrue,
     );
+    final sources = tester.widget<ui.SegmentedControl<PatchAcquisitionSource>>(
+      find.byType(ui.SegmentedControl<PatchAcquisitionSource>),
+    );
+    final source666 = sources.segments.singleWhere(
+      (segment) => segment.$1 == PatchAcquisitionSource.onlineFix666,
+    );
+    await tester.tap(find.text(source666.$2));
+    await tester.pumpAndSettle();
+    expect(find.byType(OnlineFix666View), findsOneWidget);
+    expect(find.text('网盘联机补丁'), findsOneWidget);
+    expect(find.byKey(const ValueKey('patch-onlinefix-recent')), findsNothing);
+    expect(find.byKey(const ValueKey('patch-onlinefix-popular')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('OnlineFix666 searches the bound game name without name lookup', (
+    tester,
+  ) async {
+    view(tester);
+    await tester.pumpWidget(
+      app(
+        page: GamePatchDownloadPage(
+          tasks: tasks,
+          tools: tools,
+          library: library,
+          patching: patching,
+          initialSource: PatchAcquisitionSource.onlineFix666,
+          game: const GameEntry(appId: 123, name: '双人成行'),
+        ),
+      ),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    expect(online666.queries.last, '双人成行');
+    expect((online as _OnlineFix).searched, isEmpty);
+    expect(find.byType(OnlineFix666View), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('OnlineFix666 opens a cloud drive without download or install', (
+    tester,
+  ) async {
+    view(tester, 700);
+    final launches = <MethodCall>[];
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      launches.add(call);
+      return true;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      app(
+        page: GamePatchDownloadPage(
+          tasks: tasks,
+          tools: tools,
+          library: library,
+          patching: patching,
+          initialSource: PatchAcquisitionSource.onlineFix666,
+        ),
+      ),
+    );
+    await drain(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('网盘联机补丁'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.text('Download only'), findsNothing);
+    expect(find.text('Download and install'), findsNothing);
+    const url = 'https://www.onlinefix666.com/dl/baidu/1822/';
+    final link = find.byKey(const ValueKey('online-fix-666-link-$url'));
+    await tester.ensureVisible(link);
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(launches.single.arguments['url'], url);
+    expect(launches.single.arguments['useWebView'], isFalse);
+    expect(tasks.tasks, isEmpty);
+    expect(await tester.runAsync(library.downloads.load), isEmpty);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

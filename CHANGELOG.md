@@ -3,6 +3,58 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.32] - 2026-12-06
+
+### 中文
+
+#### 新增
+
+- 原 Goldberg 页面重构为“离线补丁”，整合工具下载、基础部署、配置管理、手动脱壳和还原。Goldberg 与 Steamless 可分别从上游 GitHub 历史发布中选择版本安装，切换版本直接更新工具缓存。
+- 离线部署支持单机 Steam API、局域网 Steam API 和 SteamClient 注入三种方式，按程序架构匹配文件，并自动填写可取得的游戏、账号和语言信息。
+- 新增完整的 Goldberg 配置管理页，直接编辑游戏实际使用的配置目录，支持分类搜索、配置位置切换、可视化与原文编辑、字段说明和格式示例；成就、统计、物品、控制器、排行榜等资料可通过结构化界面编辑。
+- 新增一键生成配置信息，获取可用的语言、Depot、分支、DLC、成就与统计定义、物品定义、手柄映射和成就图标，并补充本机安装 Build、明确挂载的分支、应用路径、账号及原始 Steam 接口版本。各类资料分别报告结果，不保证全部获取。
+- 新增独立 Steamless 手动脱壳，执行前可配置保留 `.bind`、保留 DOS stub、节重对齐、重算校验和及实验性功能，确认后执行并记住选项。
+- 新增 OnlineFix666 联机补丁来源，支持游戏搜索、连续分页、详情与原文说明，以及网盘跳转和提取码复制。
+
+#### 改进
+
+- 配置生成显示当前阶段、百分比、条目处理进度和加载动效；关闭侧栏后任务继续运行，可从任务列表重新查看进度及结果，运行中再次点击生成入口会打开原任务。
+- 生成内容先补入当前配置位置的草稿，保留已有配置、注释与未保存修改，点击保存后写入。单机预设中不适用的联机与覆盖层设置保持禁用，原文编辑采用相同限制。
+- 离线部署、配置保存和手动脱壳统一使用相邻 `.bak` 备份，保留首次原件；还原时恢复原文件并移除本应用记录的新增文件。
+- 480 联机侧栏新增联机语言选择，同时更新 Spacewar 的两处语言配置，退出并重启 Steam 后生效；补充 `-onlinefix -realappid` 的用途说明。
+- 统一配置页的圆角分组、渐变边缘、分类选择动效和按需帮助，保存与取消集中到工具栏；完善 JSON、INI 和纯文本编辑，优化窄窗及大字号下的参数标签。
+
+#### 修复
+
+- 修复配置 `-onlinefix` 启动参数后，已安装游戏直接启动 EXE 而绕过 Steam 的问题，改为通过 Steam 启动并传递参数。
+- 修复生成任务期间搜索文字与正文筛选不同步，以及关闭生成侧栏后无法回到原进度的问题。
+- 保留用户已有的 Steam 接口版本选择，避免生成时追加同一接口的其他版本。
+
+### English
+
+#### Added
+
+- Rebuilt the former Goldberg page as Offline Patch, combining tool downloads, basic deployment, configuration, manual unpacking and restore. Select Goldberg and Steamless versions independently from their upstream GitHub release history; switching versions updates the tool cache directly.
+- Offline deployment supports single-player Steam API, LAN Steam API and SteamClient injection, selects binaries for the target architecture, and fills available game, account and language information.
+- Added a full Goldberg configuration manager that edits the game's actual configuration directories, with category search, location selection, visual and raw editors, field help and format examples. Structured editors cover achievements, statistics, items, controllers, leaderboards and other definitions.
+- Added one-click configuration generation for available languages, depots, branches, DLCs, achievement and statistics definitions, item definitions, controller mappings and achievement icons. It also fills local installation builds, explicitly mounted branches, application paths, account details and original Steam interface versions. Each category reports its own result; complete retrieval is not guaranteed.
+- Added independent manual Steamless unpacking, with options to retain `.bind`, retain the DOS stub, realign sections, recalculate the checksum and enable experimental features. Options are saved and execution starts only after confirmation.
+- Added the OnlineFix666 patch source with game search, continuous pagination, details, original descriptions, cloud-drive links and extraction-code copying.
+
+#### Improved
+
+- Configuration generation shows its current stage, percentage, item progress and loading animation. Closing the sheet keeps the task running; reopen progress and results from the task list, or reopen the active task from the Generate action.
+- Generated content fills the current location's draft while preserving existing configuration, comments and unsaved edits. Files are written on Save. Unsupported LAN and overlay settings remain disabled in the single-player preset, with the same restrictions in raw editing.
+- Offline deployment, configuration saves and manual unpacking share adjacent `.bak` backups that preserve the first original. Restore recovers original files and removes additions tracked by the application.
+- Added a multiplayer language selector to the Spacewar 480 sheet, updating both language entries after Steam exits; restart Steam to apply it. Clarified the purpose of `-onlinefix -realappid`.
+- Refined rounded groups, gradient edges, animated category selection and on-demand help, with Save and Cancel in the toolbar. Improved JSON, INI and plain-text editing, including option labels in narrow windows and at larger text sizes.
+
+#### Fixed
+
+- Fixed installed games with `-onlinefix` launch options starting their EXE directly and bypassing Steam. They now launch through Steam with the configured arguments.
+- Fixed search text and filtered content becoming inconsistent during generation, and generation progress becoming inaccessible after closing the sheet.
+- Preserve existing Steam interface selections rather than appending another version of the same interface during generation.
+
 ## [0.1.31] - 2026-12-05
 
 ### 中文

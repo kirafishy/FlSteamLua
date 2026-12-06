@@ -11,11 +11,12 @@ class TaskCancelled implements Exception {
 }
 
 class TaskProgress {
-  TaskProgress(this.id, this.title, {this.appId, this.actionId});
+  TaskProgress(this.id, this.title, {this.appId, this.actionId, this.details});
   final String id;
   final String title;
   final int? appId;
   final String? actionId;
+  final Object? details;
   final DateTime startedAt = DateTime.now();
   TaskStatus status = TaskStatus.running;
   double? progress;
@@ -79,11 +80,13 @@ class TaskCenter extends ChangeNotifier {
     String title,
     Future<T> Function(TaskContext) action, {
     int? appId,
+    Object? details,
   }) async {
     final task = TaskProgress(
       '${DateTime.now().microsecondsSinceEpoch}-${_sequence++}',
       title,
       appId: appId,
+      details: details,
     );
     _tasks.insert(0, task);
     if (_idle == null || _idle!.isCompleted) {

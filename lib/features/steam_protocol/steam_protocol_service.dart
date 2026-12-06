@@ -41,6 +41,20 @@ class SteamExtractionResult {
   final List<String> warnings;
 }
 
+class SteamPublishedFile {
+  const SteamPublishedFile({
+    required this.fileId,
+    required this.url,
+    required this.filename,
+    required this.size,
+  });
+
+  final BigInt fileId;
+  final String url;
+  final String filename;
+  final int size;
+}
+
 class SteamCustomStatus {
   const SteamCustomStatus({required this.appId, required this.text});
   final int appId;
@@ -531,6 +545,142 @@ class SteamProtocolService extends ChangeNotifier {
     throw SteamProtocolException(
       'Steam app $appId was not returned; it may require account access',
     );
+  }
+
+  /// Returns only the game's schema, excluding player statistics and unlocks.
+  Future<Uint8List> getGameStatsSchema(int appId) async {
+    _validateMetadataAppId(appId);
+    final client = await _appInfoClient();
+    final packets = await client.request(
+      818,
+      ProtoWriter()
+        ..fixed64(1, BigInt.from(appId))
+        ..varint(2, 0)
+        ..varint(3, -1)
+        ..fixed64(4, client.steamId),
+      expectedType: 819,
+    );
+    final response = ProtoReader(packets.single.body);
+    if (_metadataUnsigned(response, 1, 64, wireType: 1) != BigInt.from(appId)) {
+      throw const FormatException(
+        'Steam statistics schema does not match the requested app',
+      );
+    }
+    final result = response.intValue(2, defaultValue: 2);
+    if (response.field(2)?.wireType != 0 || result != 1) {
+      throw SteamProtocolException(
+        'Cannot access statistics schema for Steam app $appId',
+        result: result,
+      );
+    }
+    final schema = response.bytesValue(4);
+    if (schema == null || schema.isEmpty) {
+      throw const SteamProtocolException(
+        'Steam returned a statistics schema without content',
+      );
+    }
+    return schema;
+  }
+
+  /// Reads the public definition digest without requesting player inventory.
+  Future<String?> getItemDefinitionDigest(int appId) async {
+    _validateMetadataAppId(appId);
+    final client = await _appInfoClient();
+    final packet = await client.unified(
+      'Inventory.GetItemDefMeta#1',
+      ProtoWriter()..varint(1, appId),
+      authenticated: identical(client, _account) && client.isLoggedOn,
+    );
+    final response = ProtoReader(packet.body);
+    // CInventory_GetItemDefMeta_Response: modified=1, digest=2.
+    final field = response.field(2);
+    if (field == null) return null;
+    if (field.wireType != 2) {
+      throw const FormatException('Steam returned an invalid item digest');
+    }
+    final digest = response.stringValue(2);
+    return digest.isEmpty ? null : digest;
+  }
+
+  /// Reads public file metadata; the downloader validates its URL and path.
+  Future<SteamPublishedFile> getPublishedFileDetails(
+    int appId,
+    BigInt fileId,
+  ) async {
+    _validateMetadataAppId(appId);
+    if (fileId <= BigInt.zero || fileId.bitLength > 64) {
+      throw ArgumentError.value(fileId, 'fileId');
+    }
+    final client = await _appInfoClient();
+    final packet = await client.unified(
+      'PublishedFile.GetDetails#1',
+      ProtoWriter()
+        ..fixed64(1, fileId)
+        ..varint(14, appId),
+      authenticated: identical(client, _account) && client.isLoggedOn,
+    );
+    final matches = ProtoReader(
+      packet.body,
+    ).messages(1).where((details) => details.bigInt(2) == fileId).toList();
+    if (matches.length != 1) {
+      throw SteamProtocolException(
+        'Steam did not return unique details for published file $fileId',
+      );
+    }
+    final details = matches.single;
+    final returnedId = _metadataUnsigned(details, 2, 64);
+    final result = details.intValue(1, defaultValue: 2);
+    if (details.field(1)?.wireType != 0 || result != 1) {
+      throw SteamProtocolException(
+        'Cannot access Steam published file $fileId',
+        result: result,
+      );
+    }
+    _metadataUnsigned(details, 4, 32);
+    final consumerAppId = _metadataUnsigned(details, 5, 32);
+    if (consumerAppId != BigInt.from(appId)) {
+      throw const FormatException(
+        'Steam published file does not belong to the requested app',
+      );
+    }
+    final filename = details.stringValue(7);
+    final url = details.stringValue(10);
+    // Dart file/download sizes use signed 64-bit integers.
+    final size = _metadataUnsigned(details, 8, 63).toInt();
+    if (filename.isEmpty || url.isEmpty) {
+      throw const FormatException(
+        'Steam returned published-file metadata without download details',
+      );
+    }
+    return SteamPublishedFile(
+      fileId: returnedId,
+      url: url,
+      filename: filename,
+      size: size,
+    );
+  }
+
+  static void _validateMetadataAppId(int appId) {
+    if (appId <= 0 || appId > 0xffffffff) {
+      throw ArgumentError.value(appId, 'appId');
+    }
+  }
+
+  static BigInt _metadataUnsigned(
+    ProtoReader message,
+    int field,
+    int bits, {
+    int wireType = 0,
+  }) {
+    final value = message.field(field);
+    final number = value?.value;
+    if (value?.wireType != wireType ||
+        number is! BigInt ||
+        number.isNegative ||
+        number.bitLength > bits) {
+      throw FormatException('Steam returned an invalid metadata field $field');
+    }
+    return number;
   }
 
   Future<Uint8List> getDepotKey(int depotId, int appId) async {

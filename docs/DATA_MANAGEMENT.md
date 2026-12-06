@@ -75,18 +75,100 @@ list. Keep failed recovery journals and backups until recovery succeeds. A
 successful manifest replacement commits an operation; a later cleanup failure
 retains committed game state and leaves work for the next recovery pass.
 
-## Goldberg cache and deployment
+## Offline patch packages, configuration, and backups
 
-`cache/goldberg/objects/<archive-sha256>/` holds validated x86/x64 DLLs from an
-immutable release package. `cache/goldberg/current.json` selects the release tag
-and content digest for future deployment. Updating this pointer does not replace
-DLLs already installed in a game. The installed version is recorded with that
-game's patch installation, separately from the cached version.
+Official Goldberg and Steamless release packages are downloaded independently.
+They are installed in `data/offline-patch/tools/goldberg/` and
+`data/offline-patch/tools/steamless/`, with version records in
+`installed-goldberg.json` and `installed-steamless.json` under the same data root.
+Changing a package version replaces only its tool directory, without a tool
+backup. `data/offline-patch/deployment.json` stores the deployment defaults
+separately: build, language, account name, Steam64, and optional Steam save path.
+The deployment form fills available basic information from the selected game
+and local account before the user applies it.
 
-Clearing cache removes these Goldberg objects and their current pointer. Existing
-deployments and their uninstall snapshots remain under the game manifest and
-backups; a future deployment requires another cache download. Configuration lives
-in `steam_settings` beside the selected game API DLL directory, including nested
-directories, and is managed as a separate installation resource. Uninstalling
-the Goldberg DLL deployment preserves that configuration and game saves;
-configuration restoration is a separate previewed action.
+Game-specific Goldberg files live in the deployed `steam_settings` directories
+beside the corresponding Steam API DLLs or Steam client loader. The game-local
+`.flsteamlua-offline-patch.json` records those actual locations together with
+build/version, executable/launcher paths, deployed files, and binary digests.
+The editor receives these locations and loads the corresponding parent profile;
+each location is saved independently. Saving one profile does not copy its
+configuration into other DLL directories.
+
+Feature categories and document selectors use business names; menu subtitles
+retain file paths. Localized document/field information and a format-and-editing
+side sheet expose syntax and examples on demand. Viewing help does not change
+the draft or copy examples into the game. `GoldbergGameSettingsService` keeps
+original text, editable text, and package template text separately. Opening the
+editor creates no missing files. Visual and raw editing update one in-memory
+draft, and Save validates and writes only changed files at the selected location.
+Cancel, return, changing location, and host actions that replace the editor
+confirm unsaved changes first. The editors preserve unedited INI comments/keys,
+JSON value types and unknown properties, and untouched TXT entries.
+
+Generate collects definitions through the application's read-only Steam CM
+schema, inventory-digest, AppInfo, and PublishedFile APIs, with official Steam
+HTTP downloads for definition archives, controller VDFs, and images. When the
+online schema is unavailable, it may read
+`<Steam>/appcache/stats/UserGameStatsSchema_<appid>.bin`, checking its AppID.
+This shared schema cache contains definitions; user statistics, unlock state,
+and owned inventory are not exported. Each information category reports its own
+complete, partial, unavailable, or empty result, including cached-schema use.
+Obtaining every category is not guaranteed.
+
+Generation also reads the matching installed game's manifest for its build and
+explicitly mounted branch. Known installation directories supply application
+paths; only related DLCs with their own verified installation are added. Account
+and language values come from the current draft and available local choices.
+Interface versions are extracted only from original Steam API `.bak` files next
+to the selected configuration parent. The deployed emulator DLL is never used as
+the game's interface source. These reads create no files or backups.
+
+Generation progress and its result stay with the in-memory task entry until
+completed tasks are cleared or the application exits. Closing the report sheet
+does not stop generation. Clicking that task reopens the same progress or result;
+clicking the editor's Generate action during a running request also reopens it.
+Reopening a report does not fetch or merge again.
+
+Generated documents merge into the currently selected location's in-memory
+profile. Existing values, comments, and unsaved edits take precedence; missing
+definitions are added. Controller action-set files remain draft documents, and
+referenced achievement-image bytes remain in `pendingAssets`. Cancelling before
+the result is staged leaves the draft unchanged. Only explicit Save writes these
+documents and images, using the same adjacent `.bak` transaction as other game
+configuration edits. The game manifest tracks paths and original-existence
+flags, not document or image contents, so Restore can recover replaced files
+and remove tracked additions without copying settings to other locations.
+
+The game's recorded build selects `GoldbergCapabilities`. FlSteamLua's regular
+single-player preset disables LAN/overlay categories and related fields while
+retaining existing unsupported values. The same check rejects restricted-value
+changes through raw editing, dynamic entry creation, or storage Save before any
+dirty file is written. It does not describe every upstream regular binary's
+capabilities; compatibility choices such as `offline` remain editable.
+
+Account, AppID, and language shortcuts stage changes until Save. Account names
+and Steam64 values come from Steam's `loginusers.vdf`, and the selected game
+provides its AppID. Language choices use deployment defaults or the game's
+`appmanifest_<appid>.acf`, preferring `UserConfig.language` to
+`MountedConfig.language`. Language-source shortcuts appear in the existing
+selection menu with their actual language codes.
+
+`OfflinePatchBackupStore` uses adjacent `<original>.bak` files. The first change
+to an existing managed file creates its backup if none exists; redeployment
+preserves that first backup. The manifest records managed paths, whether each
+file existed originally, created directories, and deployment metadata. It stores
+no original bytes. Transaction rollback uses temporary in-memory before-images;
+successful Restore copies back `.bak` originals, removes tracked additions and
+empty created directories, then removes the consumed backups and manifest.
+Existing Steam API backups and applicable EXE backups can also be discovered
+for restoration. Unrelated `.bak` files are not a general recursive restore list.
+
+Steamless options are stored separately in `data/offline-patch/steamless.json`.
+Opening or cancelling the options side sheet changes no saved preference or game
+file. Confirming starts the manual task with the chosen five CLI options; the
+default retains `.bind`. The official standalone CLI processes a temporary copy; a valid
+`<input>.unpacked.exe` is applied through the same backup transaction. Goldberg
+deployment and Steamless therefore share the game Restore action and preserve
+the original EXE in its first adjacent `.bak`. These backups remain separate
+from FlSteamLua's managed online-patch snapshots and backup storage category.

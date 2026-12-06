@@ -5,6 +5,8 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
+import 'package:fl_steam_lua/features/tools/online/online_fix_666_service.dart';
+import 'package:fl_steam_lua/features/tools/online/online_fix_666_view.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/card.dart';
@@ -13,6 +15,7 @@ import 'package:fl_steam_lua/ui/page_progress.dart';
 import 'package:fl_steam_lua/ui/text.dart';
 import 'package:fl_steam_lua/ui/scaffold.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -73,6 +76,43 @@ class _FixtureOnlineFixService extends OnlineFixService {
 
   @override
   Future<List<OnlineFixEntry>> search(String query) async => const [];
+}
+
+class _FixtureOnlineFix666Service extends OnlineFix666Service {
+  final requests = <(String, int)>[];
+  bool failDetails = false;
+
+  @override
+  Future<OnlineFixFeedPage> list({String query = '', int page = 1}) async {
+    requests.add((query, page));
+    return OnlineFixFeedPage(
+      entries: List.generate(
+        20,
+        (index) => OnlineFixEntry(
+          title: '$query $page / $index',
+          url: 'https://www.onlinefix666.com/$query-$page-$index.html',
+        ),
+      ),
+      page: page,
+      pages: 2,
+    );
+  }
+
+  @override
+  Future<OnlineFix666Detail> details(String url) async {
+    if (failDetails) throw const FormatException('cloud detail fixture');
+    return OnlineFix666Detail(
+      entry: OnlineFixEntry(title: 'Cloud fix', url: url),
+      instructions: 'Fixture setup instructions',
+      links: const [
+        OnlineFix666Link(
+          label: '百度网盘',
+          url: 'https://www.onlinefix666.com/dl/baidu/1822/',
+          accessCode: 'abcd',
+        ),
+      ],
+    );
+  }
 }
 
 void main() {
@@ -443,5 +483,81 @@ void main() {
     expect(find.text('Operation failed'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'OnlineFix666 search paginates and a changed query resets results',
+    (tester) async {
+      largeView(tester);
+      final service = _FixtureOnlineFix666Service();
+      addTearDown(service.close);
+      Widget page(String query) => app(
+        CommonScaffold(
+          title: 'Game patches',
+          body: OnlineFix666View(service: service, query: query),
+        ),
+      );
+      await tester.pumpWidget(page('first'));
+      await tester.pumpAndSettle();
+      expect(service.requests, [('first', 1)]);
+      expect(find.byType(PageProgressCapsule), findsOneWidget);
+      final scroll = tester
+          .widget<ScrollView>(find.byType(ListView).first)
+          .controller!;
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(service.requests, [('first', 1), ('first', 2)]);
+      await tester.pumpWidget(page('second'));
+      await tester.pumpAndSettle();
+      expect(service.requests.last, ('second', 1));
+      expect(find.text('second 1 / 0'), findsOneWidget);
+      expect(find.text('first 1 / 0'), findsNothing);
+      expect(scroll.offset, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('OnlineFix666 detail retries and copies its cloud access code', (
+    tester,
+  ) async {
+    largeView(tester);
+    final service = _FixtureOnlineFix666Service()..failDetails = true;
+    addTearDown(service.close);
+    await tester.pumpWidget(
+      app(OnlineFix666View(service: service, query: 'fix')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('fix 1 / 0'));
+    await tester.pumpAndSettle();
+    expect(find.text('Operation failed'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    service.failDetails = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    const url = 'https://www.onlinefix666.com/dl/baidu/1822/';
+    final copy = find.byKey(const ValueKey('online-fix-666-code-$url'));
+    await tester.ensureVisible(copy);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map<Object?, Object?>)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(copied, 'abcd');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 }

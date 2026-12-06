@@ -5,7 +5,94 @@ import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// Reads argument heads and nested branch messages, excluding ICU selectors.
+Set<String> _messagePlaceholders(String message) =>
+    _PlaceholderReader(message).read();
+
+class _PlaceholderReader {
+  _PlaceholderReader(this.message);
+
+  final String message;
+  final _names = <String>{};
+  var _offset = 0;
+  static final _argument = RegExp(
+    r'\{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*(?:,\s*([a-zA-Z]+)\s*,?)?',
+  );
+
+  Set<String> read() {
+    _readMessage();
+    return _names;
+  }
+
+  void _readMessage({bool branch = false}) {
+    while (_offset < message.length) {
+      switch (message[_offset]) {
+        case '{':
+          _readArgument();
+        case '}':
+          if (!branch) {
+            throw const FormatException('Unexpected ICU closing brace');
+          }
+          _offset++;
+          return;
+        default:
+          _offset++;
+      }
+    }
+    if (branch) throw const FormatException('Unclosed ICU branch');
+  }
+
+  void _readArgument() {
+    final header = _argument.matchAsPrefix(message, _offset);
+    if (header == null) throw const FormatException('Invalid ICU argument');
+    _names.add(header[1]!);
+    _offset = header.end;
+    if (const {'select', 'plural', 'selectordinal'}.contains(header[2])) {
+      while (_offset < message.length) {
+        switch (message[_offset]) {
+          case '{':
+            _offset++;
+            _readMessage(branch: true);
+          case '}':
+            _offset++;
+            return;
+          default:
+            // Selectors and plural offsets are not message arguments.
+            _offset++;
+        }
+      }
+    } else {
+      final close = message.indexOf('}', _offset);
+      if (close >= 0) {
+        _offset = close + 1;
+        return;
+      }
+    }
+    throw const FormatException('Unclosed ICU argument');
+  }
+}
+
 void main() {
+  test(
+    'ICU branch labels are text while nested arguments remain parameters',
+    () {
+      expect(
+        _messagePlaceholders(
+          '{field, select, type{Type} name{Name} other{{field}}}',
+        ),
+        {'field'},
+      );
+      expect(
+        _messagePlaceholders(
+          '{count, plural, offset:1 =0{None} '
+          'one{{owner, select, you{Your {item}} other{{owner}: {item}}}} '
+          'other{{count} items for {name}}}',
+        ),
+        {'count', 'owner', 'item', 'name'},
+      );
+    },
+  );
+
   test(
     'all generated languages have complete ARB messages and placeholders',
     () {
@@ -30,15 +117,9 @@ void main() {
         );
         expect(lookupAppLocalizations(locale).languageName, isNotEmpty);
         for (final key in messageKeys) {
-          final placeholders = RegExp(r'\{([a-zA-Z][a-zA-Z0-9_]*)\}')
-              .allMatches(template[key] as String)
-              .map((match) => match.group(1))
-              .toSet();
+          final placeholders = _messagePlaceholders(template[key] as String);
           expect(
-            RegExp(r'\{([a-zA-Z][a-zA-Z0-9_]*)\}')
-                .allMatches(resource[key] as String)
-                .map((match) => match.group(1))
-                .toSet(),
+            _messagePlaceholders(resource[key] as String),
             placeholders,
             reason: '$tag.$key must retain its typed parameters',
           );

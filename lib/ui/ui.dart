@@ -35,6 +35,7 @@ export 'icons/icons.dart';
 export 'image.dart';
 export 'inherited.dart';
 export 'item_position.dart';
+export 'json_editor.dart';
 export 'input.dart';
 export 'keep_scope.dart';
 export 'keyed_animated_list.dart';

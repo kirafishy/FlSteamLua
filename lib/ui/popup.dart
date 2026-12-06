@@ -1582,6 +1582,13 @@ class PopupValueText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = context.motionDuration(commonDuration);
+    final label = Text(
+      text,
+      key: ValueKey(text),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (duration == Duration.zero) return label;
     return AnimatedSize(
       duration: duration,
       curve: Curves.easeOutCubic,
@@ -1607,12 +1614,7 @@ class PopupValueText extends StatelessWidget {
             ?current,
           ],
         ),
-        child: Text(
-          text,
-          key: ValueKey(text),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: label,
       ),
     );
   }

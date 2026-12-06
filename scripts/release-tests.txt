@@ -1,61 +1,60 @@
-# Scope rebuilt from v0.1.30: version contract, setup, and application wiring.
+# v0.1.32 scope compared with published v0.1.31.
+# Version, localization, host routing, and retained generation task details.
 test/core/app_changelog_test.dart
 test/l10n/localization_test.dart
 test/app/shell_test.dart
-test/app/quick_start_test.dart
-test/app/app_window_header_test.dart
 test/app/library_page_test.dart
-test/app/data_management_service_test.dart
-test/app/data_management_page_test.dart
-test/preferences/friend_presence_controller_test.dart
-test/preferences/friend_presence_settings_test.dart
+test/app/task_panel_test.dart
 
-# Kernel setup checklist and existing installation/configuration contracts.
-test/kernel/kernel_setup_service_test.dart
-test/kernel/kernel_setup_panel_test.dart
-test/kernel/kernel_service_test.dart
-test/kernel/kernel_settings_page_test.dart
+# Steam launch arguments, game language, and Spacewar manifest updates.
+test/library/library_service_test.dart
 
-# Saved cloud profiles, explicit checks, provider/worker results, and file paths.
-test/cloud/cloud_management_test.dart
-test/cloud/cloud_storage_form_test.dart
-test/cloud/cloud_storage_page_test.dart
-test/cloud/cloud_plugin_page_test.dart
-test/cloud/cloud_service_test.dart
-test/cloud/cloud_plugin_recovery_test.dart
-test/cloud/cloud_plugin_updates_test.dart
-test/cloud/cloud_migration_recovery_test.dart
-test/cloud/cloud_steam760_service_test.dart
-test/cloud/cloud_worker_result_test.dart
-test/cloud/native_provider_store_test.dart
-test/cloud/remote/remote_store_test.dart
+# New read-only Steam metadata protocol APIs.
+test/steam_protocol/game_metadata_test.dart
 
-# Smart GitHub source selection, cancellation, and download failures.
-test/network/network_preferences_test.dart
-test/network/network_settings_page_test.dart
-test/core/download_manager_test.dart
+# Shared online patch list, OnlineFix666 links, and Spacewar setup.
+test/tools/online/online_pages_test.dart
+test/tools/online/online_fix_666_service_test.dart
+test/tools/online/spacewar_setup_sheet_test.dart
 
-# OnlineFix/V38 configuration, language/boolean editing, and local archive drops.
-test/patching/online_fix_config_test.dart
-test/patching/online_fix_config_service_test.dart
-test/patching/online_fix_config_sheet_test.dart
-test/patching/v38_config_test.dart
-test/patching/v38_config_sheet_test.dart
-test/patching/patch_language_row_test.dart
+# Patch inventory, acquisition routing, and existing install contracts.
+test/patching/patch_library_test.dart
 test/patching/patching_test.dart
 test/patching/patching_page_test.dart
+test/patching/game_patch_navigation_page_test.dart
 
-# Incremental log reads, batched persistence, filtering, and follow mode.
-test/logs/app_log_service_test.dart
-test/logs/log_service_test.dart
-test/logs/log_service_performance_test.dart
-test/logs/logs_page_test.dart
+# Existing consumers of shared form rows and popup value text.
+test/patching/online_fix_config_sheet_test.dart
+test/patching/v38_config_sheet_test.dart
+test/patching/patch_language_row_test.dart
 
-# Updated native bindings and boundary parsing; no live Steam required.
-# Set FLSTEAMLUA_STEAM_BRIDGE_TEST_LIBRARY for the native ABI fixture test.
-test/achievements/native_steam_test.dart
-test/achievements/local_achievement_session_test.dart
-test/steam_versions/steam_version_service_test.dart
-test/steam_protocol/steam_dlc_catalog_test.dart
-test/tools/manifest_monitor_test.dart
-test/tools/manifest_monitor_downloads_test.dart
+# Independent offline deployment, .bak restoration, and manual Steamless.
+test/patching/offline_patch_config_test.dart
+test/patching/offline_patch_service_test.dart
+test/patching/offline_patch_page_test.dart
+test/patching/steamless_service_test.dart
+test/patching/steamless_options_test.dart
+test/patching/steamless_config_sheet_test.dart
+
+# Per-location Goldberg configuration, generation, codecs, and draft merging.
+test/patching/goldberg_game_settings_test.dart
+test/patching/goldberg_settings_schema_test.dart
+test/patching/goldberg_settings_page_test.dart
+test/patching/goldberg_text_editor_test.dart
+test/patching/goldberg_schema_codec_test.dart
+test/patching/goldberg_appinfo_codec_test.dart
+test/patching/goldberg_local_context_test.dart
+test/patching/steam_api_interface_codec_test.dart
+test/patching/goldberg_controller_codec_test.dart
+test/patching/goldberg_game_info_service_test.dart
+test/patching/goldberg_generated_draft_test.dart
+test/patching/goldberg_generation_page_test.dart
+test/patching/goldberg_generation_sheet_test.dart
+test/patching/goldberg_generation_session_test.dart
+
+# Changed shared editor, navigation, popup, and feedback behavior.
+test/ui/json_editor_test.dart
+test/ui/sidebar_navigation_list_test.dart
+test/ui/code_editor_test.dart
+test/ui/popup_test.dart
+test/ui/feedback_test.dart
