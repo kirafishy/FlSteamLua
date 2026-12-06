@@ -4,11 +4,11 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/task_panel.dart';
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
+import '../../platform/desktop/folder_launcher.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/game_picker_sheet.dart';
@@ -481,10 +481,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
       if (!await Directory(directory).exists()) {
         throw const OfflinePatchException('invalidDirectory');
       }
-      if (!await launchUrl(
-        Uri.directory(directory),
-        mode: LaunchMode.externalApplication,
-      )) {
+      if (!await openFolder(directory)) {
         throw const OfflinePatchException('openFailed');
       }
     } catch (error) {

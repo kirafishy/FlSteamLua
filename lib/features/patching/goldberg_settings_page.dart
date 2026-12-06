@@ -9,7 +9,11 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../library/library_service.dart' show SteamLocalAccount;
 import '../library/steam_account_picker.dart'
-    show showSteamAccountPicker, steamAccountOptions;
+    show
+        showSteamAccountPicker,
+        steamAccountOptions,
+        SteamAccountSelectorButton;
+import 'goldberg_account_avatar.dart';
 import 'goldberg_capabilities.dart';
 import 'goldberg_game_settings.dart';
 import 'goldberg_game_info_service.dart';
@@ -81,13 +85,25 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   bool _saving = false;
   bool _generating = false;
   bool _generationSheetOpen = false;
+  bool _loadingAvatar = false;
+  String? _avatarAccountId;
   GoldbergGenerationSession? _generation;
   bool _textMode = false;
   String? _error;
-  late String _location =
-      widget.configurationLocations?.first ?? widget.gameDirectory;
-  late List<String> _locations =
-      widget.configurationLocations ?? [widget.gameDirectory];
+  late String _location = widget.gameDirectory;
+  late List<String> _locations = _orderedLocations(
+    widget.configurationLocations ?? const [],
+  );
+
+  List<String> _orderedLocations(Iterable<String> configured) {
+    final locations = [widget.gameDirectory];
+    for (final location in configured) {
+      if (!locations.any((known) => p.equals(known, location))) {
+        locations.add(location);
+      }
+    }
+    return locations;
+  }
 
   GoldbergSettingsDocument? get _document {
     final profile = _profile;
@@ -140,7 +156,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       final locations = await widget.service.configurationLocations(
         widget.gameDirectory,
       );
-      if (mounted) setState(() => _locations = locations);
+      if (mounted) setState(() => _locations = _orderedLocations(locations));
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     }
@@ -154,6 +170,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       _textMode = false;
       _error = null;
       _query = '';
+      _avatarAccountId = null;
     });
     await _load();
   }
@@ -221,7 +238,8 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       (_profile?.files.values.any((document) => document.isDirty) ?? false) ||
       (_profile?.pendingAssets.isNotEmpty ?? false);
 
-  bool get _inputBlocked => widget.busy || _saving || _generating;
+  bool get _inputBlocked =>
+      widget.busy || _saving || _generating || _loadingAvatar;
 
   Future<void> _generateInfo() async {
     if (_generation case final session?
@@ -1102,11 +1120,30 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
           onPressed: supported
               ? () => _setIni(document, field, enabled ? '0' : '1')
               : null,
-          trailing: ui.CommonSwitch(
-            value: enabled,
-            onChanged: supported
-                ? (next) => _setIni(document, field, next ? '1' : '0')
-                : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (document.path == 'configs.main.ini' &&
+                  field.section == 'main::general' &&
+                  field.key == 'enable_account_avatar')
+                SteamAccountSelectorButton(
+                  key: const ValueKey('goldberg-select-account-avatar'),
+                  accounts: steamAccountOptions(accounts: widget.steamAccounts),
+                  selectedId: _selectedAvatarAccountId,
+                  title: context.l10n.goldbergChooseAccountAvatar,
+                  enabled:
+                      supported &&
+                      !_inputBlocked &&
+                      widget.steamAccounts.isNotEmpty,
+                  onSelected: _importAccountAvatar,
+                ),
+              ui.CommonSwitch(
+                value: enabled,
+                onChanged: supported
+                    ? (next) => _setIni(document, field, next ? '1' : '0')
+                    : null,
+              ),
+            ],
           ),
         );
       case GoldbergIniFieldKind.selection:
@@ -1289,6 +1326,63 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       context.l10n,
     );
     _updateDocument(updated);
+  }
+
+  String? get _selectedAvatarAccountId {
+    if (_avatarAccountId != null) return _avatarAccountId;
+    final user = _profile!['configs.user.ini'];
+    final steamId = user.iniEntries
+        .where(
+          (entry) =>
+              entry.section == 'user::general' &&
+              entry.key == 'account_steamid',
+        )
+        .firstOrNull
+        ?.value;
+    if (steamId != null && steamId.isNotEmpty) {
+      return widget.steamAccounts
+          .where((account) => account.steamId == steamId)
+          .firstOrNull
+          ?.accountId;
+    }
+    return widget.steamAccounts
+            .where((account) => account.mostRecent)
+            .firstOrNull
+            ?.accountId ??
+        (widget.steamAccounts.length == 1
+            ? widget.steamAccounts.single.accountId
+            : null);
+  }
+
+  Future<void> _importAccountAvatar(String accountId) async {
+    if (_inputBlocked) return;
+    final account = widget.steamAccounts.firstWhere(
+      (account) => account.accountId == accountId,
+    );
+    final path = account.avatarPath;
+    if (path == null) {
+      ui.showAppError(context, context.l10n.goldbergAvatarUnavailable);
+      return;
+    }
+    setState(() => _loadingAvatar = true);
+    try {
+      final avatar = await GoldbergAccountAvatar.fromFile(path);
+      if (!mounted) return;
+      final staged = widget.service.stageAccountAvatar(_profile!, avatar);
+      setState(() {
+        _profile = staged;
+        _avatarAccountId = accountId;
+        _error = null;
+      });
+    } on GoldbergAccountAvatarException {
+      if (mounted) {
+        ui.showAppError(context, context.l10n.goldbergAvatarInvalidImage);
+      }
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    } finally {
+      if (mounted) setState(() => _loadingAvatar = false);
+    }
   }
 
   Widget _jsonEditor(GoldbergSettingsDocument document) {

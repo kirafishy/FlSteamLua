@@ -6920,7 +6920,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get patchRestoreIncomplete =>
-      'Some files were kept because they changed after installation or the game build changed. Verify game files if originals still need to be restored.';
+      'Some files were kept because their original backups are missing, they were modified, or the game build changed. Verify game files if originals still need to be restored.';
 
   @override
   String get patchRecoveryRequired => 'Patch recovery needs attention';
@@ -8634,6 +8634,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goldbergFieldEnableAccountAvatar => 'Enable account avatar';
+
+  @override
+  String get goldbergChooseAccountAvatar => 'Choose account avatar';
+
+  @override
+  String get goldbergAvatarUnavailable =>
+      'No local avatar is available for this Steam account. Sign in to Steam and let it load the avatar first.';
+
+  @override
+  String get goldbergAvatarInvalidImage =>
+      'The account avatar is not a supported PNG or JPEG image, or is too large.';
 
   @override
   String get goldbergFieldSteamDeck => 'Pretend to run on Steam Deck';

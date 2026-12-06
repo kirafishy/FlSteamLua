@@ -108,6 +108,52 @@ void main() {
     },
   );
 
+  test('local account catalogue carries each real cached avatar path', () async {
+    await write(
+      p.join(steam.path, 'config', 'loginusers.vdf'),
+      Kv1.stringify({
+        'users': {
+          '76561197960265770': {
+            'AccountName': 'alice',
+            'PersonaName': 'Alice',
+            'MostRecent': '1',
+          },
+          '76561197960265771': {'AccountName': 'bob', 'PersonaName': 'Bob'},
+          '76561197960265772': {'AccountName': 'carol', 'PersonaName': 'Carol'},
+        },
+      }),
+    );
+    final cache = Directory(p.join(steam.path, 'config', 'avatarcache'));
+    await cache.create(recursive: true);
+    final alice = File(p.join(cache.path, '76561197960265770.png'));
+    final bob = File(p.join(cache.path, '76561197960265771.jpg'));
+    await alice.writeAsBytes(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR42mMUSTnBwMDAxMDAwMDAAAAOdgFEn1yZ+AAAAABJRU5ErkJggg==',
+      ),
+    );
+    await bob.writeAsBytes(
+      base64Decode(
+        '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCcAAKI/9k=',
+      ),
+    );
+    final accounts = await library.listAccounts();
+    final byName = {
+      for (final account in accounts) account.accountName: account,
+    };
+    expect(byName['alice']!.avatarPath, alice.path);
+    expect(byName['bob']!.avatarPath, bob.path);
+    expect(byName['carol']!.avatarPath, isNull);
+    expect(accounts.first.accountName, 'alice');
+    expect(accounts.first.mostRecent, isTrue);
+    expect(library.avatarPath(byName['alice']!), alice.path);
+    expect(library.avatarPath(byName['bob']!), bob.path);
+    expect(
+      await File(p.join(cache.path, '76561197960265772.png')).exists(),
+      isFalse,
+    );
+  });
+
   test(
     'reads current Steam account playtime for installed and Lua games',
     () async {

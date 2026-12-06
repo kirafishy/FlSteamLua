@@ -6648,7 +6648,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get patchRestoreIncomplete =>
-      '部分文件因安装后被修改或游戏 Build 变化而保留。如仍需恢复原文件，请使用游戏文件校验。';
+      '部分文件因原件备份缺失、文件被修改或游戏 Build 变化而保留。如需恢复原文件，请使用游戏文件校验。';
 
   @override
   String get patchRecoveryRequired => '补丁恢复未完成';
@@ -8281,6 +8281,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get goldbergFieldEnableAccountAvatar => '启用账号头像';
+
+  @override
+  String get goldbergChooseAccountAvatar => '选择账号头像';
+
+  @override
+  String get goldbergAvatarUnavailable =>
+      '此 Steam 账号暂无本机头像，请先登录 Steam 并等待头像加载。';
+
+  @override
+  String get goldbergAvatarInvalidImage => '账号头像不是受支持的 PNG 或 JPEG 图片，或图片过大。';
 
   @override
   String get goldbergFieldSteamDeck => '模拟 Steam Deck';

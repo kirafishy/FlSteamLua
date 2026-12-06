@@ -1,60 +1,23 @@
-# v0.1.32 scope compared with published v0.1.31.
-# Version, localization, host routing, and retained generation task details.
+# v0.1.33 scope compared with published v0.1.32.
+# Release version and changed localized messages.
 test/core/app_changelog_test.dart
 test/l10n/localization_test.dart
-test/app/shell_test.dart
-test/app/library_page_test.dart
-test/app/task_panel_test.dart
 
-# Steam launch arguments, game language, and Spacewar manifest updates.
+# Local account discovery and the shared avatar picker.
 test/library/library_service_test.dart
+test/library/steam_account_picker_test.dart
 
-# New read-only Steam metadata protocol APIs.
-test/steam_protocol/game_metadata_test.dart
-
-# Shared online patch list, OnlineFix666 links, and Spacewar setup.
-test/tools/online/online_pages_test.dart
-test/tools/online/online_fix_666_service_test.dart
-test/tools/online/spacewar_setup_sheet_test.dart
-
-# Patch inventory, acquisition routing, and existing install contracts.
-test/patching/patch_library_test.dart
+# Adjacent .bak backups, missing originals, and per-file restore contracts.
 test/patching/patching_test.dart
 test/patching/patching_page_test.dart
-test/patching/game_patch_navigation_page_test.dart
-
-# Existing consumers of shared form rows and popup value text.
-test/patching/online_fix_config_sheet_test.dart
-test/patching/v38_config_sheet_test.dart
-test/patching/patch_language_row_test.dart
-
-# Independent offline deployment, .bak restoration, and manual Steamless.
-test/patching/offline_patch_config_test.dart
-test/patching/offline_patch_service_test.dart
+test/patching/patch_file_management_test.dart
+test/patching/patch_files_sheet_test.dart
+test/patching/online_fix_config_service_test.dart
 test/patching/offline_patch_page_test.dart
-test/patching/steamless_service_test.dart
-test/patching/steamless_options_test.dart
-test/patching/steamless_config_sheet_test.dart
 
-# Per-location Goldberg configuration, generation, codecs, and draft merging.
+# Goldberg avatar persistence and the default configuration location.
+test/patching/goldberg_account_avatar_test.dart
 test/patching/goldberg_game_settings_test.dart
-test/patching/goldberg_settings_schema_test.dart
-test/patching/goldberg_settings_page_test.dart
-test/patching/goldberg_text_editor_test.dart
-test/patching/goldberg_schema_codec_test.dart
-test/patching/goldberg_appinfo_codec_test.dart
-test/patching/goldberg_local_context_test.dart
-test/patching/steam_api_interface_codec_test.dart
-test/patching/goldberg_controller_codec_test.dart
-test/patching/goldberg_game_info_service_test.dart
 test/patching/goldberg_generated_draft_test.dart
+test/patching/goldberg_settings_page_test.dart
 test/patching/goldberg_generation_page_test.dart
-test/patching/goldberg_generation_sheet_test.dart
-test/patching/goldberg_generation_session_test.dart
-
-# Changed shared editor, navigation, popup, and feedback behavior.
-test/ui/json_editor_test.dart
-test/ui/sidebar_navigation_list_test.dart
-test/ui/code_editor_test.dart
-test/ui/popup_test.dart
-test/ui/feedback_test.dart

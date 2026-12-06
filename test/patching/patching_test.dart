@@ -71,6 +71,7 @@ void main() {
       );
       expect(await File(p.join(game.path, 'new.ini')).exists(), isFalse);
       expect(await File(p.join(game.path, 'last.dll')).exists(), isFalse);
+      expect(await File(p.join(game.path, 'api.dll.bak')).exists(), isFalse);
     },
   );
 
@@ -100,6 +101,8 @@ void main() {
           )
           .then(patching.executeInstall);
       expect(firstInstall.backedUpFiles, 1);
+      final originalBackup = File(p.join(game.path, 'api.dll.bak'));
+      expect(await originalBackup.readAsString(), 'original');
       expect(
         await File(p.join(game.path, 'api.dll')).readAsString(),
         'first-patch',
@@ -134,6 +137,8 @@ void main() {
         await File(p.join(game.path, 'api.dll')).readAsString(),
         'second-patch',
       );
+      expect(secondInstall.backedUpFiles, 0);
+      expect(await originalBackup.readAsString(), 'original');
       expect(
         (await patching.installedPatches(game.path, appId: 123)).length,
         2,
@@ -149,6 +154,7 @@ void main() {
         await File(p.join(game.path, 'api.dll')).readAsString(),
         'first-patch',
       );
+      expect(await originalBackup.readAsString(), 'original');
       expect(
         await File(p.join(game.path, 'new', 'second.ini')).exists(),
         isFalse,
@@ -169,6 +175,7 @@ void main() {
         isFalse,
       );
       expect(await manifestFile.exists(), isFalse);
+      expect(await originalBackup.exists(), isFalse);
 
       final originalBackups = <File>[];
       final backupDirectory = Directory(paths.file('backups/patches'));
@@ -229,6 +236,7 @@ void main() {
         isFalse,
       );
       expect(await failing.installedPatches(game.path, appId: 123), isEmpty);
+      expect(await File(p.join(game.path, 'api.dll.bak')).exists(), isFalse);
     },
   );
 
@@ -265,6 +273,10 @@ void main() {
         'steam-updated',
       );
       expect(await File(p.join(game.path, 'added.ini')).exists(), isFalse);
+      expect(
+        await File(p.join(game.path, 'api.dll.bak')).readAsString(),
+        'original',
+      );
     },
   );
 
@@ -595,6 +607,546 @@ void main() {
       expect(await destination.readAsString(), 'original');
     },
     skip: !Platform.isWindows,
+  );
+
+  test('an existing adjacent backup remains the first original', () async {
+    final destination = File(p.join(game.path, 'api.dll'));
+    final backup = File('${destination.path}.bak');
+    await destination.writeAsString('previously-modified');
+    await backup.writeAsString('first-original');
+    final installed = await installFiles({
+      'api.dll': 'new-patch',
+      'added/config.ini': 'added',
+    });
+    expect(installed.backedUpFiles, 0);
+    expect(await destination.readAsString(), 'new-patch');
+    expect(await backup.readAsString(), 'first-original');
+    final manifest =
+        jsonDecode(
+              await File(
+                p.join(game.path, managedPatchManifestFileName),
+              ).readAsString(),
+            )
+            as Map<String, dynamic>;
+    final original = (manifest['originals'] as Map)['api.dll'] as Map;
+    expect(original['backup'], 'api.dll.bak');
+    expect(original['adjacent'], isTrue);
+    final storedOriginals = await Directory(paths.file('backups/patches'))
+        .list(recursive: true)
+        .where(
+          (entity) =>
+              entity is File && p.split(entity.path).contains('originals'),
+        )
+        .toList();
+    expect(storedOriginals, isEmpty);
+
+    await patching.executeUninstall(
+      await patching.prepareUninstall(target(), installed.installation.id),
+    );
+    expect(await destination.readAsString(), 'first-original');
+    expect(await backup.exists(), isFalse);
+    expect(
+      await File(p.join(game.path, 'added', 'config.ini')).exists(),
+      isFalse,
+    );
+  });
+
+  test('adjacent backup changes invalidate an install preview', () async {
+    final original = File(p.join(game.path, 'api.dll'));
+    final backup = File('${original.path}.bak');
+    await original.writeAsString('original');
+    final plan = await patching.prepareFiles(
+      target(),
+      {'api.dll': bytes('patch')},
+      downloadId: 'backup-race',
+      kind: 'test',
+    );
+    await backup.writeAsString('external-first-original');
+    await expectLater(
+      patching.executeInstall(plan),
+      throwsA(isA<PatchPlanChangedException>()),
+    );
+    expect(await original.readAsString(), 'original');
+    expect(await backup.readAsString(), 'external-first-original');
+    expect(await patching.installedPatches(game.path), isEmpty);
+  });
+
+  test(
+    'a backup appearing after the undo journal is retained on rejection',
+    () async {
+      final destination = File(p.join(game.path, 'api.dll'));
+      final backup = File('${destination.path}.bak');
+      await destination.writeAsString('original');
+      final plan = await patching.prepareFiles(
+        target(),
+        {'api.dll': bytes('patch')},
+        downloadId: 'journal-backup-collision',
+        kind: 'test',
+      );
+      final context = _BeforeBackupTask(() {
+        // Even matching bytes belong to the external creator, not this operation.
+        backup.writeAsStringSync('original');
+      });
+      await expectLater(
+        patching.executeInstall(plan, context: context),
+        throwsA(isA<PatchPlanChangedException>()),
+      );
+      expect(await destination.readAsString(), 'original');
+      expect(await backup.readAsString(), 'original');
+      expect(await patching.installedPatches(game.path), isEmpty);
+      await patching.recover(target());
+      expect(await backup.readAsString(), 'original');
+    },
+  );
+
+  for (final (description, content) in [
+    ('matching', 'original'),
+    ('empty', ''),
+  ]) {
+    test(
+      'cancellation preserves an uncreated $description external backup',
+      () async {
+        final destination = File(p.join(game.path, 'api.dll'));
+        final backup = File('${destination.path}.bak');
+        await destination.writeAsString('original');
+        final plan = await patching.prepareFiles(
+          target(),
+          {'api.dll': bytes('patch')},
+          downloadId: 'cancel-uncreated-$description',
+          kind: 'test',
+        );
+        late _BeforeBackupTask context;
+        context = _BeforeBackupTask(() {
+          backup.writeAsStringSync(content);
+          context.task.cancellationRequested = true;
+        });
+        await expectLater(
+          patching.executeInstall(plan, context: context),
+          throwsA(isA<TaskCancelled>()),
+        );
+        expect(await destination.readAsString(), 'original');
+        expect(await backup.exists(), isTrue);
+        expect(await backup.readAsString(), content);
+        expect(await patching.installedPatches(game.path), isEmpty);
+        await patching.recover(target());
+        expect(await backup.readAsString(), content);
+      },
+    );
+  }
+
+  test(
+    'cancellation retains all pending external backups after one creation',
+    () async {
+      for (final name in ['first', 'second', 'third']) {
+        await File(
+          p.join(game.path, '$name.dll'),
+        ).writeAsString('$name-original');
+      }
+      final plan = await patching.prepareFiles(
+        target(),
+        {
+          for (final name in ['first', 'second', 'third'])
+            '$name.dll': bytes('$name-patch'),
+        },
+        downloadId: 'cancel-pending-backups',
+        kind: 'test',
+      );
+      final firstBackup = File(p.join(game.path, 'first.dll.bak'));
+      final secondBackup = File(p.join(game.path, 'second.dll.bak'));
+      final thirdBackup = File(p.join(game.path, 'third.dll.bak'));
+      late _BeforeBackupTask context;
+      context = _BeforeBackupTask(() {
+        expect(firstBackup.readAsStringSync(), 'first-original');
+        secondBackup.writeAsStringSync('second-original');
+        thirdBackup.writeAsStringSync('');
+        context.task.cancellationRequested = true;
+      }, check: 3);
+      await expectLater(
+        patching.executeInstall(plan, context: context),
+        throwsA(isA<TaskCancelled>()),
+      );
+      expect(await firstBackup.exists(), isFalse);
+      expect(await secondBackup.exists(), isTrue);
+      expect(await secondBackup.readAsString(), 'second-original');
+      expect(await thirdBackup.exists(), isTrue);
+      expect(await thirdBackup.readAsString(), '');
+      for (final name in ['first', 'second', 'third']) {
+        expect(
+          await File(p.join(game.path, '$name.dll')).readAsString(),
+          '$name-original',
+        );
+      }
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test(
+    'a creation collision retains later unprocessed external backups',
+    () async {
+      for (final name in ['first', 'second', 'third']) {
+        await File(
+          p.join(game.path, '$name.dll'),
+        ).writeAsString('$name-original');
+      }
+      final plan = await patching.prepareFiles(
+        target(),
+        {
+          for (final name in ['first', 'second', 'third'])
+            '$name.dll': bytes('$name-patch'),
+        },
+        downloadId: 'collision-pending-backups',
+        kind: 'test',
+      );
+      final firstBackup = File(p.join(game.path, 'first.dll.bak'));
+      final secondBackup = File(p.join(game.path, 'second.dll.bak'));
+      final thirdBackup = File(p.join(game.path, 'third.dll.bak'));
+      final context = _BeforeBackupTask(() {
+        firstBackup.writeAsStringSync('first-original');
+        secondBackup.writeAsStringSync('second-original');
+        thirdBackup.writeAsStringSync('');
+      });
+      await expectLater(
+        patching.executeInstall(plan, context: context),
+        throwsA(isA<PatchPlanChangedException>()),
+      );
+      expect(await firstBackup.readAsString(), 'first-original');
+      expect(await secondBackup.exists(), isTrue);
+      expect(await secondBackup.readAsString(), 'second-original');
+      expect(await thirdBackup.exists(), isTrue);
+      expect(await thirdBackup.readAsString(), '');
+      for (final name in ['first', 'second', 'third']) {
+        expect(
+          await File(p.join(game.path, '$name.dll')).readAsString(),
+          '$name-original',
+        );
+      }
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test(
+    'rollback preserves an externally changed newly created backup',
+    () async {
+      final destination = File(p.join(game.path, 'api.dll'));
+      final backup = File('${destination.path}.bak');
+      await destination.writeAsString('original');
+      final failing = PatchingService(
+        paths: paths,
+        settings: settings,
+        fileWriter: (file, data) async {
+          await file.writeAsBytes(data);
+          await backup.writeAsString('external-backup');
+          throw const FileSystemException('failed game write');
+        },
+      );
+      await expectLater(
+        installFiles({'api.dll': 'patch'}, service: failing),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await destination.readAsString(), 'original');
+      expect(await backup.readAsString(), 'external-backup');
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test(
+    'explicit recovery preserves an externally changed new backup',
+    () async {
+      final destination = File(p.join(game.path, 'api.dll'));
+      final backup = File('${destination.path}.bak');
+      await destination.writeAsString('original');
+      late File recoveryFile;
+      late Uint8List recoveryBytes;
+      final failing = PatchingService(
+        paths: paths,
+        settings: settings,
+        transactionHook: (phase) async {
+          if (phase != PatchTransactionPhase.beforeCommit) return;
+          final undo = await Directory(paths.file('backups/patches'))
+              .list(recursive: true)
+              .where(
+                (entity) =>
+                    entity is File &&
+                    p.split(entity.path).contains('transactions') &&
+                    entity.path.endsWith('.bin'),
+              )
+              .toList();
+          recoveryFile = File(undo.single.path);
+          recoveryBytes = await recoveryFile.readAsBytes();
+          await recoveryFile.writeAsString('corrupt undo');
+          await backup.writeAsString('external-backup');
+          throw const FileSystemException('interrupted transaction');
+        },
+      );
+      await expectLater(
+        installFiles({'api.dll': 'patch'}, service: failing),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await destination.readAsString(), 'patch');
+      await recoveryFile.writeAsBytes(recoveryBytes);
+      await patching.recover(target());
+      expect(await destination.readAsString(), 'original');
+      expect(await backup.readAsString(), 'external-backup');
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test('an archive cannot overwrite adjacent backup files', () async {
+    final backup = File(p.join(game.path, 'api.dll.bak'));
+    await backup.writeAsString('first-original');
+    await expectLater(
+      patching.prepareFiles(
+        target(),
+        {'api.dll': bytes('patch'), 'api.dll.bak': bytes('replacement')},
+        downloadId: 'backup-collision',
+        kind: 'test',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(await backup.readAsString(), 'first-original');
+    expect(await File(p.join(game.path, 'api.dll')).exists(), isFalse);
+  });
+
+  test('failed uninstall restores its consumed adjacent backup', () async {
+    final destination = File(p.join(game.path, 'api.dll'));
+    final backup = File('${destination.path}.bak');
+    await destination.writeAsString('original');
+    final installed = await installFiles({
+      'api.dll': 'patch',
+      'extra.ini': 'extra',
+    });
+    final failing = PatchingService(
+      paths: paths,
+      settings: settings,
+      transactionHook: (phase) async {
+        if (phase == PatchTransactionPhase.beforeCommit) {
+          throw const FileSystemException('uninstall before-commit fault');
+        }
+      },
+    );
+    await expectLater(
+      failing
+          .prepareUninstall(target(), installed.installation.id)
+          .then(failing.executeUninstall),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await destination.readAsString(), 'patch');
+    expect(await backup.readAsString(), 'original');
+    expect(await File(p.join(game.path, 'extra.ini')).readAsString(), 'extra');
+    expect(await patching.installedPatches(game.path), hasLength(1));
+    await patching.executeUninstall(
+      await patching.prepareUninstall(target(), installed.installation.id),
+    );
+    expect(await destination.readAsString(), 'original');
+    expect(await backup.exists(), isFalse);
+  });
+
+  test(
+    'uninstall retains a backup changed by the restore write callback',
+    () async {
+      final destination = File(p.join(game.path, 'api.dll'));
+      final backup = File('${destination.path}.bak');
+      await destination.writeAsString('original');
+      final installed = await installFiles({
+        'api.dll': 'patch',
+        'extra.ini': 'extra',
+      });
+      final restoring = PatchingService(
+        paths: paths,
+        settings: settings,
+        fileWriter: (file, data) async {
+          await file.writeAsBytes(data);
+          if (p.equals(file.path, destination.path)) {
+            await backup.writeAsString('external-after-restore');
+          }
+        },
+      );
+      final plan = await restoring.prepareUninstall(
+        target(),
+        installed.installation.id,
+      );
+      await expectLater(
+        restoring.executeUninstall(plan),
+        throwsA(isA<PatchPlanChangedException>()),
+      );
+      expect(await destination.readAsString(), 'patch');
+      expect(await backup.exists(), isTrue);
+      expect(await backup.readAsString(), 'external-after-restore');
+      expect(
+        await File(p.join(game.path, 'extra.ini')).readAsString(),
+        'extra',
+      );
+      expect(await patching.installedPatches(game.path), hasLength(1));
+    },
+  );
+
+  test(
+    'missing adjacent original preserves only that file during uninstall',
+    () async {
+      final config = File(p.join(game.path, 'OnlineFix.ini'));
+      final library = File(p.join(game.path, 'api.dll'));
+      await config.writeAsString('original config');
+      await library.writeAsString('original library');
+      final installed = await installFiles({
+        'OnlineFix.ini': 'patched config',
+        'api.dll': 'patched library',
+        'extra.ini': 'added',
+      });
+      await File('${config.path}.bak').delete();
+
+      final plan = await patching.prepareUninstall(
+        target(),
+        installed.installation.id,
+      );
+      expect(plan.preservedFiles, ['OnlineFix.ini']);
+      expect(plan.restoredFiles, ['api.dll']);
+      expect(plan.removedFiles, ['extra.ini']);
+      final result = await patching.executeUninstall(plan);
+      expect(result.preservedFiles, 1);
+      expect(result.restoredFiles, 1);
+      expect(await config.readAsString(), 'patched config');
+      expect(await library.readAsString(), 'original library');
+      expect(await File('${library.path}.bak').exists(), isFalse);
+      expect(await File(p.join(game.path, 'extra.ini')).exists(), isFalse);
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test('missing adjacent original disables only its restore action', () async {
+    final config = File(p.join(game.path, 'OnlineFix.ini'));
+    await config.writeAsString('original config');
+    final installed = await installFiles({
+      'OnlineFix.ini': 'patched config',
+      'extra.ini': 'added',
+    });
+    await File('${config.path}.bak').delete();
+    await config.writeAsString('edited config');
+
+    final snapshot = await patching.inspectFiles(
+      target(),
+      installed.installation.id,
+    );
+    final file = snapshot.files.singleWhere(
+      (file) => file.path == 'OnlineFix.ini',
+    );
+    expect(file.canRestore, isFalse);
+    expect(file.canReapply, isTrue);
+    final plan = await patching.prepareFileChange(snapshot, {
+      'OnlineFix.ini',
+    }, PatchFileAction.reapply);
+    await patching.executeFileChange(plan);
+    expect(await config.readAsString(), 'patched config');
+    expect(await File('${config.path}.bak').exists(), isFalse);
+    expect(await File(p.join(game.path, 'extra.ini')).readAsString(), 'added');
+  });
+
+  test(
+    'a missing backup does not block uninstall after a file was restored',
+    () async {
+      final config = File(p.join(game.path, 'OnlineFix.ini'));
+      await config.writeAsString('original config');
+      final installed = await installFiles({
+        'OnlineFix.ini': 'patched config',
+        'extra.ini': 'added',
+      });
+      await patching.executeFileChange(
+        await patching.prepareFileChange(
+          await patching.inspectFiles(target(), installed.installation.id),
+          {'OnlineFix.ini'},
+          PatchFileAction.restore,
+        ),
+      );
+      await File('${config.path}.bak').delete();
+      final plan = await patching.prepareUninstall(
+        target(),
+        installed.installation.id,
+      );
+      await patching.executeUninstall(plan);
+      expect(await config.readAsString(), 'original config');
+      expect(await File(p.join(game.path, 'extra.ini')).exists(), isFalse);
+      expect(await patching.installedPatches(game.path), isEmpty);
+    },
+  );
+
+  test(
+    'a backup removed after inspection skips only that file restore',
+    () async {
+      final config = File(p.join(game.path, 'OnlineFix.ini'));
+      await config.writeAsString('original config');
+      final installed = await installFiles({
+        'OnlineFix.ini': 'patched config',
+        'extra.ini': 'added',
+      });
+      final snapshot = await patching.inspectFiles(
+        target(),
+        installed.installation.id,
+      );
+      await File('${config.path}.bak').delete();
+      final manifest = File(p.join(game.path, managedPatchManifestFileName));
+      final before = await manifest.readAsString();
+      final plan = await patching.prepareFileChange(snapshot, {
+        'OnlineFix.ini',
+      }, PatchFileAction.restore);
+      expect(plan.paths, isEmpty);
+      expect(plan.preservedFiles, ['OnlineFix.ini']);
+      expect(await patching.executeFileChange(plan), isFalse);
+      expect(await config.readAsString(), 'patched config');
+      expect(await manifest.readAsString(), before);
+    },
+  );
+
+  test('corrupt adjacent originals prevent uninstall before writes', () async {
+    final destination = File(p.join(game.path, 'api.dll'));
+    await destination.writeAsString('original');
+    final installed = await installFiles({
+      'api.dll': 'patch',
+      'extra.ini': 'extra',
+    });
+    await File('${destination.path}.bak').writeAsString('corrupt');
+    await expectLater(
+      patching.prepareUninstall(target(), installed.installation.id),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await destination.readAsString(), 'patch');
+    expect(await File(p.join(game.path, 'extra.ini')).readAsString(), 'extra');
+    expect(await patching.installedPatches(game.path), hasLength(1));
+  });
+
+  test(
+    'published v4 original records still restore their recorded snapshot',
+    () async {
+      final destination = File(p.join(game.path, 'api.dll'));
+      await destination.writeAsString('original');
+      final installed = await installFiles({'api.dll': 'patch'});
+      final manifestFile = File(
+        p.join(game.path, managedPatchManifestFileName),
+      );
+      final manifest =
+          jsonDecode(await manifestFile.readAsString()) as Map<String, dynamic>;
+      final original = (manifest['originals'] as Map)['api.dll'] as Map;
+      final storageRoot =
+          (await Directory(paths.file('backups/patches'))
+                  .list(followLinks: false)
+                  .where((entity) => entity is Directory)
+                  .toList())
+              .single;
+      final recorded = File(
+        p.join(storageRoot.path, 'originals', 'published.bin'),
+      );
+      await recorded.parent.create(recursive: true);
+      await recorded.writeAsString('original');
+      await File('${destination.path}.bak').delete();
+      original.remove('adjacent');
+      original['backup'] = p.join('originals', 'published.bin');
+      await manifestFile.writeAsString(jsonEncode(manifest));
+      await patching.executeUninstall(
+        await patching.prepareUninstall(target(), installed.installation.id),
+      );
+      expect(await destination.readAsString(), 'original');
+      expect(await File('${destination.path}.bak').exists(), isFalse);
+      expect(await recorded.exists(), isFalse);
+      expect(await manifestFile.exists(), isFalse);
+    },
   );
 
   test(
@@ -1090,6 +1642,7 @@ void main() {
     );
     expect(await File(p.join(game.path, 'api.dll')).readAsString(), 'original');
     expect(await File(p.join(game.path, 'extra')).exists(), isFalse);
+    expect(await File(p.join(game.path, 'api.dll.bak')).exists(), isFalse);
     expect(await patching.installedPatches(game.path), isEmpty);
   });
 
@@ -1352,6 +1905,21 @@ void main() {
     );
     expect(registry.steamId, '123');
   });
+}
+
+class _BeforeBackupTask extends TaskContext {
+  _BeforeBackupTask(this.beforeBackup, {this.check = 2})
+    : super(TaskProgress('backup-collision', 'Install'), () {});
+
+  final void Function() beforeBackup;
+  final int check;
+  var _checks = 0;
+
+  @override
+  void checkCancelled() {
+    if (++_checks == check) beforeBackup();
+    super.checkCancelled();
+  }
 }
 
 Future<File> _writeArchive(

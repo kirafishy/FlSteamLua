@@ -374,6 +374,7 @@ void main() {
   });
 
   Future<void> openPage(WidgetTester tester) async {
+    await tester.runAsync(() => service.prepare(game.path));
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -413,6 +414,12 @@ void main() {
           backAction: () => backs++,
         ),
       ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(_key('goldberg-location-selector'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text(p.relative(selectedLocation.path, from: game.path)),
     );
     await tester.pumpAndSettle();
     expect(_generateButton(), findsOneWidget);

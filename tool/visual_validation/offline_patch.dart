@@ -13,6 +13,7 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/local_game_picker.dart';
+import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_info_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_settings.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_session.dart';
@@ -28,6 +29,7 @@ import 'package:fl_steam_lua/features/patching/patch_ini.dart';
 import 'package:fl_steam_lua/features/patching/steamless_options.dart';
 import 'package:fl_steam_lua/features/patching/steamless_config_sheet.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
+import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
 import 'package:fl_steam_lua/ui/json_editor.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
@@ -55,22 +57,16 @@ late File _gameUserFile;
 late File _gameAchievementsFile;
 late File _gameAppIdFile;
 late File _rootUserFile;
+late File _gameAvatarFile;
+late File _fixtureAvatarFile;
+late Uint8List _fixtureAvatarBytes;
 late File _gameExecutable;
 late String _baselineUser;
 late String _baselineAchievements;
 late String _baselineAppId;
 late Object _workspaceRoute;
-const _fixtureAccount = SteamLocalAccount(
-  steamId: '76561198000000000',
-  accountName: 'fixture-login',
-  personaName: '本机玩家',
-  mostRecent: true,
-);
-const _otherAccount = SteamLocalAccount(
-  steamId: '76561198000000001',
-  accountName: 'older-login',
-  personaName: '其他账号',
-);
+late SteamLocalAccount _fixtureAccount;
+late SteamLocalAccount _otherAccount;
 const _initialUserSettings =
     '# Keep the game-specific values and comment.\n'
     '[user::general]\naccount_name=Original player\n'
@@ -93,6 +89,7 @@ const _generatedControls = 'Move=LJOY=joystick_move\nConfirm=A\n';
 final _generatedImageBytes = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1e0AAAAASUVORK5CYII=',
 );
+final _originalAvatarBytes = Uint8List.fromList(_generatedImageBytes);
 var _networkAttempts = 0;
 var _processCalls = 0;
 var _accountLoads = 0;
@@ -456,6 +453,32 @@ Uint8List _peBytes(String marker) {
   return bytes;
 }
 
+Future<Uint8List> _avatarPng(Color background) async {
+  final recorder = graphics.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawColor(background, BlendMode.src);
+  final paint = Paint()..color = const Color(0xfff5eadb);
+  canvas.drawCircle(const Offset(32, 24), 12, paint);
+  canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(11, 40, 42, 35),
+      const Radius.circular(20),
+    ),
+    paint,
+  );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(64, 64);
+  try {
+    final bytes = (await image.toByteData(
+      format: graphics.ImageByteFormat.png,
+    ))!;
+    return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
+}
+
 List<Element> _elements([Element? root]) {
   final result = <Element>[];
   void visit(Element element) {
@@ -552,6 +575,12 @@ void _press(String key) {
       widget.onPressed!();
     case ui.SideSheetHeaderButton():
       widget.onPressed!();
+    case SteamAccountSelectorButton():
+      _elements(_keyed(key))
+          .map((element) => element.widget)
+          .whereType<ui.DashboardIconButton>()
+          .single
+          .onPressed!();
     default:
       throw StateError('No typed callback for $key');
   }
@@ -1415,6 +1444,12 @@ Future<void> _checkGameFilesUntouched(String state) async {
         await _gameAppIdFile.readAsString(encoding: utf8) == _baselineAppId,
     '$state-keeps-game-files-unchanged-before-save',
   );
+  _require(
+    base64Encode(await _gameAvatarFile.readAsBytes()) ==
+            base64Encode(_originalAvatarBytes) &&
+        !await File('${_gameAvatarFile.path}.bak').exists(),
+    '$state-keeps-the-original-avatar-unchanged-before-save',
+  );
 }
 
 Future<void> _openGameFileMenu() async {
@@ -1498,6 +1533,123 @@ String _currentRawText() =>
     (_ofType<ui.CommonCodeEditor>().widget as ui.CommonCodeEditor)
         .controller
         .text;
+
+ui.CommonSwitch _avatarEnabledSwitch() => _elements(
+  _keyed('goldberg-field-main::general\u0000enable_account_avatar'),
+).map((element) => element.widget).whereType<ui.CommonSwitch>().single;
+
+void _checkAvatarActions(String state) {
+  final row = _keyed('goldberg-field-main::general\u0000enable_account_avatar');
+  final bounds = _rect(row);
+  final select = _rect(_keyed('goldberg-select-account-avatar'));
+  final toggle = _rect(
+    _elements(row).singleWhere((element) => element.widget is ui.CommonSwitch),
+  );
+  final page = _rect(_ofType<GoldbergGameSettingsPage>());
+  _require(
+    _contains(bounds, select) &&
+        _contains(bounds, toggle) &&
+        select.right <= toggle.left &&
+        select.top >= page.top + ui.pageToolbarHeight &&
+        (select.center.dy - toggle.center.dy).abs() < .5,
+    '$state-avatar-selector-and-switch-fit-on-the-same-row-below-the-toolbar',
+  );
+  _require(
+    _elements(_keyed('goldberg-select-account-avatar'))
+                .map((element) => element.widget)
+                .whereType<ui.DashboardIconButton>()
+                .single
+                .onPressed !=
+            null &&
+        _avatarEnabledSwitch().onChanged != null,
+    '$state-avatar-selector-and-enable-switch-have-independent-actions',
+  );
+  _geometry['$state-avatar-actions'] = {
+    'row': [bounds.left, bounds.top, bounds.width, bounds.height],
+    'selector': [select.left, select.top, select.width, select.height],
+    'switch': [toggle.left, toggle.top, toggle.width, toggle.height],
+  };
+}
+
+Future<void> _runAvatarDraft() async {
+  await _selectGameCategory('main');
+  await _reveal(
+    'goldberg-select-account-avatar',
+    _ofType<GoldbergGameSettingsPage>(),
+  );
+  _checkAvatarActions('wide');
+  _require(
+    !_avatarEnabledSwitch().value &&
+        (_keyed('goldberg-manager-save').widget as IconButton).onPressed ==
+            null,
+    'avatar-selection-starts-with-the-original-disabled-setting-and-clean-draft',
+  );
+  _press('goldberg-select-account-avatar');
+  await _settle();
+  final accountRow = _keyed(
+    'steam-account-option-${_fixtureAccount.accountId}',
+  );
+  final otherRow = _keyed('steam-account-option-${_otherAccount.accountId}');
+  for (final (row, account) in [
+    (accountRow, _fixtureAccount),
+    (otherRow, _otherAccount),
+  ]) {
+    final avatar = _elements(
+      row,
+    ).map((element) => element.widget).whereType<SteamAvatar>().single;
+    final image = _elements(
+      row,
+    ).map((element) => element.widget).whereType<Image>().single;
+    _require(
+      avatar.path == account.avatarPath &&
+          avatar.size == 28 &&
+          image.image is FileImage &&
+          (image.image as FileImage).file.path == account.avatarPath,
+      'unified-account-selector-uses-the-real-local-avatar-for-${account.accountId}',
+    );
+  }
+  _require(
+    (accountRow.widget as ui.DecorationListItem).isSelected == true,
+    'avatar-selector-defaults-to-the-account-configured-in-the-current-game',
+  );
+  await _capture('28-account-avatar-picker-1280');
+  await _closeRoute(accountRow);
+  _require(
+    (_keyed('goldberg-manager-save').widget as IconButton).onPressed == null &&
+        !_avatarEnabledSwitch().value,
+    'cancelling-account-avatar-selection-keeps-the-draft-and-enable-setting-unchanged',
+  );
+  await _checkGameFilesUntouched('avatar-picker-cancelled');
+
+  _press('goldberg-select-account-avatar');
+  await _settle();
+  _press('steam-account-option-${_fixtureAccount.accountId}');
+  await _settle(650);
+  _require(
+    (_keyed('goldberg-manager-save').widget as IconButton).onPressed != null &&
+        !_avatarEnabledSwitch().value,
+    'selected-account-avatar-is-staged-without-changing-the-enable-setting',
+  );
+  await _checkGameFilesUntouched('avatar-staged');
+  _textScale.value = 1.5;
+  await windowManager.setSize(const Size(760, 560));
+  await _settle();
+  await _reveal(
+    'goldberg-select-account-avatar',
+    _ofType<GoldbergGameSettingsPage>(),
+  );
+  _checkAvatarActions('narrow-large-text');
+  await _capture('29-account-avatar-large-text-760');
+  _textScale.value = 1;
+  await windowManager.setSize(const Size(1280, 820));
+  await _settle();
+  await _selectGameCategory('user');
+  _require(
+    _iniFieldValue('account_name') == _fixtureAccount.personaName &&
+        _iniFieldValue('account_steamid') == _fixtureAccount.steamId,
+    'selecting-an-avatar-keeps-the-current-game-account-identity',
+  );
+}
 
 File _generatedTarget(String relative, {bool root = false}) => File(
   p.joinAll([
@@ -1897,13 +2049,20 @@ Future<void> _runGameSettingsWide() async {
   );
   _checkGameHeader('wide-game-editor');
   _checkRegularCapabilities();
+  final initialLocation = _elements(
+    _keyed('goldberg-location-selector'),
+  ).map((element) => element.widget).whereType<IconButton>().single;
+  _require(
+    initialLocation.tooltip!.endsWith(_game.installPath!),
+    'editor-defaults-to-the-game-root-even-when-the-installed-location-list-starts-with-bin',
+  );
   await _checkGameFilesUntouched('opening-editor');
   await _capture('08-deployed-editor-1280');
 
   await _selectGameCategory('user', captureMiddle: true);
-  await _selectLocation(_game.installPath!);
   _require(
-    _iniFieldValue('account_name') == 'Root player',
+    _iniFieldValue('account_name') == 'Root player' &&
+        _gameLanguageValue() == 'english',
     'location-selector-loads-the-root-configuration',
   );
   await _selectLocation('bin');
@@ -1913,6 +2072,7 @@ Future<void> _runGameSettingsWide() async {
         _gameLanguageValue() == 'french',
     'location-selector-restores-the-nested-configuration-values',
   );
+  await _runAvatarDraft();
   final texts = editorElement.l10n;
   await _selectGameLanguageSource(
     texts.goldbergManagerUseGameLanguage,
@@ -2021,6 +2181,14 @@ Future<void> _runGameSettingsWide() async {
     'one-save-writes-generated-controller-and-image-only-to-the-selected-location-with-backup',
   );
   _require(
+    base64Encode(await _gameAvatarFile.readAsBytes()) ==
+            base64Encode(_fixtureAvatarBytes) &&
+        base64Encode(await File('${_gameAvatarFile.path}.bak').readAsBytes()) ==
+            base64Encode(_originalAvatarBytes) &&
+        !await _generatedTarget('account_avatar.png', root: true).exists(),
+    'one-save-writes-the-selected-avatar-only-beside-the-current-settings-and-preserves-its-first-bak',
+  );
+  _require(
     (_keyed('goldberg-manager-save').widget as IconButton).onPressed == null,
     'one-save-clears-all-shared-draft-dirty-state',
   );
@@ -2070,7 +2238,7 @@ Widget _workspace() => OfflinePatchPage(
   games: [_game],
   loadSteamAccounts: () async {
     _accountLoads++;
-    return const [_otherAccount, _fixtureAccount];
+    return [_otherAccount, _fixtureAccount];
   },
   loadGameSteamLanguage: (game) async {
     _gameLanguageLoads++;
@@ -2434,8 +2602,19 @@ Future<void> _runScenario() async {
   );
   await _selectGameCategory('user');
   _require(
+    _iniFieldValue('account_name') == 'Root player' &&
+        _gameLanguageValue() == 'english',
+    'reentering-defaults-to-the-game-root-and-leaves-nested-saved-settings-independent',
+  );
+  await _selectLocation('bin');
+  _require(
     _gameLanguageValue() == 'german',
     'reentering-loads-the-saved-language-from-the-selected-settings-location',
+  );
+  _require(
+    base64Encode(await _gameAvatarFile.readAsBytes()) ==
+        base64Encode(_fixtureAvatarBytes),
+    'reentering-retains-the-explicitly-saved-account-avatar',
   );
   await _capture('19-reentered-editor-1280');
   await _confirmRestore();
@@ -2457,7 +2636,10 @@ Future<void> _runScenario() async {
             _initialAchievements &&
         !await File('${_gameAchievementsFile.path}.bak').exists() &&
         !await _generatedTarget(_generatedImagePath).exists() &&
-        !await _generatedTarget(_generatedControllerPath).exists(),
+        !await _generatedTarget(_generatedControllerPath).exists() &&
+        base64Encode(await _gameAvatarFile.readAsBytes()) ==
+            base64Encode(_originalAvatarBytes) &&
+        !await File('${_gameAvatarFile.path}.bak').exists(),
     'restoring-a-deployed-game-returns-to-installation-and-restores-original-files',
   );
   await _checkGeneratedFilesAbsent('restored-generation');
@@ -2503,6 +2685,27 @@ Future<void> main() async {
       p.join(_output.path, 'fixture', 'Steam'),
     ).create(recursive: true);
     await settings.set('steamPath', steam.path);
+    final avatars = await Directory(
+      p.join(steam.path, 'config', 'avatarcache'),
+    ).create(recursive: true);
+    _fixtureAvatarBytes = await _avatarPng(const Color(0xff287cb4));
+    _fixtureAvatarFile = File(p.join(avatars.path, '76561198000000000.png'));
+    await _fixtureAvatarFile.writeAsBytes(_fixtureAvatarBytes);
+    final otherAvatar = File(p.join(avatars.path, '76561198000000001.png'));
+    await otherAvatar.writeAsBytes(await _avatarPng(const Color(0xffb77c2b)));
+    _fixtureAccount = SteamLocalAccount(
+      steamId: '76561198000000000',
+      accountName: 'fixture-login',
+      personaName: '本机玩家',
+      mostRecent: true,
+      avatarPath: _fixtureAvatarFile.path,
+    );
+    _otherAccount = SteamLocalAccount(
+      steamId: '76561198000000001',
+      accountName: 'older-login',
+      personaName: '其他账号',
+      avatarPath: otherAvatar.path,
+    );
     final game = await Directory(
       p.join(_output.path, 'fixture', 'game'),
     ).create(recursive: true);
@@ -2533,6 +2736,8 @@ Future<void> main() async {
       p.join(gameSettings.path, 'achievements.json'),
     );
     _gameAppIdFile = File(p.join(gameSettings.path, 'steam_appid.txt'));
+    _gameAvatarFile = File(p.join(gameSettings.path, 'account_avatar.png'));
+    await _gameAvatarFile.writeAsBytes(_originalAvatarBytes);
     await _gameUserFile.writeAsString(_initialUserSettings, encoding: utf8);
     await _gameAchievementsFile.writeAsString(
       _initialAchievements,

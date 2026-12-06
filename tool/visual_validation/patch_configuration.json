@@ -8,7 +8,8 @@
     "06-v38-custom-large-text-760.png",
     "07-online-fix-translated-1280.png",
     "08-v38-translated-1280.png",
-    "09-v38-boolean-options-1280.png"
+    "09-v38-boolean-options-1280.png",
+    "10-missing-backup-uninstall-1280.png"
   ],
-  "timeout_seconds": 65
+  "timeout_seconds": 80
 }

@@ -672,6 +672,122 @@ void main() {
   }
 
   testWidgets(
+    'local uninstall skips a missing original backup and completes remaining files',
+    (tester) async {
+      view(tester);
+      late GameEntry game;
+      late File configuration;
+      late File original;
+      late File added;
+      final verificationRequests = <GameEntry>[];
+      const originalConfiguration = '[Main]\nLanguage=english\n';
+      const patchedConfiguration = '[Main]\nLanguage=schinese\n';
+      await tester.runAsync(() async {
+        final libraryRoot = Directory(p.join(directory.path, 'steam-library'));
+        final root = await Directory(
+          p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
+        ).create(recursive: true);
+        await File(
+          p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
+        ).writeAsString(
+          '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+        );
+        configuration = File(p.join(root.path, 'OnlineFix.ini'));
+        await configuration.writeAsString(originalConfiguration);
+        original = File(p.join(root.path, 'steam_api64.dll'));
+        await original.writeAsBytes([1, 2, 3]);
+        added = File(p.join(root.path, 'patch-added.txt'));
+        game = GameEntry(
+          appId: 123,
+          name: 'Game A',
+          installPath: root.path,
+          libraryPath: libraryRoot.path,
+        );
+        final configurationBytes = utf8.encode(patchedConfiguration);
+        final archive = Archive()
+          ..addFile(
+            ArchiveFile(
+              'OnlineFix.ini',
+              configurationBytes.length,
+              configurationBytes,
+            ),
+          )
+          ..addFile(ArchiveFile('steam_api64.dll', 3, [7, 8, 9]))
+          ..addFile(ArchiveFile('patch-added.txt', 3, [4, 5, 6]));
+        final source = await File(
+          p.join(directory.path, 'local-patch.zip'),
+        ).writeAsBytes(ZipEncoder().encode(archive));
+        final record = await library.importArchive(
+          source.path,
+          appId: game.appId,
+        );
+        await patching.executeInstall(
+          await patching.prepareArchive(
+            await patching.resolveTarget(game),
+            library.archiveFile(record).path,
+            downloadId: record.resourceId,
+            archiveSha256: record.archiveSha256,
+            kind: 'fix',
+            label: record.name,
+          ),
+        );
+        await File('${configuration.path}.bak').delete();
+      });
+      await tester.pumpWidget(
+        app(
+          page: ui.StatusManager(
+            child: managerPage(
+              game: game,
+              availableGames: [game],
+              onVerifyFiles: verificationRequests.add,
+            ),
+          ),
+        ),
+      );
+      await drain(tester);
+      await tester.pumpAndSettle();
+      final uninstall = find.widgetWithText(ui.TonalButton, 'Uninstall');
+      await tester.ensureVisible(uninstall);
+      await tester.tap(uninstall);
+      await drain(
+        tester,
+        ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      final texts = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(texts.patchRestoreIncomplete), findsOneWidget);
+      expect(find.byType(ui.CommonDialog), findsNothing);
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Uninstall'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await drain(
+        tester,
+        ready: () =>
+            tasks.tasks.length == 1 &&
+            tasks.tasks.single.status == TaskStatus.succeeded,
+        attempts: 400,
+      );
+      await drain(tester);
+      await tester.pumpAndSettle();
+
+      expect(
+        await tester.runAsync(configuration.readAsString),
+        patchedConfiguration,
+      );
+      expect(await tester.runAsync(original.readAsBytes), [1, 2, 3]);
+      expect(await tester.runAsync(added.exists), isFalse);
+      expect(find.widgetWithText(ui.TonalButton, 'Uninstall'), findsNothing);
+      expect(find.text(texts.patchRestoreIncomplete), findsOneWidget);
+      expect(find.text(texts.validateGameFiles), findsOneWidget);
+      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(verificationRequests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'incomplete uninstall offers Steam verification for the affected game',
     (tester) async {
       view(tester);

@@ -283,24 +283,33 @@ execution; execution rechecks the Build, manifest, source archive and affected
 file or snapshot digests before writing.
 
 `.flsteamlua-patches.json` in the game root records the AppID, game Builds,
-installation order, resource IDs and deployed file digests. Original-file backups
-are unique by Windows case-insensitive path identity. Each installation stores
+installation order, resource IDs and deployed file digests. New original-file
+backups use adjacent `<file>.bak` paths, unique by Windows case-insensitive file
+identity. An existing `.bak` supplies the first original and is never replaced
+by another layer. Packages cannot write `.bak` destinations. Published v4 records
+without the adjacent-backup flag continue reading their exact recorded original
+snapshot for restore, without scanning or migrating installations. Each installation stores
 its own deployed bytes as checksummed snapshots. Updating a resource includes
 files removed by the newer version. Uninstalling a layer restores the latest
 remaining owner from its snapshot, or restores the original file when no layer
-remains. It does not reopen a downloaded archive or require its password.
+remains. Successful final restore consumes its adjacent `.bak`; a backup remains
+when external edits or a game Build change prevent safe restoration. It does not
+reopen a downloaded archive or require its password. Local imports and downloaded
+online patches share this installer and backup convention.
 
 Operations and explicit `recover` share process-wide ownership of the normalized
 game directory. Installation-list reads are read-only; they never recover an
 active transaction. Pages invoke recovery when loading a game, and a recovery
 failure blocks further mutations until it can be retried. Before changing game
-files, a transaction persists its undo journal, original backups and deployed
-snapshots. Reliable manifest replacement is the commit point. Failure or
+files, a transaction persists its undo journal and deployed snapshots. Creating
+an adjacent original backup and consuming one after restore are included in the
+same undo journal as game writes. Reliable manifest replacement is the commit point. Failure or
 cancellation before that point rolls back; cleanup failure afterwards reports
 pending cleanup without undoing a committed installation.
 
 Uninstall preserves files whose current digest differs from the installed
-content. A changed game Build prevents old original bytes from replacing newer
+content, and files whose original backups are missing. A missing original does
+not block restoring other files or removing unchanged patch additions. A changed game Build prevents old original bytes from replacing newer
 game files; patch-added files are removed only while they still match the patch.
 Results distinguish restored, removed, replayed and preserved files and retain
 the Build-change signal even when nothing was restored. Steam file verification
@@ -341,8 +350,8 @@ remain editable. Raw text, dynamic entries, and storage Save use the same
 capability checks; unchanged pre-existing restricted values are preserved.
 
 `GoldbergGameSettingsService` reads and saves the game's actual `steam_settings`
-files. The installed locations select the appropriate DLL/loader parent instead
-of creating a separate configuration at an unrelated root. Each location has its
+files. The editor starts at the game's root and keeps the installed DLL/loader
+parents available in the configuration-location selector. Each location has its
 own profile; Save writes only dirty documents there. Raw text, original text,
 and package example text remain separate so loading never deploys examples.
 `GoldbergSettingsSchema` supplies package-derived INI metadata and JSON/TXT codecs.
@@ -390,12 +399,22 @@ support explicit dynamic entries. Account, AppID, and language shortcuts stage
 edits until Save. `LibraryService` reads the selected game's Steam manifest
 language locally, preferring `UserConfig` to `MountedConfig`.
 
+Local account records include the existing PNG/JPEG avatar path from Steam's
+`config/avatarcache`, so the shared account selector displays the same cached
+image as the account footer without requiring each caller to resolve it again.
+The avatar action beside Goldberg's enable-avatar switch uses that selector.
+Choosing an account stages only its image in the current profile; identity and
+the enable switch remain independent. Save writes `account_avatar.png` or
+`account_avatar.jpg` using the image format, removes competing avatar formats
+through the same `.bak` transaction, and preserves the first original for restore.
+
 `OfflinePatchBackupStore` preserves an existing file's first original in the
 adjacent `<file>.bak` and retains that backup across redeployment. Its game-local
 manifest tracks managed paths, original-existence flags, created directories,
 and installation metadata; it does not store original file bytes. Restore
-recovers originals and removes tracked additions. This mechanism is separate
-from managed online-patch snapshots.
+recovers originals and removes tracked additions. The managed package installer
+uses the same adjacent-original convention, while retaining its own deployment
+and recovery snapshots for layered patch operations.
 
 Steamless is an explicit optional operation on the chosen game EXE, implemented
 by `SteamlessService` invoking the independently installed `Steamless.CLI.exe`.

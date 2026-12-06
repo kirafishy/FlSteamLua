@@ -10,6 +10,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/online_fix_config_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patch_language_row.dart';
+import 'package:fl_steam_lua/features/patching/patch_operation_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
@@ -574,6 +575,137 @@ Future<bool> _matchesFile(String path, String expected) async => listEquals(
   utf8.encode(expected),
 );
 
+Future<void> _captureMissingBackupUninstall() async {
+  final game = await Directory(
+    p.join(_output.path, 'fixture', 'missing-backup-game'),
+  ).create(recursive: true);
+  final target = PatchTarget(
+    appId: 123457,
+    directory: game.path,
+    gameVersion: '100',
+  );
+  final configuration = File(p.join(game.path, 'OnlineFix.ini'));
+  final original = File(p.join(game.path, 'api.dll'));
+  final added = File(p.join(game.path, 'helper.txt'));
+  const originalConfiguration = '[Main]\nLanguage=english\n';
+  const patchedConfiguration = '[Main]\nLanguage=schinese\n';
+  await configuration.writeAsString(originalConfiguration);
+  await original.writeAsString('original-api');
+  final archive = Archive()
+    ..addFile(ArchiveFile.string('OnlineFix.ini', patchedConfiguration))
+    ..addFile(ArchiveFile.string('api.dll', 'patched-api'))
+    ..addFile(ArchiveFile.string('helper.txt', 'patch-added-file'));
+  final zip = await File(
+    p.join(_output.path, 'fixture', 'missing-backup-patch.zip'),
+  ).writeAsBytes(ZipEncoder().encode(archive));
+  final digest = (await sha256.bind(zip.openRead()).first).toString();
+  final installed = await _patching.executeInstall(
+    await _patching.prepareArchive(
+      target,
+      zip.path,
+      downloadId: 'local-missing-backup',
+      archiveSha256: digest,
+      kind: 'fix',
+      label: 'Local patch · missing original backup',
+    ),
+  );
+  await File('${configuration.path}.bak').delete();
+  final plan = await _patching.prepareUninstall(
+    target,
+    installed.installation.id,
+  );
+  _require(
+    plan.preservedFiles.length == 1 &&
+        plan.preservedFiles.single == 'OnlineFix.ini' &&
+        plan.restoredFiles.contains('api.dll') &&
+        plan.removedFiles.contains('helper.txt'),
+    'missing-backup-uninstall-preserves-only-the-unavailable-original',
+  );
+
+  _textScale.value = 1;
+  await windowManager.setSize(const Size(1280, 960));
+  await _settle();
+  final confirmation = showPatchUninstallSheet(
+    _hostKey.currentContext!,
+    plan,
+    gameName: 'Fixture game · missing backup',
+  );
+  await _settle();
+  final texts = _hostKey.currentContext!.l10n;
+  _require(
+    _elements().any(
+          (element) =>
+              element.widget is Text &&
+              (element.widget as Text).data == texts.patchRestoreIncomplete,
+        ) &&
+        !_elements().any((element) => element.widget is ui.CommonDialog),
+    'missing-backup-opens-the-uninstall-warning-without-an-error-dialog',
+  );
+  final sheet = _elements().singleWhere(
+    (element) => element.widget is ui.SideSheetScaffold,
+  );
+  final list = _elements(
+    sheet,
+  ).singleWhere((element) => element.widget is ListView);
+  final scroll =
+      _elements(list).firstWhere(
+            (element) =>
+                element is StatefulElement && element.state is ScrollableState,
+          )
+          as StatefulElement;
+  final position = (scroll.state as ScrollableState).position;
+  position.jumpTo(position.maxScrollExtent);
+  await _settle(150);
+  final preserved = _elements(sheet).singleWhere(
+    (element) =>
+        element.widget is SelectableText &&
+        (element.widget as SelectableText).data == 'OnlineFix.ini',
+  );
+  _require(
+    _elements(sheet).any(
+          (element) =>
+              element.widget is Text &&
+              (element.widget as Text).data == texts.patchWillPreserveFiles,
+        ) &&
+        _contains(_rect(sheet), _rect(preserved)),
+    'missing-original-file-is-visible-in-the-uninstall-preserve-list',
+  );
+  _require(
+    await configuration.readAsString() == patchedConfiguration &&
+        await original.readAsString() == 'patched-api' &&
+        await added.exists(),
+    'missing-backup-confirmation-does-not-change-game-files',
+  );
+  await _capture('10-missing-backup-uninstall-1280');
+  final confirm = _elements(sheet)
+      .map((element) => element.widget)
+      .whereType<ui.SideSheetHeaderButton>()
+      .singleWhere((button) => button.tooltip == texts.uninstall);
+  _require(
+    confirm.onPressed != null,
+    'missing-backup-uninstall-remains-enabled',
+  );
+  confirm.onPressed!();
+  _require(
+    await confirmation == true,
+    'missing-backup-uninstall-can-be-confirmed',
+  );
+  await _settle();
+  final result = await _patching.executeUninstall(plan);
+  _require(
+    result.preservedFiles == 1 &&
+        result.restoredFiles == 1 &&
+        result.removedFiles == 1 &&
+        await configuration.readAsString() == patchedConfiguration &&
+        await original.readAsString() == 'original-api' &&
+        !await added.exists() &&
+        !await File('${original.path}.bak').exists() &&
+        (await _patching.installedPatches(game.path)).isEmpty,
+    'missing-backup-uninstall-completes-remaining-files-and-keeps-the-current-configuration',
+  );
+  _require(_errors.isEmpty, 'missing-backup-uninstall-no-rendering-errors');
+}
+
 Future<void> _runScenario() async {
   await _open(onlineFix: true);
   _require(
@@ -732,6 +864,7 @@ Future<void> _runScenario() async {
     'v38-custom-language-saves',
   );
   await _captureV38BooleanOptions();
+  await _captureMissingBackupUninstall();
   _require(_networkAttempts == 0, 'no-network-attempts');
 }
 
@@ -746,7 +879,7 @@ Future<void> main() async {
   };
   final previousOverrides = HttpOverrides.current;
   HttpOverrides.global = _OfflineOverrides();
-  final deadline = Timer(const Duration(seconds: 60), () => exit(124));
+  final deadline = Timer(const Duration(seconds: 75), () => exit(124));
   SettingsStore? settings;
   var code = 0;
   try {

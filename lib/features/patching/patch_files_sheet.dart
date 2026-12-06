@@ -98,6 +98,15 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
         file.path,
       }, action);
       if (!mounted) return;
+      if (plan.paths.isEmpty) {
+        ui.showAppFeedback(
+          context,
+          texts.patchRestoreIncomplete,
+          level: ui.MessageLevel.warning,
+        );
+        await _refresh();
+        return;
+      }
       final accepted = await ui.AppDialogs.confirm(
         context,
         title: title,
@@ -115,7 +124,17 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
         if (cleanupPending) await widget.service.recover(widget.target);
         task.report(texts.patchFileChanged, 1);
       }, appId: widget.target.appId);
-      if (mounted) ui.showAppSuccess(context, texts.patchFileChanged);
+      if (mounted) {
+        if (plan.preservedFiles.isNotEmpty) {
+          ui.showAppFeedback(
+            context,
+            texts.patchRestoreIncomplete,
+            level: ui.MessageLevel.warning,
+          );
+        } else {
+          ui.showAppSuccess(context, texts.patchFileChanged);
+        }
+      }
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     } finally {

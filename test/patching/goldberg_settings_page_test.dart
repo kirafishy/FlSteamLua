@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:code_forge/code_forge.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
+import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
+import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_capabilities.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_settings.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_settings_page.dart';
@@ -16,7 +18,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 class _ObservedSettingsService extends GoldbergGameSettingsService {
-  _ObservedSettingsService({required super.packageTemplateDirectory});
+  _ObservedSettingsService({
+    required super.packageTemplateDirectory,
+    super.backupDirectory,
+  });
 
   final _preparedProfiles = <String, GoldbergGameSettings>{};
   List<String>? _preparedLocations;
@@ -1152,7 +1157,7 @@ void main() {
   );
 
   testWidgets(
-    'supplied installed locations start at the DLL parent and leave other settings intact',
+    'game root is the default with nested supplied locations still selectable',
     (tester) async {
       final nested = Directory(p.join(game.path, 'Game_Data', 'Plugins'))
         ..createSync(recursive: true);
@@ -1162,20 +1167,41 @@ void main() {
       rootFile.parent.createSync(recursive: true);
       const rootText = '[main::general]\nsteam_deck=0\n';
       rootFile.writeAsStringSync(rootText, encoding: utf8);
-      await tester.runAsync(() => service.prepare(nested.path));
+      await tester.runAsync(() async {
+        await service.prepare(game.path);
+        await service.prepare(nested.path);
+      });
 
       await openPage(tester, configurationLocations: [nested.path]);
       expect(
         find.byKey(const ValueKey('goldberg-location-selector')),
-        findsNothing,
+        findsOneWidget,
       );
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final editor = tester
           .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
           .controller;
-      expect(editor.text, isEmpty);
-      editor.text = '[main::general]\nsteam_deck=1\n';
+      expect(editor.text, rootText);
+      await tester.tap(
+        find.byKey(const ValueKey('goldberg-location-selector')),
+      );
+      await tester.pumpAndSettle();
+      final menu = tester.widget<ui.CommonPopupMenu>(
+        find.byType(ui.CommonPopupMenu),
+      );
+      expect(menu.items.first.label, game.path);
+      expect(menu.items.first.checked, isTrue);
+      expect(menu.items.length, 2);
+      await tester.tap(find.text(p.relative(nested.path, from: game.path)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Text'));
+      await tester.pumpAndSettle();
+      final nestedEditor = tester
+          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .controller;
+      expect(nestedEditor.text, isEmpty);
+      nestedEditor.text = '[main::general]\nsteam_deck=1\n';
       await tester.pump();
       await save(tester);
       expect(rootFile.readAsStringSync(encoding: utf8), rootText);
@@ -1185,6 +1211,140 @@ void main() {
         ).readAsStringSync(encoding: utf8),
         '[main::general]\nsteam_deck=1\n',
       );
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'avatar uses the shared account picker and stages only the selected image until Save',
+    (tester) async {
+      const mainText = '[main::general]\nenable_account_avatar=0\n';
+      const userText =
+          '[user::general]\naccount_name=Keep my name\naccount_steamid=76561197960265770\n';
+      final settingsDirectory = Directory(p.join(game.path, 'steam_settings'));
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jVmoAAAAASUVORK5CYII=',
+      );
+      late File avatar;
+      await tester.runAsync(() async {
+        await settingsDirectory.create(recursive: true);
+        await File(
+          p.join(settingsDirectory.path, 'configs.main.ini'),
+        ).writeAsString(mainText);
+        await File(
+          p.join(settingsDirectory.path, 'configs.user.ini'),
+        ).writeAsString(userText);
+        avatar = await File(
+          p.join(fixtureRoot.path, 'selected-avatar.png'),
+        ).writeAsBytes(png);
+        service = _ObservedSettingsService(
+          packageTemplateDirectory: templates.path,
+          backupDirectory: game.path,
+        );
+        await service.prepare(game.path);
+      });
+      final account = SteamLocalAccount(
+        steamId: '76561197960265770',
+        accountName: 'selected',
+        personaName: 'Selected player',
+        avatarPath: avatar.path,
+      );
+      await openPage(tester, accounts: [account]);
+      final choose = find.byKey(
+        const ValueKey('goldberg-select-account-avatar'),
+      );
+      await tester.ensureVisible(choose);
+      await tester.pumpAndSettle();
+      final selector = tester.widget<SteamAccountSelectorButton>(choose);
+      expect(selector.accounts.single.avatarPath, avatar.path);
+      expect(selector.selectedId, account.accountId);
+      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+      final row = find.byKey(
+        const ValueKey(
+          'goldberg-field-main::general\u0000enable_account_avatar',
+        ),
+      );
+      final toggle = find.descendant(
+        of: row,
+        matching: find.byType(ui.CommonSwitch),
+      );
+      expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      final accountRow = find.byKey(
+        ValueKey('steam-account-option-${account.accountId}'),
+      );
+      expect(accountRow, findsOneWidget);
+      expect(
+        tester
+            .widget<SteamAvatar>(
+              find.descendant(
+                of: accountRow,
+                matching: find.byType(SteamAvatar),
+              ),
+            )
+            .path,
+        avatar.path,
+      );
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+      expect(
+        File(p.join(settingsDirectory.path, 'account_avatar.png')).existsSync(),
+        isFalse,
+      );
+
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(accountRow);
+      });
+      for (
+        var attempt = 0;
+        attempt < 20 &&
+            tester.widget<IconButton>(saveButton()).onPressed == null;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
+      expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+      expect(
+        File(p.join(settingsDirectory.path, 'account_avatar.png')).existsSync(),
+        isFalse,
+      );
+      expect(
+        File(
+          p.join(settingsDirectory.path, 'configs.user.ini'),
+        ).readAsStringSync(),
+        userText,
+      );
+      await save(tester);
+      expect(
+        File(
+          p.join(settingsDirectory.path, 'account_avatar.png'),
+        ).readAsBytesSync(),
+        png,
+      );
+      expect(
+        File(
+          p.join(settingsDirectory.path, 'configs.main.ini'),
+        ).readAsStringSync(),
+        mainText,
+      );
+      expect(
+        File(
+          p.join(settingsDirectory.path, 'configs.user.ini'),
+        ).readAsStringSync(),
+        userText,
+      );
+      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
       expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),

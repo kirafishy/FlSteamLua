@@ -12410,7 +12410,7 @@ abstract class AppLocalizations {
   /// No description provided for @patchRestoreIncomplete.
   ///
   /// In en, this message translates to:
-  /// **'Some files were kept because they changed after installation or the game build changed. Verify game files if originals still need to be restored.'**
+  /// **'Some files were kept because their original backups are missing, they were modified, or the game build changed. Verify game files if originals still need to be restored.'**
   String get patchRestoreIncomplete;
 
   /// No description provided for @patchRecoveryRequired.
@@ -15352,6 +15352,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable account avatar'**
   String get goldbergFieldEnableAccountAvatar;
+
+  /// No description provided for @goldbergChooseAccountAvatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose account avatar'**
+  String get goldbergChooseAccountAvatar;
+
+  /// No description provided for @goldbergAvatarUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No local avatar is available for this Steam account. Sign in to Steam and let it load the avatar first.'**
+  String get goldbergAvatarUnavailable;
+
+  /// No description provided for @goldbergAvatarInvalidImage.
+  ///
+  /// In en, this message translates to:
+  /// **'The account avatar is not a supported PNG or JPEG image, or is too large.'**
+  String get goldbergAvatarInvalidImage;
 
   /// No description provided for @goldbergFieldSteamDeck.
   ///

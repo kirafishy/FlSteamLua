@@ -3,6 +3,38 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.33] - 2026-12-06
+
+### 中文
+
+#### 改进
+
+- 统一账号选择器显示 Steam 本机缓存的真实头像，账号按钮与选择列表保持一致。
+- Goldberg 配置可通过统一账号选择器选取头像，保存后应用到当前配置目录，并支持通过 `.bak` 还原；选择头像不会改动已填写的账号信息。
+- Goldberg 配置默认打开游戏根目录，仍可切换到其他实际配置位置并分别保存。
+- 本地、OnlineFix 与 V38 补丁安装统一使用相邻 `<文件名>.bak` 保存原件，重复部署保留首次备份，并继续支持分层补丁还原。
+
+#### 修复
+
+- 卸载或还原时遇到原件备份缺失，将保留对应文件并继续处理其余文件，完成后提示未还原内容，避免单个备份缺失中断整个操作。
+- 缺少备份时，仅禁用对应文件的还原操作，配置编辑与重新部署仍可使用。
+- 修复离线补丁页面打开目录的调用方式。
+
+### English
+
+#### Improved
+
+- The shared account picker now displays real avatars cached by the local Steam client, consistently in the account button and selection list.
+- Goldberg configuration can select an avatar through the shared account picker. Saving applies it to the current configuration directory with `.bak` restore support, without changing the configured account identity.
+- Goldberg configuration now opens the game root by default, while other actual configuration locations remain independently selectable and editable.
+- Local, OnlineFix and V38 patch installation now stores originals beside each file as `<filename>.bak`, preserving the first backup on redeployment and retaining layered patch restoration.
+
+#### Fixed
+
+- Missing original backups no longer abort the entire uninstall or restore operation. The affected files are retained, remaining files are processed, and incomplete restoration is reported afterward.
+- A missing backup disables only that file's restore action; configuration editing and redeployment remain available.
+- Fixed folder opening from the Offline Patch page.
+
 ## [0.1.32] - 2026-12-06
 
 ### 中文

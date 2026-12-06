@@ -53,11 +53,13 @@ class SteamLocalAccount {
     required this.accountName,
     required this.personaName,
     this.mostRecent = false,
+    this.avatarPath,
   });
   final String steamId;
   final String accountName;
   final String personaName;
   final bool mostRecent;
+  final String? avatarPath;
 
   String get accountId =>
       (BigInt.parse(steamId) - BigInt.from(76561197960265728)).toString();
@@ -1199,6 +1201,7 @@ class LibraryService extends ChangeNotifier {
           accountName: account,
           personaName: persona.isEmpty ? account : persona,
           mostRecent: item.key == recentSteamId,
+          avatarPath: _accountAvatarPath(root, item.key),
         ),
       );
     }
@@ -1363,14 +1366,14 @@ class LibraryService extends ChangeNotifier {
 
   String? avatarPath(SteamLocalAccount account) {
     final root = _steamPath;
-    if (root == null) return null;
+    return root == null
+        ? account.avatarPath
+        : _accountAvatarPath(root, account.steamId);
+  }
+
+  String? _accountAvatarPath(String root, String steamId) {
     for (final extension in ['.png', '.jpg', '.jpeg']) {
-      final path = p.join(
-        root,
-        'config',
-        'avatarcache',
-        '${account.steamId}$extension',
-      );
+      final path = p.join(root, 'config', 'avatarcache', '$steamId$extension');
       if (File(path).existsSync()) return path;
     }
     return null;

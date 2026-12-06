@@ -26,7 +26,9 @@
     "24-steamless-options-1280.png",
     "25-steamless-options-large-text-760.png",
     "26-generation-progress-entering-1280.png",
-    "27-generation-progress-advanced-1280.png"
+    "27-generation-progress-advanced-1280.png",
+    "28-account-avatar-picker-1280.png",
+    "29-account-avatar-large-text-760.png"
   ],
   "timeout_seconds": 120
 }

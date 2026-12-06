@@ -147,6 +147,8 @@ class PatchFileChangePlan {
   final List<String> paths;
   final PatchFileAction action;
   final _Operation _operation;
+
+  List<String> get preservedFiles => List.unmodifiable(_operation.preserved);
 }
 
 class PatchInstallPlan {
@@ -601,19 +603,23 @@ class PatchingService extends ChangeNotifier {
         );
       }
       if (original == null) {
-        final backup = state.digest == null
+        final backupPath = '$display.bak';
+        final backupState = await _fileState(target.directory, backupPath);
+        operation.before[_identity(backupPath)] = backupState;
+        final backup = state.digest == null && backupState.digest == null
             ? null
-            : p.join(
-                'originals',
-                '$snapshotId-${_hash(utf8.encode(identity))}.bin',
-              );
+            : backupPath;
         manifest.originals[identity] = _Original(
           display,
           target.gameVersion,
-          state.digest,
+          backupState.digest ?? state.digest,
           backup,
+          adjacent: true,
         );
-        if (backup != null) {
+        if (backupState.digest != null) {
+          operation.sources[p.join(target.directory, backupPath)] =
+              backupState.digest!;
+        } else if (backup != null) {
           originals[backup] = await _readVerifiedBytes(
             File(p.join(target.directory, display)),
             state.digest!,
@@ -664,6 +670,7 @@ class PatchingService extends ChangeNotifier {
       final original = manifest.originals[key]!;
       final oldOwner = previous.activeOwner(key);
       final known =
+          !previous.originals.containsKey(key) ||
           current == null ||
           current == original.digest ||
           current == oldOwner?.deployed[key]?.digest;
@@ -780,6 +787,7 @@ class PatchingService extends ChangeNotifier {
                 ..before.addAll(plan._operation.before)
                 ..writes.addAll(plan._operation.writes)
                 ..deletes.addAll(plan._operation.deletes)
+                ..consumedBackups.addAll(plan._operation.consumedBackups)
                 ..sources.addAll(plan._operation.sources)
                 ..preserved.addAll(plan._operation.preserved);
           payload = Map.of(payload);
@@ -833,10 +841,8 @@ class PatchingService extends ChangeNotifier {
           plan.target,
           operation,
           context: context,
+          originalBackups: plan._originals,
           persist: () async {
-            for (final e in plan._originals.entries) {
-              await _writeBackup(plan.target.directory, e.key, e.value);
-            }
             for (final e in installation.deployed.entries) {
               await _writeBackup(
                 plan.target.directory,
@@ -977,14 +983,38 @@ class PatchingService extends ChangeNotifier {
       } else if (versionChanged || original.gameVersion != target.gameVersion) {
         op.preserved.add(display);
       } else {
-        op.writes[display] = await _readBackup(
+        final bytes = await _readOriginal(
           target.directory,
-          original.backup!,
-          original.digest!,
+          original,
           op.sources,
         );
+        if (bytes == null) {
+          op.preserved.add(display);
+          continue;
+        }
+        op.writes[display] = bytes;
         op.restored.add(display);
       }
+    }
+    for (final identity in identities) {
+      final original = previous.originals[identity]!;
+      if (!original.adjacent ||
+          original.backup == null ||
+          op.next.owner(identity) != null ||
+          (!op.restored.contains(original.path) &&
+              op.before[identity]!.digest != original.digest)) {
+        continue;
+      }
+      final state = await _fileState(target.directory, original.backup!);
+      if (state.digest == null) continue;
+      if (state.digest != original.digest) {
+        throw FileSystemException(
+          'Original backup checksum mismatch',
+          original.backup,
+        );
+      }
+      op.before[_identity(state.path)] = state;
+      op.consumedBackups.add(state.path);
     }
   }
 
@@ -1039,6 +1069,10 @@ class PatchingService extends ChangeNotifier {
           : PatchManagedFileState.modified;
       final lower = _lowerOwner(manifest, installation, key)?.deployed[key];
       final restoreDigest = lower?.digest ?? original.digest;
+      final originalAvailable =
+          lower != null ||
+          original.digest == null ||
+          await _originalBackupFile(target.directory, original).exists();
       final versionMatches = installation.gameVersion == target.gameVersion;
       files.add(
         PatchManagedFile(
@@ -1047,6 +1081,7 @@ class PatchingService extends ChangeNotifier {
           canRestore:
               top &&
               versionMatches &&
+              originalAvailable &&
               (state.digest != restoreDigest || !preserved),
           canReapply:
               top &&
@@ -1100,11 +1135,17 @@ class PatchingService extends ChangeNotifier {
       throw const PatchVersionChangedException();
     }
     final preserved = Set<String>.of(installation.preserved);
+    final processed = <String>[];
     for (final key in selected) {
       final file = available[key]!;
       if (action == PatchFileAction.restore
           ? !file.canRestore
           : !file.canReapply) {
+        if (action == PatchFileAction.restore &&
+            file.state != PatchManagedFileState.overridden) {
+          operation.preserved.add(file.path);
+          continue;
+        }
         throw StateError('The selected file action is unavailable');
       }
       final current = operation.before[key]!;
@@ -1127,23 +1168,32 @@ class PatchingService extends ChangeNotifier {
         if (digest == null) {
           if (current.digest != null) operation.deletes.add(file.path);
         } else {
-          final bytes = await _readBackup(
-            snapshot.target.directory,
-            lower?.snapshot ?? original.backup!,
-            digest,
-            operation.sources,
-          );
+          final bytes = lower == null
+              ? await _readOriginal(
+                  snapshot.target.directory,
+                  original,
+                  operation.sources,
+                )
+              : await _readBackup(
+                  snapshot.target.directory,
+                  lower.snapshot,
+                  digest,
+                  operation.sources,
+                );
+          if (bytes == null) {
+            operation.preserved.add(file.path);
+            continue;
+          }
           if (current.digest != digest) operation.writes[file.path] = bytes;
         }
         preserved.add(key);
       }
+      processed.add(file.path);
     }
     next.installations[index] = installation.withPreserved(preserved);
     return PatchFileChangePlan._(
       snapshot.target,
-      List.unmodifiable(
-        selected.map((key) => available[key]!.path).toList()..sort(),
-      ),
+      List.unmodifiable(processed..sort()),
       action,
       operation,
     );
@@ -1154,6 +1204,7 @@ class PatchingService extends ChangeNotifier {
     TaskContext? context,
   }) => _coordinate(plan.target, () async {
     await _checkPlan(plan.target, plan._operation);
+    if (plan.paths.isEmpty) return false;
     return _commit(plan.target, plan._operation, context: context);
   });
 
@@ -1396,6 +1447,7 @@ class PatchingService extends ChangeNotifier {
     _Operation op, {
     TaskContext? context,
     Future<void> Function()? persist,
+    Map<String, Uint8List> originalBackups = const {},
   }) async {
     final root = target.directory;
     final id = _newId();
@@ -1408,7 +1460,11 @@ class PatchingService extends ChangeNotifier {
     try {
       context?.checkCancelled();
       await folder.create(recursive: true);
-      for (final relative in {...op.writes.keys, ...op.deletes}) {
+      for (final relative in {
+        ...op.writes.keys,
+        ...op.deletes,
+        ...op.consumedBackups,
+      }) {
         final state = op.before[_identity(relative)]!;
         final undoPath = '${_hash(utf8.encode(_identity(relative)))}.bin';
         if (state.digest != null) {
@@ -1419,7 +1475,14 @@ class PatchingService extends ChangeNotifier {
           );
           await _writeFile(File(p.join(folder.path, undoPath)), bytes);
         }
-        entries.add(_Undo(relative, state.digest, undoPath));
+        entries.add(
+          _Undo(
+            relative,
+            state.digest,
+            undoPath,
+            consumedBackup: op.consumedBackups.contains(relative),
+          ),
+        );
       }
       final transaction = _Transaction(id, entries, previousManifest);
       await _writeFile(
@@ -1428,6 +1491,36 @@ class PatchingService extends ChangeNotifier {
       );
       journalReady = true;
       await persist?.call();
+      for (final entry in originalBackups.entries) {
+        context?.checkCancelled();
+        final file = File(p.join(root, entry.key));
+        if ((await _fileState(root, entry.key)).digest != null) {
+          throw const PatchPlanChangedException();
+        }
+        try {
+          await file.create(exclusive: true);
+        } on FileSystemException {
+          if (await file.exists()) throw const PatchPlanChangedException();
+          rethrow;
+        }
+        // A planned backup has no rollback ownership until creation succeeds.
+        entries.add(
+          _Undo(
+            entry.key,
+            null,
+            '${_hash(utf8.encode(_identity(entry.key)))}.bin',
+            createdBackupDigest: op
+                .next
+                .originals[_identity(p.withoutExtension(entry.key))]!
+                .digest,
+          ),
+        );
+        await _writeFile(
+          File(p.join(folder.path, 'transaction.json')),
+          utf8.encode(jsonEncode(transaction.toJson())),
+        );
+        await _writeFile(file, entry.value);
+      }
       var done = 0;
       final total = op.writes.length + op.deletes.length;
       for (final e in op.writes.entries) {
@@ -1444,6 +1537,14 @@ class PatchingService extends ChangeNotifier {
         await _rejectLinks(root, relative);
         await File(p.join(root, relative)).delete();
         context?.reportProgress('${++done}/$total: $relative', done / total);
+      }
+      for (final relative in op.consumedBackups) {
+        context?.checkCancelled();
+        if ((await _fileState(root, relative)).digest !=
+            op.before[_identity(relative)]!.digest) {
+          throw const PatchPlanChangedException();
+        }
+        await File(p.join(root, relative)).delete();
       }
       context?.checkCancelled();
       await transactionHook?.call(PatchTransactionPhase.beforeCommit);
@@ -1502,10 +1603,23 @@ class PatchingService extends ChangeNotifier {
     }
     for (final e in transaction.entries.reversed) {
       if (e.digest != null) {
+        if (e.consumedBackup) {
+          final current = await _fileState(root, e.path);
+          if (current.digest != null && current.digest != e.digest) continue;
+        }
         await _writeFile(File(p.join(root, e.path)), bytes[e.path]!);
       } else {
         final file = File(p.join(root, e.path));
-        if (await file.exists()) await file.delete();
+        if (await file.exists()) {
+          if (e.createdBackupDigest != null) {
+            final digest = await _digest(file);
+            // An exclusive reservation is empty until its atomic content write.
+            if (digest != e.createdBackupDigest && digest != _hash(const [])) {
+              continue;
+            }
+          }
+          await file.delete();
+        }
       }
     }
     if (transaction.previousManifest == null) {
@@ -1518,6 +1632,31 @@ class PatchingService extends ChangeNotifier {
 
   Future<void> _writeBackup(String root, String relative, Uint8List bytes) =>
       _writeFile(File(p.join(_backupBase(root), relative)), bytes);
+
+  File _originalBackupFile(String root, _Original original) => File(
+    p.join(original.adjacent ? root : _backupBase(root), original.backup!),
+  );
+
+  Future<Uint8List?> _readOriginal(
+    String root,
+    _Original original,
+    Map<String, String> sources,
+  ) async {
+    final file = _originalBackupFile(root, original);
+    if (!await file.exists()) return null;
+    if (!original.adjacent) {
+      return _readBackup(root, original.backup!, original.digest!, sources);
+    }
+    await _rejectLinks(root, original.backup!);
+    final bytes = await _readVerifiedBytes(
+      file,
+      original.digest!,
+      _PatchReadFailure.snapshotChecksum,
+    );
+    sources[file.path] = original.digest!;
+    return bytes;
+  }
+
   Future<Uint8List> _readBackup(
     String root,
     String relative,
@@ -1632,6 +1771,7 @@ class PatchingService extends ChangeNotifier {
       final relative = validateArchivePath(e.key);
       final key = _identity(relative);
       if (key == _identity(managedPatchManifestFileName) ||
+          key.endsWith('.bak') ||
           !identities.add(key)) {
         throw const FormatException('Duplicate or reserved patch path');
       }
@@ -1846,33 +1986,52 @@ class _Operation {
   final before = <String, _FileState>{};
   final writes = <String, Uint8List>{};
   final deletes = <String>{};
+  final consumedBackups = <String>{};
   final sources = <String, String>{};
   final restored = <String>[], reapplied = <String>[], preserved = <String>[];
 }
 
 class _Original {
-  const _Original(this.path, this.gameVersion, this.digest, this.backup);
+  const _Original(
+    this.path,
+    this.gameVersion,
+    this.digest,
+    this.backup, {
+    this.adjacent = false,
+  });
   final String path, gameVersion;
   final String? digest, backup;
+  final bool adjacent;
   Map<String, Object?> toJson() => {
     'path': path,
     'gameVersion': gameVersion,
     'digest': digest,
     'backup': backup,
+    'adjacent': adjacent,
   };
   factory _Original.fromJson(dynamic v) {
     if (v is! Map<String, dynamic> ||
         v['path'] is! String ||
         v['gameVersion'] is! String ||
+        (v['adjacent'] != null && v['adjacent'] is! bool) ||
         (v['digest'] != null &&
             (v['digest'] is! String || v['backup'] is! String))) {
       throw const FormatException('Invalid original file record');
     }
+    final path = validateArchivePath(v['path'] as String);
+    final backup = v['backup'] == null
+        ? null
+        : validateArchivePath(v['backup'] as String);
+    final adjacent = v['adjacent'] == true;
+    if (adjacent && backup != null && backup != '$path.bak') {
+      throw const FormatException('Invalid adjacent original backup');
+    }
     return _Original(
-      validateArchivePath(v['path'] as String),
+      path,
       v['gameVersion'] as String,
       _validDigest(v['digest']),
-      v['backup'] == null ? null : validateArchivePath(v['backup'] as String),
+      backup,
+      adjacent: adjacent,
     );
   }
 }
@@ -2103,24 +2262,46 @@ class _Manifest {
 }
 
 class _Undo {
-  const _Undo(this.path, this.digest, this.backup);
+  const _Undo(
+    this.path,
+    this.digest,
+    this.backup, {
+    this.createdBackupDigest,
+    this.consumedBackup = false,
+  });
   final String path, backup;
-  final String? digest;
+  final String? digest, createdBackupDigest;
+  final bool consumedBackup;
   Map<String, Object?> toJson() => {
     'path': path,
     'digest': digest,
     'backup': backup,
+    if (createdBackupDigest != null) 'createdBackupDigest': createdBackupDigest,
+    if (consumedBackup) 'consumedBackup': true,
   };
   factory _Undo.fromJson(dynamic v) {
     if (v is! Map<String, dynamic> ||
         v['path'] is! String ||
-        v['backup'] is! String) {
+        v['backup'] is! String ||
+        (v['consumedBackup'] != null && v['consumedBackup'] is! bool)) {
       throw const FormatException('Invalid recovery entry');
+    }
+    final createdBackupDigest = _validDigest(v['createdBackupDigest']);
+    if (createdBackupDigest != null &&
+        (v['digest'] != null || !(v['path'] as String).endsWith('.bak'))) {
+      throw const FormatException('Invalid created backup recovery entry');
+    }
+    final consumedBackup = v['consumedBackup'] == true;
+    if (consumedBackup &&
+        (v['digest'] == null || !(v['path'] as String).endsWith('.bak'))) {
+      throw const FormatException('Invalid consumed backup recovery entry');
     }
     return _Undo(
       validateArchivePath(v['path'] as String),
       _validDigest(v['digest']),
       validateArchivePath(v['backup'] as String),
+      createdBackupDigest: createdBackupDigest,
+      consumedBackup: consumedBackup,
     );
   }
 }

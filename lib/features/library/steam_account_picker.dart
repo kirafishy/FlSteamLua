@@ -24,7 +24,7 @@ class SteamAccountOption {
         : account.personaName,
     accountName: account.accountName,
     steamId: account.steamId,
-    avatarPath: avatarPath,
+    avatarPath: avatarPath ?? account.avatarPath,
   );
 
   final String id;

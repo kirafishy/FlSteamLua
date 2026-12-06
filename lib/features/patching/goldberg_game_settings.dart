@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'goldberg_account_avatar.dart';
 import 'goldberg_capabilities.dart';
 import 'offline_patch_backup.dart';
 import 'patch_ini.dart';
@@ -105,11 +106,13 @@ class GoldbergGameSettings {
     required this.gameDirectory,
     required this.files,
     this.pendingAssets = const {},
+    this.pendingAssetDeletions = const {},
   });
 
   final String gameDirectory;
   final Map<String, GoldbergSettingsDocument> files;
   final Map<String, List<int>> pendingAssets;
+  final Set<String> pendingAssetDeletions;
 
   String get settingsDirectory => p.join(gameDirectory, 'steam_settings');
 
@@ -133,6 +136,7 @@ class GoldbergGameSettings {
       gameDirectory: gameDirectory,
       files: Map.unmodifiable({...files, document.path: document}),
       pendingAssets: pendingAssets,
+      pendingAssetDeletions: pendingAssetDeletions,
     );
   }
 }
@@ -156,6 +160,29 @@ class GoldbergGameSettingsService {
 
   final String packageTemplateDirectory;
   final String? backupDirectory;
+
+  /// Stages a chosen account image without changing identity or avatar options.
+  GoldbergGameSettings stageAccountAvatar(
+    GoldbergGameSettings settings,
+    GoldbergAccountAvatar avatar,
+  ) => GoldbergGameSettings._(
+    gameDirectory: settings.gameDirectory,
+    files: settings.files,
+    pendingAssets: Map.unmodifiable({
+      for (final entry in settings.pendingAssets.entries)
+        if (!GoldbergAccountAvatar.filenames.contains(entry.key))
+          entry.key: entry.value,
+      avatar.filename: avatar.bytes,
+    }),
+    pendingAssetDeletions: Set.unmodifiable({
+      ...settings.pendingAssetDeletions.difference(
+        GoldbergAccountAvatar.filenames,
+      ),
+      ...GoldbergAccountAvatar.filenames.where(
+        (filename) => filename != avatar.filename,
+      ),
+    }),
+  );
 
   /// Fills missing definitions in the current draft. Existing values win.
   GoldbergStagedInfo stageGeneratedInfo(
@@ -229,6 +256,7 @@ class GoldbergGameSettingsService {
         gameDirectory: settings.gameDirectory,
         files: Map.unmodifiable(documents),
         pendingAssets: Map.unmodifiable(pending),
+        pendingAssetDeletions: settings.pendingAssetDeletions,
       ),
       Set.unmodifiable(changed),
     );
@@ -532,11 +560,20 @@ class GoldbergGameSettingsService {
     for (final path in settings.pendingAssets.keys) {
       _resolveRelative(targetRoot, path);
     }
+    for (final path in settings.pendingAssetDeletions) {
+      _resolveRelative(targetRoot, path);
+    }
 
     if (backupDirectory != null) {
       await OfflinePatchBackupStore(backupDirectory!).transaction((
         transaction,
       ) async {
+        for (final path in settings.pendingAssetDeletions) {
+          final destination = _resolveRelative(targetRoot, path);
+          if (await File(destination).exists()) {
+            await transaction.deleteFile(destination);
+          }
+        }
         for (final path in dirty) {
           final document = settings[path];
           if (!document.isDirty) continue;
@@ -556,6 +593,10 @@ class GoldbergGameSettingsService {
       return load(game);
     }
 
+    for (final path in settings.pendingAssetDeletions) {
+      final file = File(_resolveRelative(targetRoot, path));
+      if (await file.exists()) await file.delete();
+    }
     for (final path in dirty) {
       final document = settings[path];
       if (!document.isDirty) continue;
