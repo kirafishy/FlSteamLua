@@ -7,12 +7,17 @@ import 'package:path/path.dart' as p;
 import 'app_release.dart';
 import 'app_paths.dart';
 import 'release_repository.dart';
+import 'resource_coordinator.dart';
 
 class SettingsStore extends ChangeNotifier {
   SettingsStore(this.paths);
   final AppPaths paths;
   Map<String, dynamic> _values = {};
   Future<void> _writes = Future.value();
+
+  @override
+  void notifyListeners() =>
+      ResourceCoordinator.shared.publish(super.notifyListeners);
 
   String get steamPath => get<String>('steamPath', '');
   bool get quickStartDismissed => get<bool>('quickStartDismissed', false);
@@ -83,37 +88,50 @@ class SettingsStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> set(String key, Object? value) => _writeValue(key, () => value);
+  Future<void> set(String key, Object? value) => _writeValue(key, (_) => value);
 
   // Only the next launch consumes this value. Navigation updates its own UI.
   Future<void> saveLastTab(String tab) =>
-      _writeValue('lastTab', () => tab, notify: false);
+      _writeValue('lastTab', (_) => tab, notify: false);
 
   Future<void> toggleDashboardPanel(String id) =>
-      _writeValue('hiddenDashboardPanels', () {
-        final hidden = hiddenDashboardPanels;
+      _writeValue('hiddenDashboardPanels', (current) {
+        final hidden =
+            (current['hiddenDashboardPanels'] as List<Object?>? ??
+                    const <Object?>[])
+                .whereType<String>()
+                .toSet();
         if (!hidden.remove(id)) hidden.add(id);
         return hidden.toList();
       });
 
   Future<void> _writeValue(
     String key,
-    Object? Function() value, {
+    Object? Function(Map<String, dynamic> current) value, {
     bool notify = true,
   }) {
-    final write = _writes.then((_) async {
-      final updated = {..._values, key: value()}..remove('storageLocations');
-      await Directory(paths.defaultRoot).create(recursive: true);
-      final temp = File(p.join(paths.defaultRoot, 'settings.json.tmp'));
-      await temp.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(updated),
-        flush: true,
-      );
-      await temp.rename(_file.path);
-      _values = updated;
-      if (notify) notifyListeners();
-    });
-    _writes = write.catchError((Object _) {});
+    final write = ResourceCoordinator.shared.run(
+      [ResourceAccess.write(ResourceScope.file(_file.path))],
+      () async {
+        final current = await _file.exists()
+            ? jsonDecode(await _file.readAsString()) as Map<String, dynamic>
+            : _values;
+        final updated = {...current, key: value(current)}
+          ..remove('storageLocations');
+        await Directory(paths.defaultRoot).create(recursive: true);
+        final temp = File(p.join(paths.defaultRoot, 'settings.json.tmp'));
+        await temp.writeAsString(
+          const JsonEncoder.withIndent('  ').convert(updated),
+          flush: true,
+        );
+        await temp.rename(_file.path);
+        _values = updated;
+        if (notify) notifyListeners();
+      },
+    );
+    _writes = Future.wait<void>([_writes, write])
+        .then<void>((_) {})
+        .catchError((Object _) {});
     return write;
   }
 

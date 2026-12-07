@@ -1147,9 +1147,13 @@ class CustomIcons {
   static const IconData interface = IconData(0x900, fontFamily: 'Interface');
   static const IconData field = IconData(0x900, fontFamily: 'Field');
 
+  static final Future<void> _fontsLoaded = _loadAllCustomFonts();
+
   /// Loads all custom icon fonts for the code_forge package.
   /// Call [CustomIcons.loadAllCustomFonts] before using any custom icons.
-  static Future<void> loadAllCustomFonts() async {
+  static Future<void> loadAllCustomFonts() => _fontsLoaded;
+
+  static Future<void> _loadAllCustomFonts() async {
     final fonts = <String, String>{
       'Method': 'assets/icons/method.ttf',
       'Variable': 'assets/icons/variable.ttf',

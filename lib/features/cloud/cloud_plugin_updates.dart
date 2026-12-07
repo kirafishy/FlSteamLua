@@ -59,6 +59,17 @@ extension CloudPluginUpdates on CloudService {
 
   Future<CloudPluginRelease> refreshPluginRelease({
     TaskContext? context,
+    bool background = false,
+  }) async {
+    final release = await _requestPluginRelease(context: context);
+    if (!background && !_cloudClosed) {
+      coordinator.publish(() => _pluginReleaseChecked.value = release);
+    }
+    return release;
+  }
+
+  Future<CloudPluginRelease> _requestPluginRelease({
+    TaskContext? context,
   }) async {
     final repository = ReleaseRepository.parse(pluginRepository);
     final pending = _pluginReleaseRequests[repository.value];
@@ -81,7 +92,7 @@ extension CloudPluginUpdates on CloudService {
   }
 
   Future<CloudPluginRelease> cachedPluginRelease() =>
-      _pluginReleaseResults[pluginRepository] ?? refreshPluginRelease();
+      _pluginReleaseResults[pluginRepository] ?? _requestPluginRelease();
 
   Future<CloudPluginRelease> _lookupPluginRelease(
     ReleaseRepository repository, {
@@ -257,13 +268,25 @@ extension CloudPluginUpdates on CloudService {
     TaskContext? context,
     CloudPluginRelease? release,
     Future<void> Function(String candidateDllPath)? validateCandidate,
+  }) => runMutation(
+    () => _installPlugin(
+      context: context,
+      release: release,
+      validateCandidate: validateCandidate,
+    ),
+  );
+
+  Future<void> _installPlugin({
+    TaskContext? context,
+    CloudPluginRelease? release,
+    Future<void> Function(String candidateDllPath)? validateCandidate,
   }) async {
     final steam = settings.steamPath;
     if (steam.isEmpty || !await File(p.join(steam, 'steam.exe')).exists()) {
       throw StateError('Select a valid Steam directory first');
     }
     final selected = ReleaseRepository.parse(pluginRepository);
-    final candidate = release ?? await refreshPluginRelease(context: context);
+    final candidate = release ?? await _requestPluginRelease(context: context);
     if (candidate.repository.value != selected.value ||
         !selected.ownsReleaseAsset(candidate.dllUrl) ||
         !selected.ownsReleaseAsset(candidate.checksumUrl)) {
@@ -312,59 +335,68 @@ extension CloudPluginUpdates on CloudService {
     if (pluginRepository != selected.value) {
       throw StateError('CloudRedirect repository changed during download');
     }
-    final toml = await _readKernelConfig();
-    final target = File(_pluginTarget(toml.$2));
-    final metadata = File(paths.file(CloudService._pluginMetadataFile));
-    final previousDll = await target.exists()
-        ? await target.readAsBytes()
-        : null;
-    final previousMetadata = await metadata.exists()
-        ? await metadata.readAsBytes()
-        : null;
-    final previousConfig = await _configFile.exists()
-        ? await _configFile.readAsBytes()
-        : null;
-    if (previousDll != null &&
-        sha256.convert(previousDll).toString() != expected) {
-      await _savePluginRecovery(target, reason: 'replace');
-    }
-    var dllChanged = false;
-    var configChanged = false;
-    var metadataChanged = false;
-    try {
-      await Directory(syncPath).create(recursive: true);
-      await atomicWrite(target, bytes);
-      dllChanged = true;
-      await _writeConfig({
-        'provider': provider,
-        'sync_path': syncPath,
-        'auto_update_dll': false,
-      });
-      configChanged = true;
-      await atomicWrite(
-        metadata,
-        utf8.encode(
-          jsonEncode({
-            'repository': selected.value,
-            'tag': candidate.tag,
-            'sha256': expected,
-            'path': target.path,
-            'installedAt': DateTime.now().toUtc().toIso8601String(),
-          }),
-        ),
-      );
-      metadataChanged = true;
-      await refresh(includeRemote: false);
-      context?.setOutputPath(target.path);
-    } catch (_) {
-      // Failed replacement or metadata/config writes retain the previous
-      // installed file and its provenance. Downloads remain isolated in cache.
-      if (metadataChanged) await _restorePluginFile(metadata, previousMetadata);
-      if (configChanged) await _restorePluginFile(_configFile, previousConfig);
-      if (dllChanged) await _restorePluginFile(target, previousDll);
-      rethrow;
-    }
-    _pluginRevision.value++;
+    await _withPlugin(() async {
+      if (pluginRepository != selected.value) {
+        throw StateError('CloudRedirect repository changed during download');
+      }
+      final toml = await _readKernelConfig();
+      final target = File(_pluginTarget(toml.$2));
+      final metadata = File(paths.file(CloudService._pluginMetadataFile));
+      final previousDll = await target.exists()
+          ? await target.readAsBytes()
+          : null;
+      final previousMetadata = await metadata.exists()
+          ? await metadata.readAsBytes()
+          : null;
+      final previousConfig = await _configFile.exists()
+          ? await _configFile.readAsBytes()
+          : null;
+      if (previousDll != null &&
+          sha256.convert(previousDll).toString() != expected) {
+        await _savePluginRecovery(target, reason: 'replace');
+      }
+      var dllChanged = false;
+      var configChanged = false;
+      var metadataChanged = false;
+      try {
+        await Directory(syncPath).create(recursive: true);
+        await atomicWrite(target, bytes);
+        dllChanged = true;
+        await _writeConfig({
+          'provider': provider,
+          'sync_path': syncPath,
+          'auto_update_dll': false,
+        });
+        configChanged = true;
+        await atomicWrite(
+          metadata,
+          utf8.encode(
+            jsonEncode({
+              'repository': selected.value,
+              'tag': candidate.tag,
+              'sha256': expected,
+              'path': target.path,
+              'installedAt': DateTime.now().toUtc().toIso8601String(),
+            }),
+          ),
+        );
+        metadataChanged = true;
+        await refresh(includeRemote: false);
+        context?.setOutputPath(target.path);
+      } catch (_) {
+        // Failed replacement or metadata/config writes retain the previous
+        // installed file and its provenance. Downloads remain isolated in cache.
+        if (metadataChanged) {
+          await _restorePluginFile(metadata, previousMetadata);
+        }
+        if (configChanged) {
+          await _restorePluginFile(_configFile, previousConfig);
+        }
+        if (dllChanged) await _restorePluginFile(target, previousDll);
+        rethrow;
+      }
+      _pluginRevision.value++;
+    });
   }
 
   Future<void> _restorePluginFile(File file, List<int>? previous) async {

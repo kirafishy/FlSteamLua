@@ -11,9 +11,11 @@ import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart'
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 
 import 'ticket_transaction_test.dart'
     show FixtureTicketRegistry, base64EncodeString, base64DecodeString;
@@ -27,6 +29,7 @@ void main() {
         late AppPaths paths;
         late SettingsStore settings;
         late TicketAuthorizationStore store;
+        late RecordingLibrary library;
         final registry = FixtureTicketRegistry()..steamId = '111';
         final tasks = TaskCenter();
         late File lua;
@@ -36,6 +39,7 @@ void main() {
           root = await Directory.systemTemp.createTemp('ticket-identity-page-');
           paths = AppPaths(p.join(root.path, 'app'));
           settings = SettingsStore(paths);
+          library = RecordingLibrary(paths: paths, settings: settings);
           await settings.set('steamPath', root.path);
           lua = File(p.join(root.path, 'config', 'lua', '480.lua'));
           await lua.parent.create(recursive: true);
@@ -44,6 +48,7 @@ void main() {
           );
           store = TicketAuthorizationStore(
             paths: paths,
+            library: library,
             registry: registry,
             protect: base64EncodeString,
             unprotect: base64DecodeString,
@@ -79,6 +84,7 @@ void main() {
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               home: TicketPage(
                 paths: paths,
+                library: library,
                 tasks: tasks,
                 settings: settings,
                 store: store,
@@ -206,6 +212,7 @@ void main() {
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox());
+          library.dispose();
           tasks.dispose();
           settings.dispose();
           await tester.runAsync(() => root.delete(recursive: true));

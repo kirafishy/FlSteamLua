@@ -1,6 +1,7 @@
 // Adapted from FlClash lib/widgets/record_table.dart.
 // Source: 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // SPDX-License-Identifier: GPL-3.0-only
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'context.dart';

@@ -108,6 +108,49 @@ void main() {
     },
   );
 
+  test('unchanged and unrelated snapshots do not notify the library', () async {
+    var notifications = 0;
+    library.addListener(() => notifications++);
+    await library.refreshRunningProcesses();
+    snapshot = [
+      RunningProcess(
+        pid: 41,
+        executablePath: p.join(temp.path, 'unrelated.exe'),
+      ),
+    ];
+    await library.refreshRunningProcesses();
+    expect(notifications, 0);
+
+    snapshot.add(RunningProcess(pid: 40, executablePath: gameExe));
+    await library.refreshRunningProcesses();
+    expect(notifications, 1);
+    snapshot = snapshot.reversed.toList();
+    await library.refreshRunningProcesses();
+    expect(notifications, 1);
+
+    snapshot = [RunningProcess(pid: 42, executablePath: gameExe)];
+    await library.refreshRunningProcesses();
+    expect(notifications, 2);
+    snapshot = [];
+    await library.refreshRunningProcesses();
+    expect(notifications, 3);
+  });
+
+  test('unchanged snapshot errors notify once and recovery notifies', () async {
+    var notifications = 0;
+    library.addListener(() => notifications++);
+    snapshotError = StateError('Snapshot denied');
+    await library.refreshRunningProcesses();
+    expect(notifications, 1);
+    snapshotError = StateError('Snapshot denied');
+    await library.refreshRunningProcesses();
+    expect(notifications, 1);
+    snapshotError = null;
+    await library.refreshRunningProcesses();
+    expect(notifications, 2);
+    expect(library.warnings, isEmpty);
+  });
+
   test(
     'configured binding observes the chosen executable rather than heuristic',
     () async {
@@ -171,6 +214,89 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 25));
     expect(reads, stoppedAt);
   });
+
+  testWidgets(
+    'idle background polling slows to ten seconds and foreground refreshes immediately',
+    (tester) async {
+      await library.startProcessMonitoring();
+      try {
+        expect(reads, 1);
+        library.setForeground(false);
+        await tester.pump(const Duration(seconds: 5));
+        library.setForeground(false);
+        await tester.pump(const Duration(seconds: 4));
+        expect(reads, 1);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 2);
+
+        snapshot = [RunningProcess(pid: 40, executablePath: gameExe)];
+        library.setForeground(true);
+        await tester.pump();
+        expect(reads, 3);
+        expect(library.games.single.isRunning, isTrue);
+        await tester.pump(const Duration(seconds: 2));
+        expect(reads, 4);
+      } finally {
+        await library.stopProcessMonitoring();
+      }
+    },
+  );
+
+  testWidgets(
+    'adding and removing a background binding immediately switches its timer',
+    (tester) async {
+      await library.startProcessMonitoring();
+      try {
+        library.setForeground(false);
+        await tester.pump(const Duration(seconds: 3));
+        expect(reads, 1);
+
+        final chosen = p.join(p.dirname(gameExe), 'bound-game.exe');
+        library.setMonitoredExecutables({10: chosen});
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 1);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 2);
+        await tester.pump(const Duration(seconds: 1));
+        library.setMonitoredExecutables({10: chosen});
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 3);
+
+        library.setMonitoredExecutables({});
+        await tester.pump(const Duration(seconds: 9));
+        expect(reads, 3);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 4);
+      } finally {
+        await library.stopProcessMonitoring();
+      }
+    },
+  );
+
+  testWidgets(
+    'a running background game keeps two-second polling until it exits',
+    (tester) async {
+      snapshot = [RunningProcess(pid: 40, executablePath: gameExe)];
+      await library.startProcessMonitoring();
+      try {
+        library.setForeground(false);
+        await tester.pump(const Duration(seconds: 2));
+        expect(reads, 2);
+        expect(library.games.single.isRunning, isTrue);
+
+        snapshot = [];
+        await tester.pump(const Duration(seconds: 2));
+        expect(reads, 3);
+        expect(library.games.single.isRunning, isFalse);
+        await tester.pump(const Duration(seconds: 9));
+        expect(reads, 3);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 4);
+      } finally {
+        await library.stopProcessMonitoring();
+      }
+    },
+  );
 
   test(
     'native snapshot reads current executable without a helper runtime',

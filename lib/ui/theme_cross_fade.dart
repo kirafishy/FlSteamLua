@@ -4,7 +4,9 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'motion.dart';
@@ -16,15 +18,17 @@ class ThemeCrossFade extends StatefulWidget {
     super.key,
     this.duration = kThemeAnimationDuration,
     this.reduceMotion = false,
+    this.suspended,
     required this.child,
   });
 
   final Duration duration;
   final bool reduceMotion;
+  final ValueListenable<bool>? suspended;
   final Widget child;
 
   /// Reveals the updated theme outward from a global pointer position.
-  /// Completes after the setting is saved and its visual transition finishes.
+  /// Completes after the change callback and its visual transition finish.
   static Future<void> revealFrom(
     BuildContext context, {
     required Offset origin,
@@ -39,7 +43,7 @@ class ThemeCrossFade extends StatefulWidget {
 }
 
 class _ThemeCrossFadeState extends State<ThemeCrossFade>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   static const _revealDuration = Duration(milliseconds: 450);
   late final _controller = AnimationController(
     vsync: this,
@@ -53,6 +57,36 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   Offset? _origin;
   TickerFuture? _transition;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.suspended?.addListener(_suspensionChanged);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (widget.suspended != null) return;
+    switch (state) {
+      case AppLifecycleState.hidden ||
+          AppLifecycleState.paused ||
+          AppLifecycleState.detached:
+        _releaseSnapshot();
+      case _:
+    }
+  }
+
+  void _suspensionChanged() {
+    if (widget.suspended!.value) _releaseSnapshot();
+  }
+
+  void _releaseSnapshot() {
+    _controller.stop();
+    final fade = _fadeKey.currentContext?.findRenderObject();
+    if (fade is _RenderThemeCrossFade) fade.releaseSnapshot();
+    setState(_drop);
+  }
+
   Future<void> _revealFrom(
     Offset origin,
     Future<void> Function() change,
@@ -60,7 +94,7 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
     _pendingOrigin = origin;
     try {
       await change();
-      // Settings are persisted asynchronously. Let their rebuild consume the
+      // Let the target's rebuild consume the
       // origin before clearing an unchanged request or awaiting the animation.
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
@@ -92,6 +126,11 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   @override
   void didUpdateWidget(covariant ThemeCrossFade oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.suspended != widget.suspended) {
+      oldWidget.suspended?.removeListener(_suspensionChanged);
+      widget.suspended?.addListener(_suspensionChanged);
+      if (widget.suspended?.value ?? false) _releaseSnapshot();
+    }
     _controller.duration = _origin == null ? widget.duration : _revealDuration;
     if (widget.reduceMotion && !oldWidget.reduceMotion) {
       _controller.stop();
@@ -102,7 +141,8 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
   void _capture() {
     final origin = _pendingOrigin;
     _pendingOrigin = null;
-    if (reduceMotionOf(context, requested: widget.reduceMotion)) {
+    if ((widget.suspended?.value ?? false) ||
+        reduceMotionOf(context, requested: widget.reduceMotion)) {
       return;
     }
     switch (WidgetsBinding.instance.lifecycleState) {
@@ -143,6 +183,8 @@ class _ThemeCrossFadeState extends State<ThemeCrossFade>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.suspended?.removeListener(_suspensionChanged);
     _controller.dispose();
     _drop();
     super.dispose();
@@ -211,6 +253,17 @@ class _RenderThemeCrossFade extends RenderProxyBox {
       return;
     }
     _snapshot = value;
+    markNeedsPaint();
+  }
+
+  void releaseSnapshot() {
+    if (_snapshot == null) return;
+    _snapshot = null;
+    _snapshotSize = null;
+    _origin = null;
+    // The recorded overlay keeps its native image until its PictureLayer goes.
+    // Child repaint boundaries retain their own layers for the next paint.
+    layer?.removeAllChildren();
     markNeedsPaint();
   }
 

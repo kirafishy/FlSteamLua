@@ -2,6 +2,7 @@
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:ui';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'icons/icons.dart';

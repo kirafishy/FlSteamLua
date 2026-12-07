@@ -1,11 +1,13 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../core/settings_store.dart';
 import '../core/steam_client_status.dart';
 import '../features/cloud/cloud_models.dart';
 import '../features/kernel/kernel_models.dart';
+import '../features/preferences/settings_controller.dart';
 import '../ui/localization.dart';
 import '../ui/steam_logo.dart';
 import '../ui/ui.dart' as ui;
@@ -139,12 +141,20 @@ class _ThemeModeButtonState extends State<ThemeModeButton> {
       await ui.ThemeCrossFade.revealFrom(
         context,
         origin: origin,
-        change: () => widget.settings.set('theme', mode),
+        change: () async => unawaited(_saveTheme(mode)),
       );
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  Future<void> _saveTheme(String mode) async {
+    try {
+      await SettingsController.forStore(widget.settings).theme.set(mode);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
     }
   }
 

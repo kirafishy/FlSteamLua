@@ -49,21 +49,29 @@ FlSteamLua 是面向 Windows 10/11 x64 的开源桌面应用。它把游戏库�
 ## 开发环境
 
 - Windows 10/11 x64
-- Flutter 3.44.4、Dart 3.12.2
+- Flutter 3.50.2 stable、Dart 3.14.2
 - Go 1.25
 - Visual Studio 2022 Desktop development with C++ 与 Windows SDK
 
+将 Flutter 3.50.2 SDK 解压到自选目录，在仓库根目录创建项目 SDK 链接。
+以下 SDK 路径仅为示例，替换为本机实际位置：
+
 ```powershell
-flutter pub get
-flutter run -d windows
+$flutterSdk = 'D:\SDK\flutter-3.50.2'
+New-Item -ItemType Junction -Path '.flutter-sdk' -Target $flutterSdk | Out-Null
+.\.flutter-sdk\bin\flutter.bat pub get
+./scripts/debug-windows.ps1
 ```
+
+项目脚本、VS Code 调试和该工作区的新终端均使用 `.flutter-sdk`，无需修改
+全局 PATH 或替换其他项目的 Flutter。调试方式见 [Windows 调试](docs/DEBUGGING.md)。
 
 分析、测试与 Windows 打包：
 
 ```powershell
-dart analyze --fatal-infos
-flutter test --no-pub --concurrency=1
-flutter build windows --release
+.\.flutter-sdk\bin\dart.bat analyze --fatal-infos
+.\.flutter-sdk\bin\flutter.bat test --no-pub --concurrency=1
+.\.flutter-sdk\bin\flutter.bat build windows --release
 ./scripts/build-release.ps1
 ```
 

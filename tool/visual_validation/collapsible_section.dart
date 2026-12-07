@@ -8,6 +8,7 @@ import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';

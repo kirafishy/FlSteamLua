@@ -4,7 +4,10 @@
     "02-lua-library-760.png",
     "03-lua-library-large-text-1566.png",
     "04-lua-library-large-text-760.png",
-    "05-lua-library-compact-1253.png"
+    "05-lua-library-compact-1253.png",
+    "06-lua-disable-intermediate-1253.png",
+    "07-lua-disabled-pending-1253.png",
+    "08-lua-enable-intermediate-1253.png"
   ],
   "timeout_seconds": 45
 }

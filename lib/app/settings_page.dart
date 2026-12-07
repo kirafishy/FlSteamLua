@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -20,6 +21,7 @@ import '../features/library/library_service.dart';
 import '../features/network/network_settings_page.dart';
 import '../features/preferences/preferences_controller.dart';
 import '../features/preferences/preferences_page.dart';
+import '../features/preferences/settings_controller.dart';
 import '../features/steam/steam_close_action.dart';
 import '../features/store/steam_store_integration_page.dart';
 import '../platform/desktop/update_service.dart';
@@ -108,7 +110,8 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = services.settings;
-    final locale = resolveAppLocale(settings.language);
+    final values = SettingsController.forStore(settings);
+    final locale = resolveAppLocale(values.setting('language', 'zh').value);
     final kernel = services.kernel.installed;
     return ui.CommonScaffold(
       title: context.l10n.settings,
@@ -137,16 +140,17 @@ class SettingsPage extends StatelessWidget {
                 value: locale,
                 textBuilder: (option) =>
                     lookupAppLocalizations(option).languageName,
-                onChanged: (option) => showAction(
-                  context,
-                  () => settings.set('language', option.toLanguageTag()),
-                ),
+                onChanged: (option) => showAction(context, () async {
+                  await values
+                      .setting('language', 'zh')
+                      .set(option.toLanguageTag());
+                }),
               ),
               _SettingsRow(
                 key: const ValueKey('theme-settings'),
                 glyph: ui.AppGlyphs.paintbrush,
                 title: context.l10n.theme,
-                subtitle: Text(_themeValue(context, settings.theme)),
+                subtitle: Text(_themeValue(context, values.theme.value)),
                 onPressed: () =>
                     onOpenPage(ThemeSettingsPage(settings: settings)),
               ),
@@ -328,7 +332,7 @@ class _GeneralSettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: settings,
+    listenable: SettingsController.forStore(settings),
     builder: (context, _) => ui.CommonScaffold(
       title: context.l10n.general,
       body: ListView(
@@ -345,20 +349,26 @@ class _GeneralSettingsPage extends StatelessWidget {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('sidebar-switch'),
                 title: Text(context.l10n.expandedSidebar),
-                value: settings.sidebarExpanded,
-                onChanged: (value) => showAction(
-                  context,
-                  () => settings.set('sidebarExpanded', value),
-                ),
+                value: SettingsController.forStore(settings)
+                    .setting('sidebarExpanded', false)
+                    .value,
+                onChanged: (value) => showAction(context, () async {
+                  await SettingsController.forStore(settings)
+                      .setting('sidebarExpanded', false)
+                      .set(value);
+                }),
               ),
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('tray-switch'),
                 title: Text(context.l10n.keepRunningInTheTray),
-                value: settings.minimizeToTray,
-                onChanged: (value) => showAction(
-                  context,
-                  () => settings.set('minimizeToTray', value),
-                ),
+                value: SettingsController.forStore(settings)
+                    .setting('minimizeToTray', true)
+                    .value,
+                onChanged: (value) => showAction(context, () async {
+                  await SettingsController.forStore(settings)
+                      .setting('minimizeToTray', true)
+                      .set(value);
+                }),
               ),
             ],
           ),
@@ -381,26 +391,27 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
   late final TextEditingController _steamPath;
   String? _pathError;
   bool _saving = false;
-  SteamUpdateControlSettings _updateControl =
-      const SteamUpdateControlSettings();
-  bool _updatesLoaded = false;
-  bool _updatesBusy = false;
-  bool _preferenceBusy = false;
 
   SettingsStore get settings => widget.services.settings;
   PreferencesController get preferences => widget.services.preferences;
+  SteamUpdateControlController get _updates =>
+      widget.services.library.steamUpdateControl;
 
   @override
   void initState() {
     super.initState();
     _steamPath = TextEditingController(text: settings.steamPath);
     preferences.addListener(_preferencesChanged);
+    widget.services.library.steamUpdateChanges.addListener(_preferencesChanged);
     unawaited(_loadUpdateControl());
   }
 
   @override
   void dispose() {
     preferences.removeListener(_preferencesChanged);
+    widget.services.library.steamUpdateChanges.removeListener(
+      _preferencesChanged,
+    );
     _steamPath.dispose();
     super.dispose();
   }
@@ -474,13 +485,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
 
   Future<void> _loadUpdateControl() async {
     try {
-      final value = await widget.services.library.readSteamUpdateControl();
-      if (mounted) {
-        setState(() {
-          _updateControl = value;
-          _updatesLoaded = true;
-        });
-      }
+      await widget.services.library.readSteamUpdateControl();
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     }
@@ -490,7 +495,8 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     bool? disableUpdateCheck,
     bool? disableForcedUpdate,
   }) async {
-    if (_updatesBusy || !_updatesLoaded) return;
+    final updates = _updates;
+    if (updates.confirmed == null) return;
     try {
       if (!await confirmAndStopSteam(
         context,
@@ -499,55 +505,46 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         return;
       }
       if (!mounted) return;
-      setState(() => _updatesBusy = true);
-      final value = await widget.services.library.setSteamUpdateControl(
-        _updateControl.copyWith(
-          disableUpdateCheck: disableUpdateCheck,
-          disableForcedUpdate: disableForcedUpdate,
-        ),
-      );
+      if (disableUpdateCheck != null) {
+        await updates.disableUpdateCheck.set(disableUpdateCheck);
+      } else {
+        await updates.disableForcedUpdate.set(disableForcedUpdate!);
+      }
       if (!mounted) return;
-      setState(() => _updateControl = value);
       ui.showAppSuccess(context, context.l10n.operationCompleted);
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _updatesBusy = false);
     }
   }
 
   Future<void> _refreshPreferences() async {
-    if (_preferenceBusy) return;
-    setState(() => _preferenceBusy = true);
     try {
       await preferences.refreshPlatformState();
-    } finally {
-      if (mounted) setState(() => _preferenceBusy = false);
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
     }
   }
 
   Future<void> _setOfflineMode(bool value) async {
-    if (_preferenceBusy || preferences.offlineEnabled == null) return;
-    setState(() => _preferenceBusy = true);
     try {
       await preferences.setOfflineMode(value);
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _preferenceBusy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => ui.CommonScaffold(
     title: context.l10n.steamClientSettings,
-    isLoading: _saving || _updatesBusy || _preferenceBusy,
+    isLoading: _saving || preferences.isRefreshingPlatform,
     actions: [
       ui.DashboardIconButton(
         key: const ValueKey('refresh-steam-state'),
         glyph: ui.AppGlyphs.refresh,
         tooltip: context.l10n.refreshSteamState,
-        onPressed: _preferenceBusy ? null : _refreshPreferences,
+        onPressed: preferences.isRefreshingPlatform
+            ? null
+            : _refreshPreferences,
       ),
     ],
     body: ListView(
@@ -627,8 +624,8 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
               key: const ValueKey('steam-offline-switch'),
               leading: const ui.GlyphIcon(ui.AppGlyphs.vpn),
               title: Text(context.l10n.steamOfflineMode),
-              value: preferences.offlineEnabled ?? false,
-              onChanged: _preferenceBusy || preferences.offlineEnabled == null
+              value: preferences.offlineSetting.value ?? false,
+              onChanged: preferences.offlineEnabled == null
                   ? null
                   : _setOfflineMode,
             ),
@@ -661,12 +658,12 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
               leading: const ui.GlyphIcon(ui.AppGlyphs.refresh),
               title: Text(context.l10n.steamUpdateChecks),
               subtitle: Text(
-                _updateControl.disableUpdateCheck
+                (_updates.disableUpdateCheck.value ?? false)
                     ? context.l10n.blockedSetting
                     : context.l10n.allowedSetting,
               ),
-              value: !_updateControl.disableUpdateCheck,
-              onChanged: _updatesBusy || !_updatesLoaded
+              value: !(_updates.disableUpdateCheck.value ?? false),
+              onChanged: _updates.disableUpdateCheck.confirmed == null
                   ? null
                   : (value) => _setUpdateControl(disableUpdateCheck: !value),
             ),
@@ -675,12 +672,12 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
               leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
               title: Text(context.l10n.steamForcedUpdates),
               subtitle: Text(
-                _updateControl.disableForcedUpdate
+                (_updates.disableForcedUpdate.value ?? false)
                     ? context.l10n.blockedSetting
                     : context.l10n.allowedSetting,
               ),
-              value: !_updateControl.disableForcedUpdate,
-              onChanged: _updatesBusy || !_updatesLoaded
+              value: !(_updates.disableForcedUpdate.value ?? false),
+              onChanged: _updates.disableForcedUpdate.confirmed == null
                   ? null
                   : (value) => _setUpdateControl(disableForcedUpdate: !value),
             ),

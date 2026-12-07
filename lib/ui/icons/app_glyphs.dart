@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:fl_steam_lua/ui/icons/glyph.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 abstract final class AppGlyphs {

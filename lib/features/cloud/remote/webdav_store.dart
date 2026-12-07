@@ -148,9 +148,9 @@ class WebDavRemoteStore implements RemoteStore {
     }
     return [
       ...segments,
-      ...normalizeRemotePath(
-        config.keyPrefix,
-      ).split('/').where((s) => s.isNotEmpty),
+      ...normalizeRemotePath(config.keyPrefix)
+          .split('/')
+          .where((s) => s.isNotEmpty),
     ];
   }
 

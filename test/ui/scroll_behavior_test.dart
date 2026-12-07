@@ -1,6 +1,7 @@
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/scaffold.dart';
 import 'package:fl_steam_lua/ui/side_sheet.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

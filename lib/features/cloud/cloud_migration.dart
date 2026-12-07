@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import '../../core/task_center.dart';
+import '../../core/resource_coordinator.dart';
 import 'cloud_credentials.dart';
 import 'cloud_models.dart';
 import 'cloud_remote_data.dart';
@@ -67,10 +68,44 @@ class CloudMigration {
     required this.storeFor,
     required this.targetFor,
     required this.backupRoot,
-  });
+    this.resourcesFor,
+    ResourceCoordinator? coordinator,
+  }) : coordinator = coordinator ?? ResourceCoordinator.shared;
   final CloudStoreResolver storeFor;
   final CloudTargetResolver targetFor;
   final String backupRoot;
+  final ResourceCoordinator coordinator;
+  final Iterable<ResourceAccess> Function(
+    CloudTarget,
+    Iterable<CloudRemoteGame>,
+    bool,
+  )?
+  resourcesFor;
+
+  List<ResourceAccess> _resources(
+    CloudTarget target,
+    Iterable<CloudRemoteGame> games, {
+    required bool write,
+  }) => [
+    for (final game in games)
+      if (write)
+        ResourceAccess.write(
+          ResourceScope.named('cloud-remote', [
+            target.fingerprint,
+            game.accountId,
+            '${game.appId}',
+          ]),
+        )
+      else
+        ResourceAccess.read(
+          ResourceScope.named('cloud-remote', [
+            target.fingerprint,
+            game.accountId,
+            '${game.appId}',
+          ]),
+        ),
+    ...?resourcesFor?.call(target, games, write),
+  ];
 
   Future<List<CloudRemoteGame>> games(
     String storageId, {
@@ -104,6 +139,29 @@ class CloudMigration {
   }) async {
     final sourceTarget = await targetFor(sourceId),
         destinationTarget = await targetFor(destinationId);
+    return coordinator.run(
+      [
+        ..._resources(sourceTarget, games, write: false),
+        ..._resources(destinationTarget, games, write: false),
+      ],
+      () => _preview(sourceTarget, destinationTarget, games, context: context),
+    );
+  }
+
+  Future<CloudMigrationPlan> _preview(
+    CloudTarget sourceTarget,
+    CloudTarget destinationTarget,
+    List<CloudRemoteGame> games, {
+    TaskContext? context,
+  }) async {
+    final sourceId = sourceTarget.storageId,
+        destinationId = destinationTarget.storageId;
+    if (!(await targetFor(sourceId)).matches(sourceTarget) ||
+        !(await targetFor(destinationId)).matches(destinationTarget)) {
+      throw const FormatException(
+        'Storage configuration changed during preview',
+      );
+    }
     if (sourceTarget.provider == destinationTarget.provider &&
         sourceTarget.fingerprint == destinationTarget.fingerprint) {
       throw const FormatException(
@@ -164,11 +222,32 @@ class CloudMigration {
     CloudMigrationResult? previous,
     Set<String>? onlyPaths,
     String progressLabel = '',
+  }) => coordinator.run(
+    [
+      ..._resources(plan.source, plan.games, write: false),
+      ..._resources(plan.destination, plan.games, write: true),
+    ],
+    () => _copy(
+      plan,
+      overwriteConflicts: overwriteConflicts,
+      context: context,
+      previous: previous,
+      onlyPaths: onlyPaths,
+      progressLabel: progressLabel,
+    ),
+  );
+
+  Future<CloudMigrationResult> _copy(
+    CloudMigrationPlan plan, {
+    required bool overwriteConflicts,
+    TaskContext? context,
+    CloudMigrationResult? previous,
+    Set<String>? onlyPaths,
+    String progressLabel = '',
   }) async {
     if (!(await targetFor(plan.source.storageId)).matches(plan.source) ||
-        !(await targetFor(
-          plan.destination.storageId,
-        )).matches(plan.destination)) {
+        !(await targetFor(plan.destination.storageId))
+            .matches(plan.destination)) {
       throw const FormatException(
         'Storage configuration changed after preview',
       );

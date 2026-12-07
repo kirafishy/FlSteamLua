@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:ui' show FontFeature, lerpDouble;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_new_shapes/material_new_shapes.dart';

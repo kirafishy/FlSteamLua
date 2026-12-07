@@ -5,24 +5,32 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/tools/lua_vdf_converter.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 
 void main() {
   late Directory temp;
   late AppPaths paths;
   late SettingsStore settings;
+  late RecordingLibrary library;
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('flsteam-tools-');
     paths = AppPaths(p.join(temp.path, 'app'));
     await paths.initialize();
     settings = SettingsStore(paths);
+    library = RecordingLibrary(paths: paths, settings: settings);
   });
-  tearDown(() async => temp.delete(recursive: true));
+  tearDown(() async {
+    library.dispose();
+    settings.dispose();
+    await temp.delete(recursive: true);
+  });
 
   test('conversion roundtrip retains keys and optional manifest IDs', () {
     final converter = LuaVdfConverter();
@@ -62,9 +70,10 @@ void main() {
         'addappid(50)\naddappid(71,1,"KEY")\n'
         '--setManifestid(71,"123",0)\nsetManifestid(71,"124",0)\n-- keep me\n',
       );
-      final service = ToolsService(paths: paths, settings: settings);
+      final service = ToolsService(paths: paths, settings: settings, library: library);
       addTearDown(service.dispose);
       final game = GameEntry(appId: 50, name: 'Fixture', luaPath: lua.path);
+      library.entries = [game];
       await service.pinManifests(game, {71: '55500011122233344', 72: '567'});
       final pinned = await lua.readAsString();
       expect('setManifestid(71,'.allMatches(pinned).length, 1);
@@ -83,7 +92,7 @@ void main() {
       '"AppState" { "appid" "50" "InstalledDepots" { "71" { "manifest" "99900011122233344" } } '
       '"MountedDepots" { "72" "777888999" } }',
     );
-    final service = ToolsService(paths: paths, settings: settings);
+    final service = ToolsService(paths: paths, settings: settings, library: library);
     addTearDown(service.dispose);
     final result = await service.installedManifests(
       GameEntry(
@@ -93,6 +102,33 @@ void main() {
       ),
     );
     expect(result, {71: '99900011122233344', 72: '777888999'});
+  });
+
+  test('manifest pinning resolves the current Lua file after another entry point toggles it', () async {
+    final steam = Directory(p.join(temp.path, 'steam'));
+    final source = File(p.join(steam.path, 'config', 'lua', '50.lua'));
+    await source.parent.create(recursive: true);
+    await source.writeAsString('addappid(50)\naddappid(71,1,"KEY")\n');
+    await settings.set('steamPath', steam.path);
+    final actual = LibraryService(paths: paths, settings: settings);
+    final service = ToolsService(paths: paths, settings: settings, library: actual);
+    try {
+      await actual.scan();
+      final staleGame = actual.games.single;
+      await actual.toggleLua(50, false);
+      await service.pinManifests(staleGame, {71: '555'});
+
+      final current = actual.games.single;
+      expect(current.luaEnabled, isFalse);
+      expect(current.versionPinned, isTrue);
+      expect(await source.exists(), isFalse);
+      expect(await File(current.luaPath!).readAsString(), contains('setManifestid(71,"555",0)'));
+      await service.unpinManifests(staleGame);
+      expect(actual.games.single.versionPinned, isFalse);
+    } finally {
+      service.dispose();
+      actual.dispose();
+    }
   });
 
   test('clears every Steam depotcache manifest for the game depots', () async {
@@ -131,7 +167,8 @@ void main() {
       await file.writeAsString('manifest');
     }
 
-    final service = ToolsService(paths: paths, settings: settings);
+    final service = ToolsService(paths: paths, settings: settings, library: library);
+    library.entries = [GameEntry(appId: 50, name: 'Fixture', luaPath: lua.path)];
     addTearDown(service.dispose);
     expect(
       await service.clearDepotcacheManifests(
@@ -151,6 +188,7 @@ void main() {
       final service = ToolsService(
         paths: paths,
         settings: settings,
+        library: library,
         client: MockClient((request) async {
           expect(request.url.path, '/v1/info/50');
           return http.Response(

@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import 'package:code_forge/code_forge.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:re_highlight/languages/javascript.dart';

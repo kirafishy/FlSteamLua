@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -80,6 +81,7 @@ Future<void> importLibraryFiles(
       await Navigator.of(context).push(
         ui.buildAppPageRoute<void>(
           builder: (_) => TicketPage(
+            library: services.library,
             settings: services.settings,
             paths: services.paths,
             tasks: services.tasks,
@@ -213,6 +215,7 @@ class _LibraryPageState extends State<LibraryPage> {
   bool _clearingTickets = false;
   late final _ticketStore = TicketAuthorizationStore(
     paths: widget.services.paths,
+    library: widget.services.library,
   );
 
   LibraryService get _library => widget.services.library;
@@ -426,6 +429,7 @@ class _LibraryPageState extends State<LibraryPage> {
   Future<void> _export(Iterable<GameEntry> games) async {
     final localeText = context.l10n;
     final entries = games.toList();
+    if (entries.isEmpty) return;
     final directory = await FilePicker.platform.getDirectoryPath(
       dialogTitle: localeText.exportLuaToFolder,
     );
@@ -456,7 +460,8 @@ class _LibraryPageState extends State<LibraryPage> {
           (game) =>
               game.hasLua &&
               (operation == 'delete' ||
-                  game.luaEnabled != (operation == 'enable')),
+                  _library.luaEnabledState(game.appId).value !=
+                      (operation == 'enable')),
         )
         .toList();
     if (targets.isEmpty) return;
@@ -531,6 +536,9 @@ class _LibraryPageState extends State<LibraryPage> {
   );
 
   List<ui.CommonPopupMenuItem> _menuItems(GameEntry game) {
+    final luaEnabled = game.hasLua
+        ? _library.luaEnabledState(game.appId).value
+        : game.luaEnabled;
     final luaActions = [
       if (game.hasLua)
         _menuItem('edit', game, context.l10n.editLua, ui.AppGlyphs.edit),
@@ -538,8 +546,8 @@ class _LibraryPageState extends State<LibraryPage> {
         _menuItem(
           'toggle',
           game,
-          game.luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
-          game.luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
+          luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
+          luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
         ),
       if (game.hasLua && widget.onDestination != null)
         _menuItem(
@@ -752,12 +760,8 @@ class _LibraryPageState extends State<LibraryPage> {
           ),
         ),
       );
-      if (mounted) await _library.scan();
     } else if (action == 'toggle') {
-      await showAction(
-        context,
-        () => _library.toggleLua(game.appId, !game.luaEnabled),
-      );
+      await _toggleLua(game.appId, !_library.luaEnabledState(game.appId).value);
     } else if (action == 'export') {
       await _export([game]);
     } else if (action == 'delete') {
@@ -897,13 +901,15 @@ class _LibraryPageState extends State<LibraryPage> {
             task.checkCancelled();
             await tools.pinManifests(game, ids);
           }
-          await _library.scan();
         }, appId: game.appId),
       );
     } else {
       widget.onDestination?.call(action, game);
     }
   }
+
+  Future<void> _toggleLua(int appId, bool enabled) =>
+      showAction(context, () => _library.toggleLua(appId, enabled));
 
   Widget _actions(GameEntry game) {
     if (_selectionMode) return const SizedBox.shrink();
@@ -968,11 +974,8 @@ class _LibraryPageState extends State<LibraryPage> {
             onPressed: () => _action('edit', game),
           ),
           ui.CommonSwitch(
-            value: game.luaEnabled,
-            onChanged: (enabled) => showAction(
-              context,
-              () => _library.toggleLua(game.appId, enabled),
-            ),
+            value: _library.luaEnabledState(game.appId).value,
+            onChanged: (enabled) => _toggleLua(game.appId, enabled),
           ),
         ],
         ui.CommonPopupBox(
@@ -1466,13 +1469,16 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         if (_scope == 1)
           ui.CommonPopupMenuItem(
-            label: widget.services.settings.get<bool>('offlineMode', false)
+            label:
+                (_library.offlineSetting.value ??
+                    widget.services.settings.get<bool>('offlineMode', false))
                 ? context.l10n.disableSteamOfflineMode
                 : context.l10n.enableSteamOfflineMode,
             onPressed: () => showAction(
               context,
               () => _library.setOfflineMode(
-                !widget.services.settings.get<bool>('offlineMode', false),
+                !(_library.offlineSetting.value ??
+                    widget.services.settings.get<bool>('offlineMode', false)),
               ),
             ),
           ),
@@ -1677,7 +1683,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _library,
+    listenable: Listenable.merge([_library, _library.luaChanges]),
     builder: (context, _) {
       final library = _library;
       final scopeGames = _scopeGames(library);

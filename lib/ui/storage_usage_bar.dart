@@ -1,4 +1,5 @@
 // Shared capacity bar extracted from DataManagementPage; preserves its rendering.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class StorageUsageBar extends StatelessWidget {

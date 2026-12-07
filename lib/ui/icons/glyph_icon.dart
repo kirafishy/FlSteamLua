@@ -2,6 +2,7 @@
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'package:fl_steam_lua/ui/icons/glyph.dart';
 import 'package:fl_steam_lua/ui/icons/glyph_painter.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class GlyphIcon extends StatelessWidget {

@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -76,7 +77,7 @@ class _AchievementIconState extends State<AchievementIcon> {
       if (cached == null) return _placeholder(error: snapshot.hasError);
       return ui.AppImage(
         url: cached.url,
-        bytes: cached.bytes,
+        file: cached.file,
         width: 48,
         height: 48,
         borderRadius: BorderRadius.circular(6),

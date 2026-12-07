@@ -1,0 +1,13 @@
+{
+  "captures": [
+    "01-family-sharing-loading-1280.png",
+    "02-family-sharing-loaded-1280.png",
+    "03-family-sharing-loading-large-text-760.png",
+    "04-family-sharing-loaded-large-text-760.png",
+    "05-family-sharing-save-pending-1280.png",
+    "06-family-sharing-save-confirmed-1280.png",
+    "07-family-sharing-save-pending-large-text-760.png",
+    "08-family-sharing-save-failed-large-text-760.png"
+  ],
+  "timeout_seconds": 35
+}

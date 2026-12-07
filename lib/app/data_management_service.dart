@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../core/app_paths.dart';
+import '../core/resource_coordinator.dart';
 import '../core/storage_manager.dart';
 import '../core/task_center.dart';
 
@@ -59,9 +60,8 @@ class DataManagementService {
   Future<StorageInventory> inspect() async {
     final usage = await Future.wait([
       for (final name in storageCategories)
-        measureStorageDirectory(
-          storageLocation(name),
-        ).then((value) => MapEntry(name, value)),
+        measureStorageDirectory(storageLocation(name))
+            .then((value) => MapEntry(name, value)),
     ]);
     ({int bytes, int files})? lanCache;
     try {
@@ -104,18 +104,23 @@ class DataManagementService {
     var committed = false;
     try {
       await beforeMove?.call();
-      await moveStorageDirectory(
-        plan.source,
-        plan.destination,
-        task: task,
-        commit: () async {
-          await setStorageBasePath(plan.destination);
-          committed = true;
-        },
-        include: (relative) =>
-            p.dirname(relative) != '.' || !_bootstrapFiles.contains(relative),
-        preservedDestinationFiles: _preservedDestinationFiles(plan.destination),
-        onProgress: onProgress,
+      await ResourceCoordinator.shared.run(
+        [ResourceAccess.write(ResourceScope.application())],
+        () => moveStorageDirectory(
+          plan.source,
+          plan.destination,
+          task: task,
+          commit: () async {
+            await setStorageBasePath(plan.destination);
+            committed = true;
+          },
+          include: (relative) =>
+              p.dirname(relative) != '.' || !_bootstrapFiles.contains(relative),
+          preservedDestinationFiles: _preservedDestinationFiles(
+            plan.destination,
+          ),
+          onProgress: onProgress,
+        ),
       );
       task?.setOutputPath(plan.destination);
     } finally {

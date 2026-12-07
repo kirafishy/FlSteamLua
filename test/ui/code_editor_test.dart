@@ -6,6 +6,7 @@ import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:re_highlight/languages/lua.dart';
@@ -14,6 +15,7 @@ void main() {
   testWidgets(
     'mouse text selection stays inside a pushed editor route',
     (tester) async {
+      await tester.runAsync(CustomIcons.loadAllCustomFonts);
       final script = List.filled(
         40,
         'local value = "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789"',
@@ -145,6 +147,7 @@ void main() {
   testWidgets(
     'search and replace cursors blink while focused and idle off focus',
     (tester) async {
+      await tester.runAsync(CustomIcons.loadAllCustomFonts);
       final controller = ui.CodeEditorController()..text = 'addappid(10)';
       final outsideFocus = FocusNode();
       await tester.binding.setSurfaceSize(const Size(900, 800));
@@ -258,6 +261,7 @@ void main() {
   testWidgets('code editor finds, replaces and undoes document changes', (
     tester,
   ) async {
+    await tester.runAsync(CustomIcons.loadAllCustomFonts);
     final controller = ui.CodeEditorController()
       ..text = 'addappid(10)\naddappid(20)';
     await tester.binding.setSurfaceSize(const Size(620, 800));

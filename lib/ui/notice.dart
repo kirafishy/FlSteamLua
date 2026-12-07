@@ -1,4 +1,5 @@
 // FlClash-style inline status notice. SPDX-License-Identifier: GPL-3.0-only
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'context.dart';

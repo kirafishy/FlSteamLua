@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -41,6 +43,7 @@ Future<void> main() async {
     final desktop = DesktopIntegration(
       settings: services.settings,
       onExitRequested: services.shutdown,
+      onVisibilityChanged: services.setDesktopForeground,
       onRestartSteam: services.library.processActions.restart,
       onError: (error) {
         services.startupErrors.add('Desktop: $error');
@@ -57,24 +60,66 @@ Future<void> main() async {
   );
 }
 
-class FlSteamLuaApp extends ConsumerWidget {
+class FlSteamLuaApp extends ConsumerStatefulWidget {
   const FlSteamLuaApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FlSteamLuaApp> createState() => _FlSteamLuaAppState();
+}
+
+class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Seed the lifecycle before subsequent window or engine events arrive.
+    scheduleMicrotask(() {
+      if (mounted) _updateVisibility(WidgetsBinding.instance.lifecycleState);
+    });
+  }
+
+  void _updateVisibility(AppLifecycleState? state) {
+    ref.read(appServicesProvider).setLifecycleForeground(switch (state) {
+      null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused ||
+      AppLifecycleState.detached => false,
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _updateVisibility(state);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final services = ref.watch(appServicesProvider);
     return ListenableBuilder(
-      listenable: services.settings,
+      listenable: Listenable.merge([
+        services.settings,
+        services.settingsController,
+      ]),
       builder: (context, _) {
         final settings = services.settings;
-        final colorStyle = switch (settings.colorStyle) {
+        final appearance = services.settingsController;
+        final fontFamily = appearance.fontFamily.value;
+        final colorStyle = switch (appearance.colorStyle.value) {
           'tinted' => ui.ColorStyle.tinted,
           'soft' => ui.ColorStyle.soft,
           'monochrome' => ui.ColorStyle.monochrome,
           _ => ui.ColorStyle.vivid,
         };
         final seed = Color(
-          settings.themeFollowSystem ? systemAccentColor() : settings.themeSeed,
+          appearance.themeFollowSystem.value
+              ? systemAccentColor()
+              : appearance.themeSeed.value,
         );
         return MaterialApp(
           title: 'FlSteamLua',
@@ -83,50 +128,60 @@ class FlSteamLuaApp extends ConsumerWidget {
           theme: ui.buildAppTheme(
             seedColor: seed,
             colorStyle: colorStyle,
-            fontFamily: settings.fontFamily,
+            fontFamily: fontFamily.isEmpty ? null : fontFamily,
           ),
           darkTheme: ui.buildAppTheme(
             brightness: Brightness.dark,
             seedColor: seed,
             colorStyle: colorStyle,
-            pureBlack: settings.pureBlack,
-            fontFamily: settings.fontFamily,
+            pureBlack: appearance.pureBlack.value,
+            fontFamily: fontFamily.isEmpty ? null : fontFamily,
           ),
-          themeMode: switch (settings.theme) {
+          themeMode: switch (appearance.theme.value) {
             'light' => ThemeMode.light,
             'dark' => ThemeMode.dark,
             _ => ThemeMode.system,
           },
-          locale: resolveAppLocale(settings.language),
+          locale: resolveAppLocale(appearance.setting('language', 'zh').value),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           scrollBehavior: const ui.BaseScrollBehavior(),
           builder: (context, child) {
             final media = MediaQuery.of(context);
-            return MediaQuery(
-              data: settings.textScaleEnabled
-                  ? media.copyWith(
-                      textScaler: TextScaler.linear(settings.textScale),
-                    )
-                  : media,
-              child: ui.LiquidGlassScope(
-                enabled: settings.liquidGlass != 'none',
-                quality: settings.liquidGlass == 'standard'
-                    ? ui.LiquidGlassQuality.standard
-                    : ui.LiquidGlassQuality.ultra,
-                child: ui.LiquidGlassHost(
-                  enabled: settings.liquidGlass != 'none',
-                  child: ui.StatusManager(
-                    key: ui.appFeedbackKey,
-                    topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
-                    child: ui.ThemeCrossFade(
-                      reduceMotion: MediaQuery.disableAnimationsOf(context),
-                      child: ListenableBuilder(
-                        listenable: services.library,
-                        child: child,
-                        builder: (context, child) => LocalGameCatalog(
-                          games: services.library.games,
-                          child: child!,
+            return ValueListenableBuilder<bool>(
+              valueListenable: services.backgroundIdle,
+              builder: (context, backgroundIdle, _) => TickerMode(
+                enabled: !backgroundIdle,
+                child: MediaQuery(
+                  data: appearance.textScaleEnabled.value
+                      ? media.copyWith(
+                          textScaler: TextScaler.linear(
+                            appearance.textScale.value,
+                          ),
+                        )
+                      : media,
+                  child: ui.LiquidGlassScope(
+                    enabled: appearance.liquidGlass.value != 'none',
+                    quality: appearance.liquidGlass.value == 'standard'
+                        ? ui.LiquidGlassQuality.standard
+                        : ui.LiquidGlassQuality.ultra,
+                    child: ui.LiquidGlassHost(
+                      enabled: appearance.liquidGlass.value != 'none',
+                      suspended: services.backgroundIdle,
+                      child: ui.StatusManager(
+                        key: ui.appFeedbackKey,
+                        topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+                        child: ui.ThemeCrossFade(
+                          reduceMotion: MediaQuery.disableAnimationsOf(context),
+                          suspended: services.backgroundIdle,
+                          child: ListenableBuilder(
+                            listenable: services.library,
+                            child: child,
+                            builder: (context, child) => LocalGameCatalog(
+                              games: services.library.games,
+                              child: child!,
+                            ),
+                          ),
                         ),
                       ),
                     ),

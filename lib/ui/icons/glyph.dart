@@ -2,6 +2,7 @@
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path_parsing/path_parsing.dart';
 

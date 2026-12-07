@@ -10,6 +10,7 @@ import 'package:fl_steam_lua/ui/shape.dart';
 import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:fl_steam_lua/ui/typography.dart';
 import 'package:flutter/services.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'localization.dart';
 

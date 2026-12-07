@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/app_paths.dart';
 import '../core/settings_store.dart';
+import '../core/resource_coordinator.dart';
 import '../core/steam_client_status.dart';
 import '../core/task_center.dart';
 import '../core/steam_process_actions.dart';
@@ -34,6 +35,7 @@ import '../features/patching/goldberg_game_info_service.dart';
 import '../features/patching/patch_library.dart';
 import '../features/patching/patching_service.dart';
 import '../features/preferences/preferences_controller.dart';
+import '../features/preferences/settings_controller.dart';
 import '../features/steam_protocol/steam_protocol_service.dart';
 import '../features/store/store_service.dart';
 import '../features/tools/tools_page.dart';
@@ -59,6 +61,7 @@ class AppServices extends ChangeNotifier {
     LanTransferEngineTransport Function()? lanEngineFactory,
   }) {
     settings = SettingsStore(paths);
+    settingsController = SettingsController.forStore(settings);
     _httpOverrides = AppHttpOverrides(
       settings,
       previous: HttpOverrides.current,
@@ -200,7 +203,7 @@ class AppServices extends ChangeNotifier {
         if (!installed.installed) return null;
         return tasks.run(
           localizationsFor(settings.language).checkCloudPluginUpdate,
-          (task) => cloud.refreshPluginRelease(context: task),
+          (task) => cloud.refreshPluginRelease(context: task, background: true),
         );
       },
     );
@@ -223,6 +226,7 @@ class AppServices extends ChangeNotifier {
   late final AppLogService applicationLog;
   late final LogService logs;
   late final SettingsStore settings;
+  late final SettingsController settingsController;
   late final LibraryService library;
   late final ManifestSourceService manifests;
   late final KernelService kernel;
@@ -264,12 +268,52 @@ class AppServices extends ChangeNotifier {
   late final AppHttpOverrides _httpOverrides;
   late final AchievementService achievements;
   late final SteamClientStatus steamStatus;
+  final foreground = ValueNotifier<bool>(true);
+  final backgroundIdle = ValueNotifier<bool>(false);
+  static const backgroundIdleDelay = Duration(seconds: 15);
+  Timer? _backgroundIdleTimer;
+  bool _desktopVisibilityManaged = false;
   bool initialized = false;
   bool _storageMoving = false;
   bool _resumePreferences = false;
   bool _resumeMonitoring = false;
   bool _resumeLan = false;
   final List<String> startupErrors = [];
+
+  void setDesktopForeground(bool value) {
+    _desktopVisibilityManaged = true;
+    setForeground(value);
+  }
+
+  void setLifecycleForeground(bool value) {
+    // A minimized Windows view may still report inactive rather than hidden.
+    if (!_desktopVisibilityManaged) setForeground(value);
+  }
+
+  void setForeground(bool value) {
+    if (foreground.value == value) return;
+    foreground.value = value;
+    _backgroundIdleTimer?.cancel();
+    _backgroundIdleTimer = null;
+    if (value) {
+      _setBackgroundIdle(false);
+    } else {
+      _backgroundIdleTimer = Timer(backgroundIdleDelay, () {
+        _backgroundIdleTimer = null;
+        _setBackgroundIdle(true);
+      });
+    }
+  }
+
+  void _setBackgroundIdle(bool value) {
+    if (backgroundIdle.value == value) return;
+    backgroundIdle.value = value;
+    library.setForeground(!value);
+    steamStatus.setForeground(!value);
+    preferences.setForeground(!value);
+    logs.setForeground(!value);
+    if (value) PaintingBinding.instance.imageCache.clear();
+  }
 
   void _settingsChanged() {
     paths.configureBasePath(settings.storageBasePath);
@@ -309,9 +353,8 @@ class AppServices extends ChangeNotifier {
     try {
       await kernel.syncManifestConfiguration();
       if (kernel.installMode == KernelInstallMode.dedicatedDirectory &&
-          await File(
-            p.join(kernel.installRoot, 'OpenSteamTool.dll'),
-          ).exists()) {
+          await File(p.join(kernel.installRoot, 'OpenSteamTool.dll'))
+              .exists()) {
         await dedicatedSteamLauncher.prepare(
           steamRoot: kernel.steamRoot,
           kernelRoot: kernel.installRoot,
@@ -423,6 +466,7 @@ class AppServices extends ChangeNotifier {
         await library.isSteamRunning()) {
       throw const SteamRunningException();
     }
+    await kernel.flushFamilySharing();
     if (preferences.initialized) {
       _resumePreferences = true;
       await preferences.pauseForStorageMove();
@@ -436,6 +480,7 @@ class AppServices extends ChangeNotifier {
       await lanTransfer.pauseForStorageMove();
     }
     await applicationLog.pauseForStorageMove();
+    await settingsController.flush();
     await settings.flush();
   }
 
@@ -468,6 +513,8 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> shutdown() async {
+    _backgroundIdleTimer?.cancel();
+    _backgroundIdleTimer = null;
     steamStatus.stop();
     tasks.requestCancellation();
     await cloud.shutdown();
@@ -480,12 +527,18 @@ class AppServices extends ChangeNotifier {
     await steam.stopCustomStatus();
     await achievements.close();
     logs.stop();
+    await ResourceCoordinator.shared.idle;
+    await settingsController.flush();
+    await kernel.flushFamilySharing();
     await settings.flush();
     await applicationLog.flush();
   }
 
   @override
   void dispose() {
+    _backgroundIdleTimer?.cancel();
+    backgroundIdle.dispose();
+    foreground.dispose();
     logs.dispose();
     applicationLog.dispose();
     steamStatus.dispose();
@@ -513,6 +566,7 @@ class AppServices extends ChangeNotifier {
     if (HttpOverrides.current == _httpOverrides) {
       HttpOverrides.global = _httpOverrides.previous;
     }
+    SettingsController.disposeForStore(settings);
     settings.dispose();
     super.dispose();
   }

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../kernel/kernel_config.dart';
+
 class FriendPresenceSettings {
   Future<bool> read(String steamPath) async {
     final file = await _configFile(steamPath);
@@ -32,21 +34,11 @@ class FriendPresenceSettings {
 
   Future<void> write(String steamPath, bool enabled) async {
     final file = await _configFile(steamPath);
-    final existed =
-        await FileSystemEntity.type(file.path) != FileSystemEntityType.notFound;
-    final original = existed ? await file.readAsBytes() : <int>[];
-    final document = _Document(original);
-    final value = enabled ? 'spacewar' : 'none';
-    final output = document.withDisplay(value);
-    final temporary = File(
-      '${file.path}.$pid.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    await KernelConfig(file.parent.path).edit(
+      (original) =>
+          _Document(utf8.encode(original))
+              .withDisplay(enabled ? 'spacewar' : 'none'),
     );
-    try {
-      await temporary.writeAsBytes(output, flush: true);
-      await temporary.rename(file.path);
-    } finally {
-      if (await temporary.exists()) await temporary.delete();
-    }
   }
 
   Future<File> _configFile(String steamPath) async {
@@ -85,7 +77,7 @@ class _Document {
   late final String source;
   final List<_Line> lines = [];
 
-  List<int> withDisplay(String display) {
+  String withDisplay(String display) {
     var inPresence = false;
     int? sectionEnd;
     for (final line in lines) {
@@ -102,7 +94,7 @@ class _Document {
           final quote = line.text.substring(value.$1).startsWith("'")
               ? "'"
               : '"';
-          return _encode(
+          return _withBom(
             source.replaceRange(
               line.offset + value.$1,
               line.offset + value.$2,
@@ -120,7 +112,7 @@ class _Document {
         (Platform.isWindows ? '\r\n' : '\n');
     final assignment = 'display = "$display"';
     if (sectionEnd != null) {
-      return _encode(
+      return _withBom(
         source.replaceRange(sectionEnd, sectionEnd, '$assignment$newline'),
       );
     }
@@ -128,13 +120,10 @@ class _Document {
     final separator = source.isEmpty || endsWithNewline ? '' : newline;
     final ending = source.isEmpty || endsWithNewline ? newline : '';
     final header = inPresence ? '' : '[presence]$newline';
-    return _encode('$source$separator$header$assignment$ending');
+    return _withBom('$source$separator$header$assignment$ending');
   }
 
-  List<int> _encode(String text) => [
-    if (hasBom) ...[0xef, 0xbb, 0xbf],
-    ...utf8.encode(text),
-  ];
+  String _withBom(String text) => hasBom ? '\uFEFF$text' : text;
 }
 
 class _Line {

@@ -119,22 +119,19 @@ void main() {
     },
   );
 
-  test(
-    'automatic release checks reuse the session result and manual checks refresh',
-    () async {
-      final first = await service.cachedPluginRelease();
-      expect(await service.cachedPluginRelease(), same(first));
-      expect(requests, hasLength(1));
-      await service.refreshPluginRelease();
-      expect(requests, hasLength(2));
-      await service.cachedPluginRelease();
-      expect(requests, hasLength(2));
-      await service.setPluginRepository(cloudPluginCommunityRepository);
-      await service.cachedPluginRelease();
-      expect(requests, hasLength(3));
-      expect(requests.last.host, 'gitee.com');
-    },
-  );
+  test('automatic release checks reuse the session result and manual checks refresh', () async {
+    final first = await service.cachedPluginRelease();
+    expect(await service.cachedPluginRelease(), same(first));
+    expect(requests, hasLength(1));
+    await service.refreshPluginRelease();
+    expect(requests, hasLength(2));
+    await service.cachedPluginRelease();
+    expect(requests, hasLength(2));
+    await service.setPluginRepository(cloudPluginCommunityRepository);
+    await service.cachedPluginRelease();
+    expect(requests, hasLength(3));
+    expect(requests.last.host, 'gitee.com');
+  });
 
   test('failed automatic release checks wait for an explicit retry', () async {
     service.dispose();
@@ -168,6 +165,8 @@ void main() {
         return releaseResponse(request.url);
       },
     );
+    var checkedNotifications = 0;
+    service.pluginReleaseChecked.addListener(() => checkedNotifications++);
     final first = service.cachedPluginRelease();
     await entered.future;
     final second = service.refreshPluginRelease();
@@ -176,6 +175,8 @@ void main() {
     final results = await Future.wait([first, second, third]);
     expect(requests, hasLength(1));
     expect(results.map((release) => release.tag), everyElement(tag));
+    expect(checkedNotifications, 1);
+    expect(service.pluginReleaseChecked.value, same(results[1]));
   });
 
   test(
@@ -334,46 +335,43 @@ void main() {
     expect((await service.inspectPlugin()).managedVersion, isNull);
   });
 
-  test(
-    'Gitee API release assets remain restricted to selected repository',
-    () async {
-      service.dispose();
-      service = createService(
-        handler: (request) async {
-          if (request.url.path == '/LoyDgIk/CloudRedirect/releases') {
-            return http.Response('restricted', 403);
-          }
-          if (request.url.path.startsWith('/api/v5/')) {
-            return http.Response(
-              jsonEncode([
-                {
-                  'tag_name': tag,
-                  'assets': [
-                    {
-                      'name': 'cloud_redirect.dll',
-                      'browser_download_url':
-                          'https://gitee.com/Other/CloudRedirect/releases/download/$tag/cloud_redirect.dll',
-                    },
-                    {
-                      'name': 'cloud_redirect.dll.sha256',
-                      'browser_download_url':
-                          'https://gitee.com/LoyDgIk/CloudRedirect/releases/download/$tag/cloud_redirect.dll.sha256',
-                    },
-                  ],
-                },
-              ]),
-              200,
-            );
-          }
-          return releaseResponse(request.url);
-        },
-      );
-      await expectLater(
-        service.setPluginRepository(cloudPluginCommunityRepository),
-        throwsFormatException,
-      );
-      expect(service.latestPluginRelease, isNull);
-      expect(await getDll().exists(), isFalse);
-    },
-  );
+  test('Gitee API release assets remain restricted to selected repository', () async {
+    service.dispose();
+    service = createService(
+      handler: (request) async {
+        if (request.url.path == '/LoyDgIk/CloudRedirect/releases') {
+          return http.Response('restricted', 403);
+        }
+        if (request.url.path.startsWith('/api/v5/')) {
+          return http.Response(
+            jsonEncode([
+              {
+                'tag_name': tag,
+                'assets': [
+                  {
+                    'name': 'cloud_redirect.dll',
+                    'browser_download_url':
+                        'https://gitee.com/Other/CloudRedirect/releases/download/$tag/cloud_redirect.dll',
+                  },
+                  {
+                    'name': 'cloud_redirect.dll.sha256',
+                    'browser_download_url':
+                        'https://gitee.com/LoyDgIk/CloudRedirect/releases/download/$tag/cloud_redirect.dll.sha256',
+                  },
+                ],
+              },
+            ]),
+            200,
+          );
+        }
+        return releaseResponse(request.url);
+      },
+    );
+    await expectLater(
+      service.setPluginRepository(cloudPluginCommunityRepository),
+      throwsFormatException,
+    );
+    expect(service.latestPluginRelease, isNull);
+    expect(await getDll().exists(), isFalse);
+  });
 }

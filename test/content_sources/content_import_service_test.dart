@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,8 +26,11 @@ class _Library extends LibraryService {
   final String steam;
   final String lua;
   int scans = 0;
+  int luaRefreshes = 0;
+  final luaRefreshIds = <Set<int>>[];
   List<GameEntry> entries = [];
   Future<void> Function()? onScan;
+  Future<void> Function()? onLuaRefresh;
 
   @override
   List<GameEntry> get games => List.unmodifiable(entries);
@@ -40,6 +44,13 @@ class _Library extends LibraryService {
     scans++;
     await onScan?.call();
   }
+
+  @override
+  Future<void> refreshLuaApps(Iterable<int> appIds) async {
+    luaRefreshes++;
+    luaRefreshIds.add(appIds.toSet());
+    await onLuaRefresh?.call();
+  }
 }
 
 void main() {
@@ -51,12 +62,13 @@ void main() {
   Future<bool> Function(Uri uri)? onValidation;
 
   ContentBundle bundle({
+    int appId = 440,
     bool withManifest = true,
     String lua = 'addappid(440)\n',
   }) => ContentBundle(
-    appId: 440,
+    appId: appId,
     lua: ContentArtifact(
-      filename: '440.lua',
+      filename: '$appId.lua',
       bytes: utf8.encode(lua),
       capability: ContentCapability.lua,
       sourceId: 'subscription:test',
@@ -113,7 +125,7 @@ void main() {
   });
 
   test(
-    'preview is read-only and successful commit writes targets then scans once',
+    'preview is read-only and successful commit writes targets then reconciles its AppID once',
     () async {
       final preview = await importer.preview(bundle());
       expect(preview.entries, hasLength(2));
@@ -132,13 +144,13 @@ void main() {
       );
       expect(
         DepotManifest.parse(
-          await File(
-            p.join(library.steam, 'depotcache', '441_123.manifest'),
-          ).readAsBytes(),
+          await File(p.join(library.steam, 'depotcache', '441_123.manifest'))
+              .readAsBytes(),
         ).depotId,
         441,
       );
-      expect(library.scans, 1);
+      expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
     },
   );
 
@@ -162,6 +174,80 @@ void main() {
     expect(library.scans, 0);
   });
 
+  test('a pure Lua transaction reconciles only its AppID', () async {
+    final preview = await importer.preview(bundle(withManifest: false));
+
+    final result = await importer.commit(preview);
+
+    expect(result.written, [p.join(library.lua, '440.lua')]);
+    expect(result.wroteLua, isTrue);
+    expect(library.luaRefreshIds, [
+      {440},
+    ]);
+    expect(library.scans, 0);
+    final identical = await importer.preview(bundle(withManifest: false));
+    await importer.commit(identical);
+    expect(library.luaRefreshes, 1);
+  });
+
+  test('independent games commit through one importer while another write is held', () async {
+    final gate = Completer<void>();
+    final bothStarted = Completer<void>();
+    final writes = <String>[];
+    importer = ContentImportService(
+      library: library,
+      fileWriter: (file, bytes) async {
+        writes.add(file.path);
+        if (writes.length == 2) bothStarted.complete();
+        await gate.future;
+        await file.writeAsBytes(bytes, flush: true);
+      },
+    );
+    final firstPreview = await importer.preview(bundle(withManifest: false));
+    final otherPreview = await importer.preview(bundle(appId: 550, withManifest: false, lua: 'addappid(550)\n'));
+    final first = importer.commit(firstPreview);
+    final other = importer.commit(otherPreview);
+    await bothStarted.future;
+    expect(writes.toSet(), {
+      p.join(library.lua, '440.lua'),
+      p.join(library.lua, '550.lua'),
+    });
+    expect(gate.isCompleted, isFalse);
+    gate.complete();
+    final results = await Future.wait([first, other]);
+    expect(results.every((result) => result.wroteLua), isTrue);
+    expect(library.luaRefreshIds, unorderedEquals([{440}, {550}]));
+    expect(library.scans, 0);
+  });
+
+  test('a conflicting import waits and revalidates the preview after the first commit', () async {
+    final gate = Completer<void>();
+    final started = Completer<void>();
+    var writes = 0;
+    importer = ContentImportService(
+      library: library,
+      fileWriter: (file, bytes) async {
+        writes++;
+        started.complete();
+        await gate.future;
+        await file.writeAsBytes(bytes, flush: true);
+      },
+    );
+    final firstPreview = await importer.preview(bundle(withManifest: false));
+    final laterPreview = await importer.preview(bundle(withManifest: false, lua: 'addappid(440)\n-- later\n'));
+    final first = importer.commit(firstPreview);
+    await started.future;
+    final later = importer.commit(laterPreview, overwrite: true);
+    final rejected = expectLater(later, throwsA(isA<ContentImportException>()));
+    expect(writes, 1);
+    gate.complete();
+    await first;
+    await rejected;
+    expect(writes, 1);
+    expect(await File(p.join(library.lua, '440.lua')).readAsString(), 'addappid(440)\n');
+    expect(library.luaRefreshIds, [{440}]);
+  });
+
   test(
     'identical shared depot cache is skipped while Lua is imported',
     () async {
@@ -181,7 +267,8 @@ void main() {
       expect(result.skipped, [manifest.path]);
       expect(result.backups, isEmpty);
       expect(result.wroteLua, isTrue);
-      expect(library.scans, 1);
+      expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
       expect(validationRequests, isEmpty);
       expect(await manifest.readAsBytes(), content.manifestFiles.single.bytes);
     },
@@ -258,7 +345,8 @@ void main() {
       'old manifest',
     );
     expect(result.wroteLua, isTrue);
-    expect(library.scans, 1);
+    expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
   });
 
   test(
@@ -302,9 +390,8 @@ void main() {
     );
     expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
     expect(
-      await File(
-        p.join(library.steam, 'depotcache', '441_123.manifest'),
-      ).exists(),
+      await File(p.join(library.steam, 'depotcache', '441_123.manifest'))
+          .exists(),
       isFalse,
     );
     expect(library.scans, 0);
@@ -325,9 +412,8 @@ void main() {
       );
       expect(await target.readAsString(), 'external edit after preview');
       expect(
-        await File(
-          p.join(library.steam, 'depotcache', '441_123.manifest'),
-        ).exists(),
+        await File(p.join(library.steam, 'depotcache', '441_123.manifest'))
+            .exists(),
         isFalse,
       );
       expect(library.scans, 0);
@@ -353,9 +439,8 @@ void main() {
       );
       expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
       expect(
-        await File(
-          p.join(library.steam, 'depotcache', '441_123.manifest'),
-        ).exists(),
+        await File(p.join(library.steam, 'depotcache', '441_123.manifest'))
+            .exists(),
         isFalse,
       );
       expect(library.scans, 0);
@@ -397,7 +482,8 @@ void main() {
       );
       expect(result.written, hasLength(2));
       expect(result.wroteLua, isTrue);
-      expect(library.scans, 1);
+      expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
       expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
       expect(validationRequests, isEmpty);
     },
@@ -439,14 +525,17 @@ void main() {
       expect(await File(p.join(library.lua, '440.lua')).exists(), isFalse);
       expect(library.games.single.luaPath, disabledPath);
       expect(library.games.single.luaEnabled, isFalse);
-      expect(library.scans, 1);
+      expect(library.scans, 0);
+      expect(library.luaRefreshIds, [
+        {440},
+      ]);
       expect(result.validationOutcome.status, LuaValidationStatus.notNeeded);
       expect(validationRequests, isEmpty);
     },
   );
 
   test(
-    'a scan failure rolls files back and rescans to restore catalogue state',
+    'a local refresh failure rolls files back and restores catalogue state',
     () async {
       const originalLua = 'addappid(440)\nsetManifestid(441, "123")\n';
       const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
@@ -461,7 +550,7 @@ void main() {
       ];
       var storedGame = await oldLua.readAsString();
       final observed = <String>[];
-      library.onScan = () async {
+      library.onLuaRefresh = () async {
         storedGame = await oldLua.readAsString();
         observed.add(storedGame);
         library.entries = [
@@ -472,8 +561,10 @@ void main() {
             isInstalled: true,
           ),
         ];
-        if (library.scans == 1) {
-          throw const FileSystemException('scan failed after catalogue update');
+        if (library.luaRefreshes == 1) {
+          throw const FileSystemException(
+            'refresh failed after catalogue update',
+          );
         }
       };
 
@@ -489,57 +580,59 @@ void main() {
       expect(await oldLua.readAsString(), originalLua);
       expect(storedGame, originalLua);
       expect(library.games.single.name, originalLua);
-      expect(library.scans, 2);
+      expect(library.luaRefreshes, 2);
+      expect(library.luaRefreshIds, [
+        {440},
+        {440},
+      ]);
+      expect(library.scans, 0);
       expect(validationRequests, isEmpty);
     },
   );
 
-  test(
-    'changed manifest requests Steam validation only after all files and scan commit',
-    () async {
-      final oldLua = await write(
-        p.join(library.lua, '440.lua'),
-        'addappid(440)\nsetManifestid(441, "123")\n',
+  test('changed manifest requests Steam validation only after all files and local reconciliation commit', () async {
+    final oldLua = await write(
+      p.join(library.lua, '440.lua'),
+      'addappid(440)\nsetManifestid(441, "123")\n',
+    );
+    library.entries = [
+      GameEntry(
+        appId: 440,
+        name: 'Installed game',
+        luaPath: oldLua.path,
+        isInstalled: true,
+      ),
+    ];
+    const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
+    onValidation = (uri) async {
+      expect(uri.toString(), 'steam://validate/440');
+      expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
+      expect(await oldLua.readAsString(), updatedLua);
+      expect(
+        await File(p.join(library.steam, 'depotcache', '441_123.manifest'))
+            .exists(),
+        isTrue,
       );
-      library.entries = [
-        GameEntry(
-          appId: 440,
-          name: 'Installed game',
-          luaPath: oldLua.path,
-          isInstalled: true,
-        ),
-      ];
-      const updatedLua = 'addappid(440)\nsetManifestid(441, "456")\n';
-      onValidation = (uri) async {
-        expect(uri.toString(), 'steam://validate/440');
-        expect(library.scans, 1);
-        expect(await oldLua.readAsString(), updatedLua);
-        expect(
-          await File(
-            p.join(library.steam, 'depotcache', '441_123.manifest'),
-          ).exists(),
-          isTrue,
-        );
-        expect(
-          await directory
-              .list(recursive: true)
-              .where((entry) => entry.path.endsWith('.content-stage'))
-              .toList(),
-          isEmpty,
-        );
-        return true;
-      };
-
-      final result = await importer.commit(
-        await importer.preview(bundle(lua: updatedLua)),
-        overwrite: true,
+      expect(
+        await directory
+            .list(recursive: true)
+            .where((entry) => entry.path.endsWith('.content-stage'))
+            .toList(),
+        isEmpty,
       );
+      return true;
+    };
 
-      expect(result.succeeded, isTrue);
-      expect(result.validationOutcome.status, LuaValidationStatus.requested);
-      expect(validationRequests, [Uri.parse('steam://validate/440')]);
-    },
-  );
+    final result = await importer.commit(
+      await importer.preview(bundle(lua: updatedLua)),
+      overwrite: true,
+    );
+
+    expect(result.succeeded, isTrue);
+    expect(result.validationOutcome.status, LuaValidationStatus.requested);
+    expect(validationRequests, [Uri.parse('steam://validate/440')]);
+  });
 
   for (final failByThrowing in [false, true]) {
     test(
@@ -573,7 +666,8 @@ void main() {
         expect(result.validationOutcome.status, LuaValidationStatus.failed);
         expect(result.validationOutcome.error, isNotNull);
         expect(await oldLua.readAsString(), updatedLua);
-        expect(library.scans, 1);
+        expect(library.scans, 0);
+      expect(library.luaRefreshIds, [{440}]);
         expect(validationRequests, hasLength(1));
         expect(
           await File(result.backups[oldLua.path]!).readAsString(),

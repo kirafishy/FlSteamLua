@@ -46,6 +46,7 @@ void main() {
   late SettingsStore settings;
   late CloudService service;
   late _CountingStore remote;
+  Completer<void>? observedCredentialRead;
   const configuration = {
     'endpoint': 'https://example.test',
     'bucket': 'saves',
@@ -55,6 +56,7 @@ void main() {
   };
 
   setUp(() async {
+    observedCredentialRead = null;
     temp = await Directory.systemTemp.createTemp('cloud-refresh-cache-');
     final paths = AppPaths(p.join(temp.path, 'app'));
     await paths.initialize();
@@ -68,7 +70,11 @@ void main() {
       configDirectory: p.join(temp.path, 'config'),
       credentialCodec: CredentialCodec(
         protect: (bytes) => bytes,
-        unprotect: (bytes) => bytes,
+        unprotect: (bytes) {
+          final observed = observedCredentialRead;
+          if (observed != null && !observed.isCompleted) observed.complete();
+          return bytes;
+        },
       ),
       processReader: () async => [],
     );
@@ -195,6 +201,50 @@ void main() {
     expect(remote.requests, ['', '123', '123/440', '123/730']);
   });
 
+  test('returning to an in-flight storage preserves its inventory and clears loading', () async {
+    final other = await service.saveStorage(
+      name: 'Other',
+      kind: 's3',
+      values: {...configuration, 'bucket': 'other'},
+    );
+    remote.gate = Completer<void>();
+    final first = service.refreshIfNeeded();
+    await remote.entered.future.timeout(const Duration(seconds: 5));
+    final requests = <Future<void>>[first];
+    try {
+      final otherIdentityRead = Completer<void>();
+      observedCredentialRead = otherIdentityRead;
+      requests.add(service.browseStorage(other.id));
+      await otherIdentityRead.future.timeout(const Duration(seconds: 5));
+      // Identity lookup has read its last file. Finish its continuation while
+      // the original provider request remains held.
+      await Future<void>.delayed(Duration.zero);
+
+      final currentIdentityRead = Completer<void>();
+      observedCredentialRead = currentIdentityRead;
+      requests.add(service.browseStorage('current'));
+      await currentIdentityRead.future.timeout(const Duration(seconds: 5));
+      await Future<void>.delayed(Duration.zero);
+      expect(service.browsingStorageId, 'current');
+      expect(service.loading, isTrue);
+      expect(remote.requests, ['']);
+    } finally {
+      observedCredentialRead = null;
+      remote.gate!.complete();
+      await Future.wait(requests);
+    }
+    expect(service.loading, isFalse);
+    expect(service.lastError, isNull);
+    expect(
+      service.saves.map((save) => save.appId),
+      unorderedEquals([440, 730]),
+    );
+    expect(service.saves.every((save) => save.storageId == 'current'), isTrue);
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
+    await service.refreshIfNeeded();
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
+  });
+
   test('failed listing is not retried on passive entry', () async {
     remote.fail = true;
     await expectLater(
@@ -245,42 +295,39 @@ void main() {
     ]);
   });
 
-  test(
-    'OAuth token renewal retains inventory while an account change invalidates it',
-    () async {
-      await service.credentials.write('gdrive', {
-        'access_token': 'first',
-        'refresh_token': 'renew-first',
-        'remote_account_id': 'account-a',
-        'expires_at': 100,
-      });
-      await service.configureProvider('gdrive', {});
-      await service.refreshIfNeeded();
-      await service.credentials.write('gdrive', {
-        'access_token': 'renewed',
-        'refresh_token': 'renew-next',
-        'remote_account_id': 'account-a',
-        'expires_at': 200,
-      });
-      await service.refreshIfNeeded();
-      expect(remote.requests, ['', '123', '123/440', '123/730']);
-      await service.credentials.write('gdrive', {
-        'access_token': 'different-account',
-        'remote_account_id': 'account-b',
-      });
-      await service.refreshIfNeeded();
-      expect(remote.requests, [
-        '',
-        '123',
-        '123/440',
-        '123/730',
-        '',
-        '123',
-        '123/440',
-        '123/730',
-      ]);
-    },
-  );
+  test('OAuth token renewal retains inventory while an account change invalidates it', () async {
+    await service.credentials.write('gdrive', {
+      'access_token': 'first',
+      'refresh_token': 'renew-first',
+      'remote_account_id': 'account-a',
+      'expires_at': 100,
+    });
+    await service.configureProvider('gdrive', {});
+    await service.refreshIfNeeded();
+    await service.credentials.write('gdrive', {
+      'access_token': 'renewed',
+      'refresh_token': 'renew-next',
+      'remote_account_id': 'account-a',
+      'expires_at': 200,
+    });
+    await service.refreshIfNeeded();
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
+    await service.credentials.write('gdrive', {
+      'access_token': 'different-account',
+      'remote_account_id': 'account-b',
+    });
+    await service.refreshIfNeeded();
+    expect(remote.requests, [
+      '',
+      '123',
+      '123/440',
+      '123/730',
+      '',
+      '123',
+      '123/440',
+      '123/730',
+    ]);
+  });
 
   test(
     'Steam and kernel paths participate in passive inventory identity',
@@ -301,38 +348,17 @@ void main() {
     },
   );
 
-  test(
-    'a mutation refresh replaces an inventory invalidated in flight',
-    () async {
-      remote.gate = Completer<void>();
-      final first = service.refreshIfNeeded();
-      await remote.entered.future;
-      await service.runMutation(() async {
-        remote.gate!.complete();
-        await service.refresh();
-      });
-      await first;
-      expect(remote.requests, [
-        '',
-        '123',
-        '123/440',
-        '123/730',
-        '',
-        '123',
-        '123/440',
-        '123/730',
-      ]);
+  test('a workflow wrapper reuses inventory without invalidating it', () async {
+    remote.gate = Completer<void>();
+    final first = service.refreshIfNeeded();
+    await remote.entered.future;
+    await service.runMutation(() async {
+      remote.gate!.complete();
       await service.refreshIfNeeded();
-      expect(remote.requests, [
-        '',
-        '123',
-        '123/440',
-        '123/730',
-        '',
-        '123',
-        '123/440',
-        '123/730',
-      ]);
-    },
-  );
+    });
+    await first;
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
+    await service.refreshIfNeeded();
+    expect(remote.requests, ['', '123', '123/440', '123/730']);
+  });
 }

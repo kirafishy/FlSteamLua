@@ -3,6 +3,7 @@
 // Host presentation uses the existing FlClash page, card and side-sheet stack.
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
@@ -59,6 +60,8 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     storeFor: (id) => service.remoteFor(id, context: _task),
     targetFor: (id) => service.targetFor(id, context: _task),
     backupRoot: service.paths.file('backups/cloud-migration'),
+    coordinator: service.coordinator,
+    resourcesFor: service.storageResources,
   );
   _MigrationPhase _phase = _MigrationPhase.choose;
   List<CloudRemoteGame>? _inventory;
@@ -342,9 +345,8 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
       _MigrationPhase.previewing,
       context.l10n.cloudRemoteActivateDestination,
       (_) async {
-        if (!(await service.targetFor(
-          destination.storageId,
-        )).matches(destination)) {
+        if (!(await service.targetFor(destination.storageId))
+            .matches(destination)) {
           throw const FormatException(
             'Storage configuration changed after migration',
           );

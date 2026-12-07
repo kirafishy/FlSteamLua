@@ -1,19 +1,26 @@
 # Windows 调试
 
-在仓库目录运行：
+项目使用 Flutter 3.50.2 stable（Dart 3.14.2）。先按
+[开发环境](../README.md#开发环境) 创建仓库根目录的 `.flutter-sdk` 链接，再运行：
 
 ```powershell
 ./scripts/debug-windows.ps1
 ```
 
-脚本使用 `lib/main.dart` 启动 Windows Debug 应用，并输出 Dart Tooling
+脚本使用 `.flutter-sdk/bin/flutter.bat` 和 `lib/main.dart` 启动 Windows Debug 应用，并输出 Dart Tooling
 Daemon（DTD）地址。保留运行终端即可继续热重载；`r` 热重载，`R` 热重启，
 `q` 退出。该入口沿用应用的现有设置和数据。临时构建文件写入项目的
-`.temp/windows-debug`，退出脚本后恢复当前终端的 TEMP/TMP。
+`.temp/windows-debug`。脚本仅在运行期间将项目 SDK 的 `bin` 放在 PATH 首位，
+退出时恢复当前终端原有的 TEMP、TMP 和 PATH，不修改系统环境或其他项目的 SDK。
 
 VS Code 安装 Dart/Flutter 扩展后，也可以选择 `FlSteamLua Windows Debug`
 启动配置并按 F5。启动任务会创建相同的 `.temp/windows-debug` 目录，
-并将调试进程的 TEMP/TMP 指向这里。
+并将调试进程的 TEMP/TMP 指向这里。工作区设置通过 `.flutter-sdk` 固定 Dart/Flutter
+扩展使用的 SDK；新开的集成终端也使用项目 SDK，重新打开终端即可应用该设置。
+
+正式构建脚本和视觉验证运行器也使用 `.flutter-sdk`。构建临时文件分别位于
+`.temp/release` 和 `.temp/visual-validation/`；PowerShell 脚本退出后恢复调用者环境，
+Python 运行器只向其子进程传入 SDK PATH 和临时目录。
 
 应用采用单实例运行。若已经打开 Release 版，先正常退出该实例，再启动
 Debug 版；Release 实例不提供 Dart VM 调试服务。

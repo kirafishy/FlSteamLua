@@ -6,6 +6,7 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/ui/image.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -61,7 +62,10 @@ void main() {
       );
       await tester.pump();
       final images = find.byType(AppImage);
-      if (images.evaluate().isNotEmpty) {
+      final decoded = tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .any((image) => image.image != null);
+      if (images.evaluate().isNotEmpty && decoded) {
         return tester.widget<AppImage>(images);
       }
     }
@@ -97,7 +101,7 @@ void main() {
 
       final first = await pumpCover(tester, client: firstClient);
       expect(first.url, 'https://cdn.example.test/chinese-cover.jpg');
-      expect(first.bytes, isNotNull);
+      expect(first.file, isNotNull);
       expect(firstRequests, [
         Uri.parse('https://cdn.example.test/chinese-cover.jpg'),
       ]);
@@ -114,10 +118,102 @@ void main() {
 
       final restarted = await pumpCover(tester, client: restartClient);
       expect(restarted.url, 'https://cdn.example.test/chinese-cover.jpg');
-      expect(restarted.bytes, isNotNull);
+      expect(restarted.file, isNotNull);
       expect(restartRequests, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
       PaintingBinding.instance.imageCache.clear();
     },
   );
+
+  test(
+    'deleted disk cache files are downloaded again without retained bytes',
+    () async {
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response.bytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0'
+            'IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAN'
+            'SURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
+          ),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final cache = CoverCache(settings, client: client);
+      const urls = ['https://cdn.example.test/cover.png'];
+      final first = (await cache.first(urls))!;
+      final reused = (await cache.first(urls))!;
+      expect(reused.file.path, first.file.path);
+      expect(requests, 1);
+
+      await first.file.delete();
+      final replaced = (await cache.first(urls))!;
+      expect(replaced.file.path, first.file.path);
+      expect(await replaced.file.exists(), isTrue);
+      expect(requests, 2);
+    },
+  );
+
+  testWidgets('source changes replace the cached image provider', (
+    tester,
+  ) async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'store.steampowered.com') {
+        return http.Response(
+          jsonEncode({
+            '440': {
+              'success': true,
+              'data': {
+                'name': 'Team Fortress 2',
+                'header_image': 'https://cdn.example.test/store-cover.png',
+              },
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response.bytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0'
+          'IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAAN'
+          'SURBVBhXY/jPwPAfAAUAAf+mXJtdAAAAAElFTkSuQmCC',
+        ),
+        200,
+      );
+    });
+    addTearDown(client.close);
+    await pumpCover(tester, client: client);
+    final firstProvider = tester.widget<Image>(find.byType(Image)).image;
+    final firstKey = await firstProvider.obtainKey(ImageConfiguration.empty);
+
+    await tester.runAsync(() => settings.set('coverCdn', 'store'));
+    for (var attempt = 0; attempt < 100; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+      final images = tester.widgetList<AppImage>(find.byType(AppImage));
+      final decoded = tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .any((image) => image.image != null);
+      if (images.singleOrNull?.url ==
+              'https://cdn.example.test/store-cover.png' &&
+          decoded) {
+        break;
+      }
+    }
+    expect(
+      tester.widget<AppImage>(find.byType(AppImage)).url,
+      'https://cdn.example.test/store-cover.png',
+    );
+    final provider = tester.widget<Image>(find.byType(Image)).image;
+    expect(await provider.obtainKey(ImageConfiguration.empty), isNot(firstKey));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  });
 }

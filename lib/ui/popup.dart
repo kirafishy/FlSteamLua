@@ -18,6 +18,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'goo.dart';

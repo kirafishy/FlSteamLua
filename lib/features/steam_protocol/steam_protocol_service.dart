@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
+import '../../core/resource_coordinator.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
@@ -619,9 +620,10 @@ class SteamProtocolService extends ChangeNotifier {
         ..varint(14, appId),
       authenticated: identical(client, _account) && client.isLoggedOn,
     );
-    final matches = ProtoReader(
-      packet.body,
-    ).messages(1).where((details) => details.bigInt(2) == fileId).toList();
+    final matches = ProtoReader(packet.body)
+        .messages(1)
+        .where((details) => details.bigInt(2) == fileId)
+        .toList();
     if (matches.length != 1) {
       throw SteamProtocolException(
         'Steam did not return unique details for published file $fileId',
@@ -868,7 +870,9 @@ class SteamProtocolService extends ChangeNotifier {
       }
     }
     final luaFile = File(p.join(destination, '$appId.lua'));
-    await luaFile.writeAsString(lua.toString(), flush: true);
+    await ResourceCoordinator.shared.run([
+      ResourceAccess.write(ResourceScope.file(luaFile.path)),
+    ], () => luaFile.writeAsString(lua.toString(), flush: true));
     final manifests = <String>[];
     if (downloadManifests) {
       for (final depot in depots.values) {

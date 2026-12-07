@@ -14,6 +14,7 @@ import 'package:material_color_utilities/material_color_utilities.dart'
         SchemeTonalSpot,
         TonalPalette,
         Variant;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 enum ColorStyle {

@@ -17,15 +17,29 @@ class SteamClientStatus extends ChangeNotifier {
   Future<void>? _pendingRefresh;
   String _observedPath = '';
   bool _disposed = false;
+  bool _foreground = true;
 
   void start() {
     if (_disposed || _timer != null) return;
     _observedPath = settings.steamPath;
     settings.addListener(_settingsChanged);
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
+    _schedule();
+    unawaited(refresh());
+  }
+
+  void setForeground(bool value) {
+    if (_disposed || _foreground == value) return;
+    _foreground = value;
+    if (_timer == null) return;
+    _schedule();
+    if (value) unawaited(refresh());
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    _timer = Timer.periodic(Duration(seconds: _foreground ? 5 : 30), (_) {
       if (!busy) unawaited(refresh());
     });
-    unawaited(refresh());
   }
 
   void stop() {
@@ -53,8 +67,15 @@ class SteamClientStatus extends ChangeNotifier {
   }
 
   Future<void> _refresh() async {
+    final previousRunning = running;
+    final previousError = error;
     await _readRunning();
-    if (!_disposed) notifyListeners();
+    if (!_disposed &&
+        (running != previousRunning ||
+            error?.runtimeType != previousError?.runtimeType ||
+            error?.toString() != previousError?.toString())) {
+      notifyListeners();
+    }
   }
 
   Future<void> _readRunning() async {

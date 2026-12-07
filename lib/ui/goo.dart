@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'liquid_glass.dart';

@@ -28,10 +28,66 @@ class CloudPluginSettings {
 }
 
 extension CloudSettings on CloudService {
+  AsyncSetting<T> _preference<T>(
+    String key,
+    T confirmed,
+    Future<void> Function(T) save,
+    T Function() saved,
+  ) => AsyncSetting<T>(
+    confirmed,
+    coordinator: coordinator,
+    resources: [
+      ResourceAccess.write(
+        ResourceScope.named('cloud-preference', [
+          _resourcePath(_configFile.path),
+          key,
+        ]),
+      ),
+      ResourceAccess.write(ResourceScope.file(_configFile.path)),
+    ],
+    save: (value) => runMutation(() async {
+      await save(value);
+      return saved();
+    }),
+  )..addListener(_settingChanged);
+
+  AsyncSetting<bool> _booleanPreference(
+    String key,
+    bool confirmed,
+  ) => _preference<bool>(
+    key,
+    confirmed,
+    (value) async {
+      if (key == 'sync_achievements' || key == 'sync_playtime') {
+        await setMetadataSync(
+          achievements: key == 'sync_achievements'
+              ? value
+              : status.syncAchievements,
+          playtime: key == 'sync_playtime' ? value : status.syncPlaytime,
+        );
+      } else {
+        await _writeConfig({key: value, 'auto_update_dll': false});
+        await refresh(includeRemote: false);
+      }
+    },
+    () => switch (key) {
+      'sync_achievements' => status.syncAchievements,
+      'sync_playtime' => status.syncPlaytime,
+      'parental_ignore_playtime' => pluginPreferences!.parentalIgnorePlaytime,
+      'parental_bypass_playtime' => pluginPreferences!.parentalBypassPlaytime,
+      _ => throw StateError(key),
+    },
+  );
+
   Future<CloudPluginSettings> cloudPluginSettings() async =>
       CloudPluginSettings.fromJson(await _readConfig());
 
-  Future<void> saveCloudPluginSettings(CloudPluginSettings values) async {
+  Future<void> saveCloudPluginSettings(CloudPluginSettings values) =>
+      _coordinate([
+        ResourceAccess.write(ResourceScope.file(_configFile.path)),
+      ], () => _saveCloudPluginSettings(values));
+
+  Future<void> _saveCloudPluginSettings(CloudPluginSettings values) async {
     await _writeConfig(values.toJson());
     await refresh(includeRemote: false);
   }
@@ -44,7 +100,10 @@ extension CloudSettings on CloudService {
     return buffer;
   }
 
-  Future<Map<String, String>> inspectSaveMetadata(CloudSave save) async {
+  Future<Map<String, String>> inspectSaveMetadata(CloudSave save) =>
+      _withSave(save, () => _inspectSaveMetadata(save));
+
+  Future<Map<String, String>> _inspectSaveMetadata(CloudSave save) async {
     const names = [
       'state.cloudredirect',
       'cn.cloudredirect',

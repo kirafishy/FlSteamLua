@@ -1,5 +1,6 @@
 // FlClash dialog facade for all application-owned modal interactions.
 // SPDX-License-Identifier: GPL-3.0-only
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'dialog.dart';

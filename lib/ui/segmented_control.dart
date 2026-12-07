@@ -4,6 +4,7 @@ import 'package:fl_steam_lua/ui/context.dart';
 import 'package:fl_steam_lua/ui/shape.dart';
 import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:fl_steam_lua/ui/typography.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class SegmentedControl<T> extends StatelessWidget {

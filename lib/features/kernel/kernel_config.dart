@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:toml/toml.dart';
+
+import '../../core/resource_coordinator.dart';
 
 /// The core reads only this file. Preserve unrelated keys and comments when
 /// editing a setting, including multi-line arrays and quoted Windows paths.
@@ -18,26 +21,40 @@ class KernelConfig {
   static Map<String, dynamic> decode(String source) =>
       TomlDocument.parse(source.replaceFirst('\uFEFF', '')).toMap();
 
-  Future<void> update(String section, Map<String, Object> values) async {
+  Future<void> update(String section, Map<String, Object> values) =>
+      edit((original) => updateText(original, section, values));
+
+  Future<void> edit(
+    FutureOr<String> Function(String original) transform,
+  ) async {
     if (steamPath.isEmpty || !p.isAbsolute(steamPath)) {
       throw const FormatException('Select an absolute Steam directory first');
     }
-    final bytes = await file.exists() ? await file.readAsBytes() : <int>[];
-    final hasBom =
-        bytes.length >= 3 &&
-        bytes[0] == 0xef &&
-        bytes[1] == 0xbb &&
-        bytes[2] == 0xbf;
-    final original = '${hasBom ? '\uFEFF' : ''}${utf8.decode(bytes)}';
-    final updated = updateText(original, section, values);
-    final temporary = File('${file.path}.$pid.tmp');
-    try {
-      await file.parent.create(recursive: true);
-      await temporary.writeAsString(updated, encoding: utf8, flush: true);
-      await temporary.rename(file.path);
-    } finally {
-      if (await temporary.exists()) await temporary.delete();
-    }
+    final target = file;
+    await ResourceCoordinator.shared.run(
+      [ResourceAccess.write(ResourceScope.file(target.path))],
+      () async {
+        final bytes = await target.exists()
+            ? await target.readAsBytes()
+            : <int>[];
+        final hasBom =
+            bytes.length >= 3 &&
+            bytes[0] == 0xef &&
+            bytes[1] == 0xbb &&
+            bytes[2] == 0xbf;
+        final original = '${hasBom ? '\uFEFF' : ''}${utf8.decode(bytes)}';
+        final updated = await transform(original);
+        decode(updated);
+        final temporary = File('${target.path}.$pid.tmp');
+        try {
+          await target.parent.create(recursive: true);
+          await temporary.writeAsString(updated, encoding: utf8, flush: true);
+          await temporary.rename(target.path);
+        } finally {
+          if (await temporary.exists()) await temporary.delete();
+        }
+      },
+    );
   }
 
   static String updateText(
@@ -100,9 +117,10 @@ class KernelConfig {
       }
     }
     if (pending.isNotEmpty) {
-      final additions = TomlDocument.fromMap(
-        pending,
-      ).toString().trimRight().replaceAll('\n', newline);
+      final additions = TomlDocument.fromMap(pending)
+          .toString()
+          .trimRight()
+          .replaceAll('\n', newline);
       final at = insertAt ?? source.length;
       final separator = at > 0 && source[at - 1] != '\n' ? newline : '';
       edits.add((

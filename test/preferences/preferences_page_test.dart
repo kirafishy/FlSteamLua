@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/platform/desktop/startup_registration.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,10 +25,27 @@ class _IdleTimer implements Timer {
   int get tick => 0;
 }
 
+class _BlockingSettings extends SettingsStore {
+  _BlockingSettings(super.paths);
+
+  Completer<void>? gate;
+  String? failNextKey;
+
+  @override
+  Future<void> set(String key, Object? value) async {
+    await gate?.future;
+    if (failNextKey == key) {
+      failNextKey = null;
+      throw const FileSystemException('Preference write failed');
+    }
+    await super.set(key, value);
+  }
+}
+
 void main() {
   late Directory directory;
   late AppPaths paths;
-  late SettingsStore settings;
+  late _BlockingSettings settings;
   late LibraryService library;
   late TaskCenter tasks;
   late PreferencesController controller;
@@ -37,7 +55,7 @@ void main() {
     directory = await Directory.systemTemp.createTemp('flsl-preferences-page-');
     paths = AppPaths(directory.path);
     await paths.initialize();
-    settings = SettingsStore(paths);
+    settings = _BlockingSettings(paths);
     library = LibraryService(paths: paths, settings: settings);
     tasks = TaskCenter();
     commands = [];
@@ -93,6 +111,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: resolveAppLocale(settings.language),
+          builder: (_, child) => ui.StatusManager(child: child!),
           home: PreferencesPage(controller: controller, settings: settings),
         ),
       ),
@@ -124,6 +143,59 @@ void main() {
     });
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    'pending settings animate their targets and leave unrelated rows usable',
+    (tester) async {
+      await render(tester, const Size(1100, 1100));
+      final gate = Completer<void>();
+      settings.gate = gate;
+      settings.failNextKey = 'autoLibraryRefresh';
+      ui.CommonSwitch toggle(String key) => tester.widget<ui.CommonSwitch>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(ui.CommonSwitch),
+        ),
+      );
+      final control = toggle('auto-library-refresh');
+      final operations = <Future<void>>[];
+      try {
+        await tester.runAsync(() async {
+          operations.add((control.onChanged as dynamic)(false) as Future<void>);
+        });
+        await tester.pump();
+        await tester.runAsync(() async {
+          operations.add(
+            (toggle('auto-key-cache-update').onChanged as dynamic)(true)
+                as Future<void>,
+          );
+        });
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(toggle('auto-library-refresh').value, isFalse);
+        expect(toggle('auto-key-cache-update').value, isTrue);
+        expect(controller.autoRefresh, isTrue);
+        expect(controller.autoKeyCacheUpdate, isFalse);
+        expect(toggle('auto-update-check').onChanged, isNotNull);
+        expect(find.byType(ui.CommonProgressBar), findsNothing);
+      } finally {
+        await tester.runAsync(() async {
+          if (!gate.isCompleted) gate.complete();
+          await Future.wait(operations);
+        });
+      }
+      await tester.pumpAndSettle();
+      expect(toggle('auto-library-refresh').value, isTrue);
+      expect(toggle('auto-key-cache-update').value, isTrue);
+      expect(controller.autoKeyCacheUpdate, isTrue);
+      expect(
+        find.text(localizationsFor('zh').fileOperationFailedHint),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'preference switches save real settings and use the injected startup action',

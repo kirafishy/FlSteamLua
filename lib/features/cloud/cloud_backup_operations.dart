@@ -59,7 +59,11 @@ extension CloudBackupOperations on CloudService {
     return value;
   }
 
-  Future<List<CloudFileInfo>> backupFiles(CloudBackup backup) async {
+  Future<List<CloudFileInfo>> backupFiles(CloudBackup backup) => _coordinate([
+    ResourceAccess.read(ResourceScope.file(backup.path)),
+  ], () => _backupFiles(backup));
+
+  Future<List<CloudFileInfo>> _backupFiles(CloudBackup backup) async {
     final data = await _backupDocument(backup);
     return [
       for (final target in data['targets'] as List)
@@ -72,7 +76,11 @@ extension CloudBackupOperations on CloudService {
     ];
   }
 
-  Future<void> verifyBackup(CloudBackup backup) async {
+  Future<void> verifyBackup(CloudBackup backup) => _coordinate([
+    ResourceAccess.write(ResourceScope.file(backup.path)),
+  ], () => _verifyBackup(backup));
+
+  Future<void> _verifyBackup(CloudBackup backup) async {
     final data = await _backupDocument(backup);
     for (final target in data['targets'] as List) {
       for (final record in target['files'] as List) {
@@ -100,27 +108,36 @@ extension CloudBackupOperations on CloudService {
     CloudBackup backup, {
     required String note,
     required bool pinned,
-  }) async {
-    final data = await _backupDocument(backup);
-    data['note'] = note.trim();
-    data['pinned'] = pinned;
-    await atomicWrite(
-      File(p.join(backup.path, 'manifest.json')),
-      utf8.encode(jsonEncode(data)),
-    );
-    _notify();
-  }
-
-  Future<void> removeBackups(List<CloudBackup> values) async {
-    for (final backup in values) {
+  }) => _coordinate(
+    [ResourceAccess.write(ResourceScope.file(backup.path))],
+    () async {
       final data = await _backupDocument(backup);
-      if (data['pinned'] == true) throw StateError(_l10n.cloudPinnedBackup);
-    }
-    for (final backup in values) {
-      await Directory(backup.path).delete(recursive: true);
-    }
-    _notify();
-  }
+      data['note'] = note.trim();
+      data['pinned'] = pinned;
+      await atomicWrite(
+        File(p.join(backup.path, 'manifest.json')),
+        utf8.encode(jsonEncode(data)),
+      );
+      _notify();
+    },
+  );
+
+  Future<void> removeBackups(List<CloudBackup> values) => _coordinate(
+    [
+      for (final backup in values)
+        ResourceAccess.write(ResourceScope.file(backup.path)),
+    ],
+    () async {
+      for (final backup in values) {
+        final data = await _backupDocument(backup);
+        if (data['pinned'] == true) throw StateError(_l10n.cloudPinnedBackup);
+      }
+      for (final backup in values) {
+        await Directory(backup.path).delete(recursive: true);
+      }
+      _notify();
+    },
+  );
 
   Future<List<CloudBackup>> retentionCandidates({
     required int appId,
@@ -223,6 +240,40 @@ extension CloudBackupOperations on CloudService {
     CloudSave save, {
     TaskContext? context,
   }) async {
+    final toml = await _readKernelConfig();
+    final receipt = await _withSave(
+      save,
+      () => _synchronize(save, context: context),
+      extra: [
+        ResourceAccess.read(_pluginScope),
+        ResourceAccess.read(_activeStorageScope),
+        ResourceAccess.read(ResourceScope.file(toml.$1.path)),
+        ResourceAccess.read(ResourceScope.file(_pluginTarget(toml.$2))),
+        ResourceAccess.write(
+          ResourceScope.file(
+            p.join(
+              _kernelRoot(),
+              'cloud_redirect',
+              'storage',
+              save.accountId,
+              '${save.appId}',
+            ),
+          ),
+        ),
+        ResourceAccess.write(
+          _saveScope(activeStorageId, save.accountId, save.appId),
+        ),
+      ],
+    );
+    await settings.set('cloudSync:${save.id}', receipt.toJson());
+    await _refreshAfterMutation(appId: save.appId);
+    return receipt;
+  }
+
+  Future<CloudSyncResult> _synchronize(
+    CloudSave save, {
+    TaskContext? context,
+  }) async {
     if (!save.isRemote || save.storageId != activeStorageId) {
       throw StateError(_l10n.cloudSyncActiveOnly);
     }
@@ -317,9 +368,7 @@ extension CloudBackupOperations on CloudService {
         changeNumber: result['local_cn'] as int,
       );
       syncResults[save.id] = receipt;
-      await settings.set('cloudSync:${save.id}', receipt.toJson());
       context?.setOutputPath(cache.path);
-      await _refreshAfterMutation(appId: save.appId);
       return receipt;
     } catch (_) {
       if (before != null) {
@@ -335,6 +384,33 @@ extension CloudBackupOperations on CloudService {
     ({List<String> localOnly, List<String> remoteOnly, List<String> changed})
   >
   compareRepository(CloudSave local, CloudSave remote) async {
+    final target = await targetFor(remote.storageId);
+    return _withSave(
+      local,
+      () async {
+        await _assertTarget(target);
+        return _compareRepository(local, remote);
+      },
+      extra: [
+        ResourceAccess.read(_profileScope(remote.storageId)),
+        if (usesNativeProvider(target.provider))
+          ResourceAccess.read(_providerInitScope),
+        ResourceAccess.read(
+          _saveScope(remote.storageId, remote.accountId, remote.appId),
+        ),
+        ResourceAccess.read(
+          remote.isRemote
+              ? _remoteScope(target, remote.accountId, remote.appId)
+              : ResourceScope.file(remote.path),
+        ),
+      ],
+    );
+  }
+
+  Future<
+    ({List<String> localOnly, List<String> remoteOnly, List<String> changed})
+  >
+  _compareRepository(CloudSave local, CloudSave remote) async {
     Future<Map<String, ({String sha, int size})>> inventory(
       CloudSave save,
     ) async {

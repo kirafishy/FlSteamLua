@@ -6,7 +6,10 @@ analyzer:
     strict-inference: true
     strict-raw-types: true
   exclude:
+    - .flutter-sdk/**
     - .temp/**
+    - d-docs/**
     - build/**
     - native/**/build/**
     - third_party/**
+    - windows/**

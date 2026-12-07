@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/resource_coordinator.dart';
 import '../../core/task_center.dart';
 import '../library/library_service.dart';
 import 'content_models.dart';
@@ -79,7 +80,6 @@ class ContentImportService {
     : _write = fileWriter ?? _writeAtomic;
   final LibraryService library;
   final ContentFileWriter _write;
-  bool _committing = false;
 
   Future<ContentImportPreview> preview(ContentBundle bundle) async {
     if (bundle.lua == null) {
@@ -141,150 +141,170 @@ class ContentImportService {
     bool overwrite = false,
     TaskContext? task,
   }) async {
-    if (_committing) throw StateError('Another content import is committing');
-    _committing = true;
-    final staged = <String, File>{};
-    final backups = <String, String>{};
-    final attempted = <String>[];
-    final cleanupErrors = <String, String>{};
-    final cleanupWarnings = <String>[];
     String? beforeLua;
     String? afterLua;
-    var scanAttempted = false;
-    final transaction = '${DateTime.now().microsecondsSinceEpoch}';
-    final skipped = <String>[];
-    final changedEntries = <ContentImportEntry>[];
-    final originalBytesByPath = <String, List<int>?>{};
-    try {
-      task?.checkCancelled();
-      for (final entry in preview.entries) {
-        task?.checkCancelled();
-        final file = File(entry.path);
-        await _checkTarget(file);
-        final exists = await file.exists();
-        final originalBytes = exists ? await file.readAsBytes() : null;
-        final hash = originalBytes != null
-            ? sha256.convert(originalBytes).toString()
-            : null;
-        if (exists != entry.exists || hash != entry.originalHash) {
-          throw FileSystemException(
-            'Content target changed after preview; prepare again',
-            file.path,
-          );
-        }
-        originalBytesByPath[entry.path] = originalBytes;
-        if (entry.isIdentical) {
-          skipped.add(entry.path);
-        } else {
-          changedEntries.add(entry);
-        }
-      }
-      if (preview.hasConflicts && !overwrite) {
-        return ContentImportResult(
-          written: const [],
-          skipped: preview.entries.map((entry) => entry.path).toList(),
-          backups: const {},
-          wroteLua: false,
-        );
-      }
-      for (final entry in changedEntries) {
-        task?.checkCancelled();
-        final file = File(entry.path);
-        final originalBytes = originalBytesByPath[entry.path];
-        if (identical(entry.artifact, preview.bundle.lua)) {
-          beforeLua = originalBytes == null ? null : utf8.decode(originalBytes);
-          afterLua = utf8.decode(entry.artifact.bytes);
-        }
-        await file.parent.create(recursive: true);
-        final temporary = File('${file.path}.$transaction.content-stage');
-        staged[entry.path] = temporary;
-        await temporary.writeAsBytes(entry.artifact.bytes, flush: true);
-        if (entry.exists) {
-          final backup = File(
-            library.paths.file(
-              p.join(
-                'backups',
-                'content-imports',
-                transaction,
-                '${backups.length}-${p.basename(file.path)}',
-              ),
-            ),
-          );
-          await backup.parent.create(recursive: true);
-          await file.copy(backup.path);
-          await library.fileRecovery.register(
-            backupPath: backup.path,
-            targetPath: file.path,
-            operation: 'contentImport',
-            appId: preview.bundle.appId,
-          );
-          backups[file.path] = backup.path;
-        }
-      }
-      task?.checkCancelled();
-      // Cancellation after this point must wait for a complete commit or rollback.
-      for (final entry in changedEntries) {
-        attempted.add(entry.path);
-        await _write(File(entry.path), await staged[entry.path]!.readAsBytes());
-      }
-      if (attempted.isNotEmpty) {
-        scanAttempted = true;
-        await library.scan();
-      }
-    } catch (error) {
-      final rollbackErrors = <String, String>{};
-      for (final path in attempted.reversed) {
+    final result = await library.withLuaResources(
+      [preview.bundle.appId],
+      () async {
+        final staged = <String, File>{};
+        final backups = <String, String>{};
+        final attempted = <String>[];
+        final cleanupErrors = <String, String>{};
+        final cleanupWarnings = <String>[];
+        var refreshAttempted = false;
+        Future<void> refreshLibrary() =>
+            library.refreshLuaApps([preview.bundle.appId]);
+        final transaction = '${DateTime.now().microsecondsSinceEpoch}';
+        final skipped = <String>[];
+        final changedEntries = <ContentImportEntry>[];
+        final originalBytesByPath = <String, List<int>?>{};
         try {
-          final backup = backups[path];
-          if (backup == null) {
-            final created = File(path);
-            if (await created.exists()) await created.delete();
-          } else {
-            await _writeAtomic(File(path), await File(backup).readAsBytes());
+          task?.checkCancelled();
+          for (final entry in preview.entries) {
+            task?.checkCancelled();
+            final file = File(entry.path);
+            await _checkTarget(file);
+            final exists = await file.exists();
+            final originalBytes = exists ? await file.readAsBytes() : null;
+            final hash = originalBytes != null
+                ? sha256.convert(originalBytes).toString()
+                : null;
+            if (exists != entry.exists || hash != entry.originalHash) {
+              throw FileSystemException(
+                'Content target changed after preview; prepare again',
+                file.path,
+              );
+            }
+            originalBytesByPath[entry.path] = originalBytes;
+            if (entry.isIdentical) {
+              skipped.add(entry.path);
+            } else {
+              changedEntries.add(entry);
+            }
           }
-        } catch (rollbackError) {
-          rollbackErrors[path] = '$rollbackError';
-        }
-      }
-      if (scanAttempted) {
-        try {
-          await library.scan();
-        } catch (scanError) {
-          rollbackErrors['library scan'] = '$scanError';
-        }
-      }
-      if (error is TaskCancelled && attempted.isEmpty) rethrow;
-      throw ContentImportException(
-        error,
-        rollbackErrors,
-        backups,
-        cleanupErrors: cleanupErrors,
-      );
-    } finally {
-      try {
-        for (final file in staged.values) {
-          try {
-            if (await file.exists()) await file.delete();
-          } catch (error) {
-            cleanupErrors[file.path] = '$error';
-            cleanupWarnings.add('${file.path}: $error');
-            task?.report(
-              'Temporary file requires cleanup: ${file.path}: $error',
+          if (preview.hasConflicts && !overwrite) {
+            return ContentImportResult(
+              written: const [],
+              skipped: preview.entries.map((entry) => entry.path).toList(),
+              backups: const {},
+              wroteLua: false,
             );
           }
+          for (final entry in changedEntries) {
+            task?.checkCancelled();
+            final file = File(entry.path);
+            final originalBytes = originalBytesByPath[entry.path];
+            if (identical(entry.artifact, preview.bundle.lua)) {
+              beforeLua = originalBytes == null
+                  ? null
+                  : utf8.decode(originalBytes);
+              afterLua = utf8.decode(entry.artifact.bytes);
+            }
+            await file.parent.create(recursive: true);
+            final temporary = File('${file.path}.$transaction.content-stage');
+            staged[entry.path] = temporary;
+            await temporary.writeAsBytes(entry.artifact.bytes, flush: true);
+            if (entry.exists) {
+              final backup = File(
+                library.paths.file(
+                  p.join(
+                    'backups',
+                    'content-imports',
+                    transaction,
+                    '${backups.length}-${p.basename(file.path)}',
+                  ),
+                ),
+              );
+              await backup.parent.create(recursive: true);
+              await file.copy(backup.path);
+              await library.fileRecovery.register(
+                backupPath: backup.path,
+                targetPath: file.path,
+                operation: 'contentImport',
+                appId: preview.bundle.appId,
+              );
+              backups[file.path] = backup.path;
+            }
+          }
+          task?.checkCancelled();
+          // Cancellation after this point must wait for a complete commit or rollback.
+          for (final entry in changedEntries) {
+            attempted.add(entry.path);
+            await _write(
+              File(entry.path),
+              await staged[entry.path]!.readAsBytes(),
+            );
+          }
+          if (attempted.isNotEmpty) {
+            refreshAttempted = true;
+            await refreshLibrary();
+          }
+        } catch (error) {
+          final rollbackErrors = <String, String>{};
+          for (final path in attempted.reversed) {
+            try {
+              final backup = backups[path];
+              if (backup == null) {
+                final created = File(path);
+                if (await created.exists()) await created.delete();
+              } else {
+                await _writeAtomic(
+                  File(path),
+                  await File(backup).readAsBytes(),
+                );
+              }
+            } catch (rollbackError) {
+              rollbackErrors[path] = '$rollbackError';
+            }
+          }
+          if (refreshAttempted) {
+            try {
+              await refreshLibrary();
+            } catch (refreshError) {
+              rollbackErrors['library refresh'] = '$refreshError';
+            }
+          }
+          if (error is TaskCancelled && attempted.isEmpty) rethrow;
+          throw ContentImportException(
+            error,
+            rollbackErrors,
+            backups,
+            cleanupErrors: cleanupErrors,
+          );
+        } finally {
+          for (final file in staged.values) {
+            try {
+              if (await file.exists()) await file.delete();
+            } catch (error) {
+              cleanupErrors[file.path] = '$error';
+              cleanupWarnings.add('${file.path}: $error');
+              task?.report(
+                'Temporary file requires cleanup: ${file.path}: $error',
+              );
+            }
+          }
         }
-      } finally {
-        _committing = false;
-      }
-    }
-    // Steam validation is a follow-up request after the import transaction.
-    // A failed request must not roll back files that were already committed.
-    final wroteLua = changedEntries.any(
-      (entry) =>
-          identical(entry.artifact, preview.bundle.lua) &&
-          attempted.contains(entry.path),
+        // Steam validation is a follow-up request after the import transaction.
+        // A failed request must not roll back files that were already committed.
+        final wroteLua = changedEntries.any(
+          (entry) =>
+              identical(entry.artifact, preview.bundle.lua) &&
+              attempted.contains(entry.path),
+        );
+        return ContentImportResult(
+          written: List.unmodifiable(attempted),
+          skipped: List.unmodifiable(skipped),
+          backups: Map.unmodifiable(backups),
+          wroteLua: wroteLua,
+          cleanupWarnings: cleanupWarnings,
+        );
+      },
+      resources: [
+        for (final entry in preview.entries)
+          ResourceAccess.write(ResourceScope.file(entry.path)),
+      ],
     );
-    final validationOutcome = wroteLua
+    final validationOutcome = result.wroteLua
         ? await library.requestValidationAfterLuaChange(
             preview.bundle.appId,
             beforeLua,
@@ -293,11 +313,11 @@ class ContentImportService {
           )
         : const LuaValidationResult(LuaValidationStatus.notNeeded);
     return ContentImportResult(
-      written: List.unmodifiable(attempted),
-      skipped: List.unmodifiable(skipped),
-      backups: Map.unmodifiable(backups),
-      wroteLua: wroteLua,
-      cleanupWarnings: cleanupWarnings,
+      written: result.written,
+      skipped: result.skipped,
+      backups: result.backups,
+      wroteLua: result.wroteLua,
+      cleanupWarnings: result.cleanupWarnings,
       validationOutcome: validationOutcome,
     );
   }

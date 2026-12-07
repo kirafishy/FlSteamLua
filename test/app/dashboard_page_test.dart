@@ -13,6 +13,7 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -25,6 +26,7 @@ class _Library extends LibraryService {
   final List<int> launched = [];
   final List<int> stopped = [];
   bool steamRunning = false;
+  int steamReads = 0;
   int steamStarts = 0;
   int steamStops = 0;
 
@@ -41,7 +43,10 @@ class _Library extends LibraryService {
   Future<void> stop(int appId) async => stopped.add(appId);
 
   @override
-  Future<bool> isSteamRunning() async => steamRunning;
+  Future<bool> isSteamRunning() async {
+    steamReads++;
+    return steamRunning;
+  }
 
   @override
   Future<void> startSteam() async {
@@ -316,6 +321,51 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'Steam card follows shared background monitoring without a second timer',
+    (tester) async {
+      await mount(tester);
+      services.steamStatus.start();
+      await services.steamStatus.refresh();
+      await tester.pump();
+      final launcher = find.byKey(const ValueKey('dashboard-steam-launcher'));
+      Finder action(String label) => find.descendant(
+        of: launcher,
+        matching: find.widgetWithText(ui.TonalButton, label),
+      );
+      final texts = localizationsFor('en');
+      try {
+        expect(action(texts.startSteam), findsOneWidget);
+        services.steamStatus.setForeground(false);
+        final before = services.fixtureLibrary.steamReads;
+        services.fixtureLibrary.steamRunning = true;
+        await tester.pump(const Duration(seconds: 29));
+        expect(services.fixtureLibrary.steamReads, before);
+        expect(action(texts.startSteam), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(services.fixtureLibrary.steamReads, before + 1);
+        expect(action(texts.stopSteam), findsOneWidget);
+
+        services.fixtureLibrary.steamRunning = false;
+        services.steamStatus.setForeground(true);
+        await tester.pump();
+        await tester.pump();
+        expect(services.fixtureLibrary.steamReads, before + 2);
+        expect(action(texts.startSteam), findsOneWidget);
+        await tester.pump(const Duration(seconds: 5));
+        expect(services.fixtureLibrary.steamReads, before + 3);
+        expect(services.fixtureLibrary.steamStarts, 0);
+        expect(services.fixtureLibrary.steamStops, 0);
+        expect(tester.takeException(), isNull);
+      } finally {
+        services.steamStatus.stop();
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
 
   testWidgets('content and game tools use their real feature destinations', (
     tester,

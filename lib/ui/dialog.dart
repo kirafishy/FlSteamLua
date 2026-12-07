@@ -14,6 +14,7 @@ import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:fl_steam_lua/ui/typography.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 const double _actionGap = 8;

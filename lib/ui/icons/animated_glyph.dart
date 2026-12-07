@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:fl_steam_lua/ui/icons/glyph.dart';
 import 'package:fl_steam_lua/ui/icons/glyph_icon.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 const _fillDuration = Duration(milliseconds: 350);

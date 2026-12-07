@@ -18,6 +18,7 @@ import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
 import 'package:fl_steam_lua/ui/ui.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,7 +57,35 @@ class _FixtureSources extends ContentSourceRegistry {
   Future<void> initialize() async {}
 }
 
-class _ActivationServices extends AppServices {
+class _ShellCloud extends CloudService {
+  _ShellCloud({
+    required super.paths,
+    required super.settings,
+    required super.kernelRoot,
+  }) : _ioZone = Zone.current,
+       super(configDirectory: paths.file('cloud-fixture'));
+
+  final Zone _ioZone;
+
+  @override
+  Future<void> refreshStatus() => _ioZone.run(super.refreshStatus);
+}
+
+class _ShellServices extends AppServices {
+  _ShellServices(super.paths) {
+    super.cloud.dispose();
+  }
+
+  @override
+  CloudService get cloud => _cloud;
+  late final _cloud = _ShellCloud(
+    paths: paths,
+    settings: settings,
+    kernelRoot: () => kernel.installRoot,
+  );
+}
+
+class _ActivationServices extends _ShellServices {
   _ActivationServices(super.paths);
   final _store = _ActivationStore();
   @override
@@ -83,7 +112,7 @@ void main() {
   late AppServices services;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('fl-shell-');
-    services = AppServices(AppPaths(root.path));
+    services = _ShellServices(AppPaths(root.path));
     await services.settings.set('quickStartDismissed', true);
     await services.settings.set('coverCdn', 'direct');
   });
@@ -119,6 +148,10 @@ void main() {
     String label, {
     bool settle = true,
   }) async {
+    if (label == '家庭共享') {
+      // Complete the real configuration read before the page's fake-time frame.
+      await tester.runAsync(() => services.kernel.familySharing.load());
+    }
     final target = find
         .descendant(
           of: find.byType(NavigationSidebar),
@@ -145,97 +178,93 @@ void main() {
     },
   );
 
-  testWidgets(
-    'store activation opens cold and queued previews in order',
-    (tester) async {
-      final app = await tester.runAsync(() async {
-        services.dispose();
-        final fixture = _ActivationServices(AppPaths(root.path));
-        services = fixture;
-        final steamDirectory = await Directory('${root.path}/Steam').create();
-        await fixture.settings.set('quickStartDismissed', true);
-        await fixture.settings.set('steamPath', steamDirectory.path);
-        for (final id in [101, 202, 303]) {
-          final cache = File(
-            fixture.paths.file('cache/steam-appinfo/$id.json'),
-          );
-          await cache.parent.create(recursive: true);
-          await cache.writeAsString('{"common":{"type":"game"}}');
-          await fixture.keyCache.cachedPublicAppMetadata(id);
-        }
-        return fixture;
-      });
-
-      const channel = MethodChannel('flsteamlua/store_activation');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final pending = Queue<int>.of([101]);
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method != 'takePending') throw MissingPluginException();
-        return pending.isEmpty ? null : pending.removeFirst();
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      Future<void> activate(int id) async {
-        pending.add(id);
-        await messenger.handlePlatformMessage(
-          channel.name,
-          channel.codec.encodeMethodCall(const MethodCall('pending')),
-          null,
-        );
-        await tester.pumpAndSettle();
+  testWidgets('store activation opens cold and queued previews in order', (
+    tester,
+  ) async {
+    final app = await tester.runAsync(() async {
+      services.dispose();
+      final fixture = _ActivationServices(AppPaths(root.path));
+      services = fixture;
+      final steamDirectory = await Directory('${root.path}/Steam').create();
+      await fixture.settings.set('quickStartDismissed', true);
+      await fixture.settings.set('steamPath', steamDirectory.path);
+      for (final id in [101, 202, 303]) {
+        final cache = File(fixture.paths.file('cache/steam-appinfo/$id.json'));
+        await cache.parent.create(recursive: true);
+        await cache.writeAsString('{"common":{"type":"game"}}');
+        await fixture.keyCache.cachedPublicAppMetadata(id);
       }
+      return fixture;
+    });
 
-      void expectPreview(int id) {
-        final dialog = find.byType(ContentImportDialog);
-        expect(dialog, findsOneWidget);
-        expect(tester.widget<ContentImportDialog>(dialog).appId, id);
-        expect(find.text('AppID $id'), findsOneWidget);
-      }
-
-      Future<void> dismiss() async {
-        await tester.tap(find.text('取消'));
-        await tester.pumpAndSettle();
-      }
-
-      await mount(tester);
-      expectPreview(101);
-      await dismiss();
-      expect(find.byType(ContentImportDialog), findsNothing);
-
-      await activate(202);
-      expectPreview(202);
-      await activate(303);
-      expectPreview(202);
-      expect(app!.store.requested, isEmpty);
-      await dismiss();
-      expectPreview(303);
-      await dismiss();
-      expect(app.store.requested, isEmpty);
-      expect(find.byType(ContentImportDialog), findsNothing);
-      expect(
-        Directory(app.settings.steamPath).listSync(recursive: true),
-        isEmpty,
+    const channel = MethodChannel('flsteamlua/store_activation');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final pending = Queue<int>.of([101]);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'takePending') throw MissingPluginException();
+      return pending.isEmpty ? null : pending.removeFirst();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> activate(int id) async {
+      pending.add(id);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('pending')),
+        null,
       );
-      expect(app.tasks.tasks, isEmpty);
-
-      await tester.tap(find.byTooltip('任务').hitTestable());
       await tester.pumpAndSettle();
-      final taskContext = tester.element(find.byType(SideSheetScaffold));
-      final taskRoute = ModalRoute.of(taskContext)!;
-      expect(taskRoute.isCurrent, isTrue);
-      await activate(404);
-      final importDialog = find.byType(ContentImportDialog);
-      expect(importDialog, findsOneWidget);
-      expect(tester.widget<ContentImportDialog>(importDialog).appId, 404);
-      final importContext = tester.element(importDialog);
-      expect(ModalRoute.of(importContext)!.isCurrent, isTrue);
-      expect(taskContext.mounted, isTrue);
-      expect(taskRoute.isCurrent, isFalse);
-      await dismiss();
-      expect(taskRoute.isCurrent, isTrue);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-    skip: !Platform.isWindows,
-  );
+    }
+
+    void expectPreview(int id) {
+      final dialog = find.byType(ContentImportDialog);
+      expect(dialog, findsOneWidget);
+      expect(tester.widget<ContentImportDialog>(dialog).appId, id);
+      expect(find.text('AppID $id'), findsOneWidget);
+    }
+
+    Future<void> dismiss() async {
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
+
+    await mount(tester);
+    expectPreview(101);
+    await dismiss();
+    expect(find.byType(ContentImportDialog), findsNothing);
+
+    await activate(202);
+    expectPreview(202);
+    await activate(303);
+    expectPreview(202);
+    expect(app!.store.requested, isEmpty);
+    await dismiss();
+    expectPreview(303);
+    await dismiss();
+    expect(app.store.requested, isEmpty);
+    expect(find.byType(ContentImportDialog), findsNothing);
+    expect(
+      Directory(app.settings.steamPath).listSync(recursive: true),
+      isEmpty,
+    );
+    expect(app.tasks.tasks, isEmpty);
+
+    await tester.tap(find.byTooltip('任务').hitTestable());
+    await tester.pumpAndSettle();
+    final taskContext = tester.element(find.byType(SideSheetScaffold));
+    final taskRoute = ModalRoute.of(taskContext)!;
+    expect(taskRoute.isCurrent, isTrue);
+    await activate(404);
+    final importDialog = find.byType(ContentImportDialog);
+    expect(importDialog, findsOneWidget);
+    expect(tester.widget<ContentImportDialog>(importDialog).appId, 404);
+    final importContext = tester.element(importDialog);
+    expect(ModalRoute.of(importContext)!.isCurrent, isTrue);
+    expect(taskContext.mounted, isTrue);
+    expect(taskRoute.isCurrent, isFalse);
+    await dismiss();
+    expect(taskRoute.isCurrent, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !Platform.isWindows);
 
   testWidgets(
     'cold store activation still opens import preview when Steam details time out',
@@ -352,7 +381,7 @@ void main() {
     await tester.runAsync(() async {
       await services.shutdown();
       services.dispose();
-      services = AppServices(AppPaths(root.path));
+      services = _ShellServices(AppPaths(root.path));
       await services.settings.load();
     });
     expect(services.settings.lastTab, 'store');
@@ -416,64 +445,65 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('update notification opens the sheet and shows the sidebar item', (
-    tester,
-  ) async {
-    services.preferences.updateRelease = ApplicationRelease(
-      version: 'v0.1.13',
-      url: Uri.parse(
-        'https://gitee.com/LoyDgIk/FlSteamLua/releases/tag/v0.1.13',
-      ),
-      notes: 'Release notes',
-      assets: [
-        ReleaseAsset(
-          name: 'FlSteamLua-0.1.13-windows-x64-setup.exe',
-          url: Uri.parse(
-            'https://gitee.com/LoyDgIk/FlSteamLua/releases/download/v0.1.13/FlSteamLua-0.1.13-windows-x64-setup.exe',
-          ),
-          size: 1,
+  testWidgets(
+    'update notification opens the sheet and shows the sidebar item',
+    (tester) async {
+      services.preferences.updateRelease = ApplicationRelease(
+        version: 'v0.1.13',
+        url: Uri.parse(
+          'https://gitee.com/LoyDgIk/FlSteamLua/releases/tag/v0.1.13',
         ),
-      ],
-    );
-    services.preferences.notifyListeners();
-    await mount(tester);
-    expect(find.byTooltip('可用更新'), findsOneWidget);
-    final updateCount = find
-        .descendant(of: find.byTooltip('可用更新'), matching: find.text('1'))
-        .hitTestable();
-    expect(updateCount, findsOneWidget);
-    final updateIcon = find.descendant(
-      of: find.byTooltip('可用更新'),
-      matching: find.byType(GlyphIcon),
-    );
-    expect(
-      tester.getCenter(updateCount).dx,
-      greaterThan(tester.getCenter(updateIcon).dx),
-    );
-    expect(
-      tester.getCenter(updateCount).dy,
-      lessThan(tester.getCenter(updateIcon).dy),
-    );
-    final sidebarBounds = tester.getRect(find.byType(NavigationSidebar));
-    final updateCountBounds = tester.getRect(updateCount);
-    expect(sidebarBounds.contains(updateCountBounds.topLeft), isTrue);
-    expect(sidebarBounds.contains(updateCountBounds.bottomRight), isTrue);
-    expect(find.text('FlSteamLua v0.1.13 可更新'), findsOneWidget);
-    await tester.tap(find.text('应用更新'));
-    await tester.pumpAndSettle();
+        notes: 'Release notes',
+        assets: [
+          ReleaseAsset(
+            name: 'FlSteamLua-0.1.13-windows-x64-setup.exe',
+            url: Uri.parse(
+              'https://gitee.com/LoyDgIk/FlSteamLua/releases/download/v0.1.13/FlSteamLua-0.1.13-windows-x64-setup.exe',
+            ),
+            size: 1,
+          ),
+        ],
+      );
+      services.preferences.notifyListeners();
+      await mount(tester);
+      expect(find.byTooltip('可用更新'), findsOneWidget);
+      final updateCount = find
+          .descendant(of: find.byTooltip('可用更新'), matching: find.text('1'))
+          .hitTestable();
+      expect(updateCount, findsOneWidget);
+      final updateIcon = find.descendant(
+        of: find.byTooltip('可用更新'),
+        matching: find.byType(GlyphIcon),
+      );
+      expect(
+        tester.getCenter(updateCount).dx,
+        greaterThan(tester.getCenter(updateIcon).dx),
+      );
+      expect(
+        tester.getCenter(updateCount).dy,
+        lessThan(tester.getCenter(updateIcon).dy),
+      );
+      final sidebarBounds = tester.getRect(find.byType(NavigationSidebar));
+      final updateCountBounds = tester.getRect(updateCount);
+      expect(sidebarBounds.contains(updateCountBounds.topLeft), isTrue);
+      expect(sidebarBounds.contains(updateCountBounds.bottomRight), isTrue);
+      expect(find.text('FlSteamLua v0.1.13 可更新'), findsOneWidget);
+      await tester.tap(find.text('应用更新'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(ReleaseSheet), findsOneWidget);
-    expect(find.byType(AboutPage), findsNothing);
-    final download = tester.widget<SideSheetHeaderButton>(
-      find.byKey(const ValueKey('download-update-sheet')),
-    );
-    expect(download.selected, isTrue);
-    expect(find.byType(UpdateReleaseSheet), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
-    await tester.pumpAndSettle();
-    expect(services.tasks.tasks, isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      expect(find.byType(ReleaseSheet), findsOneWidget);
+      expect(find.byType(AboutPage), findsNothing);
+      final download = tester.widget<SideSheetHeaderButton>(
+        find.byKey(const ValueKey('download-update-sheet')),
+      );
+      expect(download.selected, isTrue);
+      expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(services.tasks.tasks, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('cloud update notification opens the shared download sheet', (
     tester,

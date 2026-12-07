@@ -9,6 +9,8 @@ import 'package:path/path.dart' as p;
 import 'package:win32_registry/win32_registry.dart';
 
 import '../../core/app_paths.dart';
+import '../../core/resource_coordinator.dart';
+import '../library/library_service.dart';
 import '../../platform/windows/dpapi.dart';
 import '../../platform/windows/registry_editor.dart';
 import 'ticket_lua_cleanup.dart';
@@ -297,6 +299,7 @@ typedef TicketCodec = String Function(String value);
 class TicketAuthorizationStore {
   TicketAuthorizationStore({
     required this.paths,
+    required this.library,
     TicketRegistry? registry,
     TicketCodec? protect,
     TicketCodec? unprotect,
@@ -306,10 +309,10 @@ class TicketAuthorizationStore {
        _unprotect = unprotect ?? WindowsDpapi.unprotectString,
        _writeFile = fileWriter ?? _atomicWrite;
   final AppPaths paths;
+  final LibraryService library;
   final TicketRegistry registry;
   final TicketCodec _protect, _unprotect;
   final Future<void> Function(File, List<int>) _writeFile;
-  bool _mutating = false;
 
   TicketCredentials credentials(int appId) {
     final tickets = registry.read(appId);
@@ -363,7 +366,7 @@ class TicketAuthorizationStore {
 
   Future<TicketCredentialBackup?> clear(
     TicketClearPlan plan,
-  ) => _exclusive(() async {
+  ) => _exclusive(plan.appId, plan.lua, () async {
     if (!plan.before.matches(credentials(plan.appId))) {
       throw const TicketOperationException(TicketOperationFailure.stalePreview);
     }
@@ -384,42 +387,46 @@ class TicketAuthorizationStore {
     AuthorizationTicket ticket, {
     TicketIdentityUpdate identityUpdate = TicketIdentityUpdate.preserve,
     TicketApplyPlan? plan,
-  }) => _exclusive(() async {
+  }) async {
     final ready = plan ?? await prepare(ticket);
-    if (ready.ticket.appId != ticket.appId ||
-        !ready.before.matches(credentials(ticket.appId))) {
-      throw const TicketOperationException(TicketOperationFailure.stalePreview);
-    }
-    await _checkLua(ready.lua, original: true);
-    final backup = await _backup(
-      ticket.appId,
-      ready.before,
-      ready.lua,
-      'apply',
-    );
-    final next = TicketCredentials(
-      appTicket: ticket.appTicket,
-      eTicket: ticket.eTicket,
-      steamId: switch (identityUpdate) {
-        TicketIdentityUpdate.preserve => ready.before.steamId,
-        TicketIdentityUpdate.ticket => ticket.steamId.toString(),
-        TicketIdentityUpdate.clear => null,
-      },
-    );
-    final modifyIdentity = identityUpdate != TicketIdentityUpdate.preserve;
-    await _replace(
-      ticket.appId,
-      ready.before,
-      next,
-      ready.lua,
-      modifyIdentity: modifyIdentity,
-    );
-    return TicketApplyResult(
-      backup: backup,
-      credentials: next,
-      identityMismatch: next.identityMismatch(ticket.steamId),
-    );
-  });
+    return _exclusive(ticket.appId, ready.lua, () async {
+      if (ready.ticket.appId != ticket.appId ||
+          !ready.before.matches(credentials(ticket.appId))) {
+        throw const TicketOperationException(
+          TicketOperationFailure.stalePreview,
+        );
+      }
+      await _checkLua(ready.lua, original: true);
+      final backup = await _backup(
+        ticket.appId,
+        ready.before,
+        ready.lua,
+        'apply',
+      );
+      final next = TicketCredentials(
+        appTicket: ticket.appTicket,
+        eTicket: ticket.eTicket,
+        steamId: switch (identityUpdate) {
+          TicketIdentityUpdate.preserve => ready.before.steamId,
+          TicketIdentityUpdate.ticket => ticket.steamId.toString(),
+          TicketIdentityUpdate.clear => null,
+        },
+      );
+      final modifyIdentity = identityUpdate != TicketIdentityUpdate.preserve;
+      await _replace(
+        ticket.appId,
+        ready.before,
+        next,
+        ready.lua,
+        modifyIdentity: modifyIdentity,
+      );
+      return TicketApplyResult(
+        backup: backup,
+        credentials: next,
+        identityMismatch: next.identityMismatch(ticket.steamId),
+      );
+    });
+  }
 
   Future<List<TicketCredentialBackup>> credentialBackups({int? appId}) async {
     final root = paths.directory('backups/tickets');
@@ -512,7 +519,7 @@ class TicketAuthorizationStore {
   }
 
   Future<void> restoreCredentials(TicketRestorePlan plan) =>
-      _exclusive(() async {
+      _exclusive(plan.backup.appId, plan.lua, () async {
         final appId = plan.backup.appId;
         if (!plan.before.matches(credentials(appId))) {
           throw const TicketOperationException(
@@ -640,17 +647,25 @@ class TicketAuthorizationStore {
     }
   }
 
-  Future<T> _exclusive<T>(Future<T> Function() action) async {
-    if (_mutating) {
-      throw const TicketOperationException(TicketOperationFailure.busy);
-    }
-    _mutating = true;
-    try {
-      return await action();
-    } finally {
-      _mutating = false;
-    }
-  }
+  Future<T> _exclusive<T>(
+    int appId,
+    List<TicketLuaCleanup> lua,
+    Future<T> Function() action,
+  ) => library.withLuaResources(
+    [appId],
+    () async {
+      try {
+        return await action();
+      } finally {
+        if (lua.isNotEmpty) await library.refreshLuaApps([appId]);
+      }
+    },
+    resources: [
+      ResourceAccess.write(ResourceScope.named('steam-ticket', ['$appId'])),
+      for (final edit in lua)
+        ResourceAccess.write(ResourceScope.file(edit.path)),
+    ],
+  );
 
   static Future<void> _atomicWrite(File file, List<int> bytes) async {
     await file.parent.create(recursive: true);
@@ -775,7 +790,6 @@ class TicketApplyResult {
 }
 
 enum TicketOperationFailure {
-  busy,
   stalePreview,
   luaChanged,
   invalidBackup,

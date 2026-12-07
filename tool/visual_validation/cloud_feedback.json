@@ -1,0 +1,8 @@
+{
+  "captures": [
+    "01-cloud-setting-pending.png",
+    "02-cloud-setting-confirmed.png",
+    "03-cloud-setting-failed.png"
+  ],
+  "timeout_seconds": 30
+}

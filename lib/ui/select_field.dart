@@ -1,5 +1,6 @@
 // FlClash popup-backed select field, replacing Material dropdown routes.
 // SPDX-License-Identifier: GPL-3.0-only
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'icons/icons.dart';

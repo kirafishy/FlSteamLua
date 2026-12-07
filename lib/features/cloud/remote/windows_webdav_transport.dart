@@ -33,8 +33,9 @@ class WindowsWebDavRequest {
   final bool allowInsecureTls;
 }
 
-typedef WindowsWebDavSender =
-    Future<http.Response> Function(WindowsWebDavRequest request);
+typedef WindowsWebDavSender = Future<http.Response> Function(
+  WindowsWebDavRequest request,
+);
 
 /// Reads challenge names without treating quoted auth parameters as schemes.
 Set<String> webDavAuthenticationSchemes(String challenge) {

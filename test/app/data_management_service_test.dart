@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/data_management_service.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/resource_coordinator.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -62,9 +64,8 @@ void main() {
           events.add('commit');
           expect(await original.exists(), isTrue);
           expect(
-            await File(
-              p.join(path, 'cache', 'nested', 'data.bin'),
-            ).readAsBytes(),
+            await File(p.join(path, 'cache', 'nested', 'data.bin'))
+                .readAsBytes(),
             [1, 2, 3],
           );
           paths.configureBasePath(path);
@@ -77,9 +78,10 @@ void main() {
       expect(paths.root, destination);
       expect(paths.storageLocation('cache'), p.join(destination, 'cache'));
       expect(
-        await Directory(
-          plan.source,
-        ).list().map((entry) => p.basename(entry.path)).toList(),
+        await Directory(plan.source)
+            .list()
+            .map((entry) => p.basename(entry.path))
+            .toList(),
         ['settings.json'],
       );
       expect(await bootstrap.readAsString(), 'bootstrap');
@@ -89,20 +91,59 @@ void main() {
       );
       expect(await File(paths.file('library.json')).readAsString(), 'library');
       expect(
-        await File(
-          paths.file('kernel-packages/version/current.dll'),
-        ).readAsString(),
+        await File(paths.file('kernel-packages/version/current.dll'))
+            .readAsString(),
         'kernel',
       );
       expect(events, ['before', 'commit', 'after']);
       expect(
-        await File(
-          paths.file(p.join('cache', 'nested', 'data.bin')),
-        ).readAsBytes(),
+        await File(paths.file(p.join('cache', 'nested', 'data.bin')))
+            .readAsBytes(),
         [1, 2, 3],
       );
     },
   );
+
+  test('migration waits for direct business work and resumes new work after commit', () async {
+    final release = Completer<void>();
+    final events = <String>[];
+    final resource = ResourceScope.file(paths.file('data/game.json'));
+    final active = ResourceCoordinator.shared.run(
+      [ResourceAccess.write(resource)],
+      () async {
+        events.add('active');
+        await release.future;
+      },
+    );
+    final paused = Completer<void>();
+    final storage = service(
+      beforeMove: () async {
+        events.add('pause');
+        paused.complete();
+      },
+      setStorageBasePath: (path) async {
+        events.add('commit');
+        paths.configureBasePath(path);
+      },
+      afterMove: () async => events.add('resume'),
+    );
+    final plan = await storage.prepareMove(
+      p.join(directory.path, 'coordinated-move'),
+    );
+    final moving = storage.move(plan!);
+    await paused.future;
+    // The pause callback finishes before move registers its application claim.
+    await Future<void>.delayed(Duration.zero);
+    final later = ResourceCoordinator.shared.run([
+      ResourceAccess.write(resource),
+    ], () async => events.add('later'));
+    expect(events, ['active', 'pause']);
+    release.complete();
+    await Future.wait([active, moving, later]);
+    expect(events.indexOf('commit'), greaterThan(events.indexOf('pause')));
+    expect(events.indexOf('later'), greaterThan(events.indexOf('commit')));
+    expect(events, contains('resume'));
+  });
 
   test(
     'a failed settings commit retains the source and removes the new copy',
@@ -182,48 +223,45 @@ void main() {
     },
   );
 
-  test(
-    'cancellation and pre-move failures resume services without switching roots',
-    () async {
-      final original = File(paths.file('cache/data.bin'));
-      await original.writeAsBytes(List.filled(2 * 1024 * 1024, 9));
-      final source = paths.root;
-      final destination = p.join(directory.path, 'cancelled-data');
-      var resumed = 0;
-      var commits = 0;
-      final storage = service(
-        setStorageBasePath: (_) async => commits++,
-        afterMove: () async => resumed++,
-      );
-      final task = TaskProgress('cancel', 'move');
-      final plan = await storage.prepareMove(destination);
-      await expectLater(
-        storage.move(
-          plan!,
-          task: TaskContext(task, () {}),
-          onProgress: (progress) {
-            if (progress.bytes > 0) task.cancellationRequested = true;
-          },
-        ),
-        throwsA(isA<TaskCancelled>()),
-      );
-      expect(paths.root, source);
-      expect(await original.length(), 2 * 1024 * 1024);
-      expect(await Directory(destination).exists(), isFalse);
-      expect(commits, 0);
-      expect(resumed, 1);
+  test('cancellation and pre-move failures resume services without switching roots', () async {
+    final original = File(paths.file('cache/data.bin'));
+    await original.writeAsBytes(List.filled(2 * 1024 * 1024, 9));
+    final source = paths.root;
+    final destination = p.join(directory.path, 'cancelled-data');
+    var resumed = 0;
+    var commits = 0;
+    final storage = service(
+      setStorageBasePath: (_) async => commits++,
+      afterMove: () async => resumed++,
+    );
+    final task = TaskProgress('cancel', 'move');
+    final plan = await storage.prepareMove(destination);
+    await expectLater(
+      storage.move(
+        plan!,
+        task: TaskContext(task, () {}),
+        onProgress: (progress) {
+          if (progress.bytes > 0) task.cancellationRequested = true;
+        },
+      ),
+      throwsA(isA<TaskCancelled>()),
+    );
+    expect(paths.root, source);
+    expect(await original.length(), 2 * 1024 * 1024);
+    expect(await Directory(destination).exists(), isFalse);
+    expect(commits, 0);
+    expect(resumed, 1);
 
-      final failure = StateError('Pause failed');
-      final unableToPause = service(
-        beforeMove: () async => throw failure,
-        afterMove: () async => resumed++,
-      );
-      await expectLater(unableToPause.move(plan), throwsA(same(failure)));
-      expect(resumed, 2);
-      expect(paths.root, source);
-      expect(await original.exists(), isTrue);
-    },
-  );
+    final failure = StateError('Pause failed');
+    final unableToPause = service(
+      beforeMove: () async => throw failure,
+      afterMove: () async => resumed++,
+    );
+    await expectLater(unableToPause.move(plan), throwsA(same(failure)));
+    expect(resumed, 2);
+    expect(paths.root, source);
+    expect(await original.exists(), isTrue);
+  });
 
   test(
     'a target populated after preparation is not changed or adopted',

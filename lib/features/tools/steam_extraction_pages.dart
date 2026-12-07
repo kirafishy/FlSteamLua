@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -14,6 +15,7 @@ import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../achievements/achievement_service.dart';
 import '../library/local_game_picker.dart';
+import '../library/library_service.dart';
 import '../patching/cw_authorization.dart';
 import '../patching/ticket_authorization.dart';
 import '../patching/ticket_page.dart';
@@ -429,6 +431,7 @@ class DenuvoExtractionPage extends StatefulWidget {
     required this.settings,
     required this.tasks,
     required this.achievements,
+    required this.library,
     this.game,
     this.games = const [],
   });
@@ -437,6 +440,7 @@ class DenuvoExtractionPage extends StatefulWidget {
   final SettingsStore settings;
   final TaskCenter tasks;
   final AchievementService achievements;
+  final LibraryService library;
   final GameEntry? game;
   final List<GameEntry> games;
 
@@ -572,6 +576,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
     await Navigator.of(context).push(
       ui.buildAppPageRoute<void>(
         builder: (_) => TicketPage(
+          library: widget.library,
           settings: widget.settings,
           paths: widget.paths,
           tasks: widget.tasks,

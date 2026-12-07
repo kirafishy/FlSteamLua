@@ -171,6 +171,20 @@ extension CloudMigrationRecovery on CloudMigration {
   Future<CloudMigrationBackup> restore(
     CloudMigrationRestorePlan plan, {
     TaskContext? context,
+  }) => coordinator.run([
+    ResourceAccess.read(ResourceScope.file(plan.backup.path)),
+    ..._resources(plan.backup.target, [
+      for (final path
+          in plan.backup.files
+              .map((file) => file.path.split('/').take(2).join('/'))
+              .toSet())
+        CloudRemoteGame(path.split('/').first, int.parse(path.split('/').last)),
+    ], write: true),
+  ], () => _restore(plan, context: context));
+
+  Future<CloudMigrationBackup> _restore(
+    CloudMigrationRestorePlan plan, {
+    TaskContext? context,
   }) async {
     final backup = await _readRecovery(plan.backup.path);
     if (!(await targetFor(backup.target.storageId)).matches(backup.target) ||

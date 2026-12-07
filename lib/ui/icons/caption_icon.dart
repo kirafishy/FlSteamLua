@@ -2,6 +2,7 @@
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:ui' show ClipOp;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// Windows 11 renders every caption glyph as a 10x10 Segoe Fluent icon.

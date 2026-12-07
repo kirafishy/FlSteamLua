@@ -1,5 +1,8 @@
+// ignore_for_file: deprecated_member_use
+
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -8730,36 +8733,27 @@ class AppLocalizationsZh extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(format, {
       'ini':
           'INI：使用 [分区] 和 键=值；布尔值 1=启用、0=禁用。数字直接填写，只保留需要覆盖的配置。以 # 或 ; 开头的行是注释。',
-      'achievements':
-          'JSON 数组：每项是一个成就对象；name 是游戏内部名称。icon 和 icongray 使用相对于 steam_settings 的图标路径；unlock_percentage 为 0–100。保持原始字段类型。',
-      'stats':
-          'JSON 数组：每项包含 name、type、default 和 global。type 使用 int、float 或 avgrate；默认值和全局值应与统计类型相符。',
+      'achievements': 'JSON 数组：每项是一个成就对象；name 是游戏内部名称。icon 和 icongray 使用相对于 steam_settings 的图标路径；unlock_percentage 为 0–100。保持原始字段类型。',
+      'stats': 'JSON 数组：每项包含 name、type、default 和 global。type 使用 int、float 或 avgrate；默认值和全局值应与统计类型相符。',
       'items': 'JSON 对象：键是物品定义 ID，值是物品属性对象。物品 ID 和属性必须与游戏匹配，未认识的属性应保留。',
-      'default_items':
-          'JSON 对象：键是库存实例 ID；definition 指向物品定义 ID，quantity 是初始数量。它与物品定义是两份不同配置。',
-      'mods':
-          'JSON 对象：键为创意工坊文件 ID。primary_filename 指向 steam_settings/mods/该ID 下的文件，preview_filename 指向 steam_settings/mod_images/该ID 下的图片。',
-      'branches':
-          'JSON 数组：每项描述一个分支，可包含 name、description、protected、build_id 和 time_updated。应用配置中的 branch_name 必须与这里的 name 对应。',
+      'default_items': 'JSON 对象：键是库存实例 ID；definition 指向物品定义 ID，quantity 是初始数量。它与物品定义是两份不同配置。',
+      'mods': 'JSON 对象：键为创意工坊文件 ID。primary_filename 指向 steam_settings/mods/该ID 下的文件，preview_filename 指向 steam_settings/mod_images/该ID 下的图片。',
+      'branches': 'JSON 数组：每项描述一个分支，可包含 name、description、protected、build_id 和 time_updated。应用配置中的 branch_name 必须与这里的 name 对应。',
       'gc': 'JSON 对象：gc_profile 是配置档案名称，gc_version 是版本数字；请使用当前游戏适用的值。',
-      'leaderboards':
-          '每行 NAME=sort=display。sort：0=无、1=升序、2=降序；display：0=无、1=数字、2=秒、3=毫秒。名称应与游戏查询的内部排行榜名称一致。',
+      'leaderboards': '每行 NAME=sort=display。sort：0=无、1=升序、2=降序；display：0=无、1=数字、2=秒、3=毫秒。名称应与游戏查询的内部排行榜名称一致。',
       'broadcasts': '每行一个 IP 地址或域名，不使用 键=值；填写模拟器应发送发现广播的目标。',
-      'invites':
-          '每行一个 SteamID64。文件存在但为空时会自动接受任何人的邀请；列出 ID 后，只自动接受这些人的邀请，其他邀请仍通过覆盖层显示。',
+      'invites': '每行一个 SteamID64。文件存在但为空时会自动接受任何人的邀请；列出 ID 后，只自动接受这些人的邀请，其他邀请仍通过覆盖层显示。',
       'depots': '每行一个十进制 Depot ID，不使用 AppID 或内容清单 Manifest ID 代替。',
       'installed_apps':
           '每行一个十进制 AppID。4294967295 不允许使用。删除该文件与保存空文件的语义不同；空文件表示一个空列表。',
       'keys': '每行 AppID=产品密钥。以 # 开头的行是注释，空行会被忽略；不要把账号密码写在这里。',
       'groups': '每行一个 Steam 群组的 64 位 ID，不填写玩家 SteamID64、群组网址、名称或标签。',
       'clans': '每行依次填写群组 ID、名称、标签，用制表符分隔；可视化编辑会生成相应分隔符。群组 ID 必须是真实有效的 64 位 ID。',
-      'languages':
-          '每行一个 Steam API 语言码，如 english、schinese、japanese。玩家语言应包含在此列表中；否则模拟器会使用第一项。',
+      'languages': '每行一个 Steam API 语言码，如 english、schinese、japanese。玩家语言应包含在此列表中；否则模拟器会使用第一项。',
       'appid': '文件仅包含一个十进制 AppID，可在末尾换行；不要填写游戏名称或商店网址。',
       'interfaces':
           '每行一个原始 DLL 中的接口版本标识，如 SteamClient015。应从原始游戏 DLL 生成，不能通过更改数字猜测版本。',
-      'controller':
-          '每行 动作名=按钮名；多个按钮用逗号分隔。摇杆或扳机可用 动作名=模拟输入名=输入模式。动作名和操作集文件名需与游戏一致，当前支持 XInput 控制器。',
+      'controller': '每行 动作名=按钮名；多个按钮用逗号分隔。摇杆或扳机可用 动作名=模拟输入名=输入模式。动作名和操作集文件名需与游戏一致，当前支持 XInput 控制器。',
       'text': '纯文本配置；按此游戏或当前工具版本要求逐行填写，保留已有行的含义。',
       'json': '使用有效的 JSON 对象或数组，文本使用双引号，不添加注释或末尾多余逗号。保留已有字段和值类型。',
       'other': '纯文本配置；按此游戏或当前工具版本要求逐行填写，保留已有行的含义。',
@@ -8776,8 +8770,7 @@ class AppLocalizationsZh extends AppLocalizations {
       'steam_deck': '旧版 Steam Deck 模拟开关；此选项已弃用，优先使用 Steam 硬件类型。',
       'steam_hardware_type':
           '0=普通设备，1=Steam Deck，2=Steam Machine，3=Steam Frame。此值仅影响向游戏报告的硬件类型。',
-      'steam_hardware_default_config':
-          '0=自动或未指定；1/2/3/4=低/中/高/最高预设；5/6/7=Deck/Machine/Frame。未指定时模拟器可按设备类型选择。',
+      'steam_hardware_default_config': '0=自动或未指定；1/2/3/4=低/中/高/最高预设；5/6/7=Deck/Machine/Frame。未指定时模拟器可按设备类型选择。',
       'is_under_proton': '让游戏认为当前运行在 Proton 环境中。',
       'enable_account_avatar': '启用账号头像功能；还需提供账号头像图片。',
       'enable_voice_chat': '启用实验性语音聊天；包内说明指出它可能增加占用、降低性能或造成崩溃。',
@@ -8807,8 +8800,7 @@ class AppLocalizationsZh extends AppLocalizations {
       'disable_source_query': '不向服务器浏览器发送游戏服务器详情；仅对游戏服务器有效。',
       'share_leaderboards_over_network': '与同一网络、同一游戏的其他玩家共享排行榜分数；同步不一定完整。',
       'disable_lobby_creation': '阻止游戏通过 Steam 匹配接口创建大厅。',
-      'download_steamhttp_requests':
-          '将 Steam HTTP 接口的外部响应下载到 steam_settings/http；需允许外网且保持 Steam 网络启用，不支持游戏直接调用系统 HTTP。',
+      'download_steamhttp_requests': '将 Steam HTTP 接口的外部响应下载到 steam_settings/http；需允许外网且保持 Steam 网络启用，不支持游戏直接调用系统 HTTP。',
       'achievements_bypass': '让设置成就的接口始终返回成功，用于特定游戏的兼容问题。',
       'force_steamhttp_success': '让 Steam HTTP 发送接口始终返回成功，用于特定游戏的兼容问题。',
       'disable_steamoverlaygameid_env_var':
@@ -8863,8 +8855,7 @@ class AppLocalizationsZh extends AppLocalizations {
       'overlay_button': '控制覆盖层中对应按钮或复选框是否显示；1=显示，0=隐藏。',
       'key_combo': '显示或隐藏覆盖层的组合键，用 + 连接，如 shift + tab。',
       'screenshot_combo': '截图组合键，与覆盖层快捷键使用相同语法，如 f12。',
-      'font_file':
-          '自定义 TrueType 字体；可填写绝对路径。相对路径先在本游戏 steam_settings/fonts 查找，再在全局字体目录查找；留空使用默认字体。',
+      'font_file': '自定义 TrueType 字体；可填写绝对路径。相对路径先在本游戏 steam_settings/fonts 查找，再在全局字体目录查找；留空使用默认字体。',
       'font_size': '覆盖层全局字号；内置字体推荐使用 16 的倍数。',
       'independent_font_size': '独立字号；小于或等于 0 时使用覆盖层全局字号。',
       'font_achievement_title_bold': '为成就标题使用粗体，不影响成就说明文字。',

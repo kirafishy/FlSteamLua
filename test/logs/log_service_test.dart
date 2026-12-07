@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,66 @@ import 'package:fl_steam_lua/features/logs/log_entry.dart';
 import 'package:fl_steam_lua/features/logs/log_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+class _PollingTimer implements Timer {
+  _PollingTimer(this.interval, this.callback);
+
+  final Duration interval;
+  final void Function(Timer) callback;
+  bool _active = true;
+  int _tick = 0;
+
+  void fire() {
+    if (!_active) return;
+    _tick++;
+    callback(this);
+  }
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _tick;
+}
+
+class _PollingLogs extends LogService {
+  _PollingLogs({
+    required super.application,
+    required super.kernelRoot,
+    required super.steamRoot,
+  });
+
+  int refreshRequests = 0;
+  Future<void>? latestRefresh;
+
+  @override
+  Future<void> refresh() {
+    refreshRequests++;
+    return latestRefresh = super.refresh();
+  }
+}
+
+Future<void> _withPollingTimers(
+  Future<void> Function(List<_PollingTimer> timers) action,
+) {
+  final timers = <_PollingTimer>[];
+  return runZoned(
+    () => action(timers),
+    zoneSpecification: ZoneSpecification(
+      createPeriodicTimer: (self, parent, zone, interval, callback) {
+        final timer = _PollingTimer(
+          interval,
+          (timer) => zone.runUnaryGuarded(callback, timer),
+        );
+        timers.add(timer);
+        return timer;
+      },
+    ),
+  );
+}
 
 void main() {
   late Directory temp;
@@ -420,6 +481,105 @@ void main() {
       expect(logs.entries.last.message, endsWith('Normal event'));
     },
   );
+
+  test(
+    'hidden viewers pause native polling and resume once while application logs stay live',
+    () async {
+      final file = await write(
+        'cloud_redirect.log',
+        '[12:35:01] Before hide\n',
+      );
+      logs.dispose();
+      final reader = _PollingLogs(
+        application: application,
+        kernelRoot: () => kernelPath,
+        steamRoot: () => steam.path,
+      );
+      logs = reader;
+      await _withPollingTimers((timers) async {
+        logs.start();
+        logs.start();
+        await reader.latestRefresh;
+        expect(reader.refreshRequests, 1);
+        final original = timers.single;
+        expect(original.interval, const Duration(seconds: 1));
+
+        logs.setForeground(false);
+        expect(original.isActive, isFalse);
+        await file.writeAsString(
+          '[12:35:02] While hidden\n',
+          mode: FileMode.append,
+          flush: true,
+        );
+        original.fire();
+        application.record(
+          LogLevel.info,
+          'fixture',
+          'Application while hidden',
+        );
+        await application.flush();
+        expect(reader.refreshRequests, 1);
+        expect(logs.entries.map((entry) => entry.message), [
+          'Before hide',
+          'Application while hidden',
+        ]);
+        final persisted = await File(
+          application.paths.file('logs/application.jsonl'),
+        ).readAsString();
+        expect(persisted, contains('Application while hidden'));
+
+        logs.setForeground(true);
+        logs.setForeground(true);
+        await reader.latestRefresh;
+        expect(reader.refreshRequests, 2);
+        expect(logs.entries.last.message, 'While hidden');
+        expect(timers.where((timer) => timer.isActive), hasLength(1));
+        timers.last.fire();
+        await reader.latestRefresh;
+        expect(reader.refreshRequests, 3);
+        logs.stop();
+      });
+    },
+  );
+
+  test('hidden start defers polling and stop prevents restoration', () async {
+    logs.dispose();
+    final reader = _PollingLogs(
+      application: application,
+      kernelRoot: () => kernelPath,
+      steamRoot: () => steam.path,
+    );
+    logs = reader;
+    await _withPollingTimers((timers) async {
+      logs.setForeground(false);
+      logs.setForeground(true);
+      expect(reader.refreshRequests, 0);
+      expect(timers, isEmpty);
+
+      logs.setForeground(false);
+      logs.start();
+      logs.start();
+      expect(reader.refreshRequests, 0);
+      expect(timers, isEmpty);
+      logs.setForeground(true);
+      await reader.latestRefresh;
+      expect(reader.refreshRequests, 1);
+      expect(timers.single.isActive, isTrue);
+
+      logs.setForeground(false);
+      logs.stop();
+      logs.setForeground(true);
+      expect(reader.refreshRequests, 1);
+      expect(timers.where((timer) => timer.isActive), isEmpty);
+
+      logs.setForeground(false);
+      logs.start();
+      logs.stop();
+      logs.setForeground(true);
+      expect(reader.refreshRequests, 1);
+      expect(timers.where((timer) => timer.isActive), isEmpty);
+    });
+  });
 
   test(
     'stop pauses native polling while application logging stays live',

@@ -1,6 +1,7 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'package:emoji_regex/emoji_regex.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'card.dart';
 import 'effect.dart';

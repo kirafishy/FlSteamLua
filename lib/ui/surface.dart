@@ -1,6 +1,7 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'package:fl_steam_lua/ui/color.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 /// `.agents/surfaces.md` explains the levels and why dark mode never steps

@@ -9,6 +9,7 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -295,7 +296,11 @@ void main() {
         await navigate('面板主页');
         final before = hiddenLayouts;
         final avatarsBefore = services.fixtureLibrary.avatarQueries;
-        await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+        // Persist in the real async zone before shutdown waits for this write.
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+          await services.settings.flush();
+        });
         for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 16));
         }

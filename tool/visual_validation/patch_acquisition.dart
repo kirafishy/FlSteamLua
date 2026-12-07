@@ -7,6 +7,7 @@ import 'dart:ui' as graphics;
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/patching/patch_library.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
@@ -16,6 +17,7 @@ import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
@@ -97,7 +99,8 @@ class _CloudSource extends OnlineFix666Service {
 class _Services {
   _Services(AppPaths paths) {
     settings = SettingsStore(paths);
-    tools = ToolsService(paths: paths, settings: settings);
+    luaLibrary = LibraryService(paths: paths, settings: settings);
+    tools = ToolsService(paths: paths, settings: settings, library: luaLibrary);
     online = OnlineFixService(paths: paths);
     cloud = _CloudSource();
     library = PatchLibrary(
@@ -111,6 +114,7 @@ class _Services {
   final tasks = TaskCenter();
   late final SettingsStore settings;
   late final ToolsService tools;
+  late final LibraryService luaLibrary;
   late final OnlineFixService online;
   late final _CloudSource cloud;
   late final PatchLibrary library;
@@ -122,6 +126,7 @@ class _Services {
     online.dispose();
     patching.dispose();
     tools.dispose();
+    luaLibrary.dispose();
     settings.dispose();
     tasks.dispose();
   }

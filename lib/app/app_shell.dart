@@ -1,8 +1,10 @@
 import '../features/library/game_picker_sheet.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -393,6 +395,7 @@ class _AppShellState extends State<AppShell> {
     } else if (destination == 'denuvo_extraction') {
       _push(
         DenuvoExtractionPage(
+          library: services.library,
           paths: services.paths,
           settings: services.settings,
           tasks: services.tasks,
@@ -981,6 +984,7 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       services.settings,
+      services.settingsController,
       services.library,
       services.tasks,
     ]),
@@ -1051,7 +1055,7 @@ class _AppShellState extends State<AppShell> {
                 Expanded(
                   child: Stack(
                     children: [
-                      if (services.settings.sidebarBlur)
+                      if (services.settingsController.sidebarBlur.value)
                         Positioned.fill(
                           child: DecoratedBox(
                             decoration: BoxDecoration(
@@ -1094,8 +1098,8 @@ class _AppShellState extends State<AppShell> {
     bool expanded,
     List<ui.SidebarDestination> destinations,
   ) {
-    final floating = services.settings.sidebarFloating;
-    final blur = services.settings.sidebarBlur;
+    final floating = services.settingsController.sidebarFloating.value;
+    final blur = services.settingsController.sidebarBlur.value;
     final radius = BorderRadius.circular(floating ? 20 : 0);
     final accountFooter = _accountFooterBuilder();
     Widget pane = Material(
@@ -1176,7 +1180,7 @@ class _AppShellState extends State<AppShell> {
   Widget _buildAnimatedPages(BuildContext context) {
     final reduceMotion =
         MediaQuery.disableAnimationsOf(context) ||
-        services.settings.tabAnimation == 'none';
+        services.settingsController.tabAnimation.value == 'none';
     // FlClash HomePage uses a PageView with kept-alive navigation stacks.
     // Offstage still lays out every hidden page on each sidebar width tick.
     return PageView.builder(
@@ -1203,7 +1207,9 @@ class _AppShellState extends State<AppShell> {
                         : const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
                     builder: (context, value, child) {
-                      final slide = services.settings.tabAnimation == 'slide';
+                      final slide =
+                          services.settingsController.tabAnimation.value ==
+                          'slide';
                       return Opacity(
                         opacity: slide ? .82 + .18 * value : value,
                         child: Transform.translate(

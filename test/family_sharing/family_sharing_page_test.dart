@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,11 +6,13 @@ import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/features/family_sharing/family_sharing_controller.dart';
 import 'package:fl_steam_lua/features/family_sharing/family_sharing_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +21,18 @@ class _FamilyKernel extends KernelService {
 
   bool supported = true;
   var value = KernelFamilyShareSettings(appIds: [570, 999]);
+  Completer<KernelFamilyShareSettings>? pendingRead;
+  Completer<void>? pendingSave;
+  int? failSaveAt;
   final writes = <KernelFamilyShareSettings>[];
+  late final _familyController = FamilySharingController(
+    root: installRoot,
+    read: readFamilyShareSettings,
+    save: saveFamilyShareSettings,
+  );
+
+  @override
+  FamilySharingController get familySharing => _familyController;
 
   @override
   bool get supportsFamilySharing => supported;
@@ -27,13 +41,27 @@ class _FamilyKernel extends KernelService {
   String get installRoot => paths.root;
 
   @override
-  Future<KernelFamilyShareSettings> readFamilyShareSettings() async => value;
+  Future<KernelFamilyShareSettings> readFamilyShareSettings() =>
+      pendingRead != null && !pendingRead!.isCompleted
+          ? pendingRead!.future
+          : Future.value(value);
 
   @override
   Future<void> saveFamilyShareSettings(KernelFamilyShareSettings next) async {
     writes.add(next);
+    final operation = writes.length;
+    await pendingSave?.future;
+    if (operation == failSaveAt) {
+      throw const FileSystemException('Family settings write failed');
+    }
     value = next;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _familyController.dispose();
+    super.dispose();
   }
 }
 
@@ -79,8 +107,14 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  Future<void> mount(WidgetTester tester, {double width = 1100}) async {
-    tester.view.physicalSize = Size(width, 800);
+  Future<void> mount(
+    WidgetTester tester, {
+    double width = 1100,
+    double height = 800,
+    double textScale = 1,
+    bool settle = true,
+  }) async {
+    tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -90,6 +124,11 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         theme: ui.buildAppTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: ui.StatusManager(child: child!),
+        ),
         home: FamilySharingPage(
           kernel: kernel,
           games: _games,
@@ -97,7 +136,7 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   Future<void> openAdd(WidgetTester tester) async {
@@ -110,6 +149,254 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(option));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('a late old kernel read cannot replace the same-root new state', (
+    tester,
+  ) async {
+    final oldKernel = kernel;
+    final pending = Completer<KernelFamilyShareSettings>();
+    oldKernel.pendingRead = pending;
+    try {
+      await mount(tester, settle: false);
+      final state = tester.state(find.byType(FamilySharingPage));
+      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+
+      kernel = _FamilyKernel(paths: oldKernel.paths, settings: settings)
+        ..value = KernelFamilyShareSettings(enabled: true, appIds: [620]);
+      expect(kernel.installRoot, oldKernel.installRoot);
+      await mount(tester);
+      expect(tester.state(find.byType(FamilySharingPage)), same(state));
+      final control = find.byKey(const ValueKey('family-share-enabled'));
+      expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+      expect(
+        find.byKey(const ValueKey('family-share-game-620')),
+        findsOneWidget,
+      );
+
+      pending.complete(oldKernel.value);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+      expect(
+        find.byKey(const ValueKey('family-share-game-620')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('family-share-game-570')), findsNothing);
+      expect(find.byKey(const ValueKey('family-share-game-999')), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      if (!pending.isCompleted) pending.complete(oldKernel.value);
+      await tester.pumpWidget(const SizedBox.shrink());
+      oldKernel.dispose();
+    }
+  });
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'family switch responds before saving and '
+      '${fails ? 'restores the confirmed value on failure' : 'confirms success'}',
+      (tester) async {
+        await mount(tester);
+        final gate = Completer<void>();
+        kernel.pendingSave = gate;
+        kernel.failSaveAt = fails ? 1 : null;
+        final control = find.byKey(const ValueKey('family-share-enabled'));
+        final state = tester.state(control);
+        try {
+          tester.widget<ui.CommonSwitch>(control).onChanged!(true);
+          await tester.pump();
+
+          expect(gate.isCompleted, isFalse);
+          expect(kernel.value.enabled, isFalse);
+          expect(kernel.writes, hasLength(1));
+          expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+          expect(tester.widget<ui.CommonSwitch>(control).onChanged, isNotNull);
+          expect(tester.state(control), same(state));
+          expect(find.byType(ui.CommonProgressBar), findsNothing);
+          expect(
+            tester
+                .widget<ui.DashboardIconButton>(
+                  find.byKey(const ValueKey('family-share-add-620')),
+                )
+                .onPressed,
+            isNotNull,
+          );
+
+          gate.complete();
+          await tester.pumpAndSettle();
+
+          expect(tester.state(control), same(state));
+          expect(kernel.value.enabled, !fails);
+          expect(tester.widget<ui.CommonSwitch>(control).value, !fails);
+          expect(kernel.value.appIds, [570, 999]);
+          if (fails) {
+            expect(find.text(texts.fileOperationFailedHint), findsOneWidget);
+            await tester.tap(find.text(texts.details));
+            await tester.pumpAndSettle();
+            expect(
+              find.textContaining('Family settings write failed'),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+  }
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'family list edits queue during switch saving without losing '
+      '${fails ? 'their value after failure' : 'the confirmed switch value'}',
+      (tester) async {
+        await mount(tester);
+        final gate = Completer<void>();
+        kernel.pendingSave = gate;
+        kernel.failSaveAt = fails ? 1 : null;
+        final control = find.byKey(const ValueKey('family-share-enabled'));
+        try {
+          tester.widget<ui.CommonSwitch>(control).onChanged!(true);
+          await tester.pump();
+          tester
+              .widget<ui.DashboardIconButton>(
+                find.byKey(const ValueKey('family-share-add-620')),
+              )
+              .onPressed!();
+          await tester.pump();
+
+          expect(gate.isCompleted, isFalse);
+          expect(kernel.writes, hasLength(1));
+          expect(kernel.value.appIds, [570, 999]);
+          expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+          expect(
+            find.byKey(const ValueKey('family-share-game-620')),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .widget<ui.DashboardIconButton>(
+                  find.byKey(const ValueKey('family-share-remove-620')),
+                )
+                .onPressed,
+            isNull,
+          );
+
+          gate.complete();
+          await tester.pumpAndSettle();
+
+          expect(kernel.writes, hasLength(2));
+          expect(kernel.writes.first.enabled, isTrue);
+          expect(kernel.writes.first.appIds, [570, 999]);
+          expect(kernel.writes.last.enabled, !fails);
+          expect(kernel.value.enabled, !fails);
+          expect(kernel.value.appIds, [570, 999, 620]);
+          expect(tester.widget<ui.CommonSwitch>(control).value, !fails);
+          expect(
+            find.byKey(const ValueKey('family-share-game-620')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+  }
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'leaving family sharing preserves queued edits after the first save '
+      '${fails ? 'fails' : 'succeeds'}',
+      (tester) async {
+        await mount(tester);
+        final gate = Completer<void>();
+        kernel.pendingSave = gate;
+        kernel.failSaveAt = fails ? 1 : null;
+        try {
+          tester
+              .widget<ui.CommonSwitch>(
+                find.byKey(const ValueKey('family-share-enabled')),
+              )
+              .onChanged!(true);
+          await tester.pump();
+          tester
+              .widget<ui.DashboardIconButton>(
+                find.byKey(const ValueKey('family-share-add-620')),
+              )
+              .onPressed!();
+          await tester.pump();
+
+          expect(kernel.writes, hasLength(1));
+          expect(gate.isCompleted, isFalse);
+          await tester.pumpWidget(const SizedBox.shrink());
+
+          gate.complete();
+          await tester.pump();
+
+          expect(kernel.writes, hasLength(2));
+          expect(kernel.writes.first.enabled, isTrue);
+          expect(kernel.writes.first.appIds, [570, 999]);
+          expect(kernel.writes.last.enabled, !fails);
+          expect(kernel.writes.last.appIds, [570, 999, 620]);
+          expect(kernel.value.enabled, !fails);
+          expect(kernel.value.appIds, [570, 999, 620]);
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+    );
+  }
+
+  for (final (viewport, textScale) in const [
+    (Size(1280, 820), 1.0),
+    (Size(760, 560), 1.5),
+  ]) {
+    testWidgets('loading circle stays 48px and centered until settings arrive: '
+        '$viewport textScale=$textScale', (tester) async {
+      final pending = Completer<KernelFamilyShareSettings>();
+      kernel.pendingRead = pending;
+      try {
+        await mount(
+          tester,
+          width: viewport.width,
+          height: viewport.height,
+          textScale: textScale,
+          settle: false,
+        );
+        await tester.pump(const Duration(milliseconds: 120));
+        final loading = find.byType(ui.CommonCircleLoading);
+        expect(loading, findsOneWidget);
+        final bounds = tester.getRect(loading);
+        final content = tester.getRect(
+          find.ancestor(of: loading, matching: find.byType(Column)).first,
+        );
+        expect(bounds.size, const Size.square(48));
+        expect((bounds.center - content.center).distance, lessThan(.5));
+        expect(
+          find.byKey(const ValueKey('family-share-current')),
+          findsNothing,
+        );
+        expect(pending.isCompleted, isFalse);
+
+        pending.complete(kernel.value);
+        await tester.pumpAndSettle();
+        expect(find.byType(ui.CommonCircleLoading), findsNothing);
+        for (final key in ['family-share-current', 'family-share-candidates']) {
+          expect(find.byKey(ValueKey(key)), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        if (!pending.isCompleted) pending.complete(kernel.value);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
   }
 
   testWidgets('old kernel preserves readable list and disables changes', (

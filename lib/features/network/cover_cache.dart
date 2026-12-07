@@ -9,14 +9,13 @@ import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import 'network_preferences.dart';
 
-typedef CachedCover = ({String url, Uint8List bytes});
+typedef CachedCover = ({String url, File file});
 
 class CoverCache {
   CoverCache(this.settings, {http.Client? client})
     : _client = client ?? NetworkHttpClient(settings: settings),
       _ownsClient = client == null;
 
-  static final Map<String, File> _memory = {};
   static final Map<String, Future<File>> _pending = {};
 
   final SettingsStore settings;
@@ -29,7 +28,7 @@ class CoverCache {
     for (final url in urls) {
       try {
         final file = await fileFor(url);
-        return (url: url, bytes: await file.readAsBytes());
+        return (url: url, file: file);
       } on Object catch (error) {
         failure = error;
       }
@@ -48,14 +47,8 @@ class CoverCache {
     }
     final digest = sha256.convert(utf8.encode(uri.toString())).toString();
     final path = settings.paths.file('cache/covers/network-$digest.img');
-    final remembered = _memory[path];
-    if (remembered != null && await remembered.exists()) {
-      if (await remembered.length() > 0) return remembered;
-      _memory.remove(path);
-    }
     final file = File(path);
     if (await file.exists() && await file.length() > 0) {
-      _memory[path] = file;
       return file;
     }
     final active = _pending[path];
@@ -65,9 +58,7 @@ class CoverCache {
       if (identical(_pending[path], request)) _pending.remove(path);
     });
     _pending[path] = request;
-    final result = await request;
-    _memory[path] = result;
-    return result;
+    return request;
   }
 
   Future<File> _download(Uri uri, File target) async {
@@ -84,7 +75,6 @@ class CoverCache {
 
   @visibleForTesting
   static void clearMemoryForTest() {
-    _memory.clear();
     _pending.clear();
   }
 

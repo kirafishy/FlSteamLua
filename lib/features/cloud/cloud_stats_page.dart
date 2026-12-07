@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../app/widgets.dart' show formatGamePlaytime;
@@ -204,9 +205,9 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
 
   Widget _row(CloudRemoteStats stat) => ui.CommonCard(
     key: ValueKey('cloud-stats-game-${stat.game.path}'),
-    onPressed: () => Navigator.of(
-      context,
-    ).push(ui.buildAppPageRoute<void>(builder: (_) => _details(stat))),
+    onPressed: () =>
+        Navigator.of(context)
+            .push(ui.buildAppPageRoute<void>(builder: (_) => _details(stat))),
     child: ui.ListItem<void>(
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
@@ -463,9 +464,11 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
 
   String _date(int value) => value == 0
       ? context.l10n.notRecorded
-      : DateTime.fromMillisecondsSinceEpoch(
-          value * 1000,
-        ).toLocal().toString().split('.').first;
+      : DateTime.fromMillisecondsSinceEpoch(value * 1000)
+            .toLocal()
+            .toString()
+            .split('.')
+            .first;
 
   @override
   Widget build(BuildContext context) {

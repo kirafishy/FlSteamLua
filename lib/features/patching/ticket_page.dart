@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
@@ -29,6 +30,7 @@ class TicketPage extends StatefulWidget {
     required this.paths,
     required this.tasks,
     required this.settings,
+    required this.library,
     this.store,
     this.steamProcess,
     this.currentAccountReader,
@@ -40,6 +42,7 @@ class TicketPage extends StatefulWidget {
   final AppPaths paths;
   final TaskCenter tasks;
   final SettingsStore settings;
+  final LibraryService library;
   final TicketAuthorizationStore? store;
   final SteamProcessActions? steamProcess;
   final Future<String?> Function()? currentAccountReader;
@@ -70,9 +73,11 @@ class _TicketPageState extends State<TicketPage> {
   @override
   void initState() {
     super.initState();
-    _store = widget.store ?? TicketAuthorizationStore(paths: widget.paths);
+    _library = widget.library;
+    _store =
+        widget.store ??
+        TicketAuthorizationStore(paths: widget.paths, library: _library);
     _recordStore = TicketAuthorizationRecordStore(paths: widget.paths);
-    _library = LibraryService(paths: widget.paths, settings: widget.settings);
     _ticket = widget.initialTicket;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -140,12 +145,6 @@ class _TicketPageState extends State<TicketPage> {
 
   String _gameName(int appId) => _matchingGame(appId)?.name ?? 'AppID $appId';
 
-  @override
-  void dispose() {
-    _library.dispose();
-    super.dispose();
-  }
-
   String _errorText(Object error) {
     final texts = context.l10n;
     if (error is TicketLuaCleanupException) return texts.ticketLuaManualCleanup;
@@ -164,7 +163,6 @@ class _TicketPageState extends State<TicketPage> {
         TicketOperationFailure.invalidBackup => texts.ticketInvalidBackup,
         TicketOperationFailure.verification => texts.ticketWriteNotVerified,
         TicketOperationFailure.rollback => texts.ticketRollbackIncomplete,
-        TicketOperationFailure.busy => texts.ticketOperationBusy,
       };
     }
     return '$error';
@@ -358,17 +356,13 @@ class _TicketPageState extends State<TicketPage> {
         stopSteam: stopSteam,
       );
       if (accepted != true || !mounted) return;
-      await _run(
-        texts.restorePreApplyCredentials,
-        (task) async {
-          task.checkCancelled();
-          if (stopSteam) await _steam.stop();
-          await _store.restoreCredentials(plan);
-          if (_ticket != null) await _refreshContext(_ticket!);
-          await _loadCredentialBackups();
-        },
-        successMessage: texts.ticketCredentialsRestored,
-      );
+      await _run(texts.restorePreApplyCredentials, (task) async {
+        task.checkCancelled();
+        if (stopSteam) await _steam.stop();
+        await _store.restoreCredentials(plan);
+        if (_ticket != null) await _refreshContext(_ticket!);
+        await _loadCredentialBackups();
+      }, successMessage: texts.ticketCredentialsRestored);
     } catch (error) {
       if (mounted) ui.showAppError(context, _errorText(error));
     }

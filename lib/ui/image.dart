@@ -1,5 +1,9 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'icons/icons.dart';
@@ -22,7 +26,7 @@ class AppImage extends StatelessWidget {
     this.headers,
     this.placeholder,
     this.placeholderGlyph = AppGlyphs.photos,
-    this.bytes,
+    this.file,
     this.errorBuilder,
     this.loadingBuilder,
     this.frameBuilder,
@@ -30,6 +34,7 @@ class AppImage extends StatelessWidget {
     this.colorBlendMode,
     this.cacheWidth,
     this.cacheHeight,
+    this.resizeToLayout = true,
     this.excludeFromSemantics = true,
     this.previewable = false,
     this.previewUrls,
@@ -46,7 +51,7 @@ class AppImage extends StatelessWidget {
   final Map<String, String>? headers;
   final Widget? placeholder;
   final Glyph placeholderGlyph;
-  final Uint8List? bytes;
+  final File? file;
   final ImageErrorWidgetBuilder? errorBuilder;
   final ImageLoadingBuilder? loadingBuilder;
   final ImageFrameBuilder? frameBuilder;
@@ -54,6 +59,7 @@ class AppImage extends StatelessWidget {
   final BlendMode? colorBlendMode;
   final int? cacheWidth;
   final int? cacheHeight;
+  final bool resizeToLayout;
   final bool excludeFromSemantics;
   final bool previewable;
   final List<String>? previewUrls;
@@ -69,35 +75,51 @@ class AppImage extends StatelessWidget {
         error: error,
       );
 
-  Widget _buildImage(BuildContext context) {
-    if (url.isEmpty) return _placeholder(context);
-    if (bytes case final cached?) {
-      return Image.memory(
-        cached,
-        width: width,
-        height: height,
-        fit: fit,
-        alignment: alignment,
-        color: color,
-        colorBlendMode: colorBlendMode,
-        cacheWidth: cacheWidth,
-        cacheHeight: cacheHeight,
-        excludeFromSemantics: excludeFromSemantics,
-        frameBuilder: frameBuilder,
-        errorBuilder: errorBuilder,
+  ImageProvider<Object> _provider(
+    BuildContext context,
+    BoxConstraints constraints,
+  ) {
+    final ImageProvider<Object> provider = file == null
+        ? NetworkImage(url, headers: headers ?? _defaultHeaders)
+        : FileImage(file!);
+    if (cacheWidth != null || cacheHeight != null) {
+      return ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, provider);
+    }
+    if (!resizeToLayout || fit == BoxFit.none) return provider;
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    int? extent(double value) =>
+        value.isFinite && value > 0 ? (value * ratio / 32).ceil() * 32 : null;
+    final decodeWidth = extent(constraints.maxWidth);
+    final decodeHeight = extent(constraints.maxHeight);
+    if (decodeWidth == null && decodeHeight == null) return provider;
+    if (fit == BoxFit.cover) {
+      return _CoverResizeImage(
+        provider,
+        width: decodeWidth,
+        height: decodeHeight,
       );
     }
-    return Image.network(
-      url,
+    final targetWidth = fit == BoxFit.fitHeight ? null : decodeWidth;
+    final targetHeight = fit == BoxFit.fitWidth ? null : decodeHeight;
+    if (targetWidth == null && targetHeight == null) return provider;
+    return ResizeImage(
+      provider,
+      width: targetWidth,
+      height: targetHeight,
+      policy: ResizeImagePolicy.fit,
+    );
+  }
+
+  Widget _buildImage(BuildContext context, BoxConstraints constraints) {
+    if (url.isEmpty) return _placeholder(context);
+    return Image(
+      image: _provider(context, constraints),
       width: width,
       height: height,
       fit: fit,
       alignment: alignment,
-      headers: headers ?? _defaultHeaders,
       color: color,
       colorBlendMode: colorBlendMode,
-      cacheWidth: cacheWidth,
-      cacheHeight: cacheHeight,
       excludeFromSemantics: excludeFromSemantics,
       frameBuilder: frameBuilder,
       loadingBuilder: (context, child, progress) {
@@ -123,7 +145,10 @@ class AppImage extends StatelessWidget {
                 fit: constraints.hasBoundedWidth && constraints.hasBoundedHeight
                     ? StackFit.expand
                     : StackFit.loose,
-                children: [_placeholder(context), _buildImage(context)],
+                children: [
+                  _placeholder(context),
+                  _buildImage(context, constraints),
+                ],
               ),
             ),
           );
@@ -138,6 +163,7 @@ class AppImage extends StatelessWidget {
                 urls: previewUrls ?? [url],
                 initialIndex: previewIndex,
                 headers: headers,
+                initialFile: file,
               )
             : null);
     if (preview == null) return image;
@@ -150,6 +176,66 @@ class AppImage extends StatelessWidget {
       ),
     );
   }
+}
+
+// ResizeImage supplies stable keys and decoding/error handling. Its fit policy
+// contains an image; cover needs the larger scale without changing its ratio.
+class _CoverResizeImage extends ImageProvider<(ResizeImageKey,)> {
+  _CoverResizeImage(
+    ImageProvider<Object> provider, {
+    required this.width,
+    required this.height,
+  }) : _resize = ResizeImage(
+         provider,
+         width: width,
+         height: height,
+         policy: ResizeImagePolicy.fit,
+       );
+
+  final ResizeImage _resize;
+  final int? width;
+  final int? height;
+
+  @override
+  Future<(ResizeImageKey,)> obtainKey(ImageConfiguration configuration) =>
+      _resize.obtainKey(configuration).then((key) => (key,));
+
+  @override
+  ImageStreamCompleter loadImage(
+    (ResizeImageKey,) key,
+    ImageDecoderCallback decode,
+  ) {
+    final completer = _resize.loadImage(
+      key.$1,
+      (buffer, {getTargetSize}) => decode(
+        buffer,
+        getTargetSize: (intrinsicWidth, intrinsicHeight) {
+          final scale = math.min(
+            1.0,
+            math.max(
+              width == null ? 0.0 : width! / intrinsicWidth,
+              height == null ? 0.0 : height! / intrinsicHeight,
+            ),
+          );
+          return ui.TargetImageSize(
+            width: (intrinsicWidth * scale).ceil(),
+            height: (intrinsicHeight * scale).ceil(),
+          );
+        },
+      ),
+    );
+    completer.addEphemeralErrorListener((error, stack) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
+    });
+    return completer;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CoverResizeImage && other._resize == _resize;
+
+  @override
+  int get hashCode => Object.hash(_CoverResizeImage, _resize);
 }
 
 class AppImagePlaceholder extends StatelessWidget {
@@ -194,12 +280,14 @@ class AppImagePreview extends StatefulWidget {
     required this.urls,
     this.initialIndex = 0,
     this.headers,
+    this.initialFile,
     this.sheetKey,
   });
 
   final List<String> urls;
   final int initialIndex;
   final Map<String, String>? headers;
+  final File? initialFile;
   final Key? sheetKey;
 
   @override
@@ -255,8 +343,12 @@ class _AppImagePreviewState extends State<AppImagePreview> {
                       height: constraints.maxHeight,
                       child: AppImage(
                         url: urls[_index],
+                        file: _index == widget.initialIndex
+                            ? widget.initialFile
+                            : null,
                         headers: widget.headers,
                         fit: BoxFit.contain,
+                        resizeToLayout: false,
                       ),
                     ),
                   ),
@@ -276,6 +368,9 @@ class _AppImagePreviewState extends State<AppImagePreview> {
                     height: 72,
                     child: AppImage(
                       url: urls[index],
+                      file: index == widget.initialIndex
+                          ? widget.initialFile
+                          : null,
                       headers: widget.headers,
                       borderRadius: BorderRadius.circular(16),
                       onTap: () => setState(() => _index = index),
@@ -296,6 +391,7 @@ Future<void> showImagePreview(
   required List<String> urls,
   int initialIndex = 0,
   Map<String, String>? headers,
+  File? initialFile,
 }) {
   if (urls.isEmpty) return Future.value();
   return showModalSideSheet<void>(
@@ -304,6 +400,7 @@ Future<void> showImagePreview(
       urls: urls,
       initialIndex: initialIndex,
       headers: headers,
+      initialFile: initialFile,
     ),
   );
 }

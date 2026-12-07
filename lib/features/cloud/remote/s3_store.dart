@@ -103,12 +103,13 @@ class S3RemoteStore implements RemoteStore {
     );
   }
 
-  static String _encode(String input) => Uri.encodeComponent(input)
-      .replaceAll('!', '%21')
-      .replaceAll("'", '%27')
-      .replaceAll('(', '%28')
-      .replaceAll(')', '%29')
-      .replaceAll('*', '%2A');
+  static String _encode(String input) =>
+      Uri.encodeComponent(input)
+          .replaceAll('!', '%21')
+          .replaceAll("'", '%27')
+          .replaceAll('(', '%28')
+          .replaceAll(')', '%29')
+          .replaceAll('*', '%2A');
 
   // Exposed for deterministic signing fixtures; signs the exact URI sent.
   Map<String, String> signedHeaders(

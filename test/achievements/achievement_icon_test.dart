@@ -6,6 +6,7 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_icon.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -51,12 +52,24 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
+      for (var attempt = 0; attempt < 100; attempt++) {
+        if (tester
+            .widgetList<RawImage>(find.byType(RawImage))
+            .any((image) => image.image != null)) {
+          return;
+        }
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      fail('Achievement icon did not finish reading its file');
     }
 
     await showIcon();
     expect(requests, 1);
     expect(
-      tester.widget<ui.AppImage>(find.byType(ui.AppImage)).bytes,
+      tester.widget<ui.AppImage>(find.byType(ui.AppImage)).file,
       isNotNull,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -64,7 +77,7 @@ void main() {
     await showIcon();
     expect(requests, 1);
     expect(
-      tester.widget<ui.AppImage>(find.byType(ui.AppImage)).bytes,
+      tester.widget<ui.AppImage>(find.byType(ui.AppImage)).file,
       isNotNull,
     );
     await tester.pumpWidget(const SizedBox.shrink());

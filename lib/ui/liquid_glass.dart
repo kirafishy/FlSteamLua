@@ -8,6 +8,7 @@ import 'package:fl_steam_lua/ui/context.dart';
 import 'package:fl_steam_lua/ui/shape.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 part 'liquid_glass_capture.dart';

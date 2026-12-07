@@ -22,10 +22,13 @@ import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../support/recording_library.dart';
 
 class _Catalog extends GamePatchSourceService {
   _Catalog(AppPaths paths) : super(paths: paths);
@@ -73,9 +76,8 @@ class _OnlineFix extends OnlineFixService {
     final archive = Archive()
       ..addFile(ArchiveFile('steam_api64.dll', 3, [7, 8, 9]))
       ..addFile(ArchiveFile('OnlineFix.ini', 3, [4, 5, 6]));
-    return File(
-      p.join(destinationDirectory!.path, 'fix.zip'),
-    ).writeAsBytes(ZipEncoder(password: 'online-fix.me').encode(archive));
+    return File(p.join(destinationDirectory!.path, 'fix.zip'))
+        .writeAsBytes(ZipEncoder(password: 'online-fix.me').encode(archive));
   }
 
   @override
@@ -152,6 +154,7 @@ void main() {
   late AppPaths paths;
   late SettingsStore settings;
   late ToolsService tools;
+  late RecordingLibrary luaLibrary;
   late TaskCenter tasks;
   late OnlineFixService online;
   late _OnlineFix666 online666;
@@ -168,7 +171,9 @@ void main() {
     paths = AppPaths(directory.path);
     await paths.initialize();
     settings = SettingsStore(paths);
-    tools = ToolsService(paths: paths, settings: settings);
+    luaLibrary = RecordingLibrary(paths: paths, settings: settings);
+    addTearDown(luaLibrary.dispose);
+    tools = ToolsService(paths: paths, settings: settings, library: luaLibrary);
     tasks = TaskCenter();
     online = _OnlineFix(paths);
     online666 = _OnlineFix666();
@@ -272,9 +277,8 @@ void main() {
     await tester.runAsync(() async {
       for (final extension in ['zip', 'rar', '7z']) {
         files.add(
-          await File(
-            p.join(directory.path, 'fixture.$extension'),
-          ).writeAsBytes([1, 2, 3]),
+          await File(p.join(directory.path, 'fixture.$extension'))
+              .writeAsBytes([1, 2, 3]),
         );
       }
     });
@@ -714,9 +718,8 @@ void main() {
           )
           ..addFile(ArchiveFile('steam_api64.dll', 3, [7, 8, 9]))
           ..addFile(ArchiveFile('patch-added.txt', 3, [4, 5, 6]));
-        final source = await File(
-          p.join(directory.path, 'local-patch.zip'),
-        ).writeAsBytes(ZipEncoder().encode(archive));
+        final source = await File(p.join(directory.path, 'local-patch.zip'))
+            .writeAsBytes(ZipEncoder().encode(archive));
         final record = await library.importArchive(
           source.path,
           appId: game.appId,
@@ -876,6 +879,7 @@ void main() {
       () => lua.writeAsString('addappid(123)\nsetManifestid(456,"123",0)\n'),
     );
     final game = GameEntry(appId: 123, name: 'Game A', luaPath: lua.path);
+    luaLibrary.entries = [game];
     final currentDepots = await tester.runAsync(() => tools.depots(game));
     expect(currentDepots, isNotNull);
     expect(
@@ -1013,11 +1017,10 @@ void main() {
       final gameDirectory = await Directory(
         p.join(libraryRoot.path, 'steamapps', 'common', 'Game'),
       ).create(recursive: true);
-      await File(
-        p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'),
-      ).writeAsString(
-        '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
-      );
+      await File(p.join(libraryRoot.path, 'steamapps', 'appmanifest_123.acf'))
+          .writeAsString(
+            '"AppState" { "appid" "123" "installdir" "Game" "buildid" "100" }',
+          );
       game = GameEntry(
         appId: 123,
         name: 'Game A',

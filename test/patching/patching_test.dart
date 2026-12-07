@@ -14,6 +14,7 @@ import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 import 'package:crypto/crypto.dart';
 
 Uint8List bytes(String value) => Uint8List.fromList(utf8.encode(value));
@@ -24,12 +25,14 @@ void main() {
   late AppPaths paths;
   late SettingsStore settings;
   late PatchingService patching;
+  late RecordingLibrary library;
 
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('flsteam-patch-test-');
     game = await Directory(p.join(temporary.path, 'game')).create();
     paths = AppPaths(p.join(temporary.path, 'app'));
     settings = SettingsStore(paths);
+    library = RecordingLibrary(paths: paths, settings: settings);
     patching = PatchingService(paths: paths, settings: settings);
   });
   tearDown(() async => temporary.delete(recursive: true));
@@ -1863,6 +1866,7 @@ void main() {
     final registry = _FakeRegistry();
     final store = TicketAuthorizationStore(
       paths: paths,
+        library: library,
       registry: registry,
       protect: (text) => text,
       unprotect: (text) => text,
@@ -1888,7 +1892,8 @@ void main() {
 
   test('ticket replacement preserves the cached identity by default', () async {
     final registry = _FakeRegistry();
-    final store = TicketAuthorizationStore(paths: paths, registry: registry);
+    final store = TicketAuthorizationStore(paths: paths,
+        library: library, registry: registry);
     await store.apply(
       AuthorizationTicket(
         appId: 480,

@@ -1,6 +1,7 @@
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/features/patching/game_patch_navigation_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -4,6 +4,7 @@
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:material_color_utilities/hct/hct.dart';
 

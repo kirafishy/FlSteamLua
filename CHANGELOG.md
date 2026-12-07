@@ -3,6 +3,40 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.35] - 2026-12-08
+
+### 中文
+
+#### 改进
+
+- Lua 启停、保存、导入、删除和版本固定仅更新相关游戏，文件监听复用局部核对，减少整库扫描与重复刷新。
+- 云存档按游戏和存储目标协调操作，无冲突的游戏可并行处理，已接受的操作在关闭页面后继续完成。
+- 最小化或隐藏窗口后进入后台空闲状态，暂停不可见动画、画面捕获和日志刷新，降低状态轮询频率；返回窗口后同步状态。
+- 优化封面加载和密钥订阅缓存处理，减少不必要的全尺寸解码、重复读取和中间数据占用。
+
+#### 修复
+
+- 修复家庭共享加载圈铺满页面及保存时反复加载的问题；修复 Lua、Steam 更新控制、普通偏好与外观开关等待文件写入才响应的问题，失败恢复对应状态并保留后续选择。
+- 修复内核更新后侧栏更新标记未清除，以及云插件手动检查发现更新后侧栏没有提示的问题；关闭自动检查仍保留手动检查结果。
+- 修复云存档切换到另一存储再返回时，仍在读取的结果丢失或加载状态不结束的问题，并减少操作后的重复加载。
+- 修复家庭共享、好友状态等配置同时保存时互相覆盖的问题；目录切换或整体存储迁移后，等待中的旧文件提交会核对目标，避免继续写入旧位置。
+
+### English
+
+#### Improved
+
+- Lua toggles, saves, imports, deletions and version pinning update only the affected games. File watching reuses local reconciliation to reduce full-library scans and duplicate refreshes.
+- Cloud-save operations coordinate by game and storage target, allowing nonconflicting games to run in parallel. Accepted operations continue after their page closes.
+- Minimized or hidden windows enter a background idle state that pauses invisible animations, frame capture and log refreshes, and reduces status polling. State is synchronized when the window returns.
+- Optimized cover loading and key-subscription cache processing to reduce unnecessary full-size decoding, repeated reads and intermediate data allocations.
+
+#### Fixed
+
+- Fixed the Family Sharing loading circle expanding across the page and repeated loading during saves. Fixed Lua, Steam update control, preference and appearance switches waiting for disk writes before responding; failed changes restore the corresponding state while preserving later choices.
+- Fixed the sidebar update badge remaining after a kernel update, and missing after a manual cloud-plugin check found an update. Manual check results remain available when automatic checks are disabled.
+- Fixed pending cloud-storage results being lost or loading not ending after switching to another storage target and returning, and reduced duplicate loading after operations.
+- Fixed simultaneous configuration saves, including Family Sharing and friend presence, overwriting each other. Queued file commits recheck their targets after directory changes or storage relocation to avoid writing to the old location.
+
 ## [0.1.34] - 2026-12-07
 
 ### 中文

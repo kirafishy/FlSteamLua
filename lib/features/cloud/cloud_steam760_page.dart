@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -202,9 +203,11 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
 
   String _timestamp(Cloud760File file) => file.timestamp <= 0
       ? context.l10n.notRecorded
-      : DateTime.fromMillisecondsSinceEpoch(
-          file.timestamp * 1000,
-        ).toLocal().toString().split('.').first;
+      : DateTime.fromMillisecondsSinceEpoch(file.timestamp * 1000)
+            .toLocal()
+            .toString()
+            .split('.')
+            .first;
 
   Future<int?> _pickGame({required bool includeAll}) =>
       ui.showModalSideSheet<int>(

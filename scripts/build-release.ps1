@@ -11,8 +11,12 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $releaseTemp = Join-Path $projectRoot '.temp\release'
+$flutterBin = Join-Path $projectRoot '.flutter-sdk\bin'
+$flutterCommand = Join-Path $flutterBin 'flutter.bat'
+$dartCommand = Join-Path $flutterBin 'dart.bat'
 $previousTemp = $env:TEMP
 $previousTmp = $env:TMP
+$previousPath = $env:PATH
 $outputDirectory = Join-Path $projectRoot 'dist'
 $releaseDirectory = Join-Path $projectRoot 'build\windows\x64\runner\Release'
 $bridgeSource = Join-Path $projectRoot 'native\steam_bridge'
@@ -47,6 +51,7 @@ try {
     New-Item -ItemType Directory -Path $releaseTemp -Force | Out-Null
     $env:TEMP = $releaseTemp
     $env:TMP = $releaseTemp
+    $env:PATH = "$flutterBin;$previousPath"
     $versionMatch = Select-String -LiteralPath 'pubspec.yaml' -Pattern '^version:\s*([^+\s]+)'
     if (!$versionMatch) { throw 'pubspec.yaml has no version.' }
     $manifestVersion = $versionMatch.Matches[0].Groups[1].Value
@@ -76,9 +81,9 @@ try {
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-store-native-host.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'node' -Arguments @('--test', 'test/extensions/steam_store_extension_test.js')
     }
-    Invoke-Checked -Program 'flutter' -Arguments @('--suppress-analytics', 'pub', 'get')
+    Invoke-Checked -Program $flutterCommand -Arguments @('--suppress-analytics', 'pub', 'get')
     if (!$SkipChecks) {
-        Invoke-Checked -Program 'dart' -Arguments @('analyze', '--fatal-infos')
+        Invoke-Checked -Program $dartCommand -Arguments @('analyze', '--fatal-infos')
     }
     $buildArguments = @(
         '--suppress-analytics',
@@ -87,7 +92,7 @@ try {
         '--release',
         "--dart-define=APP_VERSION=$version"
     )
-    Invoke-Checked -Program 'flutter' -Arguments $buildArguments
+    Invoke-Checked -Program $flutterCommand -Arguments $buildArguments
     foreach ($worker in @('cloud_sync_worker.exe', 'cloud760_tool.exe')) {
         if (!(Test-Path -LiteralPath (Join-Path $releaseDirectory $worker) -PathType Leaf)) {
             throw "The Windows build did not deploy the bundled cloud worker: $worker"
@@ -149,13 +154,13 @@ try {
                 }
                 $testArguments += $testFiles
             }
-            Invoke-Checked -Program 'flutter' -Arguments $testArguments
+            Invoke-Checked -Program $flutterCommand -Arguments $testArguments
         } finally {
             $env:FLUTTER_QJS_NEXT_LIBRARY = $previousQuickJs
         }
     }
     $workerBuild = Join-Path $projectRoot 'build\steam_worker'
-    Invoke-Checked -Program 'dart' -Arguments @('--suppress-analytics', 'build', 'cli', '--target=bin/steam_worker.dart', "--output=$workerBuild")
+    Invoke-Checked -Program $dartCommand -Arguments @('--suppress-analytics', 'build', 'cli', '--target=bin/steam_worker.dart', "--output=$workerBuild")
     Copy-Item -LiteralPath (Join-Path $workerBuild 'bundle\bin\steam_worker.exe') -Destination $releaseDirectory -Force
     Invoke-Checked -Program $cmakeCommand -Arguments @('-S', $bridgeSource, '-B', $bridgeBuild, '-A', 'x64')
     Invoke-Checked -Program $cmakeCommand -Arguments @('--build', $bridgeBuild, '--config', 'Release')
@@ -192,7 +197,7 @@ try {
         (Join-Path $projectRoot 'packaging\windows\FlSteamLua.iss')
     )
     $sourceZip = Join-Path $outputDirectory "FlSteamLua-$version-source.zip"
-    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts tool test third_party windows
+    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata .vscode AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts tool test third_party windows
     $sourceFiles = @(
         $sourceFiles | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
     )
@@ -226,5 +231,6 @@ try {
 } finally {
     $env:TEMP = $previousTemp
     $env:TMP = $previousTmp
+    $env:PATH = $previousPath
     Pop-Location
 }

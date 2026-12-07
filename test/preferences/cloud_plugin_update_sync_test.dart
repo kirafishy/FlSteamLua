@@ -29,6 +29,7 @@ void main() {
   late CloudPluginRelease latest;
   var checks = 0;
   var failDownload = false;
+  var failCheck = false;
 
   CloudPluginRelease release(String tag) {
     final repository = ReleaseRepository.parse(cloudPluginCommunityRepository);
@@ -76,7 +77,7 @@ void main() {
       cloudPluginUpdateCheck: () async {
         checks++;
         if (check != null) return check();
-        await cloud.refreshPluginRelease();
+        await cloud.refreshPluginRelease(background: true);
         return latest;
       },
     );
@@ -98,8 +99,10 @@ void main() {
     latest = release('v2.6.11');
     checks = 0;
     failDownload = false;
+    failCheck = false;
     client = MockClient((request) async {
       if (request.url.path.endsWith('/releases')) {
+        if (failCheck) return http.Response('check unavailable', 503);
         return http.Response('''
 <div class="release-tag-item" data-tag="${latest.tag}">
   <textarea>Fixture release</textarea>
@@ -146,6 +149,152 @@ void main() {
     client.close();
     await root.delete(recursive: true);
   });
+
+  test('manual cloud plugin check publishes the sidebar candidate without installation', () async {
+    await settings.set(
+      'cloudPluginUpdateLastCheckAt',
+      DateTime.now().toUtc().toIso8601String(),
+    );
+    await start();
+    expect(checks, 0);
+    expect(preferences!.cloudPluginUpdateRelease, isNull);
+    final revision = cloud.pluginRevision.value;
+    var candidateNotifications = 0;
+    void inspect() {
+      if (preferences!.cloudPluginUpdateRelease != null) {
+        candidateNotifications++;
+      }
+    }
+
+    preferences!.addListener(inspect);
+    try {
+      final found = await cloud.refreshPluginRelease();
+      expect(found.tag, latest.tag);
+      expect(await cloud.pluginUpdateAvailable(found), isTrue);
+      await waitForCandidate(found);
+      expect(candidateNotifications, greaterThan(0));
+      expect(cloud.pluginRevision.value, revision);
+      expect((await cloud.installedPluginMetadata())!.tag, 'v2.6.10');
+      expect(checks, 0);
+    } finally {
+      preferences!.removeListener(inspect);
+    }
+  });
+
+  test('manual cloud plugin check works with automatic checks disabled and installation clears it', () async {
+    await settings.set('autoCheckCloudPluginUpdate', false);
+    await start();
+    expect(preferences!.cloudPluginUpdateRelease, isNull);
+    final found = await cloud.refreshPluginRelease();
+    await waitForCandidate(found);
+    expect(cloud.pluginReleaseChecked.value, same(found));
+    expect(preferences!.autoCloudPluginUpdateCheck, isFalse);
+    expect(checks, 0);
+
+    await cloud.installPlugin(release: found);
+    await waitForCandidate(null);
+    expect((await cloud.installedPluginMetadata())!.tag, found.tag);
+    expect(checks, 0);
+  });
+
+  for (final tag in ['v2.6.10', 'v2.6.9']) {
+    test('manual check for $tag clears an obsolete newer candidate', () async {
+      await settings.set('autoCheckCloudPluginUpdate', false);
+      await start();
+      final first = await cloud.refreshPluginRelease();
+      await waitForCandidate(first);
+
+      latest = release(tag);
+      final found = await cloud.refreshPluginRelease();
+      expect(await cloud.pluginUpdateAvailable(found), isFalse);
+      await waitForCandidate(null);
+      expect(cloud.pluginReleaseChecked.value, same(found));
+      expect(checks, 0);
+    });
+  }
+
+  test(
+    'failed manual check does not publish an unconfirmed candidate',
+    () async {
+      await settings.set('autoCheckCloudPluginUpdate', false);
+      await start();
+      var resultNotifications = 0;
+      void inspect() => resultNotifications++;
+      cloud.pluginReleaseChecked.addListener(inspect);
+      try {
+        failCheck = true;
+        await expectLater(
+          cloud.refreshPluginRelease(),
+          throwsA(isA<HttpException>()),
+        );
+        expect(cloud.pluginReleaseChecked.value, isNull);
+        expect(preferences!.cloudPluginUpdateRelease, isNull);
+        expect(resultNotifications, 0);
+        expect(checks, 0);
+      } finally {
+        cloud.pluginReleaseChecked.removeListener(inspect);
+      }
+    },
+  );
+
+  test(
+    'failed manual check retains the last confirmed sidebar candidate',
+    () async {
+      await settings.set('autoCheckCloudPluginUpdate', false);
+      await start();
+      final found = await cloud.refreshPluginRelease();
+      await waitForCandidate(found);
+      failCheck = true;
+      await expectLater(
+        cloud.refreshPluginRelease(),
+        throwsA(isA<HttpException>()),
+      );
+      expect(cloud.pluginReleaseChecked.value, same(found));
+      expect(preferences!.cloudPluginUpdateRelease, same(found));
+      expect(checks, 0);
+    },
+  );
+
+  test('cached page lookup does not publish a manual check result', () async {
+    await settings.set('autoCheckCloudPluginUpdate', false);
+    await start();
+    final found = await cloud.cachedPluginRelease();
+    expect(found.tag, latest.tag);
+    expect(await cloud.cachedPluginRelease(), same(found));
+    expect(cloud.pluginReleaseChecked.value, isNull);
+    expect(preferences!.cloudPluginUpdateRelease, isNull);
+    expect(checks, 0);
+  });
+
+  test(
+    'an earlier automatic check cannot replace a later manual result',
+    () async {
+      final pending = Completer<CloudPluginRelease?>();
+      final finished = Completer<void>();
+      void inspect() {
+        if (!finished.isCompleted &&
+            settings
+                .get<String>('cloudPluginUpdateLastCheckAt', '')
+                .isNotEmpty) {
+          finished.complete();
+        }
+      }
+
+      settings.addListener(inspect);
+      try {
+        await start(check: () => pending.future);
+        final found = await cloud.refreshPluginRelease();
+        await waitForCandidate(found);
+        pending.complete(release('v2.6.10'));
+        await finished.future.timeout(const Duration(seconds: 5));
+        expect(preferences!.cloudPluginUpdateRelease, same(found));
+        expect(checks, 1);
+      } finally {
+        if (!pending.isCompleted) pending.complete();
+        settings.removeListener(inspect);
+      }
+    },
+  );
 
   test('install clears the candidate without another release lookup', () async {
     await start();
@@ -252,21 +401,18 @@ void main() {
     },
   );
 
-  test(
-    'pending newer release remains available after a different version installs',
-    () async {
-      final pending = Completer<CloudPluginRelease?>();
-      addTearDown(() {
-        if (!pending.isCompleted) pending.complete();
-      });
-      await start(check: () => pending.future);
-      await cloud.installPlugin(release: latest);
-      final newer = release('v2.6.12');
-      pending.complete(newer);
-      await waitForCandidate(newer);
-      expect(checks, 1);
-    },
-  );
+  test('pending newer release remains available after a different version installs', () async {
+    final pending = Completer<CloudPluginRelease?>();
+    addTearDown(() {
+      if (!pending.isCompleted) pending.complete();
+    });
+    await start(check: () => pending.future);
+    await cloud.installPlugin(release: latest);
+    final newer = release('v2.6.12');
+    pending.complete(newer);
+    await waitForCandidate(newer);
+    expect(checks, 1);
+  });
 
   test('ordinary refreshes do not trigger release lookups', () async {
     await start();
@@ -279,13 +425,13 @@ void main() {
     expect(checks, 1);
   });
 
-  test('disabled updates stay hidden after plugin restoration', () async {
+  test('disabling automatic checks preserves the known candidate after restoration', () async {
     await start();
     await waitForCandidate(latest);
     await preferences!.setAutoCloudPluginUpdateCheck(false);
     await cloud.installPlugin(release: release('v2.6.9'));
     await preferences!.shutdown();
-    expect(preferences!.cloudPluginUpdateRelease, isNull);
+    expect(preferences!.cloudPluginUpdateRelease, same(latest));
     expect(checks, 1);
   });
 }

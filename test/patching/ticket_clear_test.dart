@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 
 class _Registry implements TicketRegistry {
   final values = <int, Map<String, Object>>{};
@@ -48,12 +50,14 @@ void main() {
   late AppPaths paths;
   late _Registry registry;
   late TicketAuthorizationStore store;
+  late RecordingLibrary library;
 
   TicketAuthorizationStore createStore({
     Future<void> Function(File, List<int>)? writer,
     TicketCodec? protect,
   }) => TicketAuthorizationStore(
     paths: paths,
+    library: library,
     registry: registry,
     protect: protect ?? (value) => base64Encode(utf8.encode(value)),
     unprotect: (value) => utf8.decode(base64Decode(value)),
@@ -63,11 +67,16 @@ void main() {
   setUp(() async {
     root = await Directory.systemTemp.createTemp('ticket-clear-');
     paths = AppPaths(root.path);
+    library = RecordingLibrary(paths: paths, settings: SettingsStore(paths));
     registry = _Registry();
     store = createStore();
   });
 
-  tearDown(() async => root.delete(recursive: true));
+  tearDown(() async {
+    library.dispose();
+    library.settings.dispose();
+    await root.delete(recursive: true);
+  });
 
   test('empty clear makes no registry writes and creates no backup', () async {
     final plan = await store.prepareClear(480);

@@ -147,9 +147,10 @@ def main() -> int:
         entry, captures, timeout = load_scenario(args.scenario)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
-    flutter = shutil.which("flutter")
-    if flutter is None:
-        parser.error("flutter must be available on PATH")
+    flutter_bin = ROOT / ".flutter-sdk/bin"
+    flutter = flutter_bin / "flutter.bat"
+    if not flutter.is_file():
+        parser.error("Create .flutter-sdk as a junction to the project's Flutter SDK")
 
     token = uuid.uuid4().hex
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -160,7 +161,10 @@ def main() -> int:
     for directory in (work / "temp", fixture / "temp", fixture / "roaming", fixture / "local"):
         directory.mkdir(parents=True, exist_ok=True)
     # Pass environments to children; never mutate the caller's environment.
-    build_environment = dict(os.environ, TEMP=str(work / "temp"), TMP=str(work / "temp"))
+    build_environment = dict(
+        os.environ, TEMP=str(work / "temp"), TMP=str(work / "temp"),
+        PATH=str(flutter_bin) + os.pathsep + os.environ["PATH"],
+    )
     runtime_environment = dict(
         build_environment, FLSTEAMLUA_VISUAL_OUTPUT=str(output),
         FLSTEAMLUA_VISUAL_VALIDATION="1",
@@ -172,7 +176,7 @@ def main() -> int:
         "output": str(output), "input_injection": False,
         "errors": [], "production_restored": False, "success": False,
     }
-    build_command = [flutter, "--suppress-analytics", "build", "windows", "--release", "--target"]
+    build_command = [str(flutter), "--suppress-analytics", "build", "windows", "--release", "--target"]
     print(f"Run: {work}", flush=True)
     render_passed = False
     cleanup_failed = False

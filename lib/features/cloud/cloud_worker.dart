@@ -13,15 +13,15 @@ class CloudPluginCapabilities {
   final bool steam760;
 }
 
-typedef CloudCapabilityProbe =
-    Future<CloudPluginCapabilities> Function(String library);
+typedef CloudCapabilityProbe = Future<CloudPluginCapabilities> Function(
+  String library,
+);
 
-typedef Cloud760OperationRunner =
-    Future<Map<String, dynamic>> Function({
-      required String steamPath,
-      required Map<String, dynamic> request,
-      TaskContext? context,
-    });
+typedef Cloud760OperationRunner = Future<Map<String, dynamic>> Function({
+  required String steamPath,
+  required Map<String, dynamic> request,
+  TaskContext? context,
+});
 
 /// Owns isolated plugin commands and the application's 760 helper processes.
 class CloudWorker {
@@ -74,9 +74,9 @@ class CloudWorker {
         throw const TaskCancelled();
       }
       context?.checkCancelled();
-      final args = arguments(
-        output.path,
-      ).map((v) => v == '<request>' ? input.path : v).toList();
+      final args = arguments(output.path)
+          .map((v) => v == '<request>' ? input.path : v)
+          .toList();
       process = await Process.start(
         executable,
         args,

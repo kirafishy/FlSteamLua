@@ -3,6 +3,7 @@ import 'package:fl_steam_lua/platform/desktop/store_integration.dart';
 import 'package:fl_steam_lua/platform/desktop/store_extension_installer.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

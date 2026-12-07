@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -71,30 +72,39 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   CloudPluginInstallation? _installation;
   CloudPluginSettings? _settings;
   String? _latestVersion;
-  bool _busy = false;
+  bool _preparing = false;
+  bool get _busy => widget.service.pluginBusy;
 
   @override
   void initState() {
     super.initState();
+    widget.service.addListener(_changed);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
     });
   }
 
-  Future<void> _load({bool checkRelease = true}) async {
+  @override
+  void dispose() {
+    widget.service.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    setState(() {
+      _status = widget.service.pluginStatus;
+      _installation = widget.service.pluginInstallation;
+      _settings = widget.service.pluginPreferences;
+    });
+  }
+
+  Future<void> _load({bool checkRelease = true, bool refresh = true}) async {
+    if (!mounted) return;
     try {
-      await widget.service.refresh(includeRemote: false);
-      final status = await widget.service.inspectPlugin();
-      final installation = await widget.service.installedPluginMetadata();
-      final settings = await widget.service.cloudPluginSettings();
-      if (mounted) {
-        setState(() {
-          _status = status;
-          _installation = installation;
-          _settings = settings;
-        });
-      }
-      if (checkRelease) unawaited(_loadLatestVersion());
+      if (refresh) await widget.service.refresh(includeRemote: false);
+      _changed();
+      if (mounted && checkRelease) unawaited(_loadLatestVersion());
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
     }
@@ -127,7 +137,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     );
     if (selected == null || !mounted) return;
     setState(() {
-      _busy = true;
+      _preparing = true;
       _latestVersion = null;
     });
     try {
@@ -137,7 +147,6 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
           _latestVersion = release.tag;
         });
       }
-      await _load(checkRelease: false);
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -146,7 +155,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         ui.showAppError(context, error);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _preparing = false);
     }
   }
 
@@ -158,7 +167,6 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     String? explanation,
     bool backup = false,
   }) async {
-    setState(() => _busy = true);
     try {
       if (requiresStoppedSteam &&
           !await confirmCloudOperation(
@@ -175,28 +183,22 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       if (!mounted) return;
       final tasks = widget.tasks;
       if (tasks == null) {
-        await widget.service.runMutation(() => action(null));
+        await action(null);
       } else {
-        await tasks.run(
-          title,
-          (task) => widget.service.runMutation(() => action(task)),
-        );
+        await tasks.run(title, (task) => action(task));
       }
       if (mounted && announce) {
         ui.showAppSuccess(context, context.l10n.cloudConfigurationSavedRestart);
       }
-      await _load(checkRelease: false);
     } on TaskCancelled {
       if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _installOrUpdate() async {
-    setState(() => _busy = true);
+    setState(() => _preparing = true);
     late CloudPluginRelease release;
     late CloudPluginStatus status;
     CloudPluginInstallation? installation;
@@ -219,7 +221,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       if (mounted) ui.showAppError(context, error);
       return;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _preparing = false);
     }
     if (!mounted) return;
     final download = await showCloudPluginUpdateSheet(
@@ -241,22 +243,18 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     if (enabled && !(_status?.installed ?? false)) {
       await _run(context.l10n.enableSaveRedirection, (task) async {
         await widget.service.installPlugin(context: task);
-        await widget.service.enableRedirect();
+        await widget.service.redirectEnabled.set(true);
       }, requiresStoppedSteam: true);
       return;
     }
     if (enabled) {
-      await _run(
-        context.l10n.enableKernel,
-        (_) => widget.service.enableRedirect(),
-        requiresStoppedSteam: true,
-      );
+      await _run(context.l10n.enableKernel, (_) async {
+        await widget.service.redirectEnabled.set(true);
+      }, requiresStoppedSteam: true);
     } else {
-      await _run(
-        context.l10n.disableKernel,
-        (_) => widget.service.disableRedirect(),
-        requiresStoppedSteam: true,
-      );
+      await _run(context.l10n.disableKernel, (_) async {
+        await widget.service.redirectEnabled.set(false);
+      }, requiresStoppedSteam: true);
     }
   }
 
@@ -269,7 +267,6 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
   );
 
   Future<void> _resetLocalCache() async {
-    setState(() => _busy = true);
     try {
       final plan = await widget.service.previewLocalCacheReset();
       if (!mounted) return;
@@ -293,11 +290,9 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         action: (task) => widget.service.resetLocalCache(plan, context: task),
         success: context.l10n.cloudCacheResetComplete,
       );
-      if (reset && mounted) await _load(checkRelease: false);
+      if (reset && mounted) _changed();
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -308,7 +303,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       tasks: widget.tasks,
       steam: widget.steamProcess,
     );
-    if (mounted) await _load(checkRelease: false);
+    _changed();
   }
 
   void _details() {
@@ -434,13 +429,12 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     final status = _status;
     final settings = _settings;
     final metadataEnabled =
-        !_busy &&
         status != null &&
         (widget.service.provider != 'steam760' ||
             widget.service.supportsSteam760);
     return ui.CommonScaffold(
       title: context.l10n.cloudRedirectPlugin,
-      isLoading: _busy,
+      isLoading: _preparing,
       actionGroups: [
         [
           ui.DashboardIconButton(
@@ -449,7 +443,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 ? context.l10n.installOrUpdatePlugin
                 : '${context.l10n.installOrUpdatePlugin}\n'
                       '${context.l10n.cloudRedirectVersion(_latestVersion!)}',
-            onPressed: _busy ? null : _installOrUpdate,
+            onPressed: _preparing ? null : _installOrUpdate,
             glyph: ui.AppGlyphs.cloudDownload,
           ),
         ],
@@ -505,7 +499,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 leading: const ui.GlyphIcon(ui.AppGlyphs.link),
                 title: Text(context.l10n.cloudPluginRepository),
                 subtitle: Text(widget.service.pluginRepository),
-                onPressed: _busy ? null : _editRepository,
+                onPressed: _preparing ? null : _editRepository,
                 trailing: const ui.GlyphIcon(
                   ui.AppGlyphs.chevronForward,
                   size: 18,
@@ -522,7 +516,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onPressed: _busy ? null : _installOrUpdate,
+                onPressed: _preparing ? null : _installOrUpdate,
                 trailing: const ui.GlyphIcon(
                   ui.AppGlyphs.chevronForward,
                   size: 18,
@@ -539,7 +533,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 title: Text(context.l10n.localSaveRedirection),
                 onPressed: _busy || status?.installed != true
                     ? null
-                    : () => _toggle(!status!.enabled),
+                    : () => _toggle(!widget.service.redirectEnabled.value),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -556,7 +550,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                           maintainAnimation: true,
                           maintainSize: true,
                           child: ui.CommonSwitch(
-                            value: status?.enabled ?? false,
+                            value: widget.service.redirectEnabled.value,
                             onChanged: _busy || status?.installed != true
                                 ? null
                                 : _toggle,
@@ -591,21 +585,17 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
             items: [
               ui.FormRowSwitch(
                 title: context.l10n.cloudSyncAchievements,
-                value: widget.service.status.syncAchievements,
+                value: widget.service.syncAchievements.value,
                 onChanged: !metadataEnabled
                     ? null
-                    : (value) => _run(
-                        context.l10n.save,
-                        (_) => widget.service.setMetadataSync(
-                          achievements: value,
-                          playtime: widget.service.status.syncPlaytime,
-                        ),
-                      ),
+                    : (value) => _run(context.l10n.save, (_) async {
+                        await widget.service.syncAchievements.set(value);
+                      }),
               ),
               ui.FormRowSelect<CloudAchievementSyncMode>(
                 key: const ValueKey('cloud-achievement-sync-mode'),
                 title: context.l10n.cloudAchievementSyncMode,
-                value: widget.service.status.achievementSyncMode,
+                value: widget.service.achievementSyncMode.value,
                 options: [
                   (
                     CloudAchievementSyncMode.json,
@@ -620,25 +610,20 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 onChanged: (mode) {
                   if (mode == null) return;
                   unawaited(
-                    _run(
-                      context.l10n.save,
-                      (_) => widget.service.setAchievementSyncMode(mode),
-                    ),
+                    _run(context.l10n.save, (_) async {
+                      await widget.service.achievementSyncMode.set(mode);
+                    }),
                   );
                 },
               ),
               ui.FormRowSwitch(
                 title: context.l10n.cloudSyncPlaytime,
-                value: widget.service.status.syncPlaytime,
+                value: widget.service.syncPlaytime.value,
                 onChanged: !metadataEnabled
                     ? null
-                    : (value) => _run(
-                        context.l10n.save,
-                        (_) => widget.service.setMetadataSync(
-                          achievements: widget.service.status.syncAchievements,
-                          playtime: value,
-                        ),
-                      ),
+                    : (value) => _run(context.l10n.save, (_) async {
+                        await widget.service.syncPlaytime.set(value);
+                      }),
               ),
             ],
           ),
@@ -652,36 +637,22 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
               ui.FormRowSwitch(
                 key: const ValueKey('cloud-parental-ignore'),
                 title: context.l10n.cloudParentalIgnore,
-                value: settings?.parentalIgnorePlaytime ?? false,
-                onChanged: _busy || settings == null
+                value: widget.service.parentalIgnorePlaytime.value,
+                onChanged: settings == null
                     ? null
-                    : (value) => _run(
-                        context.l10n.save,
-                        (_) => widget.service.saveCloudPluginSettings(
-                          CloudPluginSettings(
-                            parentalIgnorePlaytime: value,
-                            parentalBypassPlaytime:
-                                settings.parentalBypassPlaytime,
-                          ),
-                        ),
-                      ),
+                    : (value) => _run(context.l10n.save, (_) async {
+                        await widget.service.parentalIgnorePlaytime.set(value);
+                      }),
               ),
               ui.FormRowSwitch(
                 key: const ValueKey('cloud-parental-bypass'),
                 title: context.l10n.cloudParentalBypass,
-                value: settings?.parentalBypassPlaytime ?? false,
-                onChanged: _busy || settings == null
+                value: widget.service.parentalBypassPlaytime.value,
+                onChanged: settings == null
                     ? null
-                    : (value) => _run(
-                        context.l10n.save,
-                        (_) => widget.service.saveCloudPluginSettings(
-                          CloudPluginSettings(
-                            parentalIgnorePlaytime:
-                                settings.parentalIgnorePlaytime,
-                            parentalBypassPlaytime: value,
-                          ),
-                        ),
-                      ),
+                    : (value) => _run(context.l10n.save, (_) async {
+                        await widget.service.parentalBypassPlaytime.set(value);
+                      }),
               ),
             ],
           ),
@@ -711,9 +682,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                   context.l10n.cloudCacheReset,
                   style: TextStyle(color: context.colorScheme.error),
                 ),
-                onPressed: _busy || widget.service.busy
-                    ? null
-                    : _resetLocalCache,
+                onPressed: _busy ? null : _resetLocalCache,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -723,9 +692,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                     ),
                     ui.TonalButton(
                       label: context.l10n.reset,
-                      onPressed: _busy || widget.service.busy
-                          ? null
-                          : _resetLocalCache,
+                      onPressed: _busy ? null : _resetLocalCache,
                     ),
                   ],
                 ),

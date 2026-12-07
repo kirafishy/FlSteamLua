@@ -11,6 +11,10 @@
 ```powershell
 python scripts/validate-windows-ui.py --scenario welcome
 python scripts/validate-windows-ui.py --scenario library
+python scripts/validate-windows-ui.py --scenario family_sharing_loading
+python scripts/validate-windows-ui.py --scenario settings_feedback
+python scripts/validate-windows-ui.py --scenario cloud_feedback
+python scripts/validate-windows-ui.py --scenario background_idle
 python scripts/validate-windows-ui.py --scenario spacewar_language
 python scripts/validate-windows-ui.py --scenario patch_configuration
 python scripts/validate-windows-ui.py --scenario patch_import
@@ -26,6 +30,33 @@ Dart 入口直接使用生产页面和共享组件，以测试数据驱动操作
 还用 1253×814 逻辑尺寸和紧凑侧栏重现较窄的三列卡片。截图采用 1.25 倍像素密度。
 场景检查 AppID 单行完整显示、编辑按钮、Lua 开关和管理菜单均位于卡片内，并记录
 所有 Flutter 渲染异常。新增库卡片布局改动可直接运行此场景。
+
+场景还通过受控的保存 Future 检查 Lua 开关：保存完成前，生产开关已开始并完成
+切换动画，页面不额外显示加载条；截图分别记录关闭中间帧、关闭后仍在保存的状态
+和开启中间帧。按实际滑块位置和尺寸采样，不以固定等待时间代替动画判定。
+
+`family_sharing_loading` 检查家庭共享页在读取配置期间的加载状态。1280 宽窗及
+760×560、1.5 倍字号下，加载圈保持 48×48 并位于内容区中央；读取完成后加载圈
+消失，两个列表区域正常出现。四张截图使用隔离内核样本，不连接 Steam 或网络。
+另四张截图覆盖宽窗保存中及确认结果、窄窗保存中及失败回退。保存挂起时开关先显示
+用户目标值，已保存值保持原样，页面没有额外加载条；失败后恢复原值并显示错误反馈。
+
+`settings_feedback` 使用生产 `FlSteamLuaApp`、偏好页和外观页，共六张截图。偏好页
+用受控的文件提交检查两个目标立即响应、共享开关中间帧，以及一个设置失败时只回退
+自身而保留另一项成功值。外观页在保存挂起时检查根主题、选择项和预览已使用目标值，
+并采样预览切页的动画中间帧；最终检查 760×700、1.5 倍字号的确认结果。
+
+`cloud_feedback` 使用生产云插件页，共三张截图。真实配置文件的写资源被挂起时，
+设置仍显示目标值、确认值保持原样，其他设置和仓库入口保持可用。场景比较设置行
+前后位置，检查没有额外页面加载条，并验证成功只刷新一次、失败回退和具体错误反馈。
+
+`background_idle` 使用生产根组件和隔离服务，以真实计时检查 5 秒短暂隐藏不触发
+暂停，连续隐藏 15 秒后进入后台节能，恢复只补一次对账，并保留库模式和页面 State。
+场景先通过类型化生命周期回调检查缓冲，再接入生产 `DesktopIntegration`，调用
+原生 `minimize/restore` 并检查真实窗口事件、最小化状态和 15 秒节能。恢复阶段在
+原生 restore 后调用生产 show 请求，恢复前后各生成一张截图。运行器始终禁止
+窗口显示和抢焦点，因此该路径不代表实际可见窗口、托盘点击或焦点交互验收。
+场景不扫描真实 Steam，不联网或启动外部进程。
 
 `spacewar_language` 检查 480 联机侧栏的当前语言、选择菜单及中文保存结果，
 验证两处语言值同步更新和其他 manifest 字段保留，并覆盖 760×560 窗口的

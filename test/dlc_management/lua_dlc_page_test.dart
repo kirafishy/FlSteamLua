@@ -16,6 +16,7 @@ import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

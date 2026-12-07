@@ -16,6 +16,7 @@ import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_screenshot.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -63,7 +64,7 @@ class _Library extends LibraryService {
     entries.firstWhere((g) => g.appId == appId).copyWith(isFavorite: favorite),
   );
   @override
-  Future<void> toggleLua(int appId, bool enabled) async => replace(
+  Future<void> persistLuaEnabled(int appId, bool enabled) async => replace(
     entries.firstWhere((g) => g.appId == appId).copyWith(luaEnabled: enabled),
   );
   @override

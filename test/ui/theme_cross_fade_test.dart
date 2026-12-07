@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:fl_steam_lua/ui/theme_cross_fade.dart';
+import 'package:flutter/foundation.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +17,7 @@ class _ThemeFixture {
     WidgetTester tester, {
     bool reduceMotion = false,
     bool wrapTransition = true,
+    ValueListenable<bool>? suspended,
   }) async {
     addTearDown(brightness.dispose);
     await tester.pumpWidget(
@@ -42,6 +46,7 @@ class _ThemeFixture {
                     child: wrapTransition
                         ? ThemeCrossFade(
                             reduceMotion: reduceMotion,
+                            suspended: suspended,
                             child: child,
                           )
                         : child,
@@ -207,5 +212,143 @@ void main() {
     await fixture.reveal(tester, Brightness.dark);
     await tester.pump();
     expect(fixture.brightness.value, Brightness.dark);
+  });
+
+  testWidgets(
+    'background callbacks dispose a theme snapshot before any frame',
+    (tester) async {
+      final fixture = _ThemeFixture();
+      await fixture.mount(tester);
+      await tester.pumpAndSettle();
+      final created = <ui.Image>[];
+      final previousOnCreate = ui.Image.onCreate;
+      ui.Image.onCreate = (image) {
+        previousOnCreate?.call(image);
+        created.add(image);
+      };
+      addTearDown(() {
+        ui.Image.onCreate = previousOnCreate;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      });
+
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.detached,
+      ]) {
+        created.clear();
+        fixture.brightness.value = fixture.brightness.value == Brightness.light
+            ? Brightness.dark
+            : Brightness.light;
+        await tester.pump();
+        expect(created, isNotEmpty);
+        final snapshot = created.last;
+        expect(snapshot.debugDisposed, isFalse);
+        final fade = tester.renderObject<RenderProxyBox>(
+          find.byType(ThemeCrossFade),
+        );
+        final overlay = fade.debugLayer!.lastChild! as PictureLayer;
+        final picture = overlay.picture!;
+        expect(picture.debugDisposed, isFalse);
+
+        tester.binding.handleAppLifecycleStateChanged(state);
+        expect(tester.binding.framesEnabled, isFalse);
+        expect(snapshot.debugDisposed, isTrue);
+        expect(picture.debugDisposed, isTrue);
+        expect(tester.binding.transientCallbackCount, 0);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        final currentColor = fixture.brightness.value == Brightness.dark
+            ? Colors.black
+            : Colors.white;
+        expect(
+          await fixture.pixels(tester, const [
+            Offset(24, 16),
+            Offset(199, 119),
+          ]),
+          everyElement(currentColor),
+        );
+        expect(tester.takeException(), isNull);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('shared idle signal keeps short theme snapshots until idle', (
+    tester,
+  ) async {
+    final suspended = ValueNotifier(false);
+    final fixture = _ThemeFixture();
+    await fixture.mount(tester, suspended: suspended);
+    await tester.pumpAndSettle();
+    final created = <ui.Image>[];
+    final previousOnCreate = ui.Image.onCreate;
+    ui.Image.onCreate = (image) {
+      previousOnCreate?.call(image);
+      created.add(image);
+    };
+    addTearDown(() {
+      ui.Image.onCreate = previousOnCreate;
+      suspended.dispose();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+
+    fixture.brightness.value = Brightness.dark;
+    await tester.pump();
+    final shortSnapshot = created.last;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    final shortIdle = Timer(
+      const Duration(seconds: 15),
+      () => suspended.value = true,
+    );
+    await tester.binding.delayed(const Duration(seconds: 14));
+    expect(shortSnapshot.debugDisposed, isFalse);
+    shortIdle.cancel();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(shortSnapshot.debugDisposed, isFalse);
+    await tester.pumpAndSettle();
+
+    created.clear();
+    fixture.brightness.value = Brightness.light;
+    await tester.pump();
+    final snapshot = created.last;
+    final fade = tester.renderObject<RenderProxyBox>(
+      find.byType(ThemeCrossFade),
+    );
+    final picture = (fade.debugLayer!.lastChild! as PictureLayer).picture!;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    final longIdle = Timer(
+      const Duration(seconds: 15),
+      () => suspended.value = true,
+    );
+    addTearDown(longIdle.cancel);
+    await tester.binding.delayed(const Duration(seconds: 14));
+    expect(snapshot.debugDisposed, isFalse);
+    expect(picture.debugDisposed, isFalse);
+    await tester.binding.delayed(const Duration(seconds: 1));
+    expect(suspended.value, isTrue);
+    expect(tester.binding.framesEnabled, isFalse);
+    expect(snapshot.debugDisposed, isTrue);
+    expect(picture.debugDisposed, isTrue);
+    expect(tester.binding.transientCallbackCount, 0);
+
+    suspended.value = false;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      await fixture.pixels(tester, const [Offset(24, 16), Offset(199, 119)]),
+      everyElement(Colors.white),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    suspended.value = true;
+    expect(tester.takeException(), isNull);
   });
 }

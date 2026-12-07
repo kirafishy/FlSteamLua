@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
@@ -55,6 +56,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
         steamPath: widget.service.settings.steamPath,
         kernelRoot: widget.service.kernelRoot,
         backupRoot: widget.service.paths.file('backups/cloud-cleanup'),
+        coordinator: widget.service.coordinator,
         isSteamRunning:
             widget.steam?.isRunning ??
             () async => (await readRunningProcesses()).any(

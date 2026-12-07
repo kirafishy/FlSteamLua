@@ -1,6 +1,7 @@
 // Adapted from FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7 lib/ui/sortable.dart.
 // SPDX-License-Identifier: GPL-3.0-only
 // Uses the application's localization and shared glyphs.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'context.dart';

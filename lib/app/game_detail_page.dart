@@ -1,5 +1,6 @@
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -251,6 +252,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
       services.library,
+      services.library.luaChanges,
       services.tasks,
       services.settings,
     ]),
@@ -561,33 +563,28 @@ class _GameDetailPageState extends State<GameDetailPage> {
                           ? context.l10n.enabledTakesEffectAfterRestartingSteam
                           : context.l10n.disabledFileIsPreserved,
                     ),
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                            context.l10n.changeLuaState,
-                            (_) => services.library.toggleLua(
-                              current.appId,
-                              !current.luaEnabled,
-                            ),
-                          ),
+                    onPressed: () => showAction(
+                      context,
+                      () => services.library.toggleLua(
+                        current.appId,
+                        !services.library.luaEnabledState(current.appId).value,
+                      ),
+                    ),
                     trailing: ui.CommonSwitch(
-                      value: current.luaEnabled,
-                      onChanged: _busy
-                          ? null
-                          : (value) => _run(
-                              context.l10n.changeLuaState,
-                              (_) => services.library.toggleLua(
-                                current.appId,
-                                value,
-                              ),
-                            ),
+                      value: services.library
+                          .luaEnabledState(current.appId)
+                          .value,
+                      onChanged: (value) => showAction(
+                        context,
+                        () => services.library.toggleLua(current.appId, value),
+                      ),
                     ),
                   ),
                   ui.DecorationListItem(
                     leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
                     title: Text(context.l10n.delete),
                     subtitle: SelectableText(current.luaPath!),
-                    onPressed: _busy ? null : _deleteLua,
+                    onPressed: _deleteLua,
                     trailing: const ui.GlyphIcon(
                       ui.AppGlyphs.chevronForward,
                       size: 18,

@@ -24,10 +24,15 @@ actual upstream presentation implementations instead of matching timings alone.
 | Theme changes | `lib/ui/theme_cross_fade.dart` | Original frame capture and cross-fade behavior with explicit reduced-motion input. |
 | Theme settings | `lib/views/theme.dart`, `lib/views/theme_preview.dart`, `lib/widgets/palette.dart`, `lib/views/font_family.dart` | Theme groups, live miniature preview, color palette, font picker and tool-style settings sections are ported to `SettingsStore`. |
 
-Upstream `material_ui` 1.5.0 requires a newer Flutter/Dart SDK than this
-project's Flutter 3.44.4 / Dart 3.12.2. Presentation imports bind to Flutter
-Material while retaining the upstream implementations. Proxy/VPN business
-providers and backend code are not included.
+The project targets Flutter 3.50.2 / Dart 3.14.2. Presentation imports retain
+the SDK's Material types to match existing dependencies while preserving the
+upstream implementations; migration to upstream `material_ui` 1.5.0 is outside
+this SDK upgrade. Proxy/VPN business providers and backend code are not included.
+
+SDK UI-library deprecation notices are suppressed at individual import lines.
+Generated localization files receive their suppression through the `l10n.yaml`
+header so regeneration preserves it without manual edits. Other analyzer
+diagnostics remain enabled.
 
 `JetBrainsMono-Regular.ttf` and `Twemoji.Mozilla.ttf` are copied without
 modification. Their original licenses are retained in

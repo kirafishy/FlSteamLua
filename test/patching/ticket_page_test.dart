@@ -9,9 +9,11 @@ import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/features/tools/steam_extraction_pages.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 
 void main() {
   testWidgets('standalone extraction page opens authorization tickets', (
@@ -20,6 +22,7 @@ void main() {
     late Directory directory;
     late AppPaths paths;
     late SettingsStore settings;
+    late RecordingLibrary library;
     final tasks = TaskCenter();
     final achievements = AchievementService();
     await tester.runAsync(() async {
@@ -27,6 +30,7 @@ void main() {
       paths = AppPaths(p.join(directory.path, 'app'));
       await paths.initialize();
       settings = SettingsStore(paths);
+      library = RecordingLibrary(paths: paths, settings: settings);
     });
     tester.view.physicalSize = const Size(1100, 850);
     tester.view.devicePixelRatio = 1;
@@ -42,6 +46,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           home: DenuvoExtractionPage(
             paths: paths,
+            library: library,
             settings: settings,
             tasks: tasks,
             achievements: achievements,
@@ -84,6 +89,7 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox());
       achievements.dispose();
+      library.dispose();
       tasks.dispose();
       settings.dispose();
       await tester.runAsync(() => directory.delete(recursive: true));

@@ -16,14 +16,17 @@ class SubscriptionContentSourceAdapter {
     bool refreshMetadata = true,
     TaskContext? task,
   }) async {
+    KeyCacheData? cache;
     if (refreshMetadata) {
-      final cached = await service.readCache(id);
-      if (cached.depotKeys.isEmpty && cached.appTokens.isEmpty) {
+      cache = await service.readCache(id);
+      if (cache.depotKeys.isEmpty && cache.appTokens.isEmpty) {
         await service.update(id, task: task);
+        cache = await service.readCache(id);
       }
       await service.refreshAppMetadata(
         appId,
         sourceId: id,
+        cache: cache,
         dlcIds: dlcIds,
         task: task,
       );
@@ -32,6 +35,7 @@ class SubscriptionContentSourceAdapter {
     final preview = await service.generateOffline(
       appId,
       sourceId: id,
+      cache: cache,
       dlcIds: dlcIds,
       pinManifests: pinManifests,
     );

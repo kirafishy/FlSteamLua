@@ -1,5 +1,6 @@
 // Adapts the entry-editing pattern from FlClash MapEditView/ListEditorPage.
 // SPDX-License-Identifier: GPL-3.0-only
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'collapsible_section.dart';

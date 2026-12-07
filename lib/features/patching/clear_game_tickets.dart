@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -64,6 +65,7 @@ Future<void> clearGameTickets(
       action: () => Navigator.of(context).push(
         ui.buildAppPageRoute<void>(
           builder: (_) => TicketPage(
+            library: library,
             paths: library.paths,
             settings: library.settings,
             tasks: tasks,

@@ -1,9 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
+
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import '../core/async_setting.dart';
 import '../core/settings_store.dart';
 import '../core/system_appearance.dart';
 import '../core/system_fonts.dart';
+import '../features/preferences/settings_controller.dart';
 import '../ui/context.dart';
 import '../ui/localization.dart';
 import '../ui/ui.dart' as ui;
@@ -27,12 +32,12 @@ class ThemeSettingsPage extends StatefulWidget {
 }
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
-  late double _scaleDraft;
-  SettingsStore get settings => widget.settings;
+  double? _scaleDraft;
+  SettingsController get settings =>
+      SettingsController.forStore(widget.settings);
   @override
   void initState() {
     super.initState();
-    _scaleDraft = settings.textScale;
     settings.addListener(_changed);
   }
 
@@ -46,23 +51,32 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     super.dispose();
   }
 
-  void _set(String key, Object value) {
-    unawaited(settings.set(key, value));
+  Future<void> _save(Future<Object?> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) ui.showAppError(context, error);
+    }
   }
 
-  ui.ColorStyle get _colorStyle => switch (settings.colorStyle) {
+  Future<void> _set<T>(AsyncSetting<T> setting, T value) =>
+      _save(() => setting.set(value));
+
+  ui.ColorStyle get _colorStyle => switch (settings.colorStyle.value) {
     'tinted' => ui.ColorStyle.tinted,
     'soft' => ui.ColorStyle.soft,
     'monochrome' => ui.ColorStyle.monochrome,
     _ => ui.ColorStyle.vivid,
   };
-  Brightness get _previewBrightness => switch (settings.theme) {
+  Brightness get _previewBrightness => switch (settings.theme.value) {
     'light' => Brightness.light,
     'dark' => Brightness.dark,
     _ => MediaQuery.platformBrightnessOf(context),
   };
   Color get _themeSeed => Color(
-    settings.themeFollowSystem ? systemAccentColor() : settings.themeSeed,
+    settings.themeFollowSystem.value
+        ? systemAccentColor()
+        : settings.themeSeed.value,
   );
   ({ColorScheme colorScheme, Color seed}) _schemeFor(
     Brightness brightness, {
@@ -75,12 +89,15 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           brightness: brightness,
           style: _colorStyle,
         )
-        .toPureBlack(pureBlack ?? settings.pureBlack);
+        .toPureBlack(pureBlack ?? settings.pureBlack.value);
     return (colorScheme: color, seed: seed ?? _themeSeed);
   }
 
-  List<int> get _themeColors =>
-      settings.themeColors.isEmpty ? defaultThemeColors : settings.themeColors;
+  List<int> get _themeColors => settings.themeColors.value.isEmpty
+      ? defaultThemeColors
+      : settings.themeColors.value;
+  String? get _fontFamily =>
+      settings.fontFamily.value.isEmpty ? null : settings.fontFamily.value;
   Future<void> _resetColors() async {
     final accepted = await ui.showFlDialog<bool>(
       context: context,
@@ -101,10 +118,14 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       ),
     );
     if (accepted != true) return;
-    await settings.set('themeColors', defaultThemeColors);
-    await settings.set('themeSeed', defaultThemeColor);
-    await settings.set('themeFollowSystem', true);
-    await settings.set('themeColorStyle', 'vivid');
+    await _save(
+      () => Future.wait<Object?>([
+        settings.themeColors.set(defaultThemeColors),
+        settings.themeSeed.set(defaultThemeColor),
+        settings.themeFollowSystem.set(true),
+        settings.colorStyle.set('vivid'),
+      ]),
+    );
   }
 
   Future<void> _addColor() async {
@@ -115,9 +136,13 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     if (color == null) return;
     final colors = [..._themeColors];
     if (!colors.contains(color)) colors.add(color);
-    await settings.set('themeColors', colors);
-    await settings.set('themeSeed', color);
-    await settings.set('themeFollowSystem', false);
+    await _save(
+      () => Future.wait<Object?>([
+        settings.themeColors.set(colors),
+        settings.themeSeed.set(color),
+        settings.themeFollowSystem.set(false),
+      ]),
+    );
   }
 
   Future<void> _editColor(int color) async {
@@ -134,10 +159,14 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     } else {
       colors.removeAt(index);
     }
-    await settings.set('themeColors', colors);
-    if (settings.themeSeed == color && !settings.themeFollowSystem) {
-      await settings.set('themeSeed', edited);
-    }
+    await _save(
+      () => Future.wait<Object?>([
+        settings.themeColors.set(colors),
+        if (settings.themeSeed.value == color &&
+            !settings.themeFollowSystem.value)
+          settings.themeSeed.set(edited),
+      ]),
+    );
   }
 
   Future<void> _deleteColor(int color) async {
@@ -161,10 +190,14 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     );
     if (accepted != true) return;
     final colors = [..._themeColors]..remove(color);
-    await settings.set('themeColors', colors);
-    if (settings.themeSeed == color && !settings.themeFollowSystem) {
-      await settings.set('themeFollowSystem', true);
-    }
+    await _save(
+      () => Future.wait<Object?>([
+        settings.themeColors.set(colors),
+        if (settings.themeSeed.value == color &&
+            !settings.themeFollowSystem.value)
+          settings.themeFollowSystem.set(true),
+      ]),
+    );
   }
 
   Future<void> _chooseFont() async {
@@ -173,15 +206,15 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       (context) => _FontFamilySheet(settings: settings),
     );
     if (font == null) return;
-    await settings.set('fontFamily', font);
+    await _set(settings.fontFamily, font);
   }
 
   @override
   Widget build(BuildContext context) {
     final preview = _schemeFor(_previewBrightness);
-    final mode = settings.theme;
-    final floating = settings.sidebarFloating;
-    final liquidGlass = settings.liquidGlass != 'none';
+    final mode = settings.theme.value;
+    final floating = settings.sidebarFloating.value;
+    final liquidGlass = settings.liquidGlass.value != 'none';
     return ui.CommonScaffold(
       title: context.l10n.theme,
       backgroundColor: ui.SurfaceLevel.page.colorOf(context.colorScheme),
@@ -198,8 +231,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             colorScheme: preview.colorScheme,
             floatingBar: floating,
             liquidGlass: liquidGlass,
-            sidebarBlur: settings.sidebarBlur,
-            tabAnimation: settings.tabAnimation == 'slide'
+            sidebarBlur: settings.sidebarBlur.value,
+            tabAnimation: settings.tabAnimation.value == 'slide'
                 ? ui.MiniTabAnimation.slide
                 : ui.MiniTabAnimation.fade,
           ),
@@ -275,7 +308,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           ),
         ),
       ],
-      onChanged: (value) => _set('theme', value),
+      onChanged: (value) => _set(settings.theme, value),
     );
   }
 
@@ -295,7 +328,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         label: context.l10n.pureBlackMode,
         glyph: ui.AppGlyphs.pureBlack,
       ),
-      value: settings.pureBlack,
+      value: settings.pureBlack.value,
       keyBuilder: (value) =>
           ValueKey(value ? 'theme-pure-black' : 'theme-pure-black-standard'),
       choices: [
@@ -310,13 +343,13 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           pictogram: preview(true),
         ),
       ],
-      onChanged: (value) => _set('themePureBlack', value),
+      onChanged: (value) => _set(settings.pureBlack, value),
     );
   }
 
   Widget _primaryColorItem() {
     final colors = _themeColors;
-    final followSystem = settings.themeFollowSystem;
+    final followSystem = settings.themeFollowSystem.value;
     final isDefault =
         followSystem &&
         _sameColors(colors, defaultThemeColors) &&
@@ -346,25 +379,14 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             children: [
               ThemeColorSwatches(
                 colors: colors,
-                selected: followSystem ? null : settings.themeSeed,
+                selected: followSystem ? null : settings.themeSeed.value,
                 systemColor: Color(systemAccentColor()),
-                onSelect: (color) {
-                  if (color == null) {
-                    unawaited(
-                      Future.wait([
-                        settings.set('themeFollowSystem', true),
-                        settings.set('themeSeed', defaultThemeColor),
-                      ]),
-                    );
-                  } else {
-                    unawaited(
-                      Future.wait([
-                        settings.set('themeFollowSystem', false),
-                        settings.set('themeSeed', color),
-                      ]),
-                    );
-                  }
-                },
+                onSelect: (color) => _save(
+                  () => Future.wait<Object?>([
+                    settings.themeFollowSystem.set(color == null),
+                    settings.themeSeed.set(color ?? defaultThemeColor),
+                  ]),
+                ),
                 onEdit: _editColor,
                 onDelete: _deleteColor,
                 onAdd: _addColor,
@@ -376,7 +398,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   options: ui.ColorStyle.values,
                   value: _colorStyle,
                   textBuilder: _colorStyleLabel,
-                  onChanged: (style) => _set('themeColorStyle', style.name),
+                  onChanged: (style) => _set(settings.colorStyle, style.name),
                 ),
               ]),
             ],
@@ -415,7 +437,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           pictogram: preview(false),
         ),
       ],
-      onChanged: (value) => _set('sidebarFloating', value),
+      onChanged: (value) => _set(settings.sidebarFloating, value),
     );
   }
 
@@ -437,7 +459,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         label: context.l10n.tabAnimation,
         glyph: ui.AppGlyphs.motion,
       ),
-      value: settings.tabAnimation,
+      value: settings.tabAnimation.value,
       keyBuilder: (value) => ValueKey('tab-animation-$value'),
       choices: [
         ui.PreviewChoice(
@@ -451,7 +473,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           pictogram: preview(ui.MiniTabAnimation.fade),
         ),
       ],
-      onChanged: (value) => _set('tabAnimation', value),
+      onChanged: (value) => _set(settings.tabAnimation, value),
     );
   }
 
@@ -470,7 +492,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         label: context.l10n.liquidGlass,
         glyph: ui.AppGlyphs.liquidGlass,
       ),
-      value: settings.liquidGlass,
+      value: settings.liquidGlass.value,
       keyBuilder: (value) => ValueKey('liquid-glass-$value'),
       choices: [
         ui.PreviewChoice(
@@ -489,7 +511,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           pictogram: preview(true),
         ),
       ],
-      onChanged: (value) => _set('liquidGlass', value),
+      onChanged: (value) => _set(settings.liquidGlass, value),
     );
   }
 
@@ -508,8 +530,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('sidebar-blur'),
                 title: Text(context.l10n.backgroundBlur),
-                value: settings.sidebarBlur,
-                onChanged: (value) => _set('sidebarBlur', value),
+                value: settings.sidebarBlur.value,
+                onChanged: (value) => _set(settings.sidebarBlur, value),
               ),
             ]),
             ui.ListFooter(text: context.l10n.sidebarBlurDesc),
@@ -538,17 +560,17 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   'Aa',
                   style: ui.AppTextStyle.headline
                       .of(context)
-                      .copyWith(fontFamily: settings.fontFamily),
+                      .copyWith(fontFamily: _fontFamily),
                 ),
                 Expanded(
                   child: Text(
-                    settings.fontFamily ?? context.l10n.defaultText,
+                    _fontFamily ?? context.l10n.defaultText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ui.AppTextStyle.subheadline
                         .of(context)
                         .copyWith(
-                          fontFamily: settings.fontFamily,
+                          fontFamily: _fontFamily,
                           color: context.colorScheme.onSurfaceVariant,
                         ),
                   ),
@@ -566,7 +588,9 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     ],
   );
   Widget _textScaleItem() {
-    final scale = settings.textScaleEnabled ? _scaleDraft : 1.0;
+    final scale = settings.textScaleEnabled.value
+        ? _scaleDraft ?? settings.textScale.value
+        : 1.0;
     final percent = '${(scale * 100).round()}%';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -577,12 +601,13 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             glyph: ui.AppGlyphs.textSize,
           ),
           actions: [
-            if (settings.textScaleEnabled && settings.textScale != 1)
+            if (settings.textScaleEnabled.value &&
+                settings.textScale.value != 1)
               IconButton(
                 tooltip: context.l10n.reset,
                 onPressed: () {
-                  setState(() => _scaleDraft = 1);
-                  _set('textScale', 1.0);
+                  setState(() => _scaleDraft = null);
+                  _set(settings.textScale, 1.0);
                 },
                 icon: const ui.GlyphIcon(ui.AppGlyphs.reset, size: 20),
               ),
@@ -599,8 +624,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   (false, context.l10n.followSystem),
                   (true, context.l10n.custom),
                 ],
-                value: settings.textScaleEnabled,
-                onChanged: (value) => _set('textScaleEnabled', value),
+                value: settings.textScaleEnabled.value,
+                onChanged: (value) => _set(settings.textScaleEnabled, value),
               ),
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -697,11 +722,14 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                               divisions: 14,
                               value: scale.clamp(.8, 1.5),
                               label: percent,
-                              onChanged: settings.textScaleEnabled
+                              onChanged: settings.textScaleEnabled.value
                                   ? (value) =>
                                         setState(() => _scaleDraft = value)
                                   : null,
-                              onChangeEnd: (value) => _set('textScale', value),
+                              onChangeEnd: (value) {
+                                setState(() => _scaleDraft = null);
+                                _set(settings.textScale, value);
+                              },
                             ),
                           ),
                           Text(
@@ -1209,7 +1237,7 @@ class _CustomColorPreview extends StatelessWidget {
 
 class _FontFamilySheet extends StatefulWidget {
   const _FontFamilySheet({required this.settings});
-  final SettingsStore settings;
+  final SettingsController settings;
   @override
   State<_FontFamilySheet> createState() => _FontFamilySheetState();
 }
@@ -1263,7 +1291,7 @@ class _FontFamilySheetState extends State<_FontFamilySheet> {
                   _FontRow(
                     family: '',
                     label: context.l10n.defaultText,
-                    selected: widget.settings.fontFamily == null,
+                    selected: widget.settings.fontFamily.value.isEmpty,
                   ),
                 ]),
                 const SizedBox(height: 24),
@@ -1273,7 +1301,7 @@ class _FontFamilySheetState extends State<_FontFamilySheet> {
                     _FontRow(
                       family: font,
                       label: font,
-                      selected: widget.settings.fontFamily == font,
+                      selected: widget.settings.fontFamily.value == font,
                     ),
                 ]),
               ],

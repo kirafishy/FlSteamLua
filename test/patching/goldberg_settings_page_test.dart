@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/features/patching/goldberg_settings_page.dart';
 import 'package:fl_steam_lua/features/patching/offline_patch_config.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

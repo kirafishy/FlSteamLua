@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:code_forge/code_forge.dart' show CustomIcons;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/library_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
+import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
@@ -19,6 +21,7 @@ import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +45,12 @@ class _MenuLibrary extends LibraryService {
     : super(paths: paths, settings: SettingsStore(paths));
 
   final opened = <(String, int)>[];
+  final toggles = <(int, bool)>[];
+  Completer<void>? toggleGate;
+  Completer<void>? deleteGate;
+  final deleteStarted = Completer<void>();
+  final deletions = <List<int>>[];
+  bool failToggle = false;
 
   List<GameEntry> entries = const [
     GameEntry(appId: 10, name: 'First Lua game', luaPath: 'fixture/10.lua'),
@@ -55,6 +64,37 @@ class _MenuLibrary extends LibraryService {
 
   @override
   List<GameEntry> get games => entries;
+
+  @override
+  Future<void> persistLuaEnabled(int appId, bool enabled) async {
+    toggles.add((appId, enabled));
+    await toggleGate?.future;
+    if (failToggle) throw const FileSystemException('Lua move failed');
+    entries = [
+      for (final game in entries)
+        game.appId == appId ? game.copyWith(luaEnabled: enabled) : game,
+    ];
+    notifyListeners();
+  }
+
+  @override
+  Future<ImportResult> deleteLuaFiles(
+    Iterable<int> appIds, {
+    TaskContext? context,
+  }) => withLuaResources(appIds, () async {
+    final ids = appIds.toList();
+    deletions.add(ids);
+    if (!deleteStarted.isCompleted) deleteStarted.complete();
+    await deleteGate?.future;
+    final removed = entries.where((game) => ids.contains(game.appId)).toList();
+    entries = entries.where((game) => !ids.contains(game.appId)).toList();
+    notifyListeners();
+    return ImportResult(
+      written: removed.map((game) => game.luaPath!).toList(),
+      skipped: const [],
+      errors: const {},
+    );
+  });
 
   @override
   Future<void> openSteamDb(int appId) async => opened.add(('steamdb', appId));
@@ -146,9 +186,8 @@ void main() {
           },
         }),
       );
-      await Directory(
-        p.join(steam, 'steamapps', 'common', 'game-$id'),
-      ).create(recursive: true);
+      await Directory(p.join(steam, 'steamapps', 'common', 'game-$id'))
+          .create(recursive: true);
     }
     await services.library.scan();
     await services.library.updateGameMetadata(
@@ -265,6 +304,179 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
     await settle(tester);
   }
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'Lua switch responds before file I/O and ${fails ? 'rolls back on failure' : 'keeps the saved value'}',
+      (tester) async {
+        late _MenuServices toggleServices;
+        late Completer<void> gate;
+        await tester.runAsync(() async {
+          toggleServices = _MenuServices(
+            AppPaths(p.join(temp.path, 'lua-toggle-$fails')),
+          );
+          gate = Completer<void>();
+        });
+        final library = toggleServices.fixtureLibrary
+          ..toggleGate = gate
+          ..failToggle = fails;
+        Future<void>? toggle;
+        addTearDown(() async {
+          await tester.runAsync(() async {
+            if (!gate.isCompleted) gate.complete();
+            await toggle;
+          });
+          await tester.pumpWidget(const SizedBox.shrink());
+          try {
+            await tester.runAsync(toggleServices.shutdown);
+          } finally {
+            toggleServices.dispose();
+          }
+        });
+        final messages = <String>[];
+        await mount(
+          tester,
+          appServices: toggleServices,
+          onFeedback: messages.add,
+        );
+        final card = find.byWidgetPredicate(
+          (widget) => widget is GameCard && widget.game.appId == 10,
+        );
+        final control = find.descendant(
+          of: card,
+          matching: find.byType(ui.CommonSwitch),
+        );
+        final state = tester.state(control);
+
+        await tester.runAsync(() async {
+          toggle =
+              (tester.widget<ui.CommonSwitch>(control).onChanged as dynamic)(
+                false,
+              ) as Future<void>;
+        });
+        await tester.pump();
+
+        expect(gate.isCompleted, isFalse);
+        expect(library.games.first.luaEnabled, isTrue);
+        expect(tester.widget<ui.CommonSwitch>(control).value, isFalse);
+        expect(tester.state(control), same(state));
+        expect(library.toggles, [(10, false)]);
+        final texts = AppLocalizations.of(tester.element(control));
+        final editButtons = find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == texts.editLua,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.descendant(of: card, matching: editButtons),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        final otherCard = find.byWidgetPredicate(
+          (widget) => widget is GameCard && widget.game.appId == 20,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.descendant(of: otherCard, matching: editButtons),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        await tester.runAsync(() async {
+          gate.complete();
+          await toggle;
+        });
+        await settle(tester);
+
+        expect(tester.state(control), same(state));
+        expect(library.games.first.luaEnabled, fails);
+        expect(tester.widget<ui.CommonSwitch>(control).value, fails);
+        final l10n = AppLocalizations.of(tester.element(control));
+        expect(messages, fails ? [l10n.fileOperationFailedHint] : isEmpty);
+        if (fails) {
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, l10n.details))
+              .onPressed!();
+          await settle(tester);
+          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.textContaining('Lua move failed'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Lua delete acquires its resource only after confirmation and continues after the page closes',
+    (tester) async {
+      late _MenuServices deleteServices;
+      late Completer<void> gate;
+      await tester.runAsync(() async {
+        deleteServices = _MenuServices(
+          AppPaths(p.join(temp.path, 'lua-delete-lifecycle')),
+        );
+        gate = Completer<void>();
+      });
+      final library = deleteServices.fixtureLibrary;
+      library.deleteGate = gate;
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          if (!gate.isCompleted) gate.complete();
+          await library.operations.idle;
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+        try {
+          await tester.runAsync(deleteServices.shutdown);
+        } finally {
+          deleteServices.dispose();
+        }
+      });
+      await mount(tester, appServices: deleteServices, onFeedback: (_) {});
+      final texts = AppLocalizations.of(
+        tester.element(find.byType(LibraryPage)),
+      );
+      final card = find.byWidgetPredicate(
+        (widget) => widget is GameCard && widget.game.appId == 10,
+      );
+      final menu = tester.widget<ui.ContextMenuRegion>(
+        find.ancestor(of: card, matching: find.byType(ui.ContextMenuRegion)),
+      );
+      await tester.runAsync(() async {
+        menu.menuItems!
+            .singleWhere((item) => item.label == texts.deleteLua)
+            .onPressed!();
+      });
+      await settle(tester);
+      expect(library.deletions, isEmpty);
+      expect(library.luaBusy(10), isFalse);
+      final confirm = tester
+          .widgetList<ui.CommonDialogAction>(
+            find.descendant(
+              of: find.byType(ui.CommonDialog),
+              matching: find.byType(ui.CommonDialogAction),
+            ),
+          )
+          .singleWhere((action) => action.label == texts.delete);
+      await tester.runAsync(() async {
+        confirm.onPressed!();
+        await library.deleteStarted.future;
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(library.luaBusy(10), isTrue);
+      expect(library.deletions, [
+        [10],
+      ]);
+      await tester.runAsync(() async {
+        gate.complete();
+        await library.operations.idle;
+      });
+      expect(library.games.map((game) => game.appId), [20]);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'default Lua scope manages records and Steam scope contains installed games',
@@ -1335,9 +1547,9 @@ void main() {
       isNot(contains(l10n.validateGameFiles)),
     );
     final before = services.tasks.tasks.length;
-    manifestItems(
-      20,
-    ).singleWhere((item) => item.label == l10n.validateGameFiles).onPressed!();
+    manifestItems(20)
+        .singleWhere((item) => item.label == l10n.validateGameFiles)
+        .onPressed!();
     await settle(tester);
 
     expect(find.byType(ui.CommonDialog), findsOneWidget);
@@ -1353,6 +1565,7 @@ void main() {
   });
 
   testWidgets('Lua editor uses the editor toolbar layout', (tester) async {
+    await tester.runAsync(CustomIcons.loadAllCustomFonts);
     final library = _FakeLuaLibrary(services.paths, services.settings);
     addTearDown(library.dispose);
     tester.view.physicalSize = const Size(1440, 1000);

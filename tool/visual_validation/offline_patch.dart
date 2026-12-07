@@ -33,6 +33,7 @@ import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
 import 'package:fl_steam_lua/ui/json_editor.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/testing.dart';
@@ -147,8 +148,7 @@ class _FixtureInfoGenerator extends GoldbergGameInfoService {
     task.checkCancelled();
     return GoldbergGameInfoResult(
       files: {
-        'configs.user.ini':
-            '[user::general]\naccount_name=Fetched player\nlanguage=english\nip_country=DE\n',
+        'configs.user.ini': '[user::general]\naccount_name=Fetched player\nlanguage=english\nip_country=DE\n',
         'supported_languages.txt': 'german\nfrench\n',
         'achievements.json': jsonEncode([
           {
@@ -569,6 +569,8 @@ void _press(String key) {
       widget.onPressed!();
     case ui.TonalButton():
       widget.onPressed!();
+    case ui.CommonCard():
+      widget.onPressed!();
     case ui.DecorationListItem():
       widget.onPressed!();
     case ui.TonalChip():
@@ -591,23 +593,34 @@ Future<void> _closeRoute(Element element) async {
   await _settle();
 }
 
-Future<void> _reveal(String key, Element root) async {
+Future<void> _reveal(
+  String key,
+  Element root, {
+  Axis axis = Axis.vertical,
+}) async {
   final scroll = _elements(root)
       .whereType<StatefulElement>()
       .map((element) => element.state)
       .whereType<ScrollableState>()
+      .where((state) => state.position.axis == axis)
       .first;
   for (var index = 0; index < 25; index++) {
-    final targets = _elements(
-      root,
-    ).where((element) => element.widget.key == ValueKey(key));
+    final targets = _elements(root)
+        .where((element) => element.widget.key == ValueKey(key));
     if (targets.isNotEmpty) {
       await Scrollable.ensureVisible(targets.last, alignment: .35);
       await _settle(100);
       return;
     }
-    scroll.position.jumpTo(
-      (scroll.position.pixels + 240).clamp(0, scroll.position.maxScrollExtent),
+    // A lazy list can have recycled a target before its current offset.
+    final position = scroll.position;
+    position.jumpTo(
+      index == 0
+          ? position.minScrollExtent
+          : (position.pixels + 240).clamp(
+              position.minScrollExtent,
+              position.maxScrollExtent,
+            ),
     );
     await _settle(40);
   }
@@ -675,9 +688,8 @@ void _checkGameHeader(String state) {
   }
   final editor = _rect(_keyed('goldberg-editor-fade'));
   final fileBar = _rect(_keyed('goldberg-file-selector'));
-  final modes = _elements(
-    _ofType<GoldbergGameSettingsPage>(),
-  ).singleWhere((element) => element.widget is ui.SegmentedControl<bool>);
+  final modes = _elements(_ofType<GoldbergGameSettingsPage>())
+      .singleWhere((element) => element.widget is ui.SegmentedControl<bool>);
   _geometry['$state-editor-edges'] = {
     'fileToolbar': [fileBar.left, fileBar.top, fileBar.right, fileBar.bottom],
     'editor': [editor.left, editor.top, editor.right, editor.bottom],
@@ -706,9 +718,9 @@ void _checkGameHeader(String state) {
       '$state-navigation-clears-both-fades-with-16px-padding',
     );
   }
-  final editorLists = _elements(
-    _keyed('goldberg-editor-fade'),
-  ).map((element) => element.widget).whereType<ListView>();
+  final editorLists = _elements(_keyed('goldberg-editor-fade'))
+      .map((element) => element.widget)
+      .whereType<ListView>();
   if (editorLists.isNotEmpty) {
     final padding = editorLists.first.padding!.resolve(TextDirection.ltr);
     _require(
@@ -718,9 +730,9 @@ void _checkGameHeader(String state) {
   }
 }
 
-Element _rowCard(String key) => _elements(
-  _keyed(key),
-).singleWhere((element) => element.widget is ui.CommonCard);
+Element _rowCard(String key) =>
+    _elements(_keyed(key))
+        .singleWhere((element) => element.widget is ui.CommonCard);
 
 BorderRadius _cardCorners(Element card, String name) {
   final shape = (card.widget as ui.CommonCard).shape;
@@ -728,9 +740,10 @@ BorderRadius _cardCorners(Element card, String name) {
   final corners = (shape! as RoundedSuperellipseBorder).borderRadius.resolve(
     TextDirection.ltr,
   );
-  final button = _elements(
-    card,
-  ).map((element) => element.widget).whereType<FilledButton>().first;
+  final button = _elements(card)
+      .map((element) => element.widget)
+      .whereType<FilledButton>()
+      .first;
   final paintedShape = button.style!.shape!.resolve(const <WidgetState>{});
   _require(
     paintedShape is RoundedSuperellipseBorder &&
@@ -776,11 +789,12 @@ void _checkCardGroup(List<Element> cards, String name) {
   _geometry[name] = evidence;
 }
 
-ScrollableState _fadeScroll(String key) => _elements(_keyed(key))
-    .whereType<StatefulElement>()
-    .map((element) => element.state)
-    .whereType<ScrollableState>()
-    .first;
+ScrollableState _fadeScroll(String key) =>
+    _elements(_keyed(key))
+        .whereType<StatefulElement>()
+        .map((element) => element.state)
+        .whereType<ScrollableState>()
+        .first;
 
 Future<void> _checkUserGroups() async {
   _fadeScroll('goldberg-navigation-fade').position.jumpTo(0);
@@ -808,9 +822,8 @@ Future<void> _checkUserGroups() async {
     'user-field-explanation-is-available-from-the-compact-info-target',
   );
   final firstNavigationSurface = _rect(
-    _elements(
-      _keyed('goldberg-category-main'),
-    ).firstWhere((element) => element.widget is Material),
+    _elements(_keyed('goldberg-category-main'))
+        .firstWhere((element) => element.widget is Material),
   );
   final fileToolbar = _rect(_keyed('goldberg-file-selector'));
   _geometry['wide-initial-top-alignment'] = {
@@ -853,9 +866,9 @@ void _checkSidebarSelection(String name) {
   );
   final selected = _keyed('goldberg-category-$name');
   final scheme = Theme.of(selected).colorScheme;
-  final surfaces = _elements(
-    selected,
-  ).map((element) => element.widget).whereType<Material>();
+  final surfaces = _elements(selected)
+      .map((element) => element.widget)
+      .whereType<Material>();
   _require(
     surfaces.any(
       (surface) => surface.color == scheme.onSurface.withValues(alpha: .08),
@@ -1247,8 +1260,12 @@ Future<void> _selectGameCategory(
   bool captureMiddle = false,
 }) async {
   final key = 'goldberg-category-$name';
-  await _reveal(key, _ofType<GoldbergGameSettingsPage>());
   final sidebar = _gameSidebar();
+  await _reveal(
+    key,
+    _ofType<GoldbergGameSettingsPage>(),
+    axis: sidebar == null ? Axis.horizontal : Axis.vertical,
+  );
   if (sidebar != null) {
     final navigation =
         sidebar.widget as ui.SidebarNavigationList<GoldbergSettingsCategory>;
@@ -1331,9 +1348,10 @@ Future<void> _checkFormatHelpDraft() async {
 }
 
 String _iniFieldValue(String key) {
-  final field = _elements(
-    _keyed('goldberg-field-user::general\u0000$key'),
-  ).map((element) => element.widget).whereType<ui.FormRowTextField>().single;
+  final field = _elements(_keyed('goldberg-field-user::general\u0000$key'))
+      .map((element) => element.widget)
+      .whereType<ui.FormRowTextField>()
+      .single;
   return field.controller?.text ?? field.initialValue!;
 }
 
@@ -1350,9 +1368,10 @@ Future<void> _selectGameLanguageSource(
   final row = _keyed('goldberg-field-user::general\u0000language');
   final before = _rect(row);
   final fileBarBefore = _rect(_keyed('goldberg-file-selector'));
-  final button = _elements(
-    row,
-  ).map((element) => element.widget).whereType<TextButton>().single;
+  final button = _elements(row)
+      .map((element) => element.widget)
+      .whereType<TextButton>()
+      .single;
   button.onPressed!();
   await _settle();
   final menu = _ofType<ui.CommonPopupMenu>();
@@ -1488,9 +1507,10 @@ Future<void> _pickGameFileMenu(String path) async {
 
 Future<void> _selectLocation(String label) async {
   final selector = _keyed('goldberg-location-selector');
-  final button = _elements(
-    selector,
-  ).map((element) => element.widget).whereType<IconButton>().single;
+  final button = _elements(selector)
+      .map((element) => element.widget)
+      .whereType<IconButton>()
+      .single;
   button.onPressed!();
   await _settle();
   final menu = _ofType<ui.CommonPopupMenu>();
@@ -1513,12 +1533,14 @@ void _checkRegularCapabilities() {
       (item) => item.value.name == name,
     );
     final row = _keyed('goldberg-category-$name');
-    final ink = _elements(
-      row,
-    ).map((element) => element.widget).whereType<InkWell>().single;
-    final label = _elements(
-      row,
-    ).map((element) => element.widget).whereType<Text>().single;
+    final ink = _elements(row)
+        .map((element) => element.widget)
+        .whereType<InkWell>()
+        .single;
+    final label = _elements(row)
+        .map((element) => element.widget)
+        .whereType<Text>()
+        .single;
     _require(
       !item.enabled &&
           ink.onTap == null &&
@@ -1534,9 +1556,11 @@ String _currentRawText() =>
         .controller
         .text;
 
-ui.CommonSwitch _avatarEnabledSwitch() => _elements(
-  _keyed('goldberg-field-main::general\u0000enable_account_avatar'),
-).map((element) => element.widget).whereType<ui.CommonSwitch>().single;
+ui.CommonSwitch _avatarEnabledSwitch() =>
+    _elements(_keyed('goldberg-field-main::general\u0000enable_account_avatar'))
+        .map((element) => element.widget)
+        .whereType<ui.CommonSwitch>()
+        .single;
 
 void _checkAvatarActions(String state) {
   final row = _keyed('goldberg-field-main::general\u0000enable_account_avatar');
@@ -1575,7 +1599,7 @@ Future<void> _runAvatarDraft() async {
   await _selectGameCategory('main');
   await _reveal(
     'goldberg-select-account-avatar',
-    _ofType<GoldbergGameSettingsPage>(),
+    _keyed('goldberg-editor-fade'),
   );
   _checkAvatarActions('wide');
   _require(
@@ -1594,12 +1618,14 @@ Future<void> _runAvatarDraft() async {
     (accountRow, _fixtureAccount),
     (otherRow, _otherAccount),
   ]) {
-    final avatar = _elements(
-      row,
-    ).map((element) => element.widget).whereType<SteamAvatar>().single;
-    final image = _elements(
-      row,
-    ).map((element) => element.widget).whereType<Image>().single;
+    final avatar = _elements(row)
+        .map((element) => element.widget)
+        .whereType<SteamAvatar>()
+        .single;
+    final image = _elements(row)
+        .map((element) => element.widget)
+        .whereType<Image>()
+        .single;
     _require(
       avatar.path == account.avatarPath &&
           avatar.size == 28 &&
@@ -1636,7 +1662,7 @@ Future<void> _runAvatarDraft() async {
   await _settle();
   await _reveal(
     'goldberg-select-account-avatar',
-    _ofType<GoldbergGameSettingsPage>(),
+    _keyed('goldberg-editor-fade'),
   );
   _checkAvatarActions('narrow-large-text');
   await _capture('29-account-avatar-large-text-760');
@@ -1725,9 +1751,10 @@ Future<void> _reopenGenerationFromTaskPanel(
   );
   await _settle();
   final panel = _ofType<TaskPanel>();
-  final card = _elements(
-    panel,
-  ).map((element) => element.widget).whereType<ui.CommonCard>().first;
+  final card = _elements(panel)
+      .map((element) => element.widget)
+      .whereType<ui.CommonCard>()
+      .first;
   _require(
     (panel.widget as TaskPanel).onTaskPressed == null &&
         task.details is GoldbergGenerationSession &&
@@ -1779,9 +1806,10 @@ Future<void> _runInfoGeneration() async {
   );
   await _selectGameCategory('achievements');
   await _gameTextMode(true);
-  final locationButton = _elements(
-    _keyed('goldberg-location-selector'),
-  ).map((element) => element.widget).whereType<IconButton>().single;
+  final locationButton = _elements(_keyed('goldberg-location-selector'))
+      .map((element) => element.widget)
+      .whereType<IconButton>()
+      .single;
   _require(
     locationButton.tooltip!.endsWith(p.dirname(_gameUserFile.parent.path)),
     'generation-starts-in-the-selected-nested-configuration-location',
@@ -1965,9 +1993,10 @@ Future<void> _runInfoGeneration() async {
   );
   for (final part in report.result.parts) {
     final row = _keyed('goldberg-generation-${part.kind.name}');
-    final badge = _elements(
-      row,
-    ).map((element) => element.widget).whereType<ui.MetaChip>().single;
+    final badge = _elements(row)
+        .map((element) => element.widget)
+        .whereType<ui.MetaChip>()
+        .single;
     final texts = row.l10n;
     final expected = switch (part.status) {
       GoldbergInfoStatus.complete => texts.goldbergGenerateStatusComplete,
@@ -2049,9 +2078,10 @@ Future<void> _runGameSettingsWide() async {
   );
   _checkGameHeader('wide-game-editor');
   _checkRegularCapabilities();
-  final initialLocation = _elements(
-    _keyed('goldberg-location-selector'),
-  ).map((element) => element.widget).whereType<IconButton>().single;
+  final initialLocation = _elements(_keyed('goldberg-location-selector'))
+      .map((element) => element.widget)
+      .whereType<IconButton>()
+      .single;
   _require(
     initialLocation.tooltip!.endsWith(_game.installPath!),
     'editor-defaults-to-the-game-root-even-when-the-installed-location-list-starts-with-bin',
@@ -2141,24 +2171,22 @@ Future<void> _runGameSettingsWide() async {
   _press('goldberg-manager-save');
   await _settle(700);
   final savedUser = await _gameUserFile.readAsString(encoding: utf8);
-  final savedAchievements =
-      jsonDecode(await _gameAchievementsFile.readAsString(encoding: utf8))
-          as List;
+  final savedAchievements = jsonDecode(
+    await _gameAchievementsFile.readAsString(encoding: utf8),
+  ) as List;
   _require(
     savedUser.contains('language=german') &&
         savedUser.contains('# Keep the game-specific values and comment.') &&
         savedAchievements.first['description'] == '来自原文草稿' &&
         await _rootUserFile.readAsString(encoding: utf8) ==
             '[user::general]\naccount_name=Root player\nlanguage=english\n' &&
-        !await Directory(
-          p.join(_gameUserFile.parent.path, 'steam_settings'),
-        ).exists(),
+        !await Directory(p.join(_gameUserFile.parent.path, 'steam_settings'))
+            .exists(),
     'one-save-persists-the-selected-nested-location-without-touching-the-root',
   );
   _require(
-    await _generatedTarget(
-              _generatedControllerPath,
-            ).readAsString(encoding: utf8) ==
+    await _generatedTarget(_generatedControllerPath)
+                .readAsString(encoding: utf8) ==
             _generatedControls &&
         base64Encode(
               await _generatedTarget(_generatedImagePath).readAsBytes(),
@@ -2174,9 +2202,8 @@ Future<void> _runGameSettingsWide() async {
               (value as Map)['name'] == 'GENERATED_FIXTURE' &&
               value['icon'] == _generatedImagePath,
         ) &&
-        await File(
-              '${_gameAchievementsFile.path}.bak',
-            ).readAsString(encoding: utf8) ==
+        await File('${_gameAchievementsFile.path}.bak')
+                .readAsString(encoding: utf8) ==
             _initialAchievements,
     'one-save-writes-generated-controller-and-image-only-to-the-selected-location-with-backup',
   );
@@ -2257,17 +2284,38 @@ Future<void> _openToolAction(String label) async {
   final row = _popupItemRow(menu, label);
   await Scrollable.ensureVisible(row, alignment: .35);
   await _settle(50);
+  final menuRoute = ModalRoute.of(menu)!;
   (row.widget as InkWell).onTap!();
-  await _settle(700);
+  await menuRoute.completed;
+  final elapsed = Stopwatch()..start();
+  while (elapsed.elapsed < const Duration(seconds: 5)) {
+    WidgetsBinding.instance.scheduleFrame();
+    await WidgetsBinding.instance.endOfFrame;
+    final sheets = _elements().where(
+      (element) =>
+          element.widget is ui.SideSheetScaffold &&
+          ModalRoute.of(element)!.isCurrent,
+    );
+    if (sheets.isEmpty) continue;
+    final sheet = sheets.last;
+    if (!ModalRoute.of(sheet)!.animation!.isCompleted) continue;
+    _require(
+      _contains(_rect(_captureKey.currentContext! as Element), _rect(sheet)),
+      'tool-action-side-sheet-settles-inside-the-viewport',
+    );
+    return;
+  }
+  throw StateError('Tool action did not finish opening its side sheet: $label');
 }
 
 Future<void> _confirmRestore() async {
   _press('offline-restore-toolbar');
   await _settle();
   final dialog = _ofType<ui.CommonDialog>();
-  final action = _elements(
-    dialog,
-  ).map((element) => element.widget).whereType<ui.CommonDialogAction>().last;
+  final action = _elements(dialog)
+      .map((element) => element.widget)
+      .whereType<ui.CommonDialogAction>()
+      .last;
   action.onPressed!();
   await _settle(650);
   await _closeRoute(_ofType<TaskPanel>());
@@ -2421,9 +2469,10 @@ Future<void> _runScenario() async {
         !await File('${_gameExecutable.path}.bak').exists(),
     'manual-unpack-opens-options-without-starting-a-task-or-changing-the-executable',
   );
-  final keepStub = _elements(
-    _keyed('steamless-config-keep-stub'),
-  ).map((element) => element.widget).whereType<ui.CommonSwitch>().single;
+  final keepStub = _elements(_keyed('steamless-config-keep-stub'))
+      .map((element) => element.widget)
+      .whereType<ui.CommonSwitch>()
+      .single;
   keepStub.onChanged!(true);
   _press('form-side-sheet-cancel');
   await optionsRoute.completed;
@@ -2443,9 +2492,10 @@ Future<void> _runScenario() async {
     'cancelled-option-draft-does-not-replace-the-saved-unpack-preferences',
   );
   for (final name in ['realign', 'checksum']) {
-    final toggle = _elements(
-      _keyed('steamless-config-$name'),
-    ).map((element) => element.widget).whereType<ui.CommonSwitch>().single;
+    final toggle = _elements(_keyed('steamless-config-$name'))
+        .map((element) => element.widget)
+        .whereType<ui.CommonSwitch>()
+        .single;
     toggle.onChanged!(true);
   }
   await _settle();
@@ -2681,13 +2731,11 @@ Future<void> main() async {
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('language', 'zh');
-    final steam = await Directory(
-      p.join(_output.path, 'fixture', 'Steam'),
-    ).create(recursive: true);
+    final steam = await Directory(p.join(_output.path, 'fixture', 'Steam'))
+        .create(recursive: true);
     await settings.set('steamPath', steam.path);
-    final avatars = await Directory(
-      p.join(steam.path, 'config', 'avatarcache'),
-    ).create(recursive: true);
+    final avatars = await Directory(p.join(steam.path, 'config', 'avatarcache'))
+        .create(recursive: true);
     _fixtureAvatarBytes = await _avatarPng(const Color(0xff287cb4));
     _fixtureAvatarFile = File(p.join(avatars.path, '76561198000000000.png'));
     await _fixtureAvatarFile.writeAsBytes(_fixtureAvatarBytes);
@@ -2706,9 +2754,8 @@ Future<void> main() async {
       personaName: '其他账号',
       avatarPath: otherAvatar.path,
     );
-    final game = await Directory(
-      p.join(_output.path, 'fixture', 'game'),
-    ).create(recursive: true);
+    final game = await Directory(p.join(_output.path, 'fixture', 'game'))
+        .create(recursive: true);
     _game = GameEntry(
       appId: 123456,
       name: 'Fixture game',
@@ -2717,12 +2764,10 @@ Future<void> main() async {
     final gameBin = await Directory(p.join(game.path, 'bin')).create();
     _gameExecutable = File(p.join(gameBin.path, 'FixtureGame.exe'));
     await _gameExecutable.writeAsBytes(_peBytes('original fixture'));
-    await File(
-      p.join(gameBin.path, 'steam_api64.dll'),
-    ).writeAsBytes(_peBytes('SteamClient020'));
-    final gameSettings = await Directory(
-      p.join(gameBin.path, 'steam_settings'),
-    ).create(recursive: true);
+    await File(p.join(gameBin.path, 'steam_api64.dll'))
+        .writeAsBytes(_peBytes('SteamClient020'));
+    final gameSettings = await Directory(p.join(gameBin.path, 'steam_settings'))
+        .create(recursive: true);
     _rootUserFile = File(
       p.join(game.path, 'steam_settings', 'configs.user.ini'),
     );

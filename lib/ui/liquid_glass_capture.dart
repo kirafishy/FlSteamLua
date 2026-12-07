@@ -48,10 +48,12 @@ class LiquidGlassHost extends StatelessWidget {
   const LiquidGlassHost({
     super.key,
     required this.enabled,
+    this.suspended,
     required this.child,
   });
 
   final bool enabled;
+  final ValueListenable<bool>? suspended;
   final Widget child;
 
   @visibleForTesting
@@ -70,6 +72,7 @@ class LiquidGlassHost extends StatelessWidget {
       enabled: enabled,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       quality: LiquidGlassScope.qualityOf(context),
+      suspended: suspended,
       child: child,
     );
   }
@@ -276,12 +279,14 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     required this.enabled,
     required this.devicePixelRatio,
     required this.quality,
+    required this.suspended,
     super.child,
   });
 
   final bool enabled;
   final double devicePixelRatio;
   final LiquidGlassQuality quality;
+  final ValueListenable<bool>? suspended;
 
   @override
   _RenderLiquidGlassHost createRenderObject(BuildContext context) {
@@ -289,6 +294,7 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
       enabled: enabled,
       devicePixelRatio: devicePixelRatio,
       quality: quality,
+      suspended: suspended,
     );
   }
 
@@ -300,7 +306,8 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     renderObject
       ..enabled = enabled
       ..devicePixelRatio = devicePixelRatio
-      ..quality = quality;
+      ..quality = quality
+      ..suspended = suspended;
   }
 }
 
@@ -309,9 +316,18 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     required this._enabled,
     required this._devicePixelRatio,
     required this._quality,
+    required this._suspended,
   });
 
   final _layer = LayerHandle<_LiquidGlassHostLayer>();
+
+  ValueListenable<bool>? _suspended;
+  set suspended(ValueListenable<bool>? value) {
+    if (identical(value, _suspended)) return;
+    _suspended = value;
+    _layer.layer?.suspended = value;
+    markNeedsPaint();
+  }
 
   bool _enabled;
   set enabled(bool value) {
@@ -355,6 +371,7 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     layer
       ..devicePixelRatio = _devicePixelRatio
       ..quality = _quality
+      ..suspended = _suspended
       ..bounds = offset & size;
     context.pushLayer(layer, super.paint, offset);
   }
@@ -374,7 +391,11 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
   }
 }
 
-class _LiquidGlassHostLayer extends ContainerLayer {
+class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
+  _LiquidGlassHostLayer() {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
   static int _pass = 0;
 
   double devicePixelRatio = 1;
@@ -387,14 +408,41 @@ class _LiquidGlassHostLayer extends ContainerLayer {
   // would hold the atlas it last drew from until it painted again.
   var _panes = <_LiquidGlassLayer>{};
 
+  ValueListenable<bool>? _suspended;
+  set suspended(ValueListenable<bool>? value) {
+    if (identical(value, _suspended)) return;
+    _suspended?.removeListener(_suspensionChanged);
+    _suspended = value;
+    _suspended?.addListener(_suspensionChanged);
+    _suspensionChanged();
+  }
+
+  bool get _visible => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+    _ => true,
+  };
+
   @override
-  void addToScene(ui.SceneBuilder builder) {
-    _capture();
-    super.addToScene(builder);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_suspended == null && !_visible) _releaseCaptures();
+    markNeedsAddToScene();
+  }
+
+  void _suspensionChanged() {
+    if (_suspended?.value ?? !_visible) _releaseCaptures();
+    markNeedsAddToScene();
   }
 
   @override
-  void dispose() {
+  void addToScene(ui.SceneBuilder builder) {
+    if (_visible && !(_suspended?.value ?? false)) _capture();
+    super.addToScene(builder);
+  }
+
+  void _releaseCaptures() {
+    _pass++;
     for (final pane in _panes) {
       pane._dropCaptured();
     }
@@ -403,6 +451,13 @@ class _LiquidGlassHostLayer extends ContainerLayer {
       atlas.image.dispose();
     }
     _atlases.clear();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _suspended?.removeListener(_suspensionChanged);
+    _releaseCaptures();
     super.dispose();
   }
 

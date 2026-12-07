@@ -12,6 +12,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -39,6 +40,10 @@ class _PluginUiService extends CloudService {
   final _ioZone = Zone.current;
   var achievementModeRequested = false;
   Completer<void>? pendingRefresh;
+  Completer<void>? pendingMetadataWrite;
+  var refreshCalls = 0;
+  var metadataWrites = 0;
+  var failMetadataWrite = false;
 
   @override
   Future<void> refresh({
@@ -46,6 +51,7 @@ class _PluginUiService extends CloudService {
     TaskContext? context,
     bool includeRemote = true,
   }) => _ioZone.run(() async {
+    refreshCalls++;
     await pendingRefresh?.future;
     await super.refresh(
       appId: appId,
@@ -55,11 +61,33 @@ class _PluginUiService extends CloudService {
   });
 
   @override
+  Future<void> setMetadataSync({
+    required bool achievements,
+    required bool playtime,
+  }) {
+    final operationZone = Zone.current;
+    return _ioZone.run(() async {
+      metadataWrites++;
+      await pendingMetadataWrite?.future;
+      if (failMetadataWrite) {
+        throw const FileSystemException('Fixture cloud setting write failed');
+      }
+      await operationZone.run(
+        () => super.setMetadataSync(
+          achievements: achievements,
+          playtime: playtime,
+        ),
+      );
+    });
+  }
+
+  @override
   Future<void> setAchievementSyncMode(CloudAchievementSyncMode mode) {
     achievementModeRequested = true;
+    final operationZone = Zone.current;
     return _ioZone.run(() async {
       try {
-        await super.setAchievementSyncMode(mode);
+        await operationZone.run(() => super.setAchievementSyncMode(mode));
         achievementModeSaved.complete();
       } catch (error, stack) {
         achievementModeSaved.completeError(error, stack);
@@ -197,6 +225,167 @@ void main() {
     settings.dispose();
     await temp.delete(recursive: true);
   }
+
+  for (final withTasks in [false, true]) {
+    testWidgets(
+      'plugin mutation reuses one service refresh with task center=$withTasks',
+      (tester) async {
+        final tasks = withTasks ? TaskCenter() : null;
+        final texts = localizationsFor('en');
+        await tester.runAsync(create);
+        final gate = Completer<void>();
+        try {
+          await tester.runAsync(() async {
+            await tester.pumpWidget(
+              _app(CloudRedirectPluginPage(service: service, tasks: tasks)),
+            );
+          });
+          await _flush(tester);
+          final sync = find.byWidgetPredicate(
+            (widget) =>
+                widget is ui.FormRowSwitch &&
+                widget.title == texts.cloudSyncAchievements,
+          );
+          final baselineRefreshes = service.refreshCalls;
+          service.pendingMetadataWrite = gate;
+
+          await tester.runAsync(() async {
+            tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+          });
+          await tester.pump();
+
+          expect(service.metadataWrites, 1);
+          expect(gate.isCompleted, isFalse);
+          expect(service.busy, isTrue);
+          expect(service.status.syncAchievements, isFalse);
+          expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
+          expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+          expect(service.refreshCalls, baselineRefreshes);
+          expect(find.text(texts.cloudConfigurationSavedRestart), findsNothing);
+
+          gate.complete();
+          await _flush(tester);
+
+          expect(service.refreshCalls, baselineRefreshes + 1);
+          expect(service.metadataWrites, 1);
+          expect(service.status.syncAchievements, isTrue);
+          expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
+          expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+          expect(service.busy, isFalse);
+          expect(find.textContaining('v2.6.10'), findsWidgets);
+          expect(
+            find.text(texts.cloudConfigurationSavedRestart),
+            findsOneWidget,
+          );
+          if (tasks != null) {
+            expect(tasks.tasks.single.status, TaskStatus.succeeded);
+          }
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!gate.isCompleted) gate.complete();
+          await tester.pumpWidget(const SizedBox.shrink());
+          tasks?.dispose();
+          await tester.runAsync(close);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'failed plugin mutation keeps confirmed state and does not refresh again',
+    (tester) async {
+      final texts = localizationsFor('en');
+      await tester.runAsync(create);
+      final gate = Completer<void>();
+      try {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            _app(CloudRedirectPluginPage(service: service)),
+          );
+        });
+        await _flush(tester);
+        final sync = find.byWidgetPredicate(
+          (widget) =>
+              widget is ui.FormRowSwitch &&
+              widget.title == texts.cloudSyncAchievements,
+        );
+        final baselineRefreshes = service.refreshCalls;
+        service.pendingMetadataWrite = gate;
+        service.failMetadataWrite = true;
+
+        await tester.runAsync(() async {
+          tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+        });
+        await tester.pump();
+        expect(service.busy, isTrue);
+        expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
+
+        gate.complete();
+        await _flush(tester);
+
+        expect(service.refreshCalls, baselineRefreshes);
+        expect(service.status.syncAchievements, isFalse);
+        expect(tester.widget<ui.FormRowSwitch>(sync).value, isFalse);
+        expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+        expect(service.busy, isFalse);
+        expect(find.text(texts.cloudConfigurationSavedRestart), findsNothing);
+        expect(find.text(texts.fileOperationFailedHint), findsOneWidget);
+        await tester.tap(find.text(texts.details));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Fixture cloud setting write failed'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(close);
+      }
+    },
+  );
+
+  testWidgets('pending plugin mutation can finish after the page closes', (
+    tester,
+  ) async {
+    final texts = localizationsFor('en');
+    await tester.runAsync(create);
+    final gate = Completer<void>();
+    try {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          _app(CloudRedirectPluginPage(service: service)),
+        );
+      });
+      await _flush(tester);
+      final sync = find.byWidgetPredicate(
+        (widget) =>
+            widget is ui.FormRowSwitch &&
+            widget.title == texts.cloudSyncAchievements,
+      );
+      final baselineRefreshes = service.refreshCalls;
+      service.pendingMetadataWrite = gate;
+      await tester.runAsync(() async {
+        tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+      });
+      await tester.pump();
+      expect(service.busy, isTrue);
+      await tester.pumpWidget(_app(const SizedBox.shrink()));
+
+      gate.complete();
+      await _flush(tester);
+
+      expect(service.refreshCalls, baselineRefreshes + 1);
+      expect(service.status.syncAchievements, isTrue);
+      expect(service.busy, isFalse);
+      expect(find.text(texts.cloudConfigurationSavedRestart), findsNothing);
+      expect(tester.takeException(), isNull);
+    } finally {
+      if (!gate.isCompleted) gate.complete();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(close);
+    }
+  });
 
   testWidgets(
     'redirection row reserves its position while plugin settings load',
@@ -694,13 +883,10 @@ void main() {
         expect(tester.widget<ui.FormRowSwitch>(ignore).value, isFalse);
         expect(find.byType(ui.FormPage), findsNothing);
         await tester.runAsync(() async {
-          final config =
-              jsonDecode(
-                    await File(
-                      p.join(service.configDirectory, 'config.json'),
-                    ).readAsString(),
-                  )
-                  as Map;
+          final config = jsonDecode(
+            await File(p.join(service.configDirectory, 'config.json'))
+                .readAsString(),
+          ) as Map;
           expect(config['provider'], 'folder');
           expect(config['sync_path'], p.join(temp.path, 'saves'));
           expect(config['upload_inflight_mb'], 44);
@@ -780,17 +966,22 @@ void main() {
               contains('Both formats merge unlocked achievements'),
             ),
           );
-          await tester.tap(
-            find.descendant(of: selector, matching: find.byType(TextButton)),
+          await tester.runAsync(
+            () => tester.tap(
+              find.descendant(of: selector, matching: find.byType(TextButton)),
+            ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Binary (stats.bin)').last);
+          await tester.runAsync(
+            () => tester.tap(find.text('Binary (stats.bin)').last),
+          );
           for (
             var frame = 0;
             frame < 120 && !service.achievementModeRequested;
             frame++
           ) {
             await tester.pump(const Duration(milliseconds: 16));
+            await tester.runAsync(() => Future<void>.delayed(Duration.zero));
           }
           expect(service.achievementModeRequested, isTrue);
           await tester.runAsync(
@@ -838,13 +1029,10 @@ void main() {
             ),
           );
           await tester.runAsync(() async {
-            final saved =
-                jsonDecode(
-                      await File(
-                        p.join(service.configDirectory, 'config.json'),
-                      ).readAsString(),
-                    )
-                    as Map;
+            final saved = jsonDecode(
+              await File(p.join(service.configDirectory, 'config.json'))
+                  .readAsString(),
+            ) as Map;
             expect(saved['achievement_sync_mode'], 'binary');
             expect(saved['provider'], steam760 ? 'steam760' : 'folder');
             expect(saved['sync_path'], p.join(temp.path, 'saves'));
@@ -886,7 +1074,11 @@ void main() {
           find.byKey(const ValueKey('cloud-redirect-update')),
           findsNothing,
         );
-        await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
+        await tester.runAsync(() async {
+          await tester.tap(
+            find.byKey(const ValueKey('cloud-plugin-repository')),
+          );
+        });
         await tester.pumpAndSettle();
         await tester.enterText(
           find
@@ -895,7 +1087,9 @@ void main() {
           cloudPluginCommunityRepository,
         );
         giteeOffline = true;
-        await tester.tap(find.text('Save'));
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Save'));
+        });
         await _flush(tester);
         expect(service.pluginRepository, cloudPluginCommunityRepository);
         expect(

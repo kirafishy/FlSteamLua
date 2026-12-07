@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import '../support/recording_library.dart';
 
 class FixtureTicketRegistry implements TicketRegistry {
   final values = <String, Uint8List?>{};
@@ -51,13 +53,16 @@ void main() {
   late AppPaths paths;
   late FixtureTicketRegistry registry;
   late TicketAuthorizationStore store;
+  late RecordingLibrary library;
   late AuthorizationTicket ticket;
   setUp(() async {
     root = await Directory.systemTemp.createTemp('ticket-transaction-');
     paths = AppPaths(root.path);
+    library = RecordingLibrary(paths: paths, settings: SettingsStore(paths));
     registry = FixtureTicketRegistry();
     store = TicketAuthorizationStore(
       paths: paths,
+      library: library,
       registry: registry,
       protect: (value) => 'encrypted:${base64Encode(utf8.encode(value))}',
       unprotect: (value) => utf8.decode(base64Decode(value.substring(10))),
@@ -73,7 +78,11 @@ void main() {
       eTicket: Uint8List.fromList([9, 8]),
     );
   });
-  tearDown(() async => root.delete(recursive: true));
+  tearDown(() async {
+    library.dispose();
+    library.settings.dispose();
+    await root.delete(recursive: true);
+  });
 
   for (final previous in <String?>[null, '222', '111']) {
     test(
@@ -107,6 +116,7 @@ void main() {
       expect(result.identityMismatch, isFalse);
       final reloaded = TicketAuthorizationStore(
         paths: paths,
+        library: library,
         registry: registry,
         protect: (v) => 'encrypted:${base64Encode(utf8.encode(v))}',
         unprotect: (v) => utf8.decode(base64Decode(v.substring(10))),
@@ -219,6 +229,7 @@ void main() {
       final original = await file.readAsBytes();
       final failing = TicketAuthorizationStore(
         paths: paths,
+        library: library,
         registry: registry,
         protect: base64EncodeString,
         unprotect: base64DecodeString,
@@ -246,6 +257,7 @@ void main() {
       expect(registry.writes, isEmpty);
       final failing = TicketAuthorizationStore(
         paths: paths,
+        library: library,
         registry: registry,
         protect: (_) => throw StateError('encryption fixture'),
       );
@@ -287,7 +299,8 @@ void main() {
       registry.values['AppTicket'] = Uint8List.fromList(
         utf8.encode('original-ticket-secret'),
       );
-      final native = TicketAuthorizationStore(paths: paths, registry: registry);
+      final native = TicketAuthorizationStore(paths: paths,
+        library: library, registry: registry);
       final result = await native.apply(
         ticket,
         identityUpdate: TicketIdentityUpdate.ticket,
@@ -297,6 +310,7 @@ void main() {
       expect(saved, isNot(contains('SteamID')));
       final reloaded = TicketAuthorizationStore(
         paths: paths,
+        library: library,
         registry: registry,
       );
       await reloaded.restoreCredentials(

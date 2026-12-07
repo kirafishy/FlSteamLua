@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/steam_process_actions.dart';
@@ -67,6 +68,8 @@ Future<void> showCloudMigrationBackupsSheet(
     storeFor: (id) => service.remoteFor(id),
     targetFor: (id) => service.targetFor(id),
     backupRoot: service.paths.file('backups/cloud-migration'),
+    coordinator: service.coordinator,
+    resourcesFor: service.storageResources,
   );
   return ui.showModalSideSheet<void>(
     context: context,

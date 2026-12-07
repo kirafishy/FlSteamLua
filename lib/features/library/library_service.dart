@@ -18,6 +18,8 @@ import 'package:win32/win32.dart'
 import 'package:win32_registry/win32_registry.dart';
 
 import '../../core/app_paths.dart';
+import '../../core/async_setting.dart';
+import '../../core/resource_coordinator.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
@@ -25,27 +27,39 @@ import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
 import '../../platform/windows/dedicated_steam_launcher.dart';
 import '../../platform/windows/registry_editor.dart';
+import '../../ui/localization.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../kernel/kernel_models.dart';
 import 'kv1.dart';
 import 'file_recovery.dart';
 import 'lua_directories.dart';
+import 'lua_resources.dart';
 import 'manifest_pins.dart';
 import 'process_observer.dart';
 import 'steam_update_config.dart';
+import 'steam_update_controller.dart';
 
 export 'steam_update_config.dart' show SteamUpdateControlSettings;
+export 'steam_update_controller.dart' show SteamUpdateControlController;
 export 'manifest_pins.dart';
 
-typedef LibraryProcessRunner =
-    Future<ProcessResult> Function(String executable, List<String> arguments);
-typedef LibraryProcessStarter =
-    Future<void> Function(
-      String executable,
-      List<String> arguments, {
-      String? workingDirectory,
-    });
+typedef LibraryProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
+typedef LibraryProcessStarter = Future<void> Function(
+  String executable,
+  List<String> arguments, {
+  String? workingDirectory,
+});
 typedef LibraryUriOpener = Future<bool> Function(Uri uri);
+
+typedef _LuaState = ({String path, bool enabled, bool versionPinned});
+typedef _LuaLocation = ({
+  String root,
+  List<String> directories,
+  String storageRoot,
+});
 
 class SteamLocalAccount {
   const SteamLocalAccount({
@@ -144,11 +158,190 @@ class LibraryService extends ChangeNotifier {
   Map<int, String> _monitoredExecutables = {};
   Timer? _processTimer;
   bool _processMonitoring = false;
+  bool _foreground = true;
+  Duration _processInterval = const Duration(seconds: 2);
+  Duration? _scheduledProcessInterval;
   Future<void>? _processRefresh;
   String? _processWarning;
   Object? _processError;
   Future<void> _recordWrite = Future.value();
   bool _disposed = false;
+  Future<void>? _scanWork;
+  Future<void> _catalogueWork = Future.value();
+  final ResourceCoordinator operations = ResourceCoordinator.shared;
+  final _luaStateChanges = ChangeNotifier();
+  late final Listenable luaChanges = Listenable.merge([
+    operations,
+    _luaStateChanges,
+  ]);
+  final _luaEnabled = <(String, int), AsyncSetting<bool>>{};
+  final _luaLocationKey = Object();
+  final _luaDirty = <int>{};
+  Future<void>? _luaReconciliation;
+  Timer? _luaEventTimer;
+  bool _luaEventsActive = true;
+  Object? luaReconciliationError;
+
+  String get _configuredLuaRoot => LuaResources.rootOf(
+    settings,
+    dedicatedRoot: _dedicatedRoot,
+    detectedSteam: _steamPath,
+  );
+
+  String get _luaRoot =>
+      (Zone.current[_luaLocationKey] as _LuaLocation?)?.root ??
+      _configuredLuaRoot;
+
+  _LuaLocation _luaLocation([String? root]) {
+    final selected = root ?? _luaRoot;
+    final held = Zone.current[_luaLocationKey] as _LuaLocation?;
+    if (held?.root == selected) return held!;
+    return (
+      root: selected,
+      storageRoot: paths.root,
+      directories:
+          (selected == _configuredLuaRoot
+                  ? _luaDirectories(_steamPath ?? settings.steamPath)
+                  : LuaDirectories(
+                      _steamPath ?? settings.steamPath,
+                      configRoot: selected,
+                    ))
+              .loadOrder,
+    );
+  }
+
+  ResourceScope luaResource(int appId) => LuaResources.app(_luaRoot, appId);
+
+  bool luaBusy(int appId) => operations.hasPending(luaResource(appId));
+
+  Iterable<ResourceAccess> luaResources(
+    Iterable<int> appIds, {
+    bool readOnly = false,
+  }) => _luaClaims(_luaLocation(), appIds, readOnly: readOnly);
+
+  Iterable<ResourceAccess> _luaClaims(
+    _LuaLocation location,
+    Iterable<int> appIds, {
+    bool readOnly = false,
+  }) {
+    final root = location.root;
+    final roots = location.directories;
+    return [
+      for (final appId in appIds.toSet()) ...[
+        if (readOnly)
+          ResourceAccess.read(LuaResources.app(root, appId))
+        else
+          ResourceAccess.write(LuaResources.app(root, appId)),
+        for (final path in {
+          for (final directory in roots) ...[
+            p.join(directory, '$appId.lua'),
+            p.join(directory, 'Disable', '$appId.lua'),
+          ],
+          for (final game
+              in root == _configuredLuaRoot ? games : const <GameEntry>[])
+            if (game.appId == appId && game.luaPath != null) ...[
+              game.luaPath!,
+              game.luaEnabled
+                  ? p.join(
+                      p.dirname(game.luaPath!),
+                      'Disable',
+                      p.basename(game.luaPath!),
+                    )
+                  : p.join(
+                      p.dirname(p.dirname(game.luaPath!)),
+                      p.basename(game.luaPath!),
+                    ),
+            ],
+        })
+          if (readOnly)
+            ResourceAccess.read(ResourceScope.file(path))
+          else
+            ResourceAccess.write(ResourceScope.file(path)),
+      ],
+    ];
+  }
+
+  AsyncSetting<bool> luaEnabledState(int appId) => _luaEnabled.putIfAbsent(
+    (_luaRoot, appId),
+    () {
+      final root = _luaRoot;
+      final confirmed =
+          games.where((game) => game.appId == appId).firstOrNull?.luaEnabled ??
+          true;
+      final state = AsyncSetting<bool>.prepared(
+        confirmed,
+        coordinator: operations,
+        prepare: (enabled) {
+          final location = _luaLocation(root);
+          return (
+            resources: _luaClaims(location, [appId]),
+            commit: () async {
+              _checkLuaLocation(location);
+              await runZoned(
+                () => persistLuaEnabled(appId, enabled),
+                zoneValues: {_luaLocationKey: location},
+              );
+              if (root == _configuredLuaRoot) {
+                return games
+                        .where((game) => game.appId == appId)
+                        .firstOrNull
+                        ?.luaEnabled ??
+                    enabled;
+              }
+              return _readLuaStates(
+                    location.directories,
+                    appIds: {appId},
+                  ).$1[appId]?.enabled ??
+                  enabled;
+            },
+          );
+        },
+      );
+      state.addListener(_emitLuaState);
+      return state;
+    },
+  );
+
+  Future<T> withLuaResources<T>(
+    Iterable<int> appIds,
+    Future<T> Function() action, {
+    bool readOnly = false,
+    Iterable<ResourceAccess> resources = const [],
+  }) {
+    final location =
+        Zone.current[_luaLocationKey] as _LuaLocation? ?? _luaLocation();
+    return operations.run(
+      [..._luaClaims(location, appIds, readOnly: readOnly), ...resources],
+      () => runZoned(() {
+        _checkLuaLocation(location);
+        return action();
+      }, zoneValues: {_luaLocationKey: location}),
+    );
+  }
+
+  void _checkLuaLocation(_LuaLocation location) {
+    if (!LuaDirectories.samePath(location.storageRoot, paths.root)) {
+      throw StateError(
+        localizationsFor(settings.language).kernelInstallationChanged,
+      );
+    }
+  }
+
+  void _emitLuaState() {
+    if (!_disposed) {
+      operations.publish(
+        () => runZoned(
+          _luaStateChanges.notifyListeners,
+          zoneValues: {_luaLocationKey: null},
+        ),
+      );
+    }
+  }
+
+  @override
+  void notifyListeners() => operations.publish(
+    () => runZoned(super.notifyListeners, zoneValues: {_luaLocationKey: null}),
+  );
   static final _manifestPin = RegExp(
     r'^\s*setManifestid\s*\(',
     caseSensitive: false,
@@ -164,8 +357,11 @@ class LibraryService extends ChangeNotifier {
 
   List<GameEntry> get games => List.unmodifiable(_games);
   List<SteamLocalAccount> get accounts => List.unmodifiable(_accounts);
-  List<String> get warnings =>
-      List.unmodifiable([..._warnings, ?_processWarning]);
+  List<String> get warnings => List.unmodifiable([
+    ..._warnings,
+    ?_processWarning,
+    ?luaReconciliationError?.toString(),
+  ]);
   String? get steamPath => _steamPath;
   bool get isScanning => _scanning;
   bool _scanning = false;
@@ -188,21 +384,52 @@ class LibraryService extends ChangeNotifier {
 
   void setMonitoredExecutables(Map<int, String> executables) {
     _monitoredExecutables = Map.of(executables);
+    _scheduleProcessMonitoring();
   }
 
   Future<void> startProcessMonitoring({
     Duration interval = const Duration(seconds: 2),
   }) async {
+    if (_disposed) return;
     _processMonitoring = true;
+    _processInterval = interval;
     _processTimer?.cancel();
     await refreshRunningProcesses();
     if (_disposed || !_processMonitoring) return;
+    _scheduleProcessMonitoring();
+  }
+
+  bool get processMonitoring => _processMonitoring;
+
+  void setForeground(bool value) {
+    if (_disposed || _foreground == value) return;
+    _foreground = value;
+    if (!_processMonitoring) return;
+    _scheduleProcessMonitoring();
+    if (value) unawaited(refreshRunningProcesses());
+  }
+
+  Duration get _monitorInterval =>
+      !_foreground &&
+          _sessions.isEmpty &&
+          _observedProcesses.isEmpty &&
+          _monitoredExecutables.isEmpty
+      ? const Duration(seconds: 10)
+      : _processInterval;
+
+  void _scheduleProcessMonitoring() {
+    if (_disposed || !_processMonitoring) return;
+    final interval = _monitorInterval;
+    if (_processTimer?.isActive == true &&
+        _scheduledProcessInterval == interval) {
+      return;
+    }
+    _processTimer?.cancel();
+    _scheduledProcessInterval = interval;
     _processTimer = Timer.periodic(interval, (_) {
       unawaited(refreshRunningProcesses());
     });
   }
-
-  bool get processMonitoring => _processMonitoring;
 
   Future<void> stopProcessMonitoring() async {
     _processMonitoring = false;
@@ -219,6 +446,8 @@ class LibraryService extends ChangeNotifier {
   }
 
   Future<void> _refreshRunningProcesses() async {
+    final previousWarning = _processWarning;
+    var changed = false;
     try {
       final processes = await _readProcesses();
       if (_disposed) return;
@@ -243,10 +472,13 @@ class LibraryService extends ChangeNotifier {
           observed.putIfAbsent(id, () => []).add(process);
         }
       }
-      _observedProcesses = observed;
+      if (!_sameObservedProcesses(observed)) {
+        _observedProcesses = observed;
+        changed = true;
+      }
       _processWarning = null;
       _processError = null;
-      _syncRunningState();
+      changed = _syncRunningState() || changed;
     } catch (error) {
       // A failed snapshot must not make live games appear to have exited.
       if (!_disposed) {
@@ -254,20 +486,48 @@ class LibraryService extends ChangeNotifier {
         _processError = error;
       }
     }
-    _emit();
+    if (_disposed) return;
+    _scheduleProcessMonitoring();
+    if (changed || previousWarning != _processWarning) _emit();
+  }
+
+  bool _sameObservedProcesses(Map<int, List<RunningProcess>> observed) {
+    if (observed.length != _observedProcesses.length) return false;
+    for (final entry in observed.entries) {
+      final previous = _observedProcesses[entry.key];
+      if (previous == null || previous.length != entry.value.length) {
+        return false;
+      }
+      for (final process in entry.value) {
+        if (!previous.any(
+          (value) =>
+              value.pid == process.pid &&
+              _executableKey(value.executablePath) ==
+                  _executableKey(process.executablePath),
+        )) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   static String _executableKey(String path) =>
       p.normalize(p.absolute(path)).toLowerCase();
 
-  void _syncRunningState() {
+  bool _syncRunningState() {
     final running = runningExecutables.keys.toSet();
-    _games = [
-      for (final game in _games)
-        game.isRunning == running.contains(game.appId)
-            ? game
-            : game.copyWith(isRunning: running.contains(game.appId)),
-    ];
+    List<GameEntry>? updated;
+    for (var index = 0; index < _games.length; index++) {
+      final game = _games[index];
+      final isRunning = running.contains(game.appId);
+      if (game.isRunning == isRunning) continue;
+      updated ??= List.of(_games);
+      updated[index] = game.copyWith(isRunning: isRunning);
+    }
+    if (updated == null) return false;
+    _games = updated;
+    return true;
   }
 
   static Future<ProcessResult> _runProcess(String command, List<String> args) =>
@@ -347,8 +607,21 @@ class LibraryService extends ChangeNotifier {
 
   Future<void> refresh({TaskContext? context}) => scan(context: context);
 
-  Future<void> scan({TaskContext? context}) async {
-    if (_scanning) return;
+  Future<void> scan({TaskContext? context}) {
+    if (_scanWork case final work?) return work;
+    return _scanWork = _queueCatalogue(() => _scan(context));
+  }
+
+  Future<void> _queueCatalogue(Future<void> Function() action) {
+    final work = _catalogueWork.then((_) => action());
+    _catalogueWork = work.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {},
+    );
+    return work;
+  }
+
+  Future<void> _scan(TaskContext? context) async {
     _scanning = true;
     _emit();
     try {
@@ -361,10 +634,12 @@ class LibraryService extends ChangeNotifier {
         return;
       }
       context?.report('Reading Steam libraries');
+      final luaRoot = _configuredLuaRoot;
       final luaRoots = _luaDirectories(root).loadOrder;
       final appRoot = paths.root;
       final result = await _scanInIsolate(root, luaRoots, appRoot);
       context?.checkCancelled();
+      if (luaRoot != _configuredLuaRoot) return;
       _warnings = result.$2;
       _games = result.$1
           .map(
@@ -373,10 +648,12 @@ class LibraryService extends ChangeNotifier {
             ),
           )
           .toList();
+      _confirmLuaStates();
       _accounts = await listAccounts();
       if (_processTimer != null) await refreshRunningProcesses();
       context?.report('Found ${_games.length} games', 1);
     } finally {
+      _scanWork = null;
       _scanning = false;
       _emit();
     }
@@ -493,63 +770,31 @@ class LibraryService extends ChangeNotifier {
         warnings.add('${steamapps.path}: ${error.message}');
       }
     }
-    for (final luaRoot in luaRoots.reversed) {
-      final directory = Directory(luaRoot);
-      if (!directory.existsSync()) continue;
-      try {
-        for (final file in [
-          ...directory.listSync(followLinks: false).whereType<File>(),
-          if (Directory(p.join(luaRoot, 'Disable')).existsSync())
-            ...Directory(
-              p.join(luaRoot, 'Disable'),
-            ).listSync(followLinks: false).whereType<File>(),
-        ]) {
-          if (p.extension(file.path).toLowerCase() != '.lua') continue;
-          final appId = int.tryParse(p.basenameWithoutExtension(file.path));
-          if (appId == null || appId <= 0) continue;
-          final relative = p.relative(file.path, from: luaRoot);
-          final enabled = !p
-              .split(relative)
-              .any((part) => part.toLowerCase() == 'disable');
-          var versionPinned = false;
-          try {
-            versionPinned = _manifestPin.hasMatch(file.readAsStringSync());
-          } on FileSystemException catch (error) {
-            warnings.add('${file.path}: ${error.message}');
-          } on FormatException catch (error) {
-            warnings.add('${file.path}: $error');
-          }
-          final existing = games[appId];
-          if (existing?.hasLua == true && existing!.luaEnabled) {
-            if (enabled && versionPinned && !existing.versionPinned) {
-              games[appId] = existing.copyWith(versionPinned: true);
-            }
-            continue;
-          }
-          final local = records['$appId'] is Map
-              ? records['$appId'] as Map
-              : const <String, Object?>{};
-          games[appId] =
-              existing?.copyWith(
-                luaPath: file.path,
-                luaEnabled: enabled,
-                versionPinned: versionPinned,
-              ) ??
-              GameEntry(
-                appId: appId,
-                name: local['name']?.toString() ?? 'App $appId',
-                coverUrl: local['coverUrl']?.toString(),
-                luaPath: file.path,
-                luaEnabled: enabled,
-                versionPinned: versionPinned,
-                isFavorite: local['favorite'] == true,
-                playtimeMinutes: steamPlaytime[appId]?.minutes,
-                lastPlayed: steamPlaytime[appId]?.lastPlayed,
-              );
-        }
-      } on FileSystemException catch (error) {
-        warnings.add('${directory.path}: ${error.message}');
-      }
+    final lua = _readLuaStates(luaRoots);
+    warnings.addAll(lua.$2);
+    for (final entry in lua.$1.entries) {
+      final appId = entry.key;
+      final state = entry.value;
+      final local = records['$appId'] is Map
+          ? records['$appId'] as Map
+          : const <String, Object?>{};
+      games[appId] =
+          games[appId]?.copyWith(
+            luaPath: state.path,
+            luaEnabled: state.enabled,
+            versionPinned: state.versionPinned,
+          ) ??
+          GameEntry(
+            appId: appId,
+            name: local['name']?.toString() ?? 'App $appId',
+            coverUrl: local['coverUrl']?.toString(),
+            luaPath: state.path,
+            luaEnabled: state.enabled,
+            versionPinned: state.versionPinned,
+            isFavorite: local['favorite'] == true,
+            playtimeMinutes: steamPlaytime[appId]?.minutes,
+            lastPlayed: steamPlaytime[appId]?.lastPlayed,
+          );
     }
     final sorted = games.values.toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -572,7 +817,11 @@ class LibraryService extends ChangeNotifier {
     _replace(game.copyWith(name: name, coverUrl: coverUrl));
   }
 
-  Future<String> readLua(int appId) => _luaFile(appId).readAsString();
+  Future<String> readLua(int appId) => withLuaResources(
+    [appId],
+    () => _luaFile(appId).readAsString(),
+    readOnly: true,
+  );
 
   Future<String> readLuaDownloadCommands(int appId) async {
     final pins = LuaManifestPins.parse(await readLua(appId));
@@ -581,13 +830,30 @@ class LibraryService extends ChangeNotifier {
         .join('\n');
   }
 
-  Future<LuaValidationResult> saveLua(int appId, String content) async {
-    final file = _luaFile(appId);
-    final before = await file.readAsString();
-    await fileRecovery.capture(file, operation: 'luaEdit', appId: appId);
-    await _atomicWrite(file, utf8.encode(content));
-    await scan();
-    return requestValidationAfterLuaChange(appId, before, content);
+  Future<LuaValidationResult> saveLua(int appId, String content) =>
+      transformLua(appId, (_) => content, recoveryOperation: 'luaEdit');
+
+  Future<LuaValidationResult> transformLua(
+    int appId,
+    String Function(String content) transform, {
+    String? recoveryOperation,
+  }) async {
+    final (before, after) = await withLuaResources([appId], () async {
+      final file = _luaFile(appId);
+      final before = await file.readAsString();
+      final after = transform(before);
+      if (recoveryOperation != null) {
+        await fileRecovery.capture(
+          file,
+          operation: recoveryOperation,
+          appId: appId,
+        );
+      }
+      await _atomicWrite(file, utf8.encode(after));
+      await refreshLuaApps([appId]);
+      return (before, after);
+    });
+    return requestValidationAfterLuaChange(appId, before, after);
   }
 
   Future<LuaValidationResult> requestValidationAfterLuaChange(
@@ -698,14 +964,28 @@ class LibraryService extends ChangeNotifier {
       context?.checkCancelled();
       try {
         final destination = File(p.join(target.path, '$id.lua'));
-        final source = _luaFile(id);
-        if (p.equals(p.absolute(source.path), p.absolute(destination.path)) ||
-            !overwrite && await destination.exists()) {
+        final bytes = await withLuaResources([id], () async {
+          final source = _luaFile(id);
+          if (p.equals(p.absolute(source.path), p.absolute(destination.path))) {
+            return null;
+          }
+          return source.readAsBytes();
+        }, readOnly: true);
+        if (bytes == null || !overwrite && await destination.exists()) {
           skipped.add(destination.path);
           continue;
         }
-        await _atomicWrite(destination, await source.readAsBytes());
-        written.add(destination.path);
+        await operations.run(
+          [ResourceAccess.write(ResourceScope.file(destination.path))],
+          () async {
+            if (!overwrite && await destination.exists()) {
+              skipped.add(destination.path);
+              return;
+            }
+            await _atomicWrite(destination, bytes);
+            written.add(destination.path);
+          },
+        );
         context?.report('Exported $id.lua');
       } catch (error) {
         errors['$id'] = '$error';
@@ -715,8 +995,258 @@ class LibraryService extends ChangeNotifier {
   }
 
   Future<void> toggleLua(int appId, bool enabled) async {
-    await _moveLua(_game(appId), enabled);
-    await scan();
+    await luaEnabledState(appId).set(enabled);
+  }
+
+  @protected
+  Future<void> persistLuaEnabled(int appId, bool enabled) async {
+    final game = _game(appId);
+    if (game.luaEnabled == enabled) return;
+    await _moveLua(game, enabled);
+    await refreshLuaApps([appId]);
+  }
+
+  Future<void> refreshLuaApps(Iterable<int> appIds) {
+    final location = Zone.current[_luaLocationKey] as _LuaLocation?;
+    if (location != null && location.root != _configuredLuaRoot) {
+      return Future.value();
+    }
+    _luaDirty.addAll(appIds);
+    if (_luaDirty.isEmpty) return Future.value();
+    return _luaReconciliation ??= _drainLuaReconciliation();
+  }
+
+  Future<void> _drainLuaReconciliation() async {
+    try {
+      while (_luaDirty.isNotEmpty) {
+        final ids = Set.of(_luaDirty);
+        _luaDirty.clear();
+        try {
+          await _queueCatalogue(() => _refreshLuaApps(ids));
+        } catch (_) {
+          _luaDirty.addAll(ids);
+          rethrow;
+        }
+      }
+      if (luaReconciliationError != null) {
+        luaReconciliationError = null;
+        _emitLuaState();
+      }
+    } finally {
+      _luaReconciliation = null;
+    }
+  }
+
+  bool handleLuaFileEvent(FileSystemEvent event) {
+    if (event.isDirectory) return false;
+    final paths = [
+      event.path,
+      if (event is FileSystemMoveEvent && event.destination != null)
+        event.destination!,
+    ];
+    final ids = <int>{};
+    for (final path in paths) {
+      if (p.extension(path).toLowerCase() != '.lua') continue;
+      final id = int.tryParse(p.basenameWithoutExtension(path));
+      if (id != null && id > 0) ids.add(id);
+    }
+    if (ids.isEmpty) return false;
+    _luaDirty.addAll(ids);
+    _scheduleLuaReconciliation();
+    return true;
+  }
+
+  void setLuaEventsActive(bool active) {
+    _luaEventsActive = active;
+    if (active) {
+      if (_luaDirty.isNotEmpty) _scheduleLuaReconciliation();
+    } else {
+      _luaEventTimer?.cancel();
+      _luaEventTimer = null;
+    }
+  }
+
+  void _scheduleLuaReconciliation() {
+    _luaEventTimer?.cancel();
+    if (!_luaEventsActive || _disposed) return;
+    _luaEventTimer = Timer(const Duration(milliseconds: 500), () {
+      _luaEventTimer = null;
+      unawaited(
+        flushLuaEvents().catchError((Object error) {
+          luaReconciliationError = error;
+          _emitLuaState();
+        }),
+      );
+    });
+  }
+
+  Future<void> flushLuaEvents() {
+    _luaEventTimer?.cancel();
+    _luaEventTimer = null;
+    return refreshLuaApps(Set.of(_luaDirty));
+  }
+
+  Future<void> reconcileLuaDirectory(String path) async {
+    final ids = <int>{};
+    for (final directory in [
+      Directory(path),
+      Directory(p.join(path, 'Disable')),
+    ]) {
+      if (!await directory.exists()) continue;
+      await for (final file in directory.list(followLinks: false)) {
+        if (file is! File || p.extension(file.path).toLowerCase() != '.lua') {
+          continue;
+        }
+        final id = int.tryParse(p.basenameWithoutExtension(file.path));
+        if (id != null && id > 0) ids.add(id);
+      }
+    }
+    _luaDirty.addAll(ids);
+    _scheduleLuaReconciliation();
+  }
+
+  Future<void> _refreshLuaApps(Set<int> appIds) async {
+    final luaRoot = _configuredLuaRoot;
+    final location = Zone.current[_luaLocationKey] as _LuaLocation?;
+    final roots = location?.root == luaRoot
+        ? location!.directories
+        : _luaDirectories(await _requireSteam()).loadOrder;
+    final appRoot = paths.root;
+    final (states, records, warnings) = await Isolate.run(() {
+      final result = _readLuaStates(roots, appIds: appIds);
+      return (
+        result.$1,
+        _readRecordsSync(p.join(appRoot, 'data', 'library.json')),
+        result.$2,
+      );
+    });
+    if (luaRoot != _configuredLuaRoot) return;
+    var changed = false;
+    for (final warning in warnings) {
+      if (_warnings.contains(warning)) continue;
+      _warnings.add(warning);
+      changed = true;
+    }
+    final next = List.of(_games);
+    var added = false;
+    for (final appId in appIds) {
+      final index = next.indexWhere((game) => game.appId == appId);
+      final existing = index < 0 ? null : next[index];
+      final state = states[appId];
+      if (state == null) {
+        if (existing == null || !existing.hasLua) continue;
+        if (existing.libraryPath == null) {
+          next.removeAt(index);
+        } else {
+          next[index] = existing.clearLua();
+        }
+      } else if (existing == null) {
+        final local = records['$appId'] is Map
+            ? records['$appId'] as Map
+            : const <String, Object?>{};
+        next.add(
+          GameEntry(
+            appId: appId,
+            name: local['name']?.toString() ?? 'App $appId',
+            coverUrl: local['coverUrl']?.toString(),
+            isFavorite: local['favorite'] == true,
+            luaPath: state.path,
+            luaEnabled: state.enabled,
+            versionPinned: state.versionPinned,
+            isRunning: runningExecutables.containsKey(appId),
+          ),
+        );
+        added = true;
+      } else {
+        if (existing.luaPath == state.path &&
+            existing.luaEnabled == state.enabled &&
+            existing.versionPinned == state.versionPinned) {
+          continue;
+        }
+        next[index] = existing.copyWith(
+          luaPath: state.path,
+          luaEnabled: state.enabled,
+          versionPinned: state.versionPinned,
+        );
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    if (added) {
+      next.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    }
+    _games = next;
+    _confirmLuaStates();
+    _emit();
+  }
+
+  void _confirmLuaStates() {
+    for (final entry in _luaEnabled.entries) {
+      if (entry.key.$1 != _luaRoot) continue;
+      final game = _games
+          .where((game) => game.appId == entry.key.$2)
+          .firstOrNull;
+      if (game != null) entry.value.acceptConfirmed(game.luaEnabled);
+    }
+  }
+
+  static (Map<int, _LuaState>, List<String>) _readLuaStates(
+    List<String> roots, {
+    Set<int>? appIds,
+  }) {
+    final selected = <int, _LuaState>{};
+    final warnings = <String>[];
+    for (final root in roots.reversed) {
+      final directory = Directory(root);
+      if (!directory.existsSync()) continue;
+      try {
+        for (final file in [
+          ...directory.listSync(followLinks: false).whereType<File>(),
+          if (Directory(p.join(root, 'Disable')).existsSync())
+            ...Directory(p.join(root, 'Disable'))
+                .listSync(followLinks: false)
+                .whereType<File>(),
+        ]) {
+          if (p.extension(file.path).toLowerCase() != '.lua') continue;
+          final appId = int.tryParse(p.basenameWithoutExtension(file.path));
+          if (appId == null ||
+              appId <= 0 ||
+              appIds != null && !appIds.contains(appId)) {
+            continue;
+          }
+          final enabled = !p
+              .split(p.relative(file.path, from: root))
+              .any((part) => part.toLowerCase() == 'disable');
+          var versionPinned = false;
+          try {
+            versionPinned = _manifestPin.hasMatch(file.readAsStringSync());
+          } on FileSystemException catch (error) {
+            warnings.add('${file.path}: ${error.message}');
+          } on FormatException catch (error) {
+            warnings.add('${file.path}: $error');
+          }
+          final previous = selected[appId];
+          if (previous != null && previous.enabled) {
+            if (enabled && versionPinned && !previous.versionPinned) {
+              selected[appId] = (
+                path: previous.path,
+                enabled: true,
+                versionPinned: true,
+              );
+            }
+            continue;
+          }
+          selected[appId] = (
+            path: file.path,
+            enabled: enabled,
+            versionPinned: versionPinned,
+          );
+        }
+      } on FileSystemException catch (error) {
+        warnings.add('${directory.path}: ${error.message}');
+      }
+    }
+    return (selected, warnings);
   }
 
   Future<void> _moveLua(GameEntry game, bool enabled) async {
@@ -743,7 +1273,28 @@ class LibraryService extends ChangeNotifier {
     Iterable<int> appIds,
     bool enabled, {
     TaskContext? context,
-  }) => _batchLua(appIds, (game) => _moveLua(game, enabled), context: context);
+  }) async {
+    final written = <String>[];
+    final errors = <String, String>{};
+    await Future.wait([
+      for (final id in appIds.toSet())
+        () async {
+          context?.checkCancelled();
+          final path = games
+              .where((game) => game.appId == id)
+              .firstOrNull
+              ?.luaPath;
+          try {
+            await toggleLua(id, enabled);
+            if (path != null) written.add(path);
+            context?.report('Updated $id.lua');
+          } catch (error) {
+            errors['$id'] = '$error';
+          }
+        }(),
+    ]);
+    return ImportResult(written: written, skipped: const [], errors: errors);
+  }
 
   Future<ImportResult> deleteLuaFiles(
     Iterable<int> appIds, {
@@ -760,30 +1311,32 @@ class LibraryService extends ChangeNotifier {
   }) async {
     final written = <String>[];
     final errors = <String, String>{};
-    try {
-      for (final id in appIds.toSet()) {
-        context?.checkCancelled();
-        try {
-          final game = _game(id);
-          await action(game);
-          written.add(game.luaPath!);
-          context?.report('Updated $id.lua');
-        } catch (error) {
-          errors['$id'] = '$error';
-        }
-      }
-    } finally {
-      await scan();
-    }
+    final ids = appIds.toSet();
+    await Future.wait([
+      for (final id in ids)
+        () async {
+          context?.checkCancelled();
+          try {
+            await withLuaResources([id], () async {
+              final game = _game(id);
+              await action(game);
+              await refreshLuaApps([id]);
+              written.add(game.luaPath!);
+            });
+            context?.report('Updated $id.lua');
+          } catch (error) {
+            errors['$id'] = '$error';
+          }
+        }(),
+    ]);
     return ImportResult(written: written, skipped: const [], errors: errors);
   }
 
   Future<void> deleteLua(int appId) async {
-    final game = _game(appId);
-    if (game.luaPath == null) throw StateError('No Lua file for App $appId');
-    final source = File(game.luaPath!);
-    await source.delete();
-    await scan();
+    await withLuaResources([appId], () async {
+      await _luaFile(appId).delete();
+      await refreshLuaApps([appId]);
+    });
   }
 
   Future<ImportResult> importFiles(
@@ -792,6 +1345,19 @@ class LibraryService extends ChangeNotifier {
     TaskContext? context,
   }) async {
     final root = await _requireSteam();
+    final location = _luaLocation();
+    return runZoned(
+      () => _importFiles(sources, root, overwrite: overwrite, context: context),
+      zoneValues: {_luaLocationKey: location},
+    );
+  }
+
+  Future<ImportResult> _importFiles(
+    List<String> sources,
+    String root, {
+    required bool overwrite,
+    TaskContext? context,
+  }) async {
     final luaRoot = _luaDirectories(root).read().first;
     final written = <String>[];
     final skipped = <String>[];
@@ -891,7 +1457,6 @@ class LibraryService extends ChangeNotifier {
         errors[source] = error.toString();
       }
     }
-    await scan(context: context);
     return ImportResult(written: written, skipped: skipped, errors: errors);
   }
 
@@ -1003,13 +1568,6 @@ class LibraryService extends ChangeNotifier {
         ? p.joinAll(parts.skip(markerIndex + 1))
         : normalized;
     final target = File(_safeChild(targetRoot, destinationRelative));
-    if (await target.exists()) {
-      if (!overwrite) {
-        skipped.add(target.path);
-        return;
-      }
-      await fileRecovery.capture(target, operation: 'contentImport');
-    }
     await _rejectLinkedParents(targetRoot, target.path);
     final bytes = await read();
     if (extension == '.lua') {
@@ -1019,9 +1577,35 @@ class LibraryService extends ChangeNotifier {
       }
       utf8.decode(bytes);
     }
-    await target.parent.create(recursive: true);
-    await _atomicWrite(target, bytes);
-    written.add(target.path);
+    Future<void> commit() async {
+      _checkLuaLocation(Zone.current[_luaLocationKey] as _LuaLocation);
+      // Recheck after waiting for another entry point using this Lua resource.
+      if (await target.exists()) {
+        if (!overwrite) {
+          skipped.add(target.path);
+          return;
+        }
+        await fileRecovery.capture(target, operation: 'contentImport');
+      }
+      await target.parent.create(recursive: true);
+      await _atomicWrite(target, bytes);
+      written.add(target.path);
+      if (extension == '.lua') {
+        await refreshLuaApps([
+          int.parse(p.basenameWithoutExtension(target.path)),
+        ]);
+      }
+    }
+
+    if (extension == '.lua') {
+      await withLuaResources([
+        int.parse(p.basenameWithoutExtension(target.path)),
+      ], commit);
+    } else {
+      await operations.run([
+        ResourceAccess.write(ResourceScope.file(target.path)),
+      ], commit);
+    }
   }
 
   Future<void> launch(
@@ -1101,6 +1685,9 @@ class LibraryService extends ChangeNotifier {
     _observedProcesses[appId]?.removeWhere(
       (process) => process.pid == session.process.pid,
     );
+    if (_observedProcesses[appId]?.isEmpty ?? false) {
+      _observedProcesses.remove(appId);
+    }
     _syncRunningState();
     _emit();
   }
@@ -1302,8 +1889,65 @@ class LibraryService extends ChangeNotifier {
     return state;
   }
 
+  final steamUpdateChanges = ChangeNotifier();
+  final _steamUpdateControls =
+      <(String, String), SteamUpdateControlController>{};
+
+  String get _steamUpdateRoot {
+    final root = settings.steamPath.isNotEmpty
+        ? settings.steamPath
+        : _steamPath ?? '';
+    if (root.isEmpty) return '';
+    final normalized = p.normalize(p.absolute(root));
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
+  }
+
+  SteamUpdateControlController get steamUpdateControl {
+    final root = _steamUpdateRoot;
+    final storageRoot = paths.root;
+    return _steamUpdateControls.putIfAbsent((storageRoot, root), () {
+      void checkLocation() {
+        if (root != _steamUpdateRoot || storageRoot != paths.root) {
+          throw StateError(
+            localizationsFor(settings.language).kernelInstallationChanged,
+          );
+        }
+      }
+
+      return SteamUpdateControlController(
+        coordinator: operations,
+        resource: ResourceScope.file(p.join(root, 'Steam.cfg')),
+        read: () async {
+          checkLocation();
+          return _readSteamUpdateControl(root);
+        },
+        save: ({disableUpdateCheck, disableForcedUpdate}) async {
+          checkLocation();
+          return persistSteamUpdateControl(
+            root,
+            disableUpdateCheck: disableUpdateCheck,
+            disableForcedUpdate: disableForcedUpdate,
+          );
+        },
+      )..addListener(_steamUpdateChanged);
+    });
+  }
+
+  void _steamUpdateChanged() {
+    if (!_disposed) operations.publish(steamUpdateChanges.notifyListeners);
+  }
+
   Future<SteamUpdateControlSettings> readSteamUpdateControl() async {
-    final root = await _requireSteam();
+    await _requireSteam();
+    return steamUpdateControl.load(refresh: true);
+  }
+
+  Future<SteamUpdateControlSettings> _readSteamUpdateControl(
+    String root,
+  ) async {
+    if (root.isEmpty) {
+      throw StateError('Select the Steam installation directory first');
+    }
     final file = File(p.join(root, 'Steam.cfg'));
     if (!await file.exists()) return const SteamUpdateControlSettings();
     return SteamUpdateConfig.parse(await file.readAsString());
@@ -1312,10 +1956,23 @@ class LibraryService extends ChangeNotifier {
   Future<SteamUpdateControlSettings> setSteamUpdateControl(
     SteamUpdateControlSettings value,
   ) async {
-    final root = await _requireSteam();
+    await _requireSteam();
+    return steamUpdateControl.replace(value);
+  }
+
+  @protected
+  Future<SteamUpdateControlSettings> persistSteamUpdateControl(
+    String root, {
+    bool? disableUpdateCheck,
+    bool? disableForcedUpdate,
+  }) async {
     final file = File(p.join(root, 'Steam.cfg'));
     final exists = await file.exists();
     final source = exists ? await file.readAsString() : '';
+    final value = SteamUpdateConfig.parse(source).copyWith(
+      disableUpdateCheck: disableUpdateCheck,
+      disableForcedUpdate: disableForcedUpdate,
+    );
     final updated = SteamUpdateConfig.rewrite(source, value);
     final wasReadOnly = exists && await _isFileReadOnly(file);
     try {
@@ -1333,7 +1990,7 @@ class LibraryService extends ChangeNotifier {
       }
       rethrow;
     }
-    return readSteamUpdateControl();
+    return _readSteamUpdateControl(root);
   }
 
   static Future<bool> _isFileReadOnly(File file) async {
@@ -1547,8 +2204,92 @@ class LibraryService extends ChangeNotifier {
     await startSteam();
   }
 
-  Future<void> setOfflineMode(bool offline) async {
-    final root = await _requireSteam();
+  final offlineChanges = ChangeNotifier();
+  final _offlineSettings = <String, AsyncSetting<bool?>>{};
+
+  String get _offlineRoot {
+    final root = settings.steamPath.isNotEmpty
+        ? settings.steamPath
+        : _steamPath ?? '';
+    if (root.isEmpty) return '';
+    final absolute = p.normalize(p.absolute(root));
+    return Platform.isWindows ? absolute.toLowerCase() : absolute;
+  }
+
+  AsyncSetting<bool?> get offlineSetting => _offlineStateFor(_offlineRoot);
+
+  AsyncSetting<bool?> _offlineStateFor(String root) =>
+      _offlineSettings.putIfAbsent(
+        root,
+        () => AsyncSetting<bool?>(
+          null,
+          resources: [
+            ResourceAccess.write(
+              ResourceScope.file(p.join(root, 'config', 'loginusers.vdf')),
+            ),
+            ResourceAccess.write(
+              ResourceScope.file(
+                p.join(settings.paths.defaultRoot, 'settings.json'),
+              ),
+            ),
+          ],
+          save: (offline) => _saveOfflineMode(root, offline!),
+        )..addListener(_offlineChanged),
+      );
+
+  void _offlineChanged() {
+    if (_disposed) return;
+    operations.publish(() {
+      offlineChanges.notifyListeners();
+      _emit();
+    });
+  }
+
+  Future<void> refreshOfflineMode() async {
+    final root = _offlineRoot;
+    final state = _offlineStateFor(root);
+    if (root.isEmpty) {
+      state.acceptConfirmed(null);
+      return;
+    }
+    await operations.run(
+      [
+        ResourceAccess.read(
+          ResourceScope.file(p.join(root, 'config', 'loginusers.vdf')),
+        ),
+      ],
+      () async {
+        final file = File(p.join(root, 'config', 'loginusers.vdf'));
+        if (!await file.exists()) {
+          state.acceptConfirmed(null);
+          return;
+        }
+        final users = _mapValue(Kv1.parse(await file.readAsString()), 'users');
+        final recent = users?.values
+            .whereType<Map<Object?, Object?>>()
+            .where((user) => _stringValue(user, 'MostRecent') == '1')
+            .firstOrNull;
+        state.acceptConfirmed(
+          recent == null
+              ? null
+              : _stringValue(recent, 'WantsOfflineMode') == '1',
+        );
+      },
+    );
+  }
+
+  Future<void> setOfflineMode(bool offline) {
+    final root = _offlineRoot;
+    if (root.isEmpty) return _setDetectedOfflineMode(offline);
+    return _offlineStateFor(root).set(offline).then<void>((_) {});
+  }
+
+  Future<void> _setDetectedOfflineMode(bool offline) async {
+    await _requireSteam();
+    await offlineSetting.set(offline);
+  }
+
+  Future<bool?> _saveOfflineMode(String root, bool offline) async {
     final file = File(p.join(root, 'config', 'loginusers.vdf'));
     final parsed = Kv1.parse(await file.readAsString());
     final users = _mapValue(parsed, 'users');
@@ -1563,7 +2304,9 @@ class LibraryService extends ChangeNotifier {
     recent['WantsOfflineMode'] = offline ? '1' : '0';
     recent['SkipOfflineModeWarning'] = offline ? '1' : '0';
     await _atomicWrite(file, utf8.encode(Kv1.stringify(parsed)));
+    _offlineStateFor(root).acceptConfirmed(offline);
     await settings.set('offlineMode', offline);
+    return offline;
   }
 
   Future<String> _requireSteam() async {
@@ -1599,18 +2342,49 @@ class LibraryService extends ChangeNotifier {
     TaskContext? context,
   }) async {
     if (await isSteamRunning()) throw const SteamRunningException();
-    await fileRecovery.restore(
-      preview,
-      allowedRoots: await fileRecoveryRoots(preview.backup.fileName),
-      context: context,
+    final roots = await fileRecoveryRoots(preview.backup.fileName);
+    final lua = p.extension(preview.backup.fileName).toLowerCase() == '.lua';
+    final appId = lua
+        ? int.parse(p.basenameWithoutExtension(preview.backup.fileName))
+        : null;
+    await withLuaResources(
+      appId == null ? const [] : [appId],
+      () async {
+        await fileRecovery.restore(
+          preview,
+          allowedRoots: roots,
+          context: context,
+        );
+        if (appId != null) await refreshLuaApps([appId]);
+      },
+      resources: [
+        ResourceAccess.write(ResourceScope.file(preview.targetPath)),
+        ResourceAccess.read(ResourceScope.file(preview.backup.path)),
+      ],
     );
-    await scan();
   }
 
-  GameEntry _game(int appId) => _games.firstWhere(
-    (game) => game.appId == appId,
-    orElse: () => throw StateError('App $appId is not in the library'),
-  );
+  GameEntry _game(int appId) {
+    final location = Zone.current[_luaLocationKey] as _LuaLocation?;
+    if (location != null && location.root != _configuredLuaRoot) {
+      final state = _readLuaStates(
+        location.directories,
+        appIds: {appId},
+      ).$1[appId];
+      if (state == null) throw StateError('No Lua file for App $appId');
+      return GameEntry(
+        appId: appId,
+        name: 'App $appId',
+        luaPath: state.path,
+        luaEnabled: state.enabled,
+        versionPinned: state.versionPinned,
+      );
+    }
+    return games.firstWhere(
+      (game) => game.appId == appId,
+      orElse: () => throw StateError('App $appId is not in the library'),
+    );
+  }
 
   void _replace(GameEntry game) {
     _games = _games
@@ -1872,14 +2646,30 @@ class LibraryService extends ChangeNotifier {
   }
 
   void _emit() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _scheduleProcessMonitoring();
+    notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
+    for (final control in _steamUpdateControls.values) {
+      control.dispose();
+    }
+    steamUpdateChanges.dispose();
+    for (final state in _offlineSettings.values) {
+      state.dispose();
+    }
+    offlineChanges.dispose();
     _processMonitoring = false;
     _processTimer?.cancel();
+    _luaEventTimer?.cancel();
+    for (final state in _luaEnabled.values) {
+      state.removeListener(_emitLuaState);
+      state.dispose();
+    }
+    _luaStateChanges.dispose();
     super.dispose();
   }
 }

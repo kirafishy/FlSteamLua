@@ -1,6 +1,7 @@
 // FlClash theme composition at 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Provider inputs replaced by parameters. SPDX-License-Identifier: GPL-3.0-only
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'color.dart';

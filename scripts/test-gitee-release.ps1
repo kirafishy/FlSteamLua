@@ -72,6 +72,8 @@ Add-Content -LiteralPath 'dist/published.log' -Value $Tag
     [IO.File]::WriteAllText((Join-Path $checkout 'CHANGELOG.md'), "## [1.2.3] - 2026-11-10`n`n- 测试发布`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'extensions/steam-store/manifest.json'), "{`"manifest_version`":3}`n")
     [IO.File]::WriteAllText((Join-Path $checkout 'third_party/editor/lib/editor.dart'), "const editorVersion = 'fixture';`n")
+    New-Item -ItemType Directory -Path (Join-Path $checkout '.vscode') | Out-Null
+    [IO.File]::WriteAllText((Join-Path $checkout '.vscode/settings.json'), '{"dart.flutterSdkPath":".flutter-sdk"}')
     Invoke-FixtureGit init --bare $bare | Out-Null
     Push-Location -LiteralPath $checkout
     try {

@@ -3,6 +3,7 @@
 import 'package:animations/animations.dart';
 import 'package:fl_steam_lua/ui/context.dart';
 import 'motion.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class FadeBox extends StatelessWidget {

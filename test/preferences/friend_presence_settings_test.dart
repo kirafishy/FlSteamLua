@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_steam_lua/core/resource_coordinator.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/preferences/friend_presence_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,6 +75,63 @@ void main() {
     ]);
     expect(await File('${config.path}.bak').exists(), isFalse);
     expect(await settings.read(steam.path), isFalse);
+  });
+
+  test('concurrent presence and family edits preserve both settings in the same TOML', () async {
+    const source =
+        '# User configuration\r\n'
+        '[presence]\r\n'
+        "display = 'spacewar' # keep presence comment\r\n"
+        '[family_share]\r\n'
+        'enabled = false # keep family comment\r\n'
+        'appids = [570]\r\n';
+    final original = [0xef, 0xbb, 0xbf, ...utf8.encode(source)];
+    await config.writeAsBytes(original);
+    final familyStarted = Completer<void>();
+    final releaseFamily = Completer<void>();
+    final familyWrite = KernelConfig(steam.path).edit((text) async {
+      familyStarted.complete();
+      await releaseFamily.future;
+      return KernelConfig.updateText(text, 'family_share', {
+        'enabled': true,
+        'appids': [570, 730],
+      });
+    });
+    await familyStarted.future;
+    final presenceQueued = Completer<void>();
+    final scope = ResourceScope.file(config.path);
+    void changed() {
+      if (!presenceQueued.isCompleted &&
+          ResourceCoordinator.shared.hasPending(scope)) {
+        presenceQueued.complete();
+      }
+    }
+
+    ResourceCoordinator.shared.addListener(changed);
+    final presenceWrite = settings.write(steam.path, false);
+    try {
+      await presenceQueued.future.timeout(const Duration(seconds: 5));
+      expect(await config.readAsBytes(), original);
+    } finally {
+      ResourceCoordinator.shared.removeListener(changed);
+      releaseFamily.complete();
+      await Future.wait([familyWrite, presenceWrite]);
+    }
+
+    final bytes = await config.readAsBytes();
+    final text = utf8.decode(bytes);
+    final saved = KernelConfig.decode(text);
+    expect(saved['presence']['display'], 'none');
+    expect(saved['family_share']['enabled'], isTrue);
+    expect(saved['family_share']['appids'], [570, 730]);
+    expect(bytes.take(3), [0xef, 0xbb, 0xbf]);
+    expect(text, contains("display = 'none' # keep presence comment\r\n"));
+    expect(text, contains('# keep family comment\r\n'));
+    expect(text.replaceAll('\r\n', ''), isNot(contains('\n')));
+    expect(
+      (await steam.list().toList()).whereType<File>().map((file) => file.path),
+      [config.path],
+    );
   });
 
   test(

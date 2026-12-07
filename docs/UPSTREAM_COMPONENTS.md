@@ -42,6 +42,15 @@ Long explanations wrap within a 360-pixel tooltip. Both kernel and plugin pages
 also reuse `CommonScaffold.actionGroups` from the cloud-save browser for common
 toolbar shortcuts, retaining their original body actions and callbacks.
 
+Family-sharing loading follows `views/access.dart` at the pinned source:
+`Center(child: CommonCircleLoading.page())` releases the page constraints so the
+indicator remains 48 pixels. Lua and family-sharing switches keep the shared
+`CommonSwitch`; their pages hold the requested value during a save and restore
+the confirmed value on failure. Family-sharing changes are written in order
+because the kernel stores the enabled flag and AppID list as one configuration.
+Cloud plugin actions reuse the service's completed refresh before rereading the
+page details.
+
 Cloud storage management follows `views/profiles/profiles.dart`: clicking a row
 selects the synchronization target, while `ContextMenuRegion` and the shared
 popup menu expose editing and connection tests. Existing grouped
@@ -56,6 +65,22 @@ lists keep toolbar and bottom clearance in their content padding so rows pass
 through the fades. Sheets with fixed footer actions set `fadeBottom: false`
 and apply the same bottom fade only to their scrolling region. Image previews
 keep their canvas and thumbnail controls outside this list treatment.
+
+Shared images follow FlClash `widgets/icon.dart`'s provider reuse and bounded
+decoding pattern. `AppImage` uses Flutter `FileImage` for cached covers and
+`ResizeImage` for layout/DPR-based decode sizes in 32-pixel steps. A thin cover
+adapter preserves the source aspect ratio because upstream's icon fit policy
+does not cover cropped game artwork; full-size preview decoding remains explicit.
+Application visibility follows FlClash `manager/app_manager.dart`'s
+`AppStateManager`, treating inactive desktop windows as visible. On Windows,
+the local `window_manager` adapter owns visibility through native show/hide and
+minimize/restore events: a minimized view can still report Flutter `inactive`.
+Once the desktop adapter is active, engine lifecycle events do not overwrite
+its visibility state. Glass atlases
+and theme snapshots share the application's delayed background-idle signal,
+preserving resources during brief hides. After 15 seconds hidden they release
+without requiring a background paint and rebuild on the next foreground frame.
+Shared components without an idle signal retain direct lifecycle cleanup.
 
 ## Migrated
 
@@ -97,7 +122,7 @@ keep their canvas and thumbnail controls outside this list treatment.
 - `CommonDialogAction` keeps alert actions inside the shared FlClash dialog
   styling instead of rebuilding Material buttons in business pages.
 - `FadeEdge` masks scrolling content at fixed header and footer boundaries.
-- `AppImage` centralizes network image caching, placeholders and full-size
+- `AppImage` centralizes network/file image caching, placeholders and full-size
   preview sheets.
 - `FormPage` uses `FloatingHeader` and `CommonCircleLoading`.
 - `NullStatusSwitcher` uses `CommonCircleLoading.page`.
@@ -652,14 +677,15 @@ toolbar clearance, search/replace fields and tonal controls. File operations,
 Lua analysis, templates and script validation remain business adapters.
 
 FlClash's local CodeForge 10.14.0 fork requires Dart 3.13.2, Flutter 3.47.2 and
-its `rust_api` runtime, which the current application does not use. The adapter
-therefore vendors the official `code_forge` 9.10.0 package, the last Dart-backed
-version before the Rust migration, compatible with the project's SDK. Its
+its `rust_api` runtime. Flutter 3.50.2 / Dart 3.14.2 meets those SDK minimums;
+the application keeps the official Dart-backed `code_forge` 9.10.0 package
+because adopting the fork's Rust runtime is outside this SDK upgrade. Its
 official package README documents the rope/RenderBox editor and controller
-interfaces used here. `third_party/code_forge/PATCHES.md` records two local
+interfaces used here. `third_party/code_forge/PATCHES.md` records the local
 patches: the required `TextInputClient.onFocusReceived` method uses Flutter's
 default `false` behavior, and caret blinking starts and stops with the code
-input's focus. The vendored package retains its original
+input's focus. Icon fonts share one loading future across editor instances.
+The vendored package retains its original
 assets, manifest and MIT license, copyright 2025 Athul A S; Flutter bundles its
 LICENSE through standard license collection. It stays outside the application's
 first-party lint scope and is compiled by tests and builds. The presentation

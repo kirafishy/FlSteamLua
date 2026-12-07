@@ -10,6 +10,7 @@ import 'package:fl_steam_lua/features/key_cache/key_cache_models.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_update_summary.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;

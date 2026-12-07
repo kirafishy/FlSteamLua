@@ -14,6 +14,7 @@ import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
@@ -22,10 +23,12 @@ import 'package:window_manager/window_manager.dart';
 final _captureKey = GlobalKey();
 final _textScale = ValueNotifier<double>(1);
 final _sidebarExpanded = ValueNotifier<bool>(true);
+final _disableAnimations = ValueNotifier<bool>(true);
 final _assertions = <String, bool>{};
 final _captures = <String>[];
 final _errors = <String>[];
 final _networkAttempts = <String>[];
+final _geometry = <String, List<double>>{};
 late Directory _output;
 
 class _OfflineHttpOverrides extends HttpOverrides {
@@ -52,12 +55,25 @@ class _FixtureLibrary extends LibraryService {
       );
 
   List<GameEntry> entries = [];
+  final toggleCalls = <(int, bool)>[];
+  var toggleGate = Completer<void>();
 
   @override
   List<GameEntry> get games => entries;
 
   @override
   String get steamPath => settings.steamPath;
+
+  @override
+  Future<void> persistLuaEnabled(int appId, bool enabled) async {
+    toggleCalls.add((appId, enabled));
+    await toggleGate.future;
+    entries = [
+      for (final game in entries)
+        if (game.appId == appId) game.copyWith(luaEnabled: enabled) else game,
+    ];
+    notifyListeners();
+  }
 }
 
 class _FixtureServices extends AppServices {
@@ -207,13 +223,14 @@ Widget _fixtureApp(_FixtureServices services) => MaterialApp(
   supportedLocales: AppLocalizations.supportedLocales,
   theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   scrollBehavior: const ui.BaseScrollBehavior(),
-  builder: (context, child) => ValueListenableBuilder<double>(
-    valueListenable: _textScale,
+  builder: (context, child) => AnimatedBuilder(
+    animation: Listenable.merge([_textScale, _disableAnimations]),
     child: child,
-    builder: (context, scale, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(_textScale.value),
+        disableAnimations: _disableAnimations.value,
+      ),
       child: ui.LiquidGlassScope(
         enabled: true,
         quality: ui.LiquidGlassQuality.ultra,
@@ -367,7 +384,7 @@ void _checkCards(String prefix, {int? columns}) {
       scope.any(
             (element) =>
                 element.widget is ui.AppImage &&
-                (element.widget as ui.AppImage).bytes != null,
+                (element.widget as ui.AppImage).file != null,
           ) &&
           scope.any(
             (element) =>
@@ -378,6 +395,150 @@ void _checkCards(String prefix, {int? columns}) {
     );
   }
   _require(_errors.isEmpty, '$prefix-no-flutter-rendering-errors');
+}
+
+Element _luaSwitch(int appId) {
+  final card = _elements().singleWhere(
+    (element) =>
+        element.widget is GameCard &&
+        (element.widget as GameCard).game.appId == appId,
+  );
+  return _elements(card)
+      .singleWhere((element) => element.widget is ui.CommonSwitch);
+}
+
+({Rect track, Rect thumb}) _switchParts(int appId) {
+  // CommonSwitch paints the track and thumb as the first two stack children.
+  final stack =
+      _elements(_luaSwitch(appId))
+              .firstWhere((element) => element.widget is Stack)
+              .findRenderObject()!
+          as RenderStack;
+  final track = stack.firstChild!;
+  final thumb = stack.childAfter(track)!;
+  return (
+    track: track.localToGlobal(Offset.zero) & track.size,
+    thumb: thumb.localToGlobal(Offset.zero) & thumb.size,
+  );
+}
+
+Future<void> _nextFrame() async {
+  WidgetsBinding.instance.scheduleFrame();
+  await WidgetsBinding.instance.endOfFrame;
+}
+
+Future<Rect> _switchFrame(
+  int appId, {
+  required bool value,
+  required Rect before,
+  required bool intermediate,
+  required String name,
+}) async {
+  while (true) {
+    await _nextFrame();
+    final parts = _switchParts(appId);
+    final rtl = Directionality.of(_luaSwitch(appId)) == TextDirection.rtl;
+    final targetX = value != rtl
+        ? parts.track.right - parts.track.height / 2
+        : parts.track.left + parts.track.height / 2;
+    final atRest =
+        (parts.thumb.center - Offset(targetX, parts.track.center.dy)).distance <
+            .5 &&
+        parts.thumb.size == before.size;
+    final between =
+        (parts.thumb.center.dx - before.center.dx) *
+            (parts.thumb.center.dx - targetX) <
+        0;
+    final stretched = parts.thumb.width > before.width + .5;
+    if ((intermediate && between && stretched) || (!intermediate && atRest)) {
+      final thumb = parts.thumb;
+      _geometry[name] = [thumb.left, thumb.top, thumb.width, thumb.height];
+      _require(true, '$name-production-thumb-frame-observed');
+      return thumb;
+    }
+    if (intermediate && atRest) {
+      _require(false, '$name-production-thumb-frame-observed');
+    }
+  }
+}
+
+void _checkPendingToggle(
+  _FixtureLibrary library,
+  int appId,
+  bool value,
+  String name,
+) {
+  final toggle = _luaSwitch(appId).widget as ui.CommonSwitch;
+  _require(!library.toggleGate.isCompleted, '$name-write-is-still-pending');
+  _require(toggle.value == value, '$name-switch-reflects-requested-value');
+  _require(toggle.onChanged != null, '$name-switch-remains-interactive');
+  _require(
+    library.games.singleWhere((game) => game.appId == appId).luaEnabled !=
+        value,
+    '$name-fixture-waits-before-updating-persisted-value',
+  );
+  _require(
+    !_elements().any((element) => element.widget is ui.CommonProgressBar),
+    '$name-does-not-show-page-progress',
+  );
+}
+
+Future<void> _runLuaToggle(_FixtureLibrary library, int appId) async {
+  _disableAnimations.value = false;
+  await _nextFrame();
+  final toggle = _luaSwitch(appId).widget as ui.CommonSwitch;
+  _require(
+    toggle.value && toggle.onChanged != null,
+    'lua-toggle-starts-enabled',
+  );
+  _require(
+    !MediaQuery.disableAnimationsOf(_luaSwitch(appId)),
+    'lua-toggle-uses-production-animations',
+  );
+
+  for (final (value, name) in [(false, 'lua-disable'), (true, 'lua-enable')]) {
+    library.toggleGate = Completer<void>();
+    final before = _switchParts(appId).thumb;
+    (_luaSwitch(appId).widget as ui.CommonSwitch).onChanged!(value);
+    await _nextFrame();
+    _checkPendingToggle(library, appId, value, '$name-pending');
+    _require(
+      library.toggleCalls.length == (value ? 2 : 1) &&
+          library.toggleCalls.last == (appId, value),
+      '$name-invokes-one-production-callback',
+    );
+    final middle = await _switchFrame(
+      appId,
+      value: value,
+      before: before,
+      intermediate: true,
+      name: '$name-intermediate',
+    );
+    await _capture(
+      value
+          ? '08-lua-enable-intermediate-1253'
+          : '06-lua-disable-intermediate-1253',
+    );
+    final settled = await _switchFrame(
+      appId,
+      value: value,
+      before: before,
+      intermediate: false,
+      name: '$name-settled',
+    );
+    _checkPendingToggle(library, appId, value, '$name-settled-pending');
+    _require(middle != settled, '$name-thumb-paints-distinct-motion-frames');
+    if (!value) await _capture('07-lua-disabled-pending-1253');
+    library.toggleGate.complete();
+    await _nextFrame();
+    _require(
+      library.games.singleWhere((game) => game.appId == appId).luaEnabled ==
+              value &&
+          (_luaSwitch(appId).widget as ui.CommonSwitch).value == value,
+      '$name-completion-keeps-the-requested-value',
+    );
+  }
+  _require(_errors.isEmpty, 'lua-toggle-has-no-render-errors');
 }
 
 Future<void> main() async {
@@ -474,6 +635,7 @@ Future<void> main() async {
       'compact-reference-cards-reproduce-narrow-three-column-layout',
     );
     await _capture('05-lua-library-compact-1253');
+    await _runLuaToggle(services._fixtureLibrary!, ids.first);
     _require(_networkAttempts.isEmpty, 'no-network-attempts');
     _require(services.tasks.tasks.isEmpty, 'browsing-starts-no-tasks');
     _require(!services.initialized, 'fixture-skips-background-initialization');
@@ -488,6 +650,7 @@ Future<void> main() async {
     HttpOverrides.global = previousOverrides;
     _textScale.dispose();
     _sidebarExpanded.dispose();
+    _disableAnimations.dispose();
     if (_errors.isNotEmpty || _assertions.containsValue(false)) code = 1;
     await File(p.join(_output.path, 'render-result.json')).writeAsString(
       const JsonEncoder.withIndent('  ').convert({
@@ -495,6 +658,13 @@ Future<void> main() async {
         'errors': _errors,
         'assertions': _assertions,
         'captures': _captures,
+        'geometry': _geometry,
+        'luaToggleCalls': [
+          for (final call
+              in services?._fixtureLibrary?.toggleCalls ??
+                  const <(int, bool)>[])
+            {'appId': call.$1, 'enabled': call.$2},
+        ],
         'networkAttempts': _networkAttempts,
         'steamIpc': false,
         'network': false,

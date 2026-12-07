@@ -15,6 +15,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

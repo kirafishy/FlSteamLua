@@ -1,9 +1,11 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';
 import '../../ui/localization.dart';
 import '../../ui/ui.dart' as ui;
 import '../kernel/kernel_service.dart';
+import 'family_sharing_controller.dart';
 import '../library/game_card.dart';
 
 enum _GameSort { name, nameDescending, appId, appIdDescending }
@@ -30,24 +32,20 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
   late final _search = ui.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
-  KernelFamilyShareSettings? _value;
+  late FamilySharingController _controller;
   String _query = '';
   _GameSort _sort = _GameSort.name;
-  late String _root;
-  bool _loading = true;
-  bool _saving = false;
 
   bool get _canEdit =>
       widget.kernel.supportsFamilySharing &&
-      !_loading &&
-      !_saving &&
-      _value != null;
+      !_controller.isLoading &&
+      _controller.value != null;
 
   @override
   void initState() {
     super.initState();
     widget.kernel.addListener(_kernelChanged);
-    _load();
+    _bindController();
   }
 
   @override
@@ -56,59 +54,53 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
     if (oldWidget.kernel != widget.kernel) {
       oldWidget.kernel.removeListener(_kernelChanged);
       widget.kernel.addListener(_kernelChanged);
-      _load();
+      _bindController(previous: _controller);
     }
   }
 
   @override
   void dispose() {
     widget.kernel.removeListener(_kernelChanged);
+    _controller.removeListener(_changed);
     _currentScroll.dispose();
     _gamesScroll.dispose();
     super.dispose();
   }
 
+  void _bindController({FamilySharingController? previous}) {
+    previous?.removeListener(_changed);
+    _controller = widget.kernel.familySharing;
+    _controller.addListener(_changed);
+    _run(() => _controller.load());
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
   void _kernelChanged() {
-    if (_root != widget.kernel.installRoot) {
-      _load();
-    } else {
-      setState(() {});
+    if (_controller != widget.kernel.familySharing) {
+      _bindController(previous: _controller);
     }
+    _changed();
   }
 
-  Future<void> _load() async {
-    final root = widget.kernel.installRoot;
-    setState(() {
-      _root = root;
-      _loading = true;
-      _value = null;
-    });
+  Future<void> _run(Future<void> Function() action) async {
+    final controller = _controller;
     try {
-      final value = await widget.kernel.readFamilyShareSettings();
-      if (mounted && _root == root) setState(() => _value = value);
+      await action();
     } catch (error) {
-      if (mounted && _root == root) ui.showAppError(context, error);
-    } finally {
-      if (mounted && _root == root) setState(() => _loading = false);
+      if (mounted && _controller == controller) ui.showAppError(context, error);
     }
   }
 
-  Future<void> _save(KernelFamilyShareSettings value) async {
-    final root = _root;
-    setState(() => _saving = true);
-    try {
-      await widget.kernel.saveFamilyShareSettings(value);
-      if (mounted && _root == root) setState(() => _value = value);
-    } catch (error) {
-      if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
+  Future<void> _load() => _run(() => _controller.load(refresh: true));
 
+  Future<void> _setIncluded(int appId, bool included) =>
+      _run(() => _controller.setIncluded(appId, included));
   Future<void> _addByAppId() async {
-    final root = _root;
-    final existingIds = _value!.appIds;
+    final controller = _controller;
+    final existingIds = _controller.value!.appIds;
     final value = await ui.AppDialogs.input(
       context,
       title: context.l10n.familyShareAddByAppId,
@@ -125,10 +117,10 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
         return null;
       },
     );
-    if (value == null || !mounted || _root != root || !_canEdit) return;
-    await _save(
-      _value!.copyWith(appIds: [..._value!.appIds, int.parse(value.trim())]),
-    );
+    if (value == null || !mounted || _controller != controller || !_canEdit) {
+      return;
+    }
+    await _setIncluded(int.parse(value.trim()), true);
   }
 
   List<GameEntry> _filtered(Iterable<GameEntry> games) {
@@ -181,7 +173,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
     final texts = context.l10n;
     final games = {for (final game in widget.games) game.appId: game};
     final current = _filtered([
-      for (final id in _value?.appIds ?? const <int>[])
+      for (final id in _controller.value?.appIds ?? const <int>[])
         games[id] ?? GameEntry(appId: id, name: texts.appIdFallback('$id')),
     ]);
     final candidates = _filtered(games.values);
@@ -189,7 +181,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
       title: texts.familySharing,
       searchState: _search,
       searchHint: texts.searchGamesOrAppid,
-      isLoading: _loading || _saving,
+      isLoading: _controller.isLoading,
       actions: [
         ui.DashboardIconButton(
           key: const ValueKey('family-share-info'),
@@ -205,7 +197,9 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
           key: const ValueKey('family-share-refresh'),
           glyph: ui.AppGlyphs.refresh,
           tooltip: texts.refresh,
-          onPressed: _loading || _saving ? null : _load,
+          onPressed: _controller.isLoading || _controller.isSaving
+              ? null
+              : _load,
         ),
         ui.DashboardIconButton(
           key: const ValueKey('family-share-add'),
@@ -219,10 +213,10 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
         message: texts.familyShareEnabled,
         child: ui.CommonSwitch(
           key: const ValueKey('family-share-enabled'),
-          value: _value?.enabled ?? false,
+          value: _controller.value?.enabled ?? false,
           semanticLabel: texts.familyShareEnabled,
           onChanged: _canEdit
-              ? (enabled) => _save(_value!.copyWith(enabled: enabled))
+              ? (enabled) => _run(() => _controller.setEnabled(enabled))
               : null,
         ),
       ),
@@ -251,9 +245,9 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
               const SizedBox(height: 12),
             ],
             Expanded(
-              child: _loading
-                  ? const ui.CommonCircleLoading.page()
-                  : _value == null
+              child: _controller.isLoading
+                  ? const Center(child: ui.CommonCircleLoading.page())
+                  : _controller.value == null
                   ? ui.NullStatus(
                       label: texts.failed,
                       illustration: ui.NullStatusIllustration.error,
@@ -376,10 +370,13 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
   }
 
   Widget _tile(GameEntry game, {required bool current}) {
-    final included = _value!.appIds.contains(game.appId);
+    final included = _controller.value!.appIds.contains(game.appId);
     final validId =
         game.appId > 0 && game.appId <= 0xffffff && game.appId != 480;
-    final canChange = _canEdit && (current || validId && !included);
+    final canChange =
+        _canEdit &&
+        !_controller.isPending(game.appId) &&
+        (current || validId && !included);
     return ui.CommonCard(
       key: ValueKey(
         'family-share-${current ? 'game' : 'candidate'}-${game.appId}',
@@ -443,15 +440,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
                   ? context.l10n.familyShareAlreadyAdded
                   : context.l10n.familyShareAdd,
               onPressed: canChange
-                  ? () => _save(
-                      _value!.copyWith(
-                        appIds: current
-                            ? _value!.appIds
-                                  .where((id) => id != game.appId)
-                                  .toList()
-                            : [..._value!.appIds, game.appId],
-                      ),
-                    )
+                  ? () => _setIncluded(game.appId, !current)
                   : null,
             ),
           ],

@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
+import 'package:fl_steam_lua/core/resource_coordinator.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
+import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
@@ -219,5 +222,40 @@ paths = ['D:\\Games\\Lua']
       730,
     ]);
     expect(await steamFile.readAsString(), steamSource);
+  });
+
+  test('a queued family write cannot recreate a relocated kernel root', () async {
+    await install('1.5.8');
+    final file = KernelConfig(steam.path).file;
+    const source = '[family_share]\nenabled = false\nappids = [570]\n';
+    await file.writeAsString(source);
+    final originalController = service.familySharing;
+    await originalController.load();
+    final gate = Completer<void>();
+    final blocking = ResourceCoordinator.shared.run([
+      ResourceAccess.write(ResourceScope.file(file.path)),
+    ], () => gate.future);
+    final rejected = expectLater(
+      originalController.setEnabled(true),
+      throwsA(isA<StateError>().having(
+        (error) => error.message,
+        'message',
+        localizationsFor(settings.language).kernelInstallationChanged,
+      )),
+    );
+    final moved = Directory(p.join(temp.path, 'relocated-steam'));
+    try {
+      await steam.rename(moved.path);
+      await settings.set('steamPath', moved.path);
+      await service.refreshInstallation();
+      expect(service.familySharing, isNot(same(originalController)));
+    } finally {
+      gate.complete();
+      await Future.wait([blocking, rejected]);
+    }
+    expect(await Directory(steam.path).exists(), isFalse);
+    expect(await KernelConfig(moved.path).file.readAsString(), source);
+    expect((await service.readFamilyShareSettings()).enabled, isFalse);
+    expect(originalController.errorFor('enabled'), isA<StateError>());
   });
 }

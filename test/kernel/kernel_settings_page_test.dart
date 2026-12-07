@@ -14,6 +14,7 @@ import 'package:fl_steam_lua/features/kernel/kernel_toml_channel_page.dart';
 import 'package:fl_steam_lua/features/preferences/friend_presence_settings.dart';
 import 'package:fl_steam_lua/l10n/app_localizations.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

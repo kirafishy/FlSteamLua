@@ -1,5 +1,7 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
 import '../../ui/ui.dart' as ui;
@@ -25,7 +27,6 @@ class CloudStoragePage extends StatefulWidget {
 }
 
 class _CloudStoragePageState extends State<CloudStoragePage> {
-  bool _busy = false;
   CloudService get service => widget.service;
   @override
   void initState() {
@@ -118,7 +119,6 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
       }
       if (!mounted) return;
     }
-    setState(() => _busy = true);
     try {
       if (action == 'browse') {
         await service.browseStorage(profile.id, appId: widget.appId);
@@ -166,8 +166,6 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
       }
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -284,13 +282,13 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
 
   @override
   Widget build(BuildContext context) {
-    final disabled = _busy || service.busy;
+    final disabled = service.storageBusy;
     final profiles = service.storageProfiles.where(
       (profile) => service.providerAvailable(profile.provider),
     );
     return ui.CommonScaffold(
       title: context.l10n.cloudStorages,
-      isLoading: _busy,
+      isLoading: false,
       actions: [
         ui.DashboardIconButton(
           glyph: ui.AppGlyphs.add,
@@ -315,7 +313,10 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
             grouped: true,
             children: [
               for (final profile in profiles)
-                _storageRow(profile, disabled: disabled),
+                _storageRow(
+                  profile,
+                  disabled: service.isStorageBusy(profile.id),
+                ),
             ],
           ),
         ],

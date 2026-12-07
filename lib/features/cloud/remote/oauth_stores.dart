@@ -92,8 +92,7 @@ class GoogleDriveRemoteStore extends _OAuthStore {
           'GET',
           _api('files', {
             'q': query,
-            'fields':
-                'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)',
+            'fields': 'nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)',
             'pageSize': '1000',
             'pageToken': ?pageToken,
           }),
@@ -312,20 +311,21 @@ class OneDriveRemoteStore extends _OAuthStore {
   }
 
   @override
-  Future<List<RemoteEntry>> list(String path) async => (await _children(path))
-      .map(
-        (item) => RemoteEntry(
-          path: joinRemotePath(path, item['name'] as String),
-          isDirectory: item['folder'] is Map,
-          size: (item['size'] as num?)?.toInt() ?? 0,
-          modifiedAt: DateTime.tryParse(
-            item['lastModifiedDateTime'] as String? ?? '',
-          ),
-          remoteId: item['id'] as String?,
-          webUrl: item['webUrl'] as String?,
-        ),
-      )
-      .toList();
+  Future<List<RemoteEntry>> list(String path) async =>
+      (await _children(path))
+          .map(
+            (item) => RemoteEntry(
+              path: joinRemotePath(path, item['name'] as String),
+              isDirectory: item['folder'] is Map,
+              size: (item['size'] as num?)?.toInt() ?? 0,
+              modifiedAt: DateTime.tryParse(
+                item['lastModifiedDateTime'] as String? ?? '',
+              ),
+              remoteId: item['id'] as String?,
+              webUrl: item['webUrl'] as String?,
+            ),
+          )
+          .toList();
   @override
   Future<Uint8List> read(String path) async {
     final response = await request('GET', _item(path, '/content'));

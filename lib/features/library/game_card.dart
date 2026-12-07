@@ -1,4 +1,5 @@
 // Shared library game card; cloud statistics supplies its own read-only footer.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/game_entry.dart';

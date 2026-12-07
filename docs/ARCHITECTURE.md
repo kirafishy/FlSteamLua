@@ -17,6 +17,46 @@ navigation. Shutdown requests cancellation before joining background work and
 closing the native achievement worker. Preferences own timers and filesystem
 watchers; they stop before service disposal.
 
+## Business operations and confirmation
+
+A target is the user's latest accepted choice. A confirmed value is the last
+successful commit or system read. An operation records waiting, running, success
+or failure between those two states. `AsyncSetting` owns that state for an
+editable value; a failed earlier request cannot replace a later target.
+`SettingsController` shares these states across preference and appearance pages.
+The app previews appearance targets immediately, while background services keep
+reading confirmed `SettingsStore` values.
+
+Feature services declare read/write resources at their public execution entry.
+`ResourceCoordinator` acquires the complete set together, queues conflicts in
+acceptance order, and lets independent work proceed. File resources include
+their directory hierarchy and normalize Windows path spelling; logical scopes
+identify a kernel's Lua AppID or a cloud storage/account/game independently of
+the current file name. A nested call may reuse the resources already declared.
+Listeners run outside those held resources so a notification starts a new
+operation instead of inheriting permission to bypass the queue.
+
+| Owner | Protected resources and confirmation |
+| --- | --- |
+| `LibraryService` | Per-kernel AppID and actual enabled/disabled Lua paths; public edits, imports and manifest pinning share these claims. |
+| `KernelService.familySharing` | One controller per kernel root; each patch reads the latest family configuration and commits through the actual TOML path. |
+| `SettingsController` / `SettingsStore` | Targets are independent per setting; the shared JSON file commits serially, merging current disk values before replacing it. |
+| `CloudService` | Storage identity, account, AppID and actual local directories; profile changes exclude operations using that profile. |
+| `DataManagementService` | Application-wide permission during storage copying and commit, after background work and accepted family/settings writes drain. |
+
+`KernelConfig.edit` serializes the complete read/modify/replace transaction by
+actual file path across every config instance. Its temporary file and TOML
+validation are inside that transaction. `TaskCenter` continues to own progress,
+cancellation, results and errors; resource decisions belong to the feature
+service. Lightweight settings do not need a task record. Route changes, editors,
+confirmation sheets and package download preparation do not hold commit locks.
+
+Controllers live with their services. Closing a page removes its subscription;
+accepted work keeps its business lifetime. Shutdown requests task/network
+cancellation where supported, waits for pending commits and rollback, then
+disposes services. Storage migration drains accepted work before moving and
+queued operations recheck captured paths before touching disk.
+
 `AppServices` also owns `PatchLibrary`, `PatchingService`,
 `OfflinePatchService`, and `GoldbergGameInfoService`. Patch pages observe these
 shared instances rather than creating download clients or installers. Leaving
@@ -55,7 +95,20 @@ Language and appearance choices use the same settings keys as normal settings.
 `GameEntry.appId` is the catalogue key. Steam installation and Lua records merge
 into one entry, but `ownership`, `isInstalled` and `hasLua` remain independent.
 The catalogue does not infer ownership from files or a successful import.
-Selection and pending edits belong to page/controller state, not GameEntry.
+Selection belongs to pages; pending business edits belong to shared controllers,
+not `GameEntry`.
+
+Lua writes and file notifications reconcile the affected AppIDs without scanning
+Steam libraries. The same directory-priority and enabled-file rules serve both
+the full scan and local reconciliation. Unchanged Lua state keeps the existing
+entry and does not notify the page. Removing the last Lua removes a Lua-only
+entry, while a Steam-manifest entry keeps its installation and user metadata.
+`LibraryService` parses and combines Lua events by AppID, including both paths
+of a rename. Successful writes and external events enter the same reconciliation
+queue; events arriving during a read leave the resource dirty for another pass.
+Full and partial catalogue reads share result sequencing. Preferences own watcher
+lifecycle and automatic refresh policy; manual, periodic and Steam-manifest or
+library-directory refreshes retain the full catalogue scan.
 
 Playtime and last-played timestamps come from the selected Steam account's
 `userdata/<accountId>/config/localconfig.vdf`. Account selection follows
@@ -122,7 +175,8 @@ unscoped Lua configurations for one game are rejected as ambiguous.
 `ContentResolver` prepares and validates source artifacts, merges manifest pins
 and constructs final Lua without executing it. `ContentImportService` previews
 targets, backs up and stages changes, commits the bundle, rolls back failures
-and scans the library. Local drag-and-drop uses the same path with one
+and reconciles the affected AppID for pure Lua bundles. Bundles containing
+manifest files retain the full library scan. Local drag-and-drop uses the same path with one
 transaction per detected game. Manifest request monitoring remains an optional
 log-based supplement rather than download-failure recovery.
 

@@ -1,5 +1,6 @@
 // Portions adapted from Fluent-Steam-Lua (zlib license); rewritten for Dart.
 import '../library/lua_directories.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,7 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../library/kv1.dart';
+import '../library/library_service.dart';
 import '../network/network_preferences.dart';
 import 'lua_vdf_converter.dart';
 
@@ -35,11 +37,13 @@ class ToolsService {
   ToolsService({
     required this.paths,
     required this.settings,
+    required this.library,
     http.Client? client,
   }) : _client = client ?? NetworkHttpClient(settings: settings),
        _ownsClient = client == null;
   final AppPaths paths;
   final SettingsStore settings;
+  final LibraryService library;
   final http.Client _client;
   final bool _ownsClient;
   late final DownloadManager _downloads = DownloadManager(_client);
@@ -59,7 +63,7 @@ class ToolsService {
   );
 
   Future<List<LuaDepot>> depots(GameEntry game) async {
-    final text = await _luaFile(game).readAsString();
+    final text = await library.readLua(game.appId);
     final records = <int, LuaDepot>{};
     for (final line in const LineSplitter().convert(text)) {
       final match = _depot.firstMatch(line);
@@ -97,35 +101,38 @@ class ToolsService {
         throw const FormatException('Invalid depot or manifest ID');
       }
     }
-    final file = _luaFile(game);
-    final lines = const LineSplitter().convert(await file.readAsString());
-    final remaining = {...manifestIds};
-    final output = <String>[];
-    for (final line in lines) {
-      final match = _pin.firstMatch(line);
-      final id = match == null ? null : int.parse(match[2]!);
-      if (id != null && manifestIds.containsKey(id)) {
-        if (remaining.containsKey(id)) {
-          output.add('setManifestid($id,"${remaining.remove(id)}",0)');
+    await library.transformLua(game.appId, (text) {
+      final lines = const LineSplitter().convert(text);
+      final remaining = {...manifestIds};
+      final output = <String>[];
+      for (final line in lines) {
+        final match = _pin.firstMatch(line);
+        final id = match == null ? null : int.parse(match[2]!);
+        if (id != null && manifestIds.containsKey(id)) {
+          if (remaining.containsKey(id)) {
+            output.add('setManifestid($id,"${remaining.remove(id)}",0)');
+          }
+        } else {
+          output.add(line);
         }
-      } else {
-        output.add(line);
       }
-    }
-    for (final entry in remaining.entries) {
-      output.add('setManifestid(${entry.key},"${entry.value}",0)');
-    }
-    await _writeLua(file, '${output.join('\n')}\n');
+      for (final entry in remaining.entries) {
+        output.add('setManifestid(${entry.key},"${entry.value}",0)');
+      }
+      return '${output.join('\n')}\n';
+    });
   }
 
   Future<void> unpinManifests(GameEntry game) async {
-    final file = _luaFile(game);
-    final text = await file.readAsString();
-    final lines = const LineSplitter().convert(text).map((line) {
-      final match = _pin.firstMatch(line);
-      return match != null && match[1] == null ? '--${line.trimLeft()}' : line;
+    await library.transformLua(game.appId, (text) {
+      final lines = const LineSplitter().convert(text).map((line) {
+        final match = _pin.firstMatch(line);
+        return match != null && match[1] == null
+            ? '--${line.trimLeft()}'
+            : line;
+      });
+      return '${lines.join('\n')}\n';
     });
-    await _writeLua(file, '${lines.join('\n')}\n');
   }
 
   Future<Map<int, String>> installedManifests(GameEntry game) async {
@@ -375,24 +382,6 @@ class ToolsService {
     await Process.start('explorer.exe', [
       path,
     ], mode: ProcessStartMode.detached);
-  }
-
-  File _luaFile(GameEntry game) {
-    final path = game.luaPath;
-    if (path == null) {
-      throw const FileSystemException('This game has no Lua configuration');
-    }
-    return File(path);
-  }
-
-  Future<void> _writeLua(File file, String text) async {
-    final temp = File('${file.path}.flsteamlua.tmp');
-    try {
-      await temp.writeAsString(text, flush: true);
-      await temp.rename(file.path);
-    } finally {
-      if (await temp.exists()) await temp.delete();
-    }
   }
 
   void dispose() {

@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/app_paths.dart';
@@ -39,7 +40,11 @@ class ToolsController {
     required LibraryService library,
     required ContentSourceRegistry contentSources,
     SteamProtocolService? steam,
-  }) : service = ToolsService(paths: appPaths, settings: settings),
+  }) : service = ToolsService(
+         paths: appPaths,
+         settings: settings,
+         library: library,
+       ),
        _manifestClient = NetworkHttpClient(settings: settings),
        trainers = TrainerService(paths: appPaths, settings: settings),
        onlineFix = OnlineFixService(paths: appPaths) {
@@ -249,6 +254,7 @@ class _ToolsPageState extends State<ToolsPage> {
           subtitle: context.l10n.authorizationTicketDescription,
           onPressed: () => _push(
             TicketPage(
+              library: _controller.service.library,
               settings: widget.settings,
               paths: widget.appPaths,
               tasks: widget.tasks,
@@ -264,6 +270,7 @@ class _ToolsPageState extends State<ToolsPage> {
             subtitle: context.l10n.denuvoTicketExtractionDescription,
             onPressed: () => _push(
               DenuvoExtractionPage(
+                library: _controller.service.library,
                 paths: widget.appPaths,
                 settings: widget.settings,
                 tasks: widget.tasks,
@@ -313,7 +320,6 @@ class _ToolsPageState extends State<ToolsPage> {
                 service: _controller.service,
                 tasks: widget.tasks,
                 game: game!,
-                onChanged: widget.onGameChanged,
               ),
             ),
           ),

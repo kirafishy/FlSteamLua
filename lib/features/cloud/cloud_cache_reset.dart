@@ -40,9 +40,8 @@ extension CloudCacheReset on CloudService {
   Future<void> _validateCacheReset(CloudCacheResetPlan plan) async {
     final current = _cacheResetRoots();
     if (current.length != plan.roots.length ||
-        !Iterable<int>.generate(
-          current.length,
-        ).every((index) => p.equals(current[index], plan.roots[index]))) {
+        !Iterable<int>.generate(current.length)
+            .every((index) => p.equals(current[index], plan.roots[index]))) {
       throw StateError(_l10n.cloudCacheResetPathChanged);
     }
     final directories = plan.directories;
@@ -79,6 +78,15 @@ extension CloudCacheReset on CloudService {
   }
 
   Future<void> resetLocalCache(
+    CloudCacheResetPlan plan, {
+    TaskContext? context,
+  }) => _coordinate([
+    ResourceAccess.read(_profileRoot),
+    for (final directory in plan.directories)
+      ResourceAccess.write(ResourceScope.file(directory)),
+  ], () => _resetLocalCache(plan, context: context));
+
+  Future<void> _resetLocalCache(
     CloudCacheResetPlan plan, {
     TaskContext? context,
   }) async {

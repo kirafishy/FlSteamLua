@@ -66,6 +66,8 @@ class LogService extends ChangeNotifier {
   String _lastIssueFingerprint = '';
   Timer? _timer;
   Future<void>? _refreshing;
+  bool _foreground = true;
+  bool _pollingRequested = false;
   bool _loading = false;
   bool _hasCompletedRefresh = false;
   bool _disposed = false;
@@ -188,14 +190,28 @@ class LogService extends ChangeNotifier {
       .join('\n');
 
   void start() {
-    if (_disposed || _timer != null) return;
+    if (_disposed) return;
+    _pollingRequested = true;
+    if (!_foreground || _timer != null) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       unawaited(refresh());
     });
     unawaited(refresh());
   }
 
+  void setForeground(bool value) {
+    if (_disposed || _foreground == value) return;
+    _foreground = value;
+    if (!value) {
+      _timer?.cancel();
+      _timer = null;
+    } else if (_pollingRequested) {
+      start();
+    }
+  }
+
   void stop() {
+    _pollingRequested = false;
     _timer?.cancel();
     _timer = null;
   }

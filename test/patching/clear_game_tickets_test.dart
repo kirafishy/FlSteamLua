@@ -11,6 +11,7 @@ import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -36,6 +37,9 @@ class _Library extends LibraryService {
 
   @override
   Future<List<String>> fileRecoveryRoots(String fileName) async => [luaRoot];
+
+  @override
+  Future<void> refreshLuaApps(Iterable<int> appIds) async {}
 
   @override
   Future<bool> isSteamRunning() async => running;
@@ -94,6 +98,7 @@ void main() {
     );
     store = TicketAuthorizationStore(
       paths: paths,
+      library: library,
       registry: registry,
       protect: base64EncodeString,
       unprotect: base64DecodeString,
@@ -203,10 +208,11 @@ void main() {
         final (hasLua, running) = scenario;
         File? lua;
         if (hasLua) {
-          lua = File(p.join(library.luaRoot, 'Disable', '480.lua'));
+          final luaFile = File(p.join(library.luaRoot, 'Disable', '480.lua'));
+          lua = luaFile;
           await tester.runAsync(() async {
-            await lua!.parent.create(recursive: true);
-            await lua.writeAsString('addappid(480)\nsetETicket(480,"old")');
+            await luaFile.parent.create(recursive: true);
+            await luaFile.writeAsString('addappid(480)\nsetETicket(480,"old")');
           });
         }
         library.running = running;

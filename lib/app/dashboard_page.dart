@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
@@ -398,49 +399,22 @@ class _SteamClientCard extends StatefulWidget {
 }
 
 class _SteamClientCardState extends State<_SteamClientCard> {
-  Timer? _statusTimer;
-  bool? _running;
-  bool _checking = false;
-
   @override
   void initState() {
     super.initState();
-    _refreshStatus();
-    _statusTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => _refreshStatus(),
-    );
+    unawaited(_refreshStatus());
   }
 
   @override
   void didUpdateWidget(covariant _SteamClientCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.connected != widget.connected) {
-      _refreshStatus();
+      unawaited(_refreshStatus());
     }
-  }
-
-  @override
-  void dispose() {
-    _statusTimer?.cancel();
-    super.dispose();
   }
 
   Future<void> _refreshStatus() async {
-    if (!widget.connected || _checking) return;
-    _checking = true;
-    try {
-      final running = await widget.services.library.processActions.isRunning();
-      if (mounted && _running != running) {
-        setState(() => _running = running);
-      }
-    } catch (_) {
-      if (mounted && _running != false) {
-        setState(() => _running = false);
-      }
-    } finally {
-      _checking = false;
-    }
+    if (widget.connected) await widget.services.steamStatus.refresh();
   }
 
   Future<void> _toggleSteam() async {
@@ -448,7 +422,7 @@ class _SteamClientCardState extends State<_SteamClientCard> {
       widget.onSettings();
       return;
     }
-    final running = _running == true;
+    final running = widget.services.steamStatus.running == true;
     await showAction(
       context,
       () => widget.services.tasks.run(
@@ -462,9 +436,16 @@ class _SteamClientCardState extends State<_SteamClientCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final running = widget.connected && _running == true;
-    final checking = widget.connected && _running == null;
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.services.steamStatus,
+    builder: (context, _) => _buildCard(context),
+  );
+
+  Widget _buildCard(BuildContext context) {
+    final steam = widget.services.steamStatus;
+    final running = widget.connected && steam.running == true;
+    final checking =
+        widget.connected && steam.running == null && steam.error == null;
     final status = !widget.connected
         ? context.l10n.steamIsNotConnected
         : checking

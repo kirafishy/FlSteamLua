@@ -16,6 +16,9 @@ Local patches:
   the editor is disposed. This keeps idle editors from scheduling frames
   without placing the separate search fields and press animations under an
   editor-wide disabled `TickerMode`.
+- `CustomIcons.loadAllCustomFonts()` shares one loading future so remounting
+  editors does not register the same fonts again or trigger extra global font
+  updates. Editor widget tests await that future before mounting the editor.
 
 The package keeps its original version and license. It is excluded from the
 application's first-party lint scope, while application tests and release

@@ -5,6 +5,7 @@ import 'package:fl_steam_lua/features/content_sources/content_source_authorizati
 import 'package:fl_steam_lua/features/content_sources/content_source_authorization_form.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

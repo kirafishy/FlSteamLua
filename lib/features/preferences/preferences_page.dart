@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../core/settings_store.dart';
@@ -20,9 +21,6 @@ class PreferencesPage extends StatefulWidget {
 }
 
 class _PreferencesPageState extends State<PreferencesPage> {
-  bool _saving = false;
-  String? _error;
-
   @override
   void initState() {
     super.initState();
@@ -42,16 +40,10 @@ class _PreferencesPageState extends State<PreferencesPage> {
   }
 
   Future<void> _save(Future<void> Function() action) async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
     try {
       await action();
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) ui.showAppError(context, error);
     }
   }
 
@@ -60,13 +52,13 @@ class _PreferencesPageState extends State<PreferencesPage> {
     final controller = widget.controller;
     return ui.CommonScaffold(
       title: context.l10n.backgroundAndStartupPreferences,
-      isLoading: _saving,
+      isLoading: controller.isRefreshingPlatform,
       actions: [
         ui.DashboardIconButton(
           key: const ValueKey('refresh-preference-state'),
           glyph: ui.AppGlyphs.refresh,
           tooltip: context.l10n.refreshStartupState,
-          onPressed: _saving
+          onPressed: controller.isRefreshingPlatform
               ? null
               : () => _save(controller.refreshPlatformState),
         ),
@@ -85,10 +77,9 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-library-refresh'),
                 title: Text(context.l10n.refreshTheLibraryAutomatically),
-                value: controller.autoRefresh,
-                onChanged: _saving
-                    ? null
-                    : (value) => _save(() => controller.setAutoRefresh(value)),
+                value: controller.autoRefreshSetting.value,
+                onChanged: (value) =>
+                    _save(() => controller.setAutoRefresh(value)),
               ),
               _intervalRow(controller),
               ui.ListItem<bool>.toggle(
@@ -96,17 +87,15 @@ class _PreferencesPageState extends State<PreferencesPage> {
                 title: Text(
                   context.l10n.checkForApplicationUpdatesAutomatically,
                 ),
-                value: controller.autoUpdateCheck,
-                onChanged: _saving
-                    ? null
-                    : (value) =>
-                          _save(() => controller.setAutoUpdateCheck(value)),
+                value: controller.autoUpdateSetting.value,
+                onChanged: (value) =>
+                    _save(() => controller.setAutoUpdateCheck(value)),
               ),
               _updateIntervalRow(
                 key: const ValueKey('app-update-interval'),
                 title: context.l10n.applicationUpdateCheckInterval,
-                enabled: !_saving && controller.autoUpdateCheck,
-                value: controller.appUpdateIntervalSeconds,
+                enabled: controller.autoUpdateSetting.value,
+                value: controller.appUpdateIntervalSetting.value,
                 onChanged: (seconds) => _save(
                   () => controller.setAppUpdateIntervalSeconds(seconds),
                 ),
@@ -114,18 +103,15 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-kernel-update-check'),
                 title: Text(context.l10n.checkForKernelUpdatesAutomatically),
-                value: controller.autoKernelUpdateCheck,
-                onChanged: _saving
-                    ? null
-                    : (value) => _save(
-                        () => controller.setAutoKernelUpdateCheck(value),
-                      ),
+                value: controller.autoKernelUpdateSetting.value,
+                onChanged: (value) =>
+                    _save(() => controller.setAutoKernelUpdateCheck(value)),
               ),
               _updateIntervalRow(
                 key: const ValueKey('kernel-update-interval'),
                 title: context.l10n.kernelUpdateCheckInterval,
-                enabled: !_saving && controller.autoKernelUpdateCheck,
-                value: controller.kernelUpdateIntervalSeconds,
+                enabled: controller.autoKernelUpdateSetting.value,
+                value: controller.kernelUpdateIntervalSetting.value,
                 onChanged: (seconds) => _save(
                   () => controller.setKernelUpdateIntervalSeconds(seconds),
                 ),
@@ -135,18 +121,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
                 title: Text(
                   context.l10n.checkForCloudPluginUpdatesAutomatically,
                 ),
-                value: controller.autoCloudPluginUpdateCheck,
-                onChanged: _saving
-                    ? null
-                    : (value) => _save(
-                        () => controller.setAutoCloudPluginUpdateCheck(value),
-                      ),
+                value: controller.autoCloudPluginUpdateSetting.value,
+                onChanged: (value) => _save(
+                  () => controller.setAutoCloudPluginUpdateCheck(value),
+                ),
               ),
               _updateIntervalRow(
                 key: const ValueKey('cloud-plugin-update-interval'),
                 title: context.l10n.cloudPluginUpdateCheckInterval,
-                enabled: !_saving && controller.autoCloudPluginUpdateCheck,
-                value: controller.cloudPluginUpdateIntervalSeconds,
+                enabled: controller.autoCloudPluginUpdateSetting.value,
+                value: controller.cloudPluginUpdateIntervalSetting.value,
                 onChanged: (seconds) => _save(
                   () => controller.setCloudPluginUpdateIntervalSeconds(seconds),
                 ),
@@ -154,11 +138,9 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('auto-key-cache-update'),
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
-                value: controller.autoKeyCacheUpdate,
-                onChanged: _saving
-                    ? null
-                    : (value) =>
-                          _save(() => controller.setAutoKeyCacheUpdate(value)),
+                value: controller.autoKeyCacheSetting.value,
+                onChanged: (value) =>
+                    _save(() => controller.setAutoKeyCacheUpdate(value)),
               ),
             ],
           ),
@@ -170,8 +152,8 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('startup-switch'),
                 title: Text(context.l10n.launchFlsteamluaAtSignIn),
-                value: controller.startupEnabled ?? false,
-                onChanged: _saving || !controller.supportsStartup
+                value: controller.startupSetting.value ?? false,
+                onChanged: !controller.supportsStartup
                     ? null
                     : (value) =>
                           _save(() => controller.setStartupEnabled(value)),
@@ -179,16 +161,12 @@ class _PreferencesPageState extends State<PreferencesPage> {
               ui.ListItem<bool>.toggle(
                 key: const ValueKey('remember-last-tab'),
                 title: Text(context.l10n.rememberLastTab),
-                value: widget.settings.rememberLastTab,
-                onChanged: _saving
-                    ? null
-                    : (value) => _save(
-                        () => widget.settings.set('rememberLastTab', value),
-                      ),
+                value: controller.rememberLastTabSetting.value,
+                onChanged: (value) =>
+                    _save(() => controller.setRememberLastTab(value)),
               ),
             ],
           ),
-          if (_error != null) _errorCard(_error!),
           if (controller.platformError != null)
             _errorCard('${controller.platformError}'),
           if (controller.backgroundError != null)
@@ -203,12 +181,12 @@ class _PreferencesPageState extends State<PreferencesPage> {
   }
 
   Widget _intervalRow(PreferencesController controller) {
-    final enabled = !_saving && controller.autoRefresh;
+    final enabled = controller.autoRefreshSetting.value;
     return ui.ListItem<int>.options(
       key: const ValueKey('library-refresh-interval'),
       title: Text(context.l10n.refreshInterval),
       options: const [15, 30, 60, 300],
-      value: controller.refreshSeconds,
+      value: controller.refreshSecondsSetting.value,
       textBuilder: (seconds) => context.l10n.seconds('$seconds'),
       onChanged: enabled
           ? (seconds) => _save(() => controller.setRefreshSeconds(seconds))

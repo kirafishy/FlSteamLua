@@ -26,8 +26,12 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.44.4
+          flutter-version: 3.50.2
           cache: true
+
+      - name: Link project Flutter SDK
+        shell: pwsh
+        run: New-Item -ItemType Junction -Path .flutter-sdk -Target $env:FLUTTER_ROOT | Out-Null
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

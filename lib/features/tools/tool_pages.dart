@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -353,13 +354,11 @@ class ManifestPinsPage extends StatefulWidget {
     required this.service,
     required this.tasks,
     required this.game,
-    this.onChanged,
   });
 
   final ToolsService service;
   final TaskCenter tasks;
   final GameEntry game;
-  final VoidCallback? onChanged;
 
   @override
   State<ManifestPinsPage> createState() => _ManifestPinsPageState();
@@ -404,7 +403,6 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
       await widget.tasks.run(title, action, appId: widget.game.appId);
       if (!mounted) return;
       ui.showAppSuccess(context, title);
-      widget.onChanged?.call();
       await _load();
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -429,9 +427,8 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
   Future<void> _pinLatest() {
     final noMatches = context.l10n.noMatchingManifestsFound;
     return _run(context.l10n.pinLatestPublicVersion, (task) async {
-      final depotIds = (await widget.service.depots(
-        widget.game,
-      )).map((depot) => depot.id);
+      final depotIds = (await widget.service.depots(widget.game))
+          .map((depot) => depot.id);
       final ids = await widget.service.latestManifests(
         widget.game.appId,
         depotIds,

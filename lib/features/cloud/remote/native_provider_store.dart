@@ -40,14 +40,13 @@ class CloudProviderCapabilities {
   }
 }
 
-typedef NativeProviderExecutor =
-    Future<Map<String, dynamic>> Function({
-      required String provider,
-      required String initPath,
-      required Map<String, dynamic> request,
-      required bool requiresSteamSession,
-      TaskContext? context,
-    });
+typedef NativeProviderExecutor = Future<Map<String, dynamic>> Function({
+  required String provider,
+  required String initPath,
+  required Map<String, dynamic> request,
+  required bool requiresSteamSession,
+  TaskContext? context,
+});
 
 void _requireSuccess(Map<String, dynamic> value) {
   if (value['success'] == false) {

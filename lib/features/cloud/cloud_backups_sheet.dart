@@ -1,4 +1,6 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
@@ -210,9 +212,9 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
   late CloudBackup _backup = widget.initial;
   bool _busy = false;
   Future<void> _reload() async {
-    final found = (await widget.service.backups(
-      appId: _backup.appId,
-    )).where((v) => v.path == _backup.path).firstOrNull;
+    final found = (await widget.service.backups(appId: _backup.appId))
+        .where((v) => v.path == _backup.path)
+        .firstOrNull;
     if (mounted && found != null) setState(() => _backup = found);
   }
 

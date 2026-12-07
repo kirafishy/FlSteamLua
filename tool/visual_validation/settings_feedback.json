@@ -1,0 +1,11 @@
+{
+  "captures": [
+    "01-preferences-targets-intermediate-1280.png",
+    "02-preferences-failure-and-success-1280.png",
+    "03-preferences-large-text-760.png",
+    "04-theme-dark-target-before-confirmation-1280.png",
+    "05-theme-preview-animation-before-confirmation-1280.png",
+    "06-theme-confirmed-large-text-760.png"
+  ],
+  "timeout_seconds": 40
+}

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -232,34 +233,177 @@ async function download(ctx) {
     await expectLater(cache.readCache(custom.id), throwsStateError);
   });
 
-  test('a successful update is reused without decrypting it again', () async {
-    var unprotectCalls = 0;
-    final cache = KeyCacheService(
-      paths: paths,
-      settings: settings,
-      protect: protect,
-      unprotect: (value) {
-        unprotectCalls++;
-        return unprotect(value);
-      },
-      httpClient: MockClient((request) async {
-        return http.Response(
-          request.url.path.endsWith('depotkeys.json')
-              ? jsonEncode({'11': key('b')})
-              : jsonEncode({'10': '111'}),
-          200,
-        );
-      }),
-    );
-    services.add(cache);
+  test(
+    'completed reads release their table and load the next snapshot',
+    () async {
+      final cache = service();
+      await cache.upsert(custom);
+      await cache.update(custom.id);
+      final first = await cache.readCache(custom.id);
+      final second = await cache.readCache(custom.id);
+      expect(second, isNot(same(first)));
+      expect(second.depotKeys, first.depotKeys);
+      expect(second.appTokens, first.appTokens);
+
+      final encrypted = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      await encrypted.writeAsString(
+        protect(
+          jsonEncode({
+            'depotKeys': {'11': key('c')},
+            'appTokens': {'10': '111'},
+          }),
+        ),
+      );
+      final replaced = await cache.readCache(custom.id);
+      expect(replaced.depotKeys, {11: key('c')});
+      expect(replaced.appTokens, {10: '111'});
+      expect(first.depotKeys[11], key('b'));
+    },
+  );
+
+  test('overlapping reads share one table only while loading', () async {
+    final cache = service();
     await cache.upsert(custom);
-    await cache.update(custom.id);
-    expect(
-      await cache.readCache(custom.id),
-      same(await cache.readCache(custom.id)),
+    final encrypted = File(
+      paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
     );
-    expect(unprotectCalls, 0);
+    await encrypted.parent.create(recursive: true);
+    await encrypted.writeAsString(
+      protect(
+        jsonEncode({
+          'depotKeys': {'11': key('b')},
+          'appTokens': {'10': '111'},
+        }),
+      ),
+    );
+
+    final reads = await Future.wait([
+      cache.readCache(custom.id),
+      cache.readCache(custom.id),
+    ]);
+    expect(reads[1], same(reads[0]));
+    expect(reads[0].depotKeys, {11: key('b')});
+    expect(() => reads[0].depotKeys[12] = key('c'), throwsUnsupportedError);
+    expect(await cache.readCache(custom.id), isNot(same(reads[0])));
   });
+
+  test('a failed shared read does not retain the failed load', () async {
+    final cache = service();
+    await cache.upsert(custom);
+    final encrypted = File(
+      paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+    );
+    await encrypted.parent.create(recursive: true);
+    await encrypted.writeAsString(protect('{'));
+    await expectLater(cache.readCache(custom.id), throwsFormatException);
+    await encrypted.writeAsString(
+      protect(
+        jsonEncode({
+          'depotKeys': {'11': key('b')},
+          'appTokens': {'10': '111'},
+        }),
+      ),
+    );
+    expect((await cache.readCache(custom.id)).depotKeys, {11: key('b')});
+  });
+
+  test(
+    'reads during an update keep their snapshot and later reads see the update',
+    () async {
+      var updating = false;
+      final downloadStarted = Completer<void>();
+      final continueDownload = Completer<void>();
+      final cache = KeyCacheService(
+        paths: paths,
+        settings: settings,
+        protect: protect,
+        unprotect: unprotect,
+        httpClient: MockClient((request) async {
+          if (updating) {
+            if (!downloadStarted.isCompleted) downloadStarted.complete();
+            await continueDownload.future;
+          }
+          return http.Response(
+            request.url.path.endsWith('depotkeys.json')
+                ? jsonEncode({'11': key(updating ? 'c' : 'b')})
+                : jsonEncode({'10': updating ? '222' : '111'}),
+            200,
+          );
+        }),
+      );
+      services.add(cache);
+      await cache.upsert(custom);
+      await cache.update(custom.id);
+
+      updating = true;
+      final update = cache.update(custom.id);
+      await downloadStarted.future;
+      final earlier = await cache.readCache(custom.id);
+      expect(earlier.depotKeys, {11: key('b')});
+      expect(earlier.appTokens, {10: '111'});
+      continueDownload.complete();
+      await update;
+
+      final latest = await cache.readCache(custom.id);
+      expect(latest.depotKeys, {11: key('c')});
+      expect(latest.appTokens, {10: '222'});
+      expect(earlier.depotKeys, {11: key('b')});
+      expect(earlier.appTokens, {10: '111'});
+    },
+  );
+
+  test(
+    'local depot lookups preserve source order and skip damaged sources',
+    () async {
+      final cache = service();
+      await cache.load();
+      await cache.remove('default');
+      await cache.remove('steam-toolbox');
+      await cache.upsert(custom);
+      const second = KeyCacheSubscription(
+        id: 'second',
+        name: 'Second fixture',
+        depotKeysUrl: 'https://second.invalid/depotkeys.json',
+        tokenKeysUrl: 'https://second.invalid/appaccesstokens.json',
+      );
+      await cache.upsert(second);
+      final firstFile = File(
+        paths.file('cache/key-subscriptions/custom/keys.json.dpapi'),
+      );
+      final secondFile = File(
+        paths.file('cache/key-subscriptions/second/keys.json.dpapi'),
+      );
+      await firstFile.parent.create(recursive: true);
+      await secondFile.parent.create(recursive: true);
+      await firstFile.writeAsString(
+        protect(
+          jsonEncode({
+            'depotKeys': {'11': key('a')},
+            'appTokens': <String, String>{},
+          }),
+        ),
+      );
+      await secondFile.writeAsString(
+        protect(
+          jsonEncode({
+            'depotKeys': {'11': key('b'), '12': key('c')},
+            'appTokens': <String, String>{},
+          }),
+        ),
+      );
+
+      expect(await cache.cachedDepotKeys([11]), {11: key('a')});
+      expect(await cache.cachedDepotKeys([11, 12]), {
+        11: key('b'),
+        12: key('c'),
+      });
+      await firstFile.writeAsString(protect('{'));
+      expect(await cache.cachedDepotKeys([11]), {11: key('b')});
+      expect(networkCalls, 0);
+    },
+  );
 
   test(
     'invalid downloaded pair does not replace previous valid cache',
@@ -396,7 +540,9 @@ async function download(ctx) {
       ]) {
         tokenPayload = payload;
         await expectLater(cache.update(custom.id), throwsFormatException);
-        expect(await cache.readCache(custom.id), same(previous));
+        final retained = await cache.readCache(custom.id);
+        expect(retained.depotKeys, previous.depotKeys);
+        expect(retained.appTokens, previous.appTokens);
         expect(cache.subscriptions.last.lastUpdated, stamp);
         expect(await encrypted.readAsString(), content);
       }

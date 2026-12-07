@@ -7,6 +7,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/local_game_picker.dart';
+import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/tools/conversion_inputs.dart';
 import 'package:fl_steam_lua/features/tools/conversion_page.dart';
 import 'package:fl_steam_lua/features/tools/ks_lua_converter.dart';
@@ -14,6 +15,7 @@ import 'package:fl_steam_lua/features/tools/lua_vdf_converter.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -98,7 +100,9 @@ void main() {
     final paths = AppPaths(p.join(root.path, 'app'));
     await paths.initialize();
     settings = SettingsStore(paths);
-    service = ToolsService(paths: paths, settings: settings);
+    final library = LibraryService(paths: paths, settings: settings);
+    addTearDown(library.dispose);
+    service = ToolsService(paths: paths, settings: settings, library: library);
     tasks = TaskCenter();
     picker = _Picker();
     try {

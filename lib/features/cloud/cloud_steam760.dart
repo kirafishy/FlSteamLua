@@ -89,6 +89,9 @@ extension CloudSteam760 on CloudService {
     }
     if (generation != _capabilityGeneration) return;
     if (_cloudClosed || _storagePaused) return;
+    final changed =
+        _capabilityIdentity != identity ||
+        _capabilities.steam760 != capabilities.steam760;
     if (_capabilityIdentity != identity) _providerCapabilities.clear();
     _capabilityIdentity = identity;
     final lost = supportsSteam760 && !capabilities.steam760;
@@ -103,7 +106,7 @@ extension CloudSteam760 on CloudService {
       );
     }
     _watchPlugin(file.parent.path);
-    _notify();
+    if (changed) _notify();
   }
 
   void _watchPlugin(String directory) {
@@ -152,6 +155,21 @@ extension CloudSteam760 on CloudService {
   }
 
   Future<Map<String, dynamic>> runSteam760(
+    Map<String, dynamic> request, {
+    TaskContext? context,
+  }) {
+    final scope = ResourceScope.named('steam-cloud-760', [
+      _resourcePath(settings.steamPath),
+    ]);
+    final reads =
+        request['operation'] == 'list' || request['operation'] == 'quota';
+    return _coordinate([
+      ResourceAccess.read(_pluginScope),
+      reads ? ResourceAccess.read(scope) : ResourceAccess.write(scope),
+    ], () => _runSteam760(request, context: context));
+  }
+
+  Future<Map<String, dynamic>> _runSteam760(
     Map<String, dynamic> request, {
     TaskContext? context,
   }) async {

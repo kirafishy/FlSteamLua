@@ -1,7 +1,10 @@
 import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+
 import '../../core/game_entry.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
@@ -273,34 +276,32 @@ class _CloudPageState extends State<CloudPage> {
             key: const ValueKey('cloud-stats-entry'),
             glyph: ui.AppGlyphs.star,
             tooltip: context.l10n.cloudRemoteStats,
-            onPressed: service.busy
-                ? null
-                : () => Navigator.of(context).push(
-                    ui.buildAppPageRoute<void>(
-                      builder: (_) => CloudStatsPage(
-                        service: service,
-                        games: [
-                          ...widget.games,
-                          if (widget.game != null) widget.game!,
-                        ],
-                        library: widget.library,
-                        tasks: widget.tasks,
-                      ),
-                    ),
-                  ),
+            onPressed: () => Navigator.of(context).push(
+              ui.buildAppPageRoute<void>(
+                builder: (_) => CloudStatsPage(
+                  service: service,
+                  games: [
+                    ...widget.games,
+                    if (widget.game != null) widget.game!,
+                  ],
+                  library: widget.library,
+                  tasks: widget.tasks,
+                ),
+              ),
+            ),
           ),
           ui.DashboardIconButton(
             key: const ValueKey('cloud-steam760-entry'),
             glyph: ui.AppGlyphs.cloudSync,
             tooltip: context.l10n.cloud760Title,
-            onPressed: service.busy ? null : _steam760,
+            onPressed: _steam760,
           ),
           ui.CommonPopupBox(
             targetBuilder: (open) => ui.DashboardIconButton(
               key: const ValueKey('cloud-maintenance'),
               glyph: ui.AppGlyphs.wrench,
               tooltip: context.l10n.manage,
-              onPressed: service.busy ? null : open,
+              onPressed: open,
             ),
             popupBuilder: (_) => ui.CommonPopupMenu(
               items: [
@@ -362,18 +363,18 @@ class _CloudPageState extends State<CloudPage> {
             key: const ValueKey('cloud-plugin-management'),
             glyph: ui.AppGlyphs.layers,
             tooltip: context.l10n.cloudRedirectPlugin,
-            onPressed: service.busy ? null : _plugin,
+            onPressed: _plugin,
           ),
           ui.DashboardIconButton(
             key: const ValueKey('cloud-configure'),
             glyph: ui.AppGlyphs.settings,
             tooltip: context.l10n.cloudStorages,
-            onPressed: service.busy ? null : _storages,
+            onPressed: _storages,
           ),
           ui.DashboardIconButton(
             glyph: ui.AppGlyphs.refresh,
             tooltip: context.l10n.refresh,
-            onPressed: service.loading || service.busy ? null : _refresh,
+            onPressed: service.loading ? null : _refresh,
           ),
         ],
       ],
@@ -400,7 +401,7 @@ class _CloudPageState extends State<CloudPage> {
                       '${context.l10n.cloudLastChecked} · ${_formatCloudSaveAt(context, service.checkedAt)}',
                   ].join('\n'),
                 ),
-                onPressed: service.busy ? null : _storages,
+                onPressed: _storages,
                 trailing: ui.MetaChip(
                   label: status.pendingRestart
                       ? context.l10n.cloudPendingRestart
@@ -432,7 +433,7 @@ class _CloudPageState extends State<CloudPage> {
                     ? null
                     : ui.TonalButton(
                         label: context.l10n.retry,
-                        onPressed: service.busy ? null : _refresh,
+                        onPressed: _refresh,
                       ),
               ),
             ),
@@ -498,7 +499,6 @@ class _GameSaveSheet extends StatefulWidget {
 
 class _GameSaveSheetState extends State<_GameSaveSheet> {
   CloudService get service => widget.service;
-  bool _busy = false;
   @override
   void initState() {
     super.initState();
@@ -650,7 +650,6 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
   }
 
   Future<void> _action(String action, CloudSave save) async {
-    setState(() => _busy = true);
     try {
       if (action == 'open') {
         await service.openSave(save);
@@ -764,13 +763,10 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       );
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _compare(CloudSave local, CloudSave remote) async {
-    setState(() => _busy = true);
     try {
       final result = await service.compareRepository(local, remote);
       if (!mounted) return;
@@ -813,8 +809,6 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       );
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -834,7 +828,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         repositories.where((v) => !v.isRemote).firstOrNull ??
         caches.firstOrNull;
     final remote = repositories.where((v) => v.isRemote).firstOrNull;
-    final busy = _busy || service.busy;
+    final busy = saves.any(service.isSaveBusy);
     return ui.SideSheetScaffold(
       title: widget.name,
       actions: [

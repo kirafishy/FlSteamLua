@@ -7,11 +7,41 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/features/cloud/remote/cloud_remote.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+class _PluginRefreshService extends CloudService {
+  _PluginRefreshService({
+    required super.paths,
+    required super.settings,
+    required super.configDirectory,
+    required super.credentialCodec,
+    required super.client,
+  }) : super(
+         processReader: () async => [],
+         capabilityProbe: (_) async => const CloudPluginCapabilities(),
+       );
+
+  var refreshCalls = 0;
+
+  @override
+  Future<void> refresh({
+    int? appId,
+    TaskContext? context,
+    bool includeRemote = true,
+  }) {
+    refreshCalls++;
+    return super.refresh(
+      appId: appId,
+      context: context,
+      includeRemote: includeRemote,
+    );
+  }
+}
 
 void main() {
   late Directory temp;
@@ -62,15 +92,13 @@ void main() {
       await Directory(p.join(service.syncPath, '123', '440', 'empty')).create();
       final destination = p.join(temp.path, 'new-saves');
       await service.setSyncPath(destination);
-      final resolvedDestination = await Directory(
-        destination,
-      ).resolveSymbolicLinks();
+      final resolvedDestination = await Directory(destination)
+          .resolveSymbolicLinks();
       expect(p.equals(service.syncPath, resolvedDestination), isTrue);
       expect(await source.readAsString(), 'current progress');
       expect(
-        await File(
-          p.join(destination, '123', '440', 'remote', 'save.dat'),
-        ).readAsString(),
+        await File(p.join(destination, '123', '440', 'remote', 'save.dat'))
+            .readAsString(),
         'current progress',
       );
       expect(
@@ -78,13 +106,10 @@ void main() {
         isTrue,
       );
       expect(service.saves.single.appId, 440);
-      final config =
-          jsonDecode(
-                await File(
-                  p.join(service.configDirectory, 'config.json'),
-                ).readAsString(),
-              )
-              as Map<String, dynamic>;
+      final config = jsonDecode(
+        await File(p.join(service.configDirectory, 'config.json'))
+            .readAsString(),
+      ) as Map<String, dynamic>;
       expect(p.equals(config['sync_path'] as String, service.syncPath), isTrue);
     },
   );
@@ -106,13 +131,10 @@ void main() {
       expect(service.syncPath, originalPath);
       expect(await source.readAsString(), 'current progress');
       expect(await existing.readAsString(), 'destination progress');
-      final config =
-          jsonDecode(
-                await File(
-                  p.join(service.configDirectory, 'config.json'),
-                ).readAsString(),
-              )
-              as Map<String, dynamic>;
+      final config = jsonDecode(
+        await File(p.join(service.configDirectory, 'config.json'))
+            .readAsString(),
+      ) as Map<String, dynamic>;
       expect(config['sync_path'], originalPath);
     },
   );
@@ -229,9 +251,9 @@ void main() {
     final backup = await service.backup(440);
     await file.writeAsString('current');
     await service.restore(backup);
-    final previous = (await service.backups(
-      appId: 440,
-    )).where((v) => v.reason == 'beforeRestore').single;
+    final previous = (await service.backups(appId: 440))
+        .where((v) => v.reason == 'beforeRestore')
+        .single;
     expect(
       await File(p.join(previous.path, '0', 'slot.dat')).readAsString(),
       'current',
@@ -302,13 +324,11 @@ void main() {
             'assets': [
               {
                 'name': 'cloud_redirect.dll',
-                'browser_download_url':
-                    'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
+                'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
               },
               {
                 'name': 'cloud_redirect.dll.sha256',
-                'browser_download_url':
-                    'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
+                'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
               },
             ],
           }),
@@ -337,9 +357,8 @@ void main() {
     expect(result, contains('[other]\nvalue = 7'));
     expect(result, contains('enabled = true'));
     expect(
-      await File(
-        p.join(settings.steamPath, 'cloud_redirect.dll'),
-      ).readAsBytes(),
+      await File(p.join(settings.steamPath, 'cloud_redirect.dll'))
+          .readAsBytes(),
       bytes,
     );
     expect(other.status.enabled, isTrue);
@@ -359,18 +378,15 @@ void main() {
 
   test('dedicated kernel root owns the CloudRedirect plugin', () async {
     final dedicated = Directory(p.join(temp.path, 'profile', 'FlSteamLua'));
-    await File(
-      p.join(dedicated.path, 'opensteamtool.toml'),
-    ).create(recursive: true);
+    await File(p.join(dedicated.path, 'opensteamtool.toml'))
+        .create(recursive: true);
     await File(p.join(dedicated.path, 'opensteamtool.toml')).writeAsString(
       '[cloud]\nenabled = true\nlibrary = "cloud_redirect.dll"\n',
     );
-    await File(
-      p.join(dedicated.path, 'OpenSteamTool.dll'),
-    ).writeAsString('kernel');
-    await File(
-      p.join(dedicated.path, 'cloud_redirect.dll'),
-    ).writeAsString('plugin');
+    await File(p.join(dedicated.path, 'OpenSteamTool.dll'))
+        .writeAsString('kernel');
+    await File(p.join(dedicated.path, 'cloud_redirect.dll'))
+        .writeAsString('plugin');
     final dedicatedService = CloudService(
       paths: paths,
       settings: settings,
@@ -392,6 +408,37 @@ void main() {
     }
   });
 
+  test(
+    'removing an externally deleted plugin refreshes its saved status once',
+    () async {
+      final plugin = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
+      await plugin.writeAsBytes([77, 90, 1, 2]);
+      final other = _PluginRefreshService(
+        paths: paths,
+        settings: settings,
+        configDirectory: service.configDirectory,
+        credentialCodec: codec,
+        client: MockClient((_) async => http.Response('not found', 404)),
+      );
+      try {
+        await other.refresh(includeRemote: false);
+        expect(other.status.pluginInstalled, isTrue);
+        await plugin.delete();
+        other.refreshCalls = 0;
+
+        await other.removePlugin();
+
+        expect(other.refreshCalls, 1);
+        expect(other.status.pluginInstalled, isFalse);
+        expect(other.status.enabled, isFalse);
+        expect(await plugin.exists(), isFalse);
+      } finally {
+        await other.shutdown();
+        other.dispose();
+      }
+    },
+  );
+
   test('bad DLL checksum does not deploy files or enable kernel', () async {
     final other = CloudService(
       paths: paths,
@@ -404,13 +451,11 @@ void main() {
               'assets': [
                 {
                   'name': 'cloud_redirect.dll',
-                  'browser_download_url':
-                      'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
+                  'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll',
                 },
                 {
                   'name': 'cloud_redirect.dll.sha256',
-                  'browser_download_url':
-                      'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
+                  'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.0.0/cloud_redirect.dll.sha256',
                 },
               ],
             }),
@@ -436,114 +481,103 @@ void main() {
     other.dispose();
   });
 
-  test(
-    'remote save backup deletion restore and download use the same logical root',
-    () async {
-      final remote = _MemoryRemoteStore({
-        '123/440/remote/progress.sav': utf8.encode('remote progress'),
-      });
-      final other = CloudService(
-        paths: paths,
-        settings: settings,
-        configDirectory: p.join(temp.path, 'remote-config'),
-        credentialCodec: codec,
-        remoteStore: remote,
-      );
-      await other.configureProvider('s3', {
-        'endpoint': 'https://example.test',
-        'bucket': 'saves',
-        'region': 'test-1',
-        'access_key_id': 'test',
-        'secret_access_key': 'secret',
+  test('remote save backup deletion restore and download use the same logical root', () async {
+    final remote = _MemoryRemoteStore({
+      '123/440/remote/progress.sav': utf8.encode('remote progress'),
+    });
+    final other = CloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: p.join(temp.path, 'remote-config'),
+      credentialCodec: codec,
+      remoteStore: remote,
+    );
+    await other.configureProvider('s3', {
+      'endpoint': 'https://example.test',
+      'bucket': 'saves',
+      'region': 'test-1',
+      'access_key_id': 'test',
+      'secret_access_key': 'secret',
+    });
+    await other.refresh();
+    expect(other.saves.single.isRemote, isTrue);
+    await other.inspectSave(other.saves.single);
+    expect(other.saves.single.fileCount, 1);
+    final destination = p.join(temp.path, 'download');
+    await other.download(other.saves.single, destination);
+    expect(
+      await File(p.join(destination, 'remote', 'progress.sav')).readAsString(),
+      'remote progress',
+    );
+    final backup = await other.delete(await other.previewDelete(440));
+    expect(remote.files, isEmpty);
+    await other.restore(backup);
+    expect(
+      utf8.decode(remote.files['123/440/remote/progress.sav']!),
+      'remote progress',
+    );
+    other.dispose();
+  });
+  test('cloud browsing excludes folder saves and keeps caches with the active target', () async {
+    await save('123/999/old-folder.sav', 'old folder storage');
+    final cached = File(
+      p.join(
+        settings.steamPath,
+        'cloud_redirect',
+        'storage',
+        '123',
+        '440',
+        'cache',
+      ),
+    );
+    await cached.parent.create(recursive: true);
+    await cached.writeAsString('active cache');
+    final other = CloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: service.configDirectory,
+      credentialCodec: codec,
+      processReader: () async => [],
+      remoteStore: _MemoryRemoteStore({
+        '123/440/slot': [1],
+      }),
+    );
+    try {
+      await other.configureProvider('webdav', {
+        'url': 'https://fixture.test',
+        'auth': 'none',
       });
       await other.refresh();
-      expect(other.saves.single.isRemote, isTrue);
-      await other.inspectSave(other.saves.single);
-      expect(other.saves.single.fileCount, 1);
-      final destination = p.join(temp.path, 'download');
-      await other.download(other.saves.single, destination);
       expect(
-        await File(
-          p.join(destination, 'remote', 'progress.sav'),
-        ).readAsString(),
-        'remote progress',
+        other.saves.where((v) => v.location == CloudSaveLocation.folder),
+        isEmpty,
       );
-      final backup = await other.delete(await other.previewDelete(440));
-      expect(remote.files, isEmpty);
-      await other.restore(backup);
+      expect(other.saves.map((v) => v.appId).toSet(), {440});
+      final inactive = await other.saveStorage(
+        name: 'Other cloud',
+        kind: 'webdav',
+        values: {'url': 'https://other.test', 'auth': 'none'},
+      );
+      await other.browseStorage(inactive.id);
+      expect(other.activeStorageId, 'current');
+      expect(other.browsingStorageId, inactive.id);
+      expect(other.saves.singleWhere((v) => v.isRemote).storageId, inactive.id);
+      final cache = other.saves.singleWhere(
+        (v) => v.location == CloudSaveLocation.cache,
+      );
+      expect(cache.storageId, other.activeStorageId);
+      expect(cache.path, cached.parent.path);
       expect(
-        utf8.decode(remote.files['123/440/remote/progress.sav']!),
-        'remote progress',
+        other.saves
+            .where((v) => v.storageId == inactive.id)
+            .every((v) => v.isRemote),
+        isTrue,
       );
+      expect(await cached.readAsString(), 'active cache');
+    } finally {
       other.dispose();
-    },
-  );
-  test(
-    'cloud browsing excludes folder saves and keeps caches with the active target',
-    () async {
-      await save('123/999/old-folder.sav', 'old folder storage');
-      final cached = File(
-        p.join(
-          settings.steamPath,
-          'cloud_redirect',
-          'storage',
-          '123',
-          '440',
-          'cache',
-        ),
-      );
-      await cached.parent.create(recursive: true);
-      await cached.writeAsString('active cache');
-      final other = CloudService(
-        paths: paths,
-        settings: settings,
-        configDirectory: service.configDirectory,
-        credentialCodec: codec,
-        processReader: () async => [],
-        remoteStore: _MemoryRemoteStore({
-          '123/440/slot': [1],
-        }),
-      );
-      try {
-        await other.configureProvider('webdav', {
-          'url': 'https://fixture.test',
-          'auth': 'none',
-        });
-        await other.refresh();
-        expect(
-          other.saves.where((v) => v.location == CloudSaveLocation.folder),
-          isEmpty,
-        );
-        expect(other.saves.map((v) => v.appId).toSet(), {440});
-        final inactive = await other.saveStorage(
-          name: 'Other cloud',
-          kind: 'webdav',
-          values: {'url': 'https://other.test', 'auth': 'none'},
-        );
-        await other.browseStorage(inactive.id);
-        expect(other.activeStorageId, 'current');
-        expect(other.browsingStorageId, inactive.id);
-        expect(
-          other.saves.singleWhere((v) => v.isRemote).storageId,
-          inactive.id,
-        );
-        final cache = other.saves.singleWhere(
-          (v) => v.location == CloudSaveLocation.cache,
-        );
-        expect(cache.storageId, other.activeStorageId);
-        expect(cache.path, cached.parent.path);
-        expect(
-          other.saves
-              .where((v) => v.storageId == inactive.id)
-              .every((v) => v.isRemote),
-          isTrue,
-        );
-        expect(await cached.readAsString(), 'active cache');
-      } finally {
-        other.dispose();
-      }
-    },
-  );
+    }
+  });
 
   test('inactive folder details do not inherit the active cache', () async {
     final cached = File(
@@ -627,47 +661,38 @@ void main() {
     },
   );
 
-  test(
-    'existing plugin enables offline in real TOML without altering example or metadata gates',
-    () async {
-      final example = File(
-        p.join(settings.steamPath, 'opensteamtool.example.toml'),
-      );
-      await example.writeAsString('[cloud]\nenabled = false\n');
-      await File(
-        p.join(settings.steamPath, 'cloud_redirect.dll'),
-      ).writeAsBytes([77, 90]);
-      final other = CloudService(
-        paths: paths,
-        settings: settings,
-        configDirectory: service.configDirectory,
-        credentialCodec: codec,
-        client: MockClient(
-          (_) async => throw StateError('no network for enable'),
-        ),
-      );
-      await other.enableRedirect();
-      expect(other.status.enabled, isTrue);
-      expect(other.status.pluginInstalled, isTrue);
-      expect(
-        await File(
-          p.join(settings.steamPath, 'opensteamtool.toml'),
-        ).readAsString(),
-        contains('enabled = true'),
-      );
-      expect(await example.readAsString(), '[cloud]\nenabled = false\n');
-      final saved =
-          jsonDecode(
-                await File(
-                  p.join(service.configDirectory, 'config.json'),
-                ).readAsString(),
-              )
-              as Map;
-      expect(saved.containsKey('sync_achievements'), isFalse);
-      expect(saved.containsKey('sync_playtime'), isFalse);
-      other.dispose();
-    },
-  );
+  test('existing plugin enables offline in real TOML without altering example or metadata gates', () async {
+    final example = File(
+      p.join(settings.steamPath, 'opensteamtool.example.toml'),
+    );
+    await example.writeAsString('[cloud]\nenabled = false\n');
+    await File(p.join(settings.steamPath, 'cloud_redirect.dll'))
+        .writeAsBytes([77, 90]);
+    final other = CloudService(
+      paths: paths,
+      settings: settings,
+      configDirectory: service.configDirectory,
+      credentialCodec: codec,
+      client: MockClient(
+        (_) async => throw StateError('no network for enable'),
+      ),
+    );
+    await other.enableRedirect();
+    expect(other.status.enabled, isTrue);
+    expect(other.status.pluginInstalled, isTrue);
+    expect(
+      await File(p.join(settings.steamPath, 'opensteamtool.toml'))
+          .readAsString(),
+      contains('enabled = true'),
+    );
+    expect(await example.readAsString(), '[cloud]\nenabled = false\n');
+    final saved = jsonDecode(
+      await File(p.join(service.configDirectory, 'config.json')).readAsString(),
+    ) as Map;
+    expect(saved.containsKey('sync_achievements'), isFalse);
+    expect(saved.containsKey('sync_playtime'), isFalse);
+    other.dispose();
+  });
 
   test(
     'row deletion affects only its account and location and can restore it',

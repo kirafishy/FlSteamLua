@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'dart:io';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -110,9 +111,9 @@ class _NetworkCoverImageState extends State<NetworkCoverImage> {
     super.dispose();
   }
 
-  Widget _image(List<String> urls, int index, {Uint8List? bytes}) => AppImage(
+  Widget _image(List<String> urls, int index, {File? file}) => AppImage(
     url: urls[index],
-    bytes: bytes,
+    file: file,
     width: widget.width,
     height: widget.height,
     fit: widget.fit,
@@ -155,7 +156,7 @@ class _NetworkCoverImageState extends State<NetworkCoverImage> {
       }
       final urls = _candidates.isEmpty ? [cached.url] : _candidates;
       final index = urls.indexOf(cached.url);
-      return _image(urls, index < 0 ? 0 : index, bytes: cached.bytes);
+      return _image(urls, index < 0 ? 0 : index, file: cached.file);
     },
   );
 }

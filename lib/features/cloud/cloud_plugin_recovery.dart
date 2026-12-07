@@ -43,9 +43,8 @@ extension CloudPluginRecovery on CloudService {
     File target, {
     required String reason,
   }) async {
-    final directory = await Directory(
-      _pluginBackupRoot,
-    ).create(recursive: true);
+    final directory = await Directory(_pluginBackupRoot)
+        .create(recursive: true);
     final root = await directory.createTemp('plugin-');
     final bytes = await target.exists() ? await target.readAsBytes() : null;
     final metadata = await installedPluginMetadata();
@@ -146,9 +145,8 @@ extension CloudPluginRecovery on CloudService {
         json['enabled'] is! bool ||
         (json['sha256'] != null &&
             (json['sha256'] is! String ||
-                !RegExp(
-                  r'^[a-f0-9]{64}$',
-                ).hasMatch(json['sha256'] as String)))) {
+                !RegExp(r'^[a-f0-9]{64}$')
+                    .hasMatch(json['sha256'] as String)))) {
       throw const FormatException('Invalid plugin backup manifest');
     }
     final digest = json['sha256'] as String?;
@@ -220,6 +218,22 @@ extension CloudPluginRecovery on CloudService {
     bool allowLegacyTarget = false,
     TaskContext? context,
   }) async {
+    await _withPlugin(
+      () => _restorePluginBackup(
+        plan,
+        allowLegacyTarget: allowLegacyTarget,
+        context: context,
+      ),
+      extra: [ResourceAccess.read(ResourceScope.file(plan.backup.path))],
+    );
+    await refresh(includeRemote: false);
+  }
+
+  Future<void> _restorePluginBackup(
+    CloudPluginRestorePlan plan, {
+    bool allowLegacyTarget = false,
+    TaskContext? context,
+  }) async {
     if (plan.backup.legacy && !allowLegacyTarget) {
       throw const FormatException(
         'Confirm the destination for this legacy DLL backup',
@@ -253,7 +267,6 @@ extension CloudPluginRecovery on CloudService {
       if (await _pluginFileDigest(target) != plan.backupDigest) {
         throw const FormatException('Restored plugin checksum mismatch');
       }
-      await _refreshAfterMutation();
       context?.setOutputPath(undo.path);
     } catch (_) {
       await _rollbackPluginRecovery(original);

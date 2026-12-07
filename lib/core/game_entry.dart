@@ -42,6 +42,22 @@ class GameEntry {
       coverUrl ??
       'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg';
 
+  GameEntry clearLua() => GameEntry(
+    appId: appId,
+    name: name,
+    installPath: installPath,
+    executablePath: executablePath,
+    libraryPath: libraryPath,
+    isInstalled: isInstalled,
+    isRunning: isRunning,
+    isFavorite: isFavorite,
+    ownership: ownership,
+    playtimeMinutes: playtimeMinutes,
+    lastPlayed: lastPlayed,
+    sizeOnDisk: sizeOnDisk,
+    coverUrl: coverUrl,
+  );
+
   GameEntry copyWith({
     String? name,
     String? installPath,

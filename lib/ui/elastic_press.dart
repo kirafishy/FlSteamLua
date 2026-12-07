@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 const double _pressGrowth = 1 / 8;

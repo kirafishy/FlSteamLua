@@ -3,6 +3,7 @@
 import 'dart:ui' show lerpDouble;
 
 import 'package:fl_steam_lua/ui/icons/glyph.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 const _grid = Rect.fromLTWH(0, 0, Glyph.size, Glyph.size);

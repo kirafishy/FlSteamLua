@@ -2,18 +2,23 @@ part of 'cloud_service.dart';
 
 extension CloudProfileOperations on CloudService {
   Future<void> loadProfiles() async {
+    final revision = _profileRevision;
+    final writing = _profileWrites != 0;
     if (await _profilesFile.exists()) {
       final data = jsonDecode(await _profilesFile.readAsString());
       if (data is! Map || data['profiles'] is! List) {
         throw const FormatException('Invalid storage profiles');
       }
-      _profiles = (data['profiles'] as List)
+      final profiles = (data['profiles'] as List)
           .map(
             (v) => CloudStorageProfile.fromJson(
               Map<String, dynamic>.from(v as Map),
             ),
           )
           .toList();
+      if (!writing && _profileWrites == 0 && revision == _profileRevision) {
+        _profiles = profiles;
+      }
     }
     final config = await _readConfig();
     _activeStorageId = config['flsteamlua_storage_id'] as String? ?? 'current';
@@ -64,12 +69,24 @@ extension CloudProfileOperations on CloudService {
     return credentials.path(provider);
   }
 
-  Future<void> _saveProfiles() => atomicWrite(
-    _profilesFile,
-    utf8.encode(
-      jsonEncode({'profiles': _profiles.map((v) => v.toJson()).toList()}),
-    ),
-  );
+  Future<void> _saveProfiles() async {
+    _profileWrites++;
+    _profileRevision++;
+    try {
+      await coordinator.run(
+        [ResourceAccess.write(ResourceScope.file(_profilesFile.path))],
+        () => atomicWrite(
+          _profilesFile,
+          utf8.encode(
+            jsonEncode({'profiles': _profiles.map((v) => v.toJson()).toList()}),
+          ),
+        ),
+      );
+    } finally {
+      _profileWrites--;
+      _profileRevision++;
+    }
+  }
 
   Future<Map<String, dynamic>> storageValues(String id) async {
     final profile = storage(id);
@@ -179,10 +196,15 @@ extension CloudProfileOperations on CloudService {
       _providerCapabilities[kind] = capabilities;
       if (capabilities.requiresSteamSession) await _requireSteam760Running();
       final init = File(p.join(configDirectory, 'host-provider.json'));
-      await atomicWrite(
-        init,
-        utf8.encode(jsonEncode({'steam_path': settings.steamPath})),
+      final initBytes = utf8.encode(
+        jsonEncode({'steam_path': settings.steamPath}),
       );
+      if (!await init.exists() ||
+          !listEquals(await init.readAsBytes(), initBytes)) {
+        await coordinator.run([
+          ResourceAccess.write(_providerInitScope),
+        ], () => atomicWrite(init, initBytes));
+      }
       return NativeProviderRemoteStore(
         provider: kind,
         initPath: init.path,
@@ -287,9 +309,11 @@ extension CloudProfileOperations on CloudService {
     TaskContext? context,
   }) async {
     if (usesNativeProvider(kind)) {
-      final remote =
-          await _storeFor(kind, values, context: context)
-              as NativeProviderRemoteStore;
+      final remote = await _storeFor(
+        kind,
+        values,
+        context: context,
+      ) as NativeProviderRemoteStore;
       final identity = await remote.identity();
       if (identity.isEmpty) throw StateError(_l10n.cloudAuthorizeFirst);
       return _nativeTarget(id, kind, identity);
@@ -407,10 +431,34 @@ extension CloudProfileOperations on CloudService {
     String id, {
     bool write = false,
     TaskContext? context,
-  }) => runMutation(() async {
+  }) async {
+    await _recordStorageCheck(storage(id));
+    final target = await targetFor(id, context: context);
+    final result = await _coordinate(
+      [
+        ResourceAccess.read(_profileScope(id)),
+        if (usesNativeProvider(target.provider))
+          ResourceAccess.read(_providerInitScope),
+        ResourceAccess.read(
+          ResourceScope.named('cloud-remote', [target.fingerprint]),
+        ),
+      ],
+      () async {
+        await _assertTarget(target);
+        return _testStorage(id, write: write, context: context);
+      },
+    );
+    await _recordStorageCheck(storage(id), result: result);
+    return result;
+  }
+
+  Future<CloudConnectionResult> _testStorage(
+    String id, {
+    required bool write,
+    TaskContext? context,
+  }) async {
     final profile = storage(id);
     final values = validateStorage(profile.provider, await storageValues(id));
-    await _recordStorageCheck(profile);
     final remote = await _remoteFor(id, context: context);
     final String? identity;
     final CloudTarget target;
@@ -450,37 +498,39 @@ extension CloudProfileOperations on CloudService {
       writeVerified: write,
       target: target,
     );
-    await _recordStorageCheck(profile, result: result);
     return result;
-  });
+  }
 
   Future<void> _recordStorageCheck(
     CloudStorageProfile profile, {
     CloudConnectionResult? result,
-  }) async {
+  }) => _withProfile([profile.id], () async {
     final index = _profiles.indexWhere((value) => value.id == profile.id);
     if (index < 0) return;
+    final current = _profiles[index];
     _profiles[index] = CloudStorageProfile(
-      id: profile.id,
-      name: profile.name,
-      provider: profile.provider,
-      summary: result?.target.summary ?? profile.summary,
-      folder: profile.folder,
-      account: profile.account,
+      id: current.id,
+      name: current.name,
+      provider: current.provider,
+      summary: result?.target.summary ?? current.summary,
+      folder: current.folder,
+      account: current.account,
       checkedAt: result?.checkedAt,
       writeTested: result?.writeVerified ?? false,
     );
     await _saveProfiles();
     _notify();
-  }
+  });
 
   Future<CloudStorageProfile> saveStorage({
     String? id,
     required String name,
     required String kind,
     required Map<String, dynamic> values,
-  }) => runMutation(
+  }) => _withProfile(
+    [id ?? 'new'],
     () => _saveStorage(id: id, name: name, kind: kind, values: values),
+    active: id == activeStorageId,
   );
 
   Future<CloudStorageProfile> _saveStorage({
@@ -540,8 +590,11 @@ extension CloudProfileOperations on CloudService {
     }
   }
 
-  Future<void> activateStorage(String id) =>
-      runMutation(() => _activateStorage(id));
+  Future<void> activateStorage(String id) => _withProfile(
+    [id, activeStorageId],
+    () => _activateStorage(id),
+    active: true,
+  );
   Future<void> _activateStorage(String id) async {
     if (id != 'current' &&
         _activeStorageId == 'current' &&
@@ -597,11 +650,21 @@ extension CloudProfileOperations on CloudService {
     }
   }
 
-  Future<void> moveActiveFolder(String destination, {TaskContext? context}) =>
-      runMutation(() async {
+  Future<void> moveActiveFolder(
+    String destination, {
+    TaskContext? context,
+  }) async {
+    final source = await _resolveSavePath(syncPath);
+    final resolved = await _resolveSavePath(destination);
+    await _withProfile(
+      [activeStorageId],
+      () async {
+        if (!p.equals(source, await _resolveSavePath(syncPath))) {
+          throw StateError(_l10n.cloudBackupTargetChanged);
+        }
         final profile = storage(activeStorageId);
         final before = await _readConfig();
-        await setSyncPath(destination, context: context);
+        await _setSyncPath(destination, context: context, refresh: false);
         try {
           if (!_nativeCurrent(profile.id)) {
             await _saveStorage(
@@ -611,15 +674,22 @@ extension CloudProfileOperations on CloudService {
               values: {'folder': destination},
             );
           }
-          await _refreshAfterMutation();
         } catch (_) {
           await atomicWrite(_configFile, utf8.encode(jsonEncode(before)));
           await refreshStatus();
           rethrow;
         }
-      });
+      },
+      active: true,
+      extra: [
+        ResourceAccess.write(ResourceScope.file(source)),
+        ResourceAccess.write(ResourceScope.file(resolved)),
+      ],
+    );
+    await _refreshAfterMutation();
+  }
 
-  Future<void> reorderStorages(List<String> ids) => runMutation(() async {
+  Future<void> reorderStorages(List<String> ids) => _withProfile([], () async {
     _profiles = ids
         .map((id) => _profiles.firstWhere((v) => v.id == id))
         .toList();
@@ -627,7 +697,7 @@ extension CloudProfileOperations on CloudService {
     _notify();
   });
 
-  Future<void> removeStorage(String id) => runMutation(() async {
+  Future<void> removeStorage(String id) => _withProfile([id], () async {
     if (id == activeStorageId) throw StateError(_l10n.cloudActiveStorageDelete);
     _profiles.removeWhere((v) => v.id == id);
     final file = File(_profileToken(id));
@@ -637,7 +707,7 @@ extension CloudProfileOperations on CloudService {
     _notify();
   });
 
-  Future<void> disconnectStorage(String id) => runMutation(() async {
+  Future<void> disconnectStorage(String id) => _withProfile([id], () async {
     if (id == activeStorageId && status.enabled) {
       throw StateError(_l10n.cloudDisableBeforeDisconnect);
     }
@@ -652,5 +722,5 @@ extension CloudProfileOperations on CloudService {
     );
     if (await file.exists()) await file.delete();
     await refreshStatus();
-  });
+  }, active: id == activeStorageId);
 }

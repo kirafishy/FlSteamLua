@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'resource_coordinator.dart';
+
 enum TaskStatus { running, succeeded, failed, cancelled }
 
 class TaskCancelled implements Exception {
@@ -86,6 +88,10 @@ class TaskContext {
 }
 
 class TaskCenter extends ChangeNotifier {
+  @override
+  void notifyListeners() =>
+      ResourceCoordinator.shared.publish(super.notifyListeners);
+
   final List<TaskProgress> _tasks = [];
   int _sequence = 0;
   Completer<void>? _idle;

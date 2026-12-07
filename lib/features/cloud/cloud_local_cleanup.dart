@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
+import '../../core/resource_coordinator.dart';
 import '../library/kv1.dart';
 
 enum CloudCleanupKind {
@@ -78,10 +79,12 @@ class CloudLocalCleanup {
     required this.kernelRoot,
     required this.backupRoot,
     required this.isSteamRunning,
-  });
+    ResourceCoordinator? coordinator,
+  }) : coordinator = coordinator ?? ResourceCoordinator.shared;
 
   final String steamPath, kernelRoot, backupRoot;
   final Future<bool> Function() isSteamRunning;
+  final ResourceCoordinator coordinator;
 
   Future<CloudCleanupScan> scanContamination() {
     if (!p.isAbsolute(steamPath) || !p.isAbsolute(kernelRoot)) {
@@ -92,6 +95,20 @@ class CloudLocalCleanup {
   }
 
   Future<CloudCleanupBackup> clean(
+    CloudCleanupScan scan,
+    Set<String> selection, {
+    TaskContext? context,
+  }) => coordinator.run([
+    for (final item in scan.items.where(
+      (item) => selection.contains(item.id),
+    )) ...[
+      ResourceAccess.write(ResourceScope.file(item.path)),
+      if (item.cachePath != null)
+        ResourceAccess.write(ResourceScope.file(item.cachePath!)),
+    ],
+  ], () => _clean(scan, selection, context: context));
+
+  Future<CloudCleanupBackup> _clean(
     CloudCleanupScan scan,
     Set<String> selection, {
     TaskContext? context,
@@ -159,6 +176,15 @@ class CloudLocalCleanup {
   /// Restore backs up conflicts first. The immutable original backup remains
   /// available for another restore; no existing bytes are silently discarded.
   Future<CloudCleanupBackup?> restore(
+    CloudCleanupBackup backup, {
+    TaskContext? context,
+  }) => coordinator.run([
+    ResourceAccess.read(ResourceScope.file(backup.path)),
+    for (final path in backup.files)
+      ResourceAccess.write(ResourceScope.file(path)),
+  ], () => _restore(backup, context: context));
+
+  Future<CloudCleanupBackup?> _restore(
     CloudCleanupBackup backup, {
     TaskContext? context,
   }) async {

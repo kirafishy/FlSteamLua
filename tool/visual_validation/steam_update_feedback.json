@@ -1,0 +1,8 @@
+{
+  "captures": [
+    "01-steam-update-targets-intermediate-1280.png",
+    "02-steam-update-failure-and-independent-save-1280.png",
+    "03-steam-update-latest-choice-confirmed-760.png"
+  ],
+  "timeout_seconds": 35
+}

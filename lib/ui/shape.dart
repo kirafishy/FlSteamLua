@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ClipOp, lerpDouble;
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 abstract final class AppCorner {

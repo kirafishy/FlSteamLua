@@ -13,6 +13,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
 import 'package:fl_steam_lua/features/library/process_observer.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

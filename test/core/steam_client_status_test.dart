@@ -92,6 +92,27 @@ void main() {
     expect(status.running, isTrue);
   });
 
+  test('refresh only notifies when the displayed state changes', () async {
+    var notifications = 0;
+    status.addListener(() => notifications++);
+    await status.refresh();
+    expect(notifications, 1);
+    await status.refresh();
+    expect(notifications, 1);
+    running = true;
+    await status.refresh();
+    expect(notifications, 2);
+    queryError = StateError('Query denied');
+    await status.refresh();
+    expect(notifications, 3);
+    queryError = StateError('Query denied');
+    await status.refresh();
+    expect(notifications, 3);
+    queryError = null;
+    await status.refresh();
+    expect(notifications, 4);
+  });
+
   test(
     'failed process query leaves an unknown status without taking action',
     () async {
@@ -119,4 +140,33 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(reads, stopped);
   });
+
+  testWidgets(
+    'background monitoring uses thirty seconds and foreground refreshes immediately',
+    (tester) async {
+      status.start();
+      await status.refresh();
+      try {
+        expect(reads, 1);
+        status.setForeground(false);
+        await tester.pump(const Duration(seconds: 29));
+        expect(reads, 1);
+        status.setForeground(false);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 2);
+
+        running = true;
+        status.setForeground(true);
+        await tester.pump();
+        expect(reads, 3);
+        expect(status.running, isTrue);
+        await tester.pump(const Duration(seconds: 4));
+        expect(reads, 3);
+        await tester.pump(const Duration(seconds: 1));
+        expect(reads, 4);
+      } finally {
+        status.stop();
+      }
+    },
+  );
 }

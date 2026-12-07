@@ -14,6 +14,7 @@ class DesktopIntegration with WindowListener, TrayListener {
     required this.settings,
     this.onExitRequested,
     this.onShowRequested,
+    this.onVisibilityChanged,
     this.onRestartSteam,
     this.onError,
   });
@@ -21,12 +22,15 @@ class DesktopIntegration with WindowListener, TrayListener {
   final SettingsStore settings;
   final Future<void> Function()? onExitRequested;
   final VoidCallback? onShowRequested;
+  final ValueChanged<bool>? onVisibilityChanged;
   final Future<void> Function()? onRestartSteam;
   final void Function(Object error)? onError;
   bool _initialized = false;
   bool _trayAvailable = false;
   bool _quitting = false;
   bool _disposed = false;
+  bool _visible = true;
+  bool _minimized = false;
   bool get trayAvailable => _trayAvailable;
 
   Future<void> initialize() async {
@@ -96,7 +100,44 @@ class DesktopIntegration with WindowListener, TrayListener {
     if (await windowManager.isMinimized()) await windowManager.restore();
     await windowManager.show();
     await windowManager.focus();
+    _visible = true;
+    _minimized = false;
+    _publishVisibility();
     onShowRequested?.call();
+  }
+
+  void _publishVisibility() =>
+      onVisibilityChanged?.call(_visible && !_minimized);
+
+  @override
+  void onWindowEvent(String eventName) {
+    // window_manager dispatches show/hide only through the generic event hook.
+    switch (eventName) {
+      case 'show':
+        _visible = true;
+        _publishVisibility();
+      case 'hide':
+        _visible = false;
+        _publishVisibility();
+    }
+  }
+
+  @override
+  void onWindowMinimize() {
+    _minimized = true;
+    _publishVisibility();
+  }
+
+  @override
+  void onWindowRestore() {
+    _minimized = false;
+    _publishVisibility();
+  }
+
+  @override
+  void onWindowMaximize() {
+    _minimized = false;
+    _publishVisibility();
   }
 
   @override

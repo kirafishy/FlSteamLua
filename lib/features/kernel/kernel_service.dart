@@ -16,12 +16,15 @@ import '../../core/app_paths.dart';
 import '../../core/download_manager.dart';
 import '../../core/path_links.dart';
 import '../../core/release_repository.dart';
+import '../../core/resource_coordinator.dart';
+import '../library/lua_resources.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
 import '../../ui/localization.dart';
 import '../content_sources/content_models.dart';
 import '../network/network_preferences.dart';
+import '../family_sharing/family_sharing_controller.dart';
 import 'kernel_models.dart';
 import 'kernel_config.dart';
 import 'kernel_install_paths.dart';
@@ -35,20 +38,24 @@ typedef KernelFileWriter = Future<void> Function(File file, List<int> bytes);
 
 typedef ManifestCodeSourceProvider = List<ContentSourceDefinition> Function();
 
-typedef ManifestRequestCodeResolver =
-    Future<String?> Function({
-      required String sourceId,
-      required int appId,
-      required int depotId,
-      required String gid,
-    });
+typedef ManifestRequestCodeResolver = Future<String?> Function({
+  required String sourceId,
+  required int appId,
+  required int depotId,
+  required String gid,
+});
 
-typedef LocalTomlBuilderRunner =
-    Future<LocalTomlBuildReport> Function({
-      required String steamPath,
-      String? configRoot,
-      void Function(LocalTomlBuildEvent event)? onEvent,
-    });
+typedef LocalTomlBuilderRunner = Future<LocalTomlBuildReport> Function({
+  required String steamPath,
+  String? configRoot,
+  void Function(LocalTomlBuildEvent event)? onEvent,
+});
+
+typedef _SignatureLocation = ({
+  String steam,
+  String install,
+  String storageRoot,
+});
 
 const kernelManifestProxyBase = 'http://127.0.0.1:47831/manifest';
 
@@ -245,8 +252,8 @@ class KernelService extends ChangeNotifier {
   String? _activePackageId;
   KernelRepositoryInfo? _repositoryInfo;
   HttpServer? _manifestProxyServer;
-  bool _mutating = false;
   int _configurationRevision = 0;
+  final _familySharing = <String, FamilySharingController>{};
 
   String get steamRoot => settings.steamPath;
   AppLocalizations get _texts => localizationsFor(settings.language);
@@ -257,6 +264,27 @@ class KernelService extends ChangeNotifier {
       ? dedicatedRoot
       : steamRoot;
   int get configurationRevision => _configurationRevision;
+
+  FamilySharingController get familySharing {
+    final root = installRoot.isEmpty
+        ? ''
+        : p.normalize(p.absolute(installRoot));
+    final key = Platform.isWindows ? root.toLowerCase() : root;
+    return _familySharing.putIfAbsent(
+      key,
+      () => FamilySharingController(
+        root: key,
+        read: () => _readFamilyShareSettings(root),
+        save: (value) => _saveFamilyShareSettings(root, value),
+      ),
+    );
+  }
+
+  Future<void> flushFamilySharing() async {
+    await Future.wait(
+      _familySharing.values.map((controller) => controller.flush()),
+    );
+  }
 
   static List<ContentSourceDefinition> _noManifestCodeSources() => const [];
 
@@ -576,9 +604,8 @@ class KernelService extends ChangeNotifier {
           await _atomicBytes(config, utf8.encode(migratedConfig));
           context?.checkCancelled();
           if (files.isNotEmpty || directoryNames.isNotEmpty) {
-            stagedSource = await Directory(
-              from,
-            ).createTemp('.flsteamlua-install-mode-');
+            stagedSource = await Directory(from)
+                .createTemp('.flsteamlua-install-mode-');
           }
           for (final name in files) {
             context?.checkCancelled();
@@ -589,9 +616,8 @@ class KernelService extends ChangeNotifier {
           }
           for (final name in directoryNames) {
             context?.checkCancelled();
-            await Directory(
-              p.join(from, name),
-            ).rename(p.join(stagedSource!.path, name));
+            await Directory(p.join(from, name))
+                .rename(p.join(stagedSource!.path, name));
             movedDirectories.add(name);
           }
           context?.checkCancelled();
@@ -599,14 +625,12 @@ class KernelService extends ChangeNotifier {
         } catch (_) {
           if (stagedSource != null) {
             for (final name in movedDirectories.reversed) {
-              await Directory(
-                p.join(stagedSource.path, name),
-              ).rename(p.join(from, name));
+              await Directory(p.join(stagedSource.path, name))
+                  .rename(p.join(from, name));
             }
             for (final name in movedFiles.reversed) {
-              await File(
-                p.join(stagedSource.path, name),
-              ).rename(p.join(from, name));
+              await File(p.join(stagedSource.path, name))
+                  .rename(p.join(from, name));
             }
             await stagedSource.delete(recursive: true);
           }
@@ -1194,20 +1218,21 @@ class KernelService extends ChangeNotifier {
     KernelPackage package, {
     TaskContext? context,
   }) async {
+    if (!isCached(package)) {
+      package = await download(package, context: context);
+    }
+    context?.checkCancelled();
+    final zip = File(_zipPath(package.id));
+    final bytes = await zip.readAsBytes();
+    if (package.sha256Digest != null &&
+        sha256.convert(bytes).toString() != package.sha256Digest) {
+      throw const FormatException('Cached kernel package checksum changed');
+    }
+    final entries = await _decodePackageAsync(bytes);
     return _exclusive(() async {
       final steam = await _requireStoppedSteam();
       final install = installRoot;
-      if (!isCached(package)) {
-        package = await download(package, context: context);
-      }
       context?.checkCancelled();
-      final zip = File(_zipPath(package.id));
-      final bytes = await zip.readAsBytes();
-      if (package.sha256Digest != null &&
-          sha256.convert(bytes).toString() != package.sha256Digest) {
-        throw const FormatException('Cached kernel package checksum changed');
-      }
-      final entries = await _decodePackageAsync(bytes);
       final priorMode = _currentInjectionMode(install);
       await _ensureSteamSignatures(steam, context: context);
       final backup = await _createBackup(
@@ -1275,9 +1300,8 @@ class KernelService extends ChangeNotifier {
                   followLinks: false,
                 ) ==
                 FileSystemEntityType.notFound &&
-            await File(
-              p.join(keySteamCleanup.backupRoot, 'recovery.json'),
-            ).exists()) {
+            await File(p.join(keySteamCleanup.backupRoot, 'recovery.json'))
+                .exists()) {
           try {
             final recovery = (await recoveryBackups())
                 .where(
@@ -1710,9 +1734,8 @@ class KernelService extends ChangeNotifier {
         category: file.category,
         severity: file.severity,
         description: file.category == KernelResidualCategory.keySteam
-            ? localizationsFor(
-                settings.language,
-              ).kernelResidualKeySteamDescription
+            ? localizationsFor(settings.language)
+                  .kernelResidualKeySteamDescription
             : file.description,
         canClean: file.canClean,
         directory: false,
@@ -1953,8 +1976,9 @@ class KernelService extends ChangeNotifier {
     TaskContext? context,
     SteamDllTomlInfo? info,
   }) async {
+    final location = _signatureLocation;
     await _requireStoppedSteam();
-    final install = installRoot;
+    _checkSignatureLocation(location);
     final resolved = info ?? await detectSteamDllInfo();
     if (resolved == null) {
       throw StateError('Steam DLL fingerprints are unavailable');
@@ -1998,9 +2022,14 @@ class KernelService extends ChangeNotifier {
             throw const FormatException('Invalid signature file size');
           }
           context?.checkCancelled();
-          await _atomicBytes(
-            File(p.join(install, relative)),
-            response.bodyBytes,
+          final file = File(p.join(location.install, relative));
+          await ResourceCoordinator.shared.run(
+            _signatureResources(location, [file.path]),
+            () async {
+              _checkSignatureLocation(location);
+              context?.checkCancelled();
+              await _atomicBytes(file, response.bodyBytes);
+            },
           );
           results.add(TomlFetchResult(relativePath: relative, success: true));
         }
@@ -2023,7 +2052,12 @@ class KernelService extends ChangeNotifier {
     String steam, {
     TaskContext? context,
   }) async {
-    final install = installRoot;
+    final location = (
+      steam: steam,
+      install: installRoot,
+      storageRoot: paths.root,
+    );
+    final install = location.install;
     final info = await detectSteamDllInfo();
     if (info == null) return;
     var missing = await _missingSignatureFiles(install, info);
@@ -2037,7 +2071,7 @@ class KernelService extends ChangeNotifier {
     Object? localError;
     context?.report(_texts.kernelProgressBuildingSignatures);
     try {
-      await _localTomlBuilderRunner(steamPath: steam, configRoot: install);
+      await _buildLocalTomlFilesAt(location);
     } catch (error) {
       localError = error;
     }
@@ -2072,14 +2106,63 @@ class KernelService extends ChangeNotifier {
 
   Future<LocalTomlBuildReport> buildLocalTomlFiles({
     void Function(LocalTomlBuildEvent event)? onEvent,
-  }) async {
-    final steam = await _requireStoppedSteam();
-    return _localTomlBuilderRunner(
-      steamPath: steam,
-      configRoot: installRoot,
-      onEvent: onEvent,
-    );
+  }) => _buildLocalTomlFilesAt(_signatureLocation, onEvent: onEvent);
+
+  _SignatureLocation get _signatureLocation =>
+      (steam: steamRoot, install: installRoot, storageRoot: paths.root);
+
+  void _checkSignatureLocation(_SignatureLocation location) {
+    if (steamRoot != location.steam ||
+        installRoot != location.install ||
+        paths.root != location.storageRoot) {
+      throw StateError(_texts.kernelInstallationChanged);
+    }
   }
+
+  Iterable<ResourceAccess> _signatureResources(
+    _SignatureLocation location,
+    Iterable<String> outputs,
+  ) {
+    final root = p.normalize(p.absolute(location.install));
+    return [
+      ResourceAccess.read(
+        ResourceScope.named('lua', [
+          Platform.isWindows ? root.toLowerCase() : root,
+          'signatures',
+        ]),
+      ),
+      for (final path in outputs)
+        ResourceAccess.write(ResourceScope.file(path)),
+    ];
+  }
+
+  Future<LocalTomlBuildReport> _buildLocalTomlFilesAt(
+    _SignatureLocation location, {
+    void Function(LocalTomlBuildEvent event)? onEvent,
+  }) => ResourceCoordinator.shared.run(
+    [
+      ..._signatureResources(location, [
+        for (final target in _tomlTargets)
+          p.join(location.install, 'opensteamtool', target.$1, target.$2),
+      ]),
+      ResourceAccess.read(
+        ResourceScope.file(p.join(location.steam, 'steamclient64.dll')),
+      ),
+      ResourceAccess.read(
+        ResourceScope.file(p.join(location.steam, 'SteamUI.dll')),
+      ),
+    ],
+    () async {
+      _checkSignatureLocation(location);
+      await _requireStoppedSteam();
+      _checkSignatureLocation(location);
+      return _localTomlBuilderRunner(
+        steamPath: location.steam,
+        configRoot: location.install,
+        onEvent: onEvent,
+      );
+    },
+  );
 
   File? get _kernelTomlFile {
     final root = installRoot;
@@ -2110,8 +2193,17 @@ class KernelService extends ChangeNotifier {
   }
 
   Future<KernelFamilyShareSettings> readFamilyShareSettings() async {
-    final file = _kernelTomlFile;
-    final source = file != null && await file.exists()
+    final controller = familySharing;
+    await controller.load(refresh: true);
+    return controller.confirmed!;
+  }
+
+  Future<KernelFamilyShareSettings> _readFamilyShareSettings(
+    String root,
+  ) async {
+    if (root.isEmpty) return KernelFamilyShareSettings();
+    final file = KernelConfig(root).file;
+    final source = await file.exists()
         ? await file.readAsString(encoding: utf8)
         : '';
     final family = KernelConfig.decode(source)['family_share'];
@@ -2136,23 +2228,35 @@ class KernelService extends ChangeNotifier {
   }
 
   Future<void> saveFamilyShareSettings(KernelFamilyShareSettings value) =>
-      _exclusive(() async {
-        if (!supportsFamilySharing) {
-          throw StateError(
-            localizationsFor(
-              settings.language,
-            ).familySharingRequiresKernel(familyShareMinimumKernelVersion),
-          );
-        }
-        // Validate the current file at the persistence boundary before editing.
-        // An invalid externally edited list must not be silently replaced.
-        await readFamilyShareSettings();
-        await KernelConfig(installRoot).update('family_share', {
-          'enabled': value.enabled,
-          'appids': value.appIds.toSet().toList(),
-        });
-        notifyListeners();
-      });
+      familySharing.replace(value);
+
+  Future<void> _saveFamilyShareSettings(
+    String root,
+    KernelFamilyShareSettings value,
+  ) async {
+    final selectedRoot = installRoot;
+    final selected = selectedRoot.isEmpty
+        ? null
+        : ResourceScope.file(selectedRoot);
+    final expected = root.isEmpty ? null : ResourceScope.file(root);
+    if (selected != expected) {
+      throw StateError(_texts.kernelInstallationChanged);
+    }
+    if (!supportsFamilySharing) {
+      throw StateError(
+        localizationsFor(settings.language)
+            .familySharingRequiresKernel(familyShareMinimumKernelVersion),
+      );
+    }
+    // Validate the current file at the persistence boundary before editing.
+    // An invalid externally edited list must not be silently replaced.
+    await _readFamilyShareSettings(root);
+    await KernelConfig(root).update('family_share', {
+      'enabled': value.enabled,
+      'appids': value.appIds.toSet().toList(),
+    });
+    notifyListeners();
+  }
 
   Future<KernelManifestSettings> readManifestSettings() async {
     final file = _kernelTomlFile;
@@ -2240,9 +2344,8 @@ class KernelService extends ChangeNotifier {
         !RegExp(r'^[A-Za-z0-9_.\-/]+$').hasMatch(value.channel)) {
       throw const FormatException('Invalid metadata branch');
     }
-    await KernelConfig(
-      installRoot,
-    ).update('remote', {'url_template': normalized.urlTemplate});
+    await KernelConfig(installRoot)
+        .update('remote', {'url_template': normalized.urlTemplate});
     await settings.set('kernelTomlRepository', normalized.repository);
     await settings.set('kernelTomlChannel', value.channel.trim());
     await settings.set('kernelTomlChannelMode', value.mode.name);
@@ -2285,9 +2388,8 @@ class KernelService extends ChangeNotifier {
     if (file == null) {
       throw StateError('Select your Steam folder first');
     }
-    await KernelConfig(
-      installRoot,
-    ).update('manifest', {'url': url, 'failover': value.failover});
+    await KernelConfig(installRoot)
+        .update('manifest', {'url': url, 'failover': value.failover});
     if (value.mode == KernelManifestMode.builtIn) {
       await _removeManifestLuaBridge();
     } else {
@@ -2913,6 +3015,7 @@ class KernelService extends ChangeNotifier {
     final root = installRoot;
     if (root.isEmpty || !await Directory(root).exists()) {
       _installed = const KernelInstallation();
+      _reconcileUpdateInfo();
       return;
     }
     final files = await _existingManaged(root);
@@ -2952,6 +3055,18 @@ class KernelService extends ChangeNotifier {
           : InjectionEntryState.none,
       version: localVersion,
       files: files,
+    );
+    _reconcileUpdateInfo();
+  }
+
+  void _reconcileUpdateInfo() {
+    final info = _updateInfo;
+    if (info == null) return;
+    final local = _installed.version;
+    _updateInfo = KernelUpdateInfo(
+      localVersion: local,
+      package: info.package,
+      hasUpdate: local == null || _isVersionOlder(local, info.package.version),
     );
   }
 
@@ -3064,9 +3179,11 @@ class KernelService extends ChangeNotifier {
       _compareVersions(local, remote) < 0;
 
   static int _compareVersions(String leftVersion, String rightVersion) {
-    List<int> parts(String value) => RegExp(
-      r'\d+',
-    ).allMatches(value).map((match) => int.parse(match.group(0)!)).toList();
+    List<int> parts(String value) =>
+        RegExp(r'\d+')
+            .allMatches(value)
+            .map((match) => int.parse(match.group(0)!))
+            .toList();
     final current = parts(leftVersion.trim().replaceFirst(RegExp('^[vV]'), ''));
     final next = parts(rightVersion.trim().replaceFirst(RegExp('^[vV]'), ''));
     final length = current.length > next.length ? current.length : next.length;
@@ -3078,18 +3195,48 @@ class KernelService extends ChangeNotifier {
     return 0;
   }
 
-  Future<T> _exclusive<T>(Future<T> Function() operation) async {
-    if (_mutating) throw StateError('Another kernel operation is running');
-    _mutating = true;
-    try {
-      return await operation();
-    } finally {
-      _mutating = false;
+  @override
+  void notifyListeners() =>
+      ResourceCoordinator.shared.publish(super.notifyListeners);
+
+  Future<T> _exclusive<T>(Future<T> Function() operation) {
+    final steam = steamRoot;
+    final dedicated = dedicatedRoot;
+    final mode = installMode;
+    String normalized(String root) {
+      final path = p.normalize(p.absolute(root));
+      return Platform.isWindows ? path.toLowerCase() : path;
     }
+
+    return ResourceCoordinator.shared.run(
+      [
+        if (steam.isNotEmpty) ...[
+          ResourceAccess.write(ResourceScope.file(steam)),
+          ResourceAccess.write(LuaResources.root(normalized(steam))),
+        ],
+        ResourceAccess.write(ResourceScope.file(dedicated)),
+        ResourceAccess.write(LuaResources.root(normalized(dedicated))),
+        ResourceAccess.write(ResourceScope.file(_packagesDir)),
+        ResourceAccess.write(
+          ResourceScope.file(p.join(paths.defaultRoot, 'settings.json')),
+        ),
+      ],
+      () {
+        if (steamRoot != steam ||
+            dedicatedRoot != dedicated ||
+            installMode != mode) {
+          throw StateError(_texts.kernelInstallationChanged);
+        }
+        return operation();
+      },
+    );
   }
 
   @override
   void dispose() {
+    for (final controller in _familySharing.values) {
+      controller.dispose();
+    }
     final proxy = _manifestProxyServer;
     _manifestProxyServer = null;
     if (proxy != null) unawaited(proxy.close(force: true));

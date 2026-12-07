@@ -2,6 +2,7 @@
 // The window plugin is adapted to window_manager. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:async';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 

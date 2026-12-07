@@ -1,0 +1,6 @@
+{
+  "dart.flutterSdkPath": ".flutter-sdk",
+  "terminal.integrated.env.windows": {
+    "PATH": "${workspaceFolder}\\.flutter-sdk\\bin;${env:PATH}"
+  }
+}
