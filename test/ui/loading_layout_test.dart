@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:code_forge/code_forge.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
@@ -28,6 +29,7 @@ void main() {
   testWidgets(
     'saving Lua keeps the editor viewport fixed and shows the loading bar',
     (tester) async {
+      await tester.runAsync(CustomIcons.loadAllCustomFonts);
       final library = _EditorLibrary(AppPaths('fixture'));
       await tester.binding.setSurfaceSize(const Size(1100, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -64,12 +66,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('lua-editor-save')));
       for (final elapsed in [0, 16, 80, 250]) {
         await tester.pump(Duration(milliseconds: elapsed));
-        expect(find.byType(ui.CommonProgressBar), findsOneWidget);
+        expect(
+          tester.widget<ui.LoadingBar>(find.byType(ui.LoadingBar)).active,
+          isTrue,
+        );
         expect(tester.getRect(editor), before);
       }
       library.saved.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonProgressBar), findsNothing);
+      expect(
+        tester.widget<ui.LoadingBar>(find.byType(ui.LoadingBar)).active,
+        isFalse,
+      );
       expect(tester.getRect(editor), before);
       await tester.pumpWidget(const SizedBox.shrink());
     },

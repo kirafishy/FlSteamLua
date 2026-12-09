@@ -78,18 +78,16 @@ class _DecorationListItemState extends State<DecorationListItem> {
           disabled: !widget.enabled,
           child: LayoutBuilder(
             builder: (_, constraints) {
-              final tile = ListTile(
+              final tile = ListRow(
                 leading: widget.leading,
-                contentPadding:
+                padding:
                     widget.contentPadding ??
                     const EdgeInsets.only(right: 16, left: 16),
                 title: _ListRowSeparatorStart(child: widget.title),
                 subtitle: widget.subtitle,
-                titleTextStyle: context.listTitleStyle,
-                subtitleTextStyle: context.listSubtitleStyle,
                 minVerticalPadding:
                     widget.minVerticalPadding ?? listRowVerticalPadding,
-                minTileHeight: listRowMinHeight,
+                minHeight: MeasureScope.of(context).listRowHeight,
                 horizontalTitleGap: widget.horizontalTitleGap,
                 trailing: widget.trailing,
               );

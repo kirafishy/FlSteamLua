@@ -1,5 +1,7 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From prism_ui cae9a43572bddb9b20b9350ef7fde3f434a758c7 (FlClash deba70d).
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Keep the upstream constructor declarations unchanged.
+// ignore_for_file: prefer_initializing_formals
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -41,12 +43,8 @@ class GooSurface extends StatelessWidget {
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_GooScope>() != null;
 
-  static const buttonStyle = ButtonStyle(
-    backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-    backgroundBuilder: _paneBehind,
-  );
-
-  static Widget _paneBehind(
+  /// Stands a button's content on a pane of the surface.
+  static Widget buttonBackground(
     BuildContext context,
     Set<WidgetState> states,
     Widget? child,
@@ -147,10 +145,12 @@ typedef _Placed = ({Rect rect, double lift});
 
 class _RenderGooSurface extends RenderProxyBox {
   _RenderGooSurface({
-    required this._glass,
-    required this._color,
-    required this._shadows,
-  });
+    required LiquidGlassStyle? glass,
+    required Color color,
+    required List<BoxShadow> shadows,
+  }) : _glass = glass,
+       _color = color,
+       _shadows = shadows;
 
   final _panes = <_RenderGooPane>{};
   late final _pane = LiquidGlassPane(markNeedsPaint);

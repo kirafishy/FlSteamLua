@@ -1,15 +1,18 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From prism_ui cae9a43572bddb9b20b9350ef7fde3f434a758c7 (FlClash deba70d).
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Keep the upstream constructor declarations unchanged.
+// ignore_for_file: prefer_initializing_formals
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:fl_steam_lua/ui/color.dart';
-import 'package:fl_steam_lua/ui/context.dart';
-import 'package:fl_steam_lua/ui/shape.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import 'color.dart';
+import 'context.dart';
+import 'shape.dart';
 
 part 'liquid_glass_capture.dart';
 
@@ -20,6 +23,9 @@ const double _glowSpread = 3;
 const _profileTurns = 64;
 // kLine in shaders/liquid_glass.frag.
 const double _hairlineWidth = 0.67;
+// kPartReach, past kLine + kRimTail, and kCornerGap in liquid_glass.frag.
+const double _rimReach = 10;
+const double _cornerGap = 0.03;
 // In corner radii from the corner of the bounds.
 const _shineAround = [
   (along: 1.53, down: 0.0, lit: 0.68),
@@ -53,6 +59,7 @@ const _gooPills = 6;
 final _noGoo = List<double>.unmodifiable(
   List<double>.filled(10 * _gooPills + 8, 0),
 );
+const _noInner = [0.0, 0.0, 0.0, 0.0];
 
 /// How much of iOS's glass the panes draw (.agents/architecture.md).
 enum LiquidGlassQuality { standard, ultra }
@@ -83,11 +90,17 @@ class LiquidGlassScope extends InheritedWidget {
 }
 
 /// Keeps the panes below on one level, as iOS's GlassEffectContainer does.
+/// Groups given the same [shared] object are one, wherever they lie.
 class LiquidGlassGroup extends InheritedWidget {
-  const LiquidGlassGroup({super.key, required super.child});
+  const LiquidGlassGroup({super.key, this.shared, required super.child});
 
-  static Object? _of(BuildContext context) =>
-      context.getElementForInheritedWidgetOfExactType<LiquidGlassGroup>();
+  final Object? shared;
+
+  static Object? _of(BuildContext context) {
+    final element = context
+        .getElementForInheritedWidgetOfExactType<LiquidGlassGroup>();
+    return (element?.widget as LiquidGlassGroup?)?.shared ?? element;
+  }
 
   @override
   bool updateShouldNotify(LiquidGlassGroup oldWidget) => false;
@@ -170,6 +183,32 @@ class LiquidGlassStyle {
           );
   }
 
+  /// iOS 27's notification banner (.agents/architecture.md).
+  factory LiquidGlassStyle.banner(ColorScheme colorScheme, {Color? fill}) {
+    final dark = colorScheme.brightness == Brightness.dark;
+    final regular = LiquidGlassStyle.regular(colorScheme);
+    return LiquidGlassStyle(
+      tint:
+          fill?.withValues(alpha: _bannerFillAlpha) ??
+          (dark
+              ? colorScheme.surfaceContainer
+                    .shiftTone(_darkBannerTintOverCard)
+                    .withValues(alpha: 0.42)
+              : const Color(0x86F9F9F9)),
+      blur: 0,
+      haze: 0.72,
+      hazeBlur: 15.6,
+      saturation: dark ? 1.925 : 2.1,
+      rim: regular.rim,
+      rimWidth: regular.rimWidth,
+      rimTail: regular.rimTail,
+      rimFocus: regular.rimFocus,
+      rimAdded: regular.rimAdded,
+      hairline: regular.hairline,
+      hairlineSide: regular.hairlineSide,
+    );
+  }
+
   /// Thicker than [LiquidGlassStyle.regular], for rows that read over anything.
   /// It takes its rim from a [LiquidGlassRim].
   factory LiquidGlassStyle.menu(ColorScheme colorScheme) {
@@ -189,6 +228,42 @@ class LiquidGlassStyle {
             saturation: 2,
             brightness: 1.1,
             rim: 0,
+          );
+  }
+
+  /// iOS 27's edit menu, far clearer than a menu card.
+  factory LiquidGlassStyle.editMenu(ColorScheme colorScheme) {
+    final dark = colorScheme.brightness == Brightness.dark;
+    return dark
+        ? const LiquidGlassStyle(
+            tint: Color(0x85454545),
+            contrast: -0.33,
+            blur: 0,
+            haze: 0.71,
+            hazeBlur: 15.6,
+            saturation: 1.8,
+            brightness: 1.55,
+            rim: 0.28,
+            rimWidth: 1.2,
+            rimTail: 0.17,
+            rimFocus: 1,
+            rimAdded: 0.38,
+            hairlineSide: 0.75,
+          )
+        : const LiquidGlassStyle(
+            tint: Color(0x85FFFFFF),
+            blur: 0,
+            haze: 0.71,
+            hazeBlur: 15.6,
+            saturation: 1.97,
+            brightness: 0.98,
+            rim: 0.28,
+            rimWidth: 1.2,
+            rimTail: 0.17,
+            rimFocus: 1,
+            rimAdded: 0.38,
+            hairline: 0.25,
+            hairlineSide: 0.75,
           );
   }
 
@@ -304,27 +379,28 @@ class LiquidGlassStyle {
     );
   }
 
-  LiquidGlassStyle copyWith({double? blur}) => LiquidGlassStyle(
-    tint: tint,
-    contrast: contrast,
-    blur: blur ?? this.blur,
-    haze: haze,
-    hazeBlur: hazeBlur,
-    refraction: refraction,
-    bevel: bevel,
-    saturation: saturation,
-    brightness: brightness,
-    rim: rim,
-    rimWidth: rimWidth,
-    rimTail: rimTail,
-    rimFocus: rimFocus,
-    rimAdded: rimAdded,
-    endShade: endShade,
-    dispersion: dispersion,
-    rimBlur: rimBlur,
-    hairline: hairline,
-    hairlineSide: hairlineSide,
-  );
+  LiquidGlassStyle copyWith({double? blur, double? hazeBlur}) =>
+      LiquidGlassStyle(
+        tint: tint,
+        contrast: contrast,
+        blur: blur ?? this.blur,
+        haze: haze,
+        hazeBlur: hazeBlur ?? this.hazeBlur,
+        refraction: refraction,
+        bevel: bevel,
+        saturation: saturation,
+        brightness: brightness,
+        rim: rim,
+        rimWidth: rimWidth,
+        rimTail: rimTail,
+        rimFocus: rimFocus,
+        rimAdded: rimAdded,
+        endShade: endShade,
+        dispersion: dispersion,
+        rimBlur: rimBlur,
+        hairline: hairline,
+        hairlineSide: hairlineSide,
+      );
 
   static LiquidGlassStyle lerp(
     LiquidGlassStyle a,
@@ -430,6 +506,8 @@ class LiquidGlassStyle {
 }
 
 const _darkGlassTintOverCard = 7.0;
+const _darkBannerTintOverCard = 18.0;
+const _bannerFillAlpha = 0.8;
 
 final _darkGlassTints = <Color, Color>{};
 
@@ -657,10 +735,16 @@ class LiquidGlass extends StatelessWidget {
     this.shadows = const [],
     this.pressed = false,
     this.glow,
+    this.hold,
+    this.steadyFrost = false,
     this.child,
   });
 
   final LiquidGlassStyle style;
+
+  /// As [LiquidGlassPane.paint] takes it, but from the pane's top left.
+  final Rect? hold;
+  final bool steadyFrost;
 
   /// Rounds each corner on its own in place of the pill.
   final BorderRadius? borderRadius;
@@ -690,17 +774,14 @@ class LiquidGlass extends StatelessWidget {
     }
   }
 
-  /// Replaces a button's fill with glass.
-  static ButtonStyle buttonStyle(
+  /// Stands a button's content on glass, for a button with no fill.
+  static ButtonLayerBuilder buttonBackground(
     LiquidGlassStyle Function(Set<WidgetState> states) styleOf,
   ) {
-    return ButtonStyle(
-      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-      backgroundBuilder: (context, states, child) => LiquidGlass(
-        style: styleOf(states),
-        pressed: states.contains(WidgetState.pressed),
-        child: child,
-      ),
+    return (context, states, child) => LiquidGlass(
+      style: styleOf(states),
+      pressed: states.contains(WidgetState.pressed),
+      child: child,
     );
   }
 
@@ -717,6 +798,8 @@ class LiquidGlass extends StatelessWidget {
         press: 0,
         fading: false,
         glow: glow,
+        hold: hold,
+        steadyFrost: steadyFrost,
         child: child,
       );
     }
@@ -733,6 +816,8 @@ class LiquidGlass extends StatelessWidget {
         press: press,
         fading: !pressed,
         glow: null,
+        hold: hold,
+        steadyFrost: steadyFrost,
         child: child,
       ),
       child: child,
@@ -750,6 +835,8 @@ class _LiquidGlassPane extends SingleChildRenderObjectWidget {
     required this.press,
     required this.fading,
     required this.glow,
+    required this.hold,
+    required this.steadyFrost,
     super.child,
   });
 
@@ -761,6 +848,8 @@ class _LiquidGlassPane extends SingleChildRenderObjectWidget {
   final double press;
   final bool fading;
   final LiquidGlassGlow? glow;
+  final Rect? hold;
+  final bool steadyFrost;
 
   @override
   _RenderLiquidGlass createRenderObject(BuildContext context) {
@@ -773,6 +862,8 @@ class _LiquidGlassPane extends SingleChildRenderObjectWidget {
       press: press,
       fading: fading,
       glow: glow,
+      hold: hold,
+      steadyFrost: steadyFrost,
     );
   }
 
@@ -789,23 +880,54 @@ class _LiquidGlassPane extends SingleChildRenderObjectWidget {
       ..shadows = shadows
       ..press = press
       ..fading = fading
-      ..glow = glow;
+      ..glow = glow
+      ..hold = hold
+      ..steadyFrost = steadyFrost;
   }
 }
 
 class _RenderLiquidGlass extends RenderProxyBox {
   _RenderLiquidGlass({
-    required this._group,
-    required this._style,
-    required this._borderRadius,
-    required this._clipper,
-    required this._shadows,
-    required this._press,
-    required this._fading,
-    required this._glow,
-  });
+    required Object? group,
+    required LiquidGlassStyle style,
+    required BorderRadius? borderRadius,
+    required CustomClipper<Path>? clipper,
+    required List<BoxShadow> shadows,
+    required double press,
+    required bool fading,
+    required LiquidGlassGlow? glow,
+    required Rect? hold,
+    required bool steadyFrost,
+  }) : _hold = hold,
+       _steadyFrost = steadyFrost,
+       _group = group,
+       _style = style,
+       _borderRadius = borderRadius,
+       _clipper = clipper,
+       _shadows = shadows,
+       _press = press,
+       _fading = fading,
+       _glow = glow;
 
   late final _pane = LiquidGlassPane(markNeedsPaint);
+
+  Rect? _hold;
+  set hold(Rect? value) {
+    if (value == _hold) {
+      return;
+    }
+    _hold = value;
+    markNeedsPaint();
+  }
+
+  bool _steadyFrost;
+  set steadyFrost(bool value) {
+    if (value == _steadyFrost) {
+      return;
+    }
+    _steadyFrost = value;
+    markNeedsPaint();
+  }
 
   Object? _group;
   set group(Object? value) {
@@ -966,6 +1088,8 @@ class _RenderLiquidGlass extends RenderProxyBox {
         style: _style,
         shadows: _shadows,
         group: _group,
+        hold: _hold?.shift(offset),
+        steadyFrost: _steadyFrost,
         glow:
             _glow ??
             LiquidGlassGlow(
@@ -1013,6 +1137,17 @@ final class LiquidGlassGoo extends LiquidGlassShape {
   final List<Rect> pills;
   final List<double> blends;
   final double? firstRadius;
+
+  /// The others only add to the first pill, which so lies as deep in the goo.
+  (Rect, double)? get _inscribed {
+    if (pills.isEmpty) {
+      return null;
+    }
+    final first = pills.first;
+    final round = first.shortestSide / 2;
+    final radius = firstRadius ?? 0.0;
+    return (first, radius > 0 ? math.min(radius, round) : round);
+  }
 
   List<double> get _uniforms {
     final octants = [
@@ -1094,7 +1229,16 @@ class LiquidGlassPane {
           ..corners = corners
           ..outline = null
           ..profile = _flatProfile
-          ..goo = _noGoo;
+          ..goo = _noGoo
+          ..inscribed = (
+            Offset.zero & rect.size,
+            [
+              corners.topLeft.x,
+              corners.topRight.x,
+              corners.bottomRight.x,
+              corners.bottomLeft.x,
+            ].reduce(math.max),
+          );
       case LiquidGlassOutline(:final path):
         assert(shadows.isEmpty, 'An outlined pane casts none');
         if (!identical(path, _profiled)) {
@@ -1105,7 +1249,8 @@ class LiquidGlassPane {
           ..corners = BorderRadius.zero
           ..outline = path.shift(rect.topLeft)
           ..profile = _profile
-          ..goo = _noGoo;
+          ..goo = _noGoo
+          ..inscribed = null;
       case final LiquidGlassGoo goo:
         assert(shadows.isEmpty, 'A pane of goo casts none');
         _profiled = null;
@@ -1113,7 +1258,8 @@ class LiquidGlassPane {
           ..corners = BorderRadius.zero
           ..outline = goo.path.shift(rect.topLeft)
           ..profile = _flatProfile
-          ..goo = goo._uniforms;
+          ..goo = goo._uniforms
+          ..inscribed = goo._inscribed;
     }
     pane
       ..program = _GlassProgram.request(onReady)
@@ -1228,6 +1374,7 @@ class _LiquidGlassLayer extends Layer {
   Path? outline;
   List<double> profile = _flatProfile;
   List<double> goo = _noGoo;
+  (Rect, double)? inscribed;
   LiquidGlassStyle style = const LiquidGlassStyle(tint: Colors.transparent);
   LiquidGlassGlow glow = LiquidGlassGlow.none;
   Rect? hold;
@@ -1236,6 +1383,7 @@ class _LiquidGlassLayer extends Layer {
   LiquidGlassRim? rim;
   Object? group;
   _Placement? _held;
+  _Placement? _heldHaze;
 
   ui.Picture? _frost;
   (Rect, BorderRadius, Path?, LiquidGlassStyle, LiquidGlassRim?)? _frostKey;
@@ -1313,7 +1461,24 @@ class _LiquidGlassLayer extends Layer {
     ...profile,
     ...rim?._uniforms(rect.size, corners.topLeft.x) ?? _noShine,
     ...goo,
+    ..._inner(style),
   ];
+
+  List<double> _inner(LiquidGlassStyle style) {
+    final inscribed = this.inscribed;
+    if (inscribed == null || LiquidGlassHost.debugSkipRimOverride == false) {
+      return _noInner;
+    }
+    final (bounds, radius) = inscribed;
+    final inner = liquidGlassInner(
+      bounds,
+      radius,
+      rect.size,
+      style,
+      shine: rim != null,
+    );
+    return [inner.left, inner.top, inner.right, inner.bottom];
+  }
 
   void _addFrost(ui.SceneBuilder builder) {
     final key = (rect, corners, outline, style, rim);
@@ -1548,6 +1713,31 @@ List<double> liquidGlassProfile(Path outline, Offset center) {
     }
   }
   return profile;
+}
+
+/// Where the shader skips the rim of a pane; nowhere in a lens or a shaded end.
+@visibleForTesting
+Rect liquidGlassInner(
+  Rect inscribed,
+  double radius,
+  Size size,
+  LiquidGlassStyle style, {
+  required bool shine,
+}) {
+  if (style.refraction < 0 || style.endShade != 0) {
+    return Rect.zero;
+  }
+  final halfMinor = size.shortestSide / 2;
+  final rimReach = [
+    _rimReach,
+    _hairlineWidth + style.rimWidth,
+    if (shine) _shineBands.last.depth + _shineBands.last.width,
+  ].reduce(math.max);
+  final shaderBevel = math.min(style.bevel, halfMinor / 2);
+  final depth = math.max(shaderBevel, rimReach + _cornerGap * halfMinor) + 0.01;
+  final withinCornerArc = math.max(radius - depth, 0) * (1 - math.sqrt1_2);
+  final inner = inscribed.deflate(depth + withinCornerArc);
+  return inner.isEmpty ? Rect.zero : inner;
 }
 
 @visibleForTesting

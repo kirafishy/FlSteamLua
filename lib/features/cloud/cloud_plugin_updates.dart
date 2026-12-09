@@ -1,8 +1,9 @@
 part of 'cloud_service.dart';
 
-const cloudPluginDefaultRepository = 'huanyuejue/CloudRedirect';
+const cloudPluginUpstreamRepository = 'huanyuejue/CloudRedirect';
 const cloudPluginCommunityRepository =
     'https://gitee.com/LoyDgIk/CloudRedirect';
+const cloudPluginDefaultRepository = cloudPluginCommunityRepository;
 
 class CloudPluginRelease {
   const CloudPluginRelease({

@@ -45,9 +45,6 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   AppServices get services => widget.services;
-  bool _kernelLoaded = false;
-  String? _kernelError;
-  bool _cloudLoaded = false;
   bool _cloudBusy = false;
   var _editingPanels = false;
   final _scrollController = ScrollController();
@@ -56,31 +53,6 @@ class _DashboardPageState extends State<DashboardPage> {
   void dispose() {
     _scrollController.dispose();
     super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _readKernel();
-    _readCloud();
-  }
-
-  Future<void> _readCloud() async {
-    try {
-      await services.cloud.refreshStatus();
-      if (mounted) setState(() => _cloudLoaded = true);
-    } catch (error) {
-      if (mounted) ui.showAppError(context, error);
-    }
-  }
-
-  Future<void> _readKernel() async {
-    try {
-      await services.kernel.loadLocal();
-      if (mounted) setState(() => _kernelLoaded = true);
-    } catch (error) {
-      if (mounted) setState(() => _kernelError = '$error');
-    }
   }
 
   void _library(int tab) {
@@ -204,6 +176,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
+      services.installedComponentStatus,
       services.library,
       services.kernel,
       services.contentSources,
@@ -271,10 +244,10 @@ class _DashboardPageState extends State<DashboardPage> {
                 activeTasks: services.tasks.tasks
                     .where((task) => task.status == TaskStatus.running)
                     .toList(),
-                kernelLoaded: _kernelLoaded,
-                kernelError: _kernelError,
+                kernelLoaded: services.kernelStatusLoaded,
+                kernelError: services.kernelStatusError,
                 cloudCanToggle:
-                    _cloudLoaded &&
+                    services.cloudStatusLoaded &&
                     !_cloudBusy &&
                     services.cloud.status.pluginInstalled,
                 editingPanels: _editingPanels,

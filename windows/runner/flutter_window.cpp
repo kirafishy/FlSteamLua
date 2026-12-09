@@ -53,7 +53,12 @@ bool FlutterWindow::OnCreate() {
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    first_frame_ready_ = true;
     this->Show();
+    if (activation_requested_) {
+      SetForegroundWindow(GetHandle());
+      activation_requested_ = false;
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -81,12 +86,17 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == InstanceActivationMessage()) {
     if (IsVisualValidation()) return 0;
     if (lparam != 0 || wparam > UINT32_MAX) return 0;
-    ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
-    SetForegroundWindow(hwnd);
     if (wparam != 0) {
       pending_imports_.push_back(static_cast<uint32_t>(wparam));
       if (store_activation_) store_activation_->InvokeMethod("pending", nullptr);
     }
+    // A second launch during shader preparation stays queued until startup.
+    if (!first_frame_ready_) {
+      activation_requested_ = true;
+      return 0;
+    }
+    ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(hwnd);
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

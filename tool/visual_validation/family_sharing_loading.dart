@@ -188,18 +188,20 @@ void _checkLoading(String name) {
   for (final (key, rect) in [('loading', bounds), ('content', content)]) {
     _geometry['$name-$key'] = [rect.left, rect.top, rect.width, rect.height];
   }
+  final dimension = MediaQuery.sizeOf(loading).height < 560 ? 96.0 : 128.0;
   _require(
-    (bounds.width - 48).abs() < .5 && (bounds.height - 48).abs() < .5,
-    '$name-loading-circle-is-48-by-48',
+    (bounds.width - dimension).abs() < .5 &&
+        (bounds.height - dimension).abs() < .5,
+    '$name-page-loading-uses-responsive-relay-size',
   );
   _require(
     (bounds.center - content.center).distance < .5,
-    '$name-loading-circle-is-centered-in-content',
+    '$name-page-loading-is-centered-in-content',
   );
   _require(
     bounds.top >=
         _rect(_ofType<FamilySharingPage>()).top + ui.pageContentTopInset,
-    '$name-loading-circle-clears-toolbar',
+    '$name-page-loading-clears-toolbar',
   );
   _require(
     !_kernel.pendingRead.isCompleted &&
@@ -216,7 +218,7 @@ Future<void> _resolve(String name) async {
   await _settle();
   _require(
     !_elements().any((element) => element.widget is ui.CommonCircleLoading),
-    '$name-loading-circle-disappears-after-settings-arrive',
+    '$name-page-loading-disappears-after-settings-arrive',
   );
   for (final key in ['family-share-current', 'family-share-candidates']) {
     final bounds = _rect(_keyed(key));

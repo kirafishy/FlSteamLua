@@ -1,5 +1,6 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Lazy menu construction from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
 import 'dart:async' show unawaited;
 
 import 'package:flutter/gestures.dart';
@@ -22,15 +23,19 @@ const _touchDevices = {
 /// otherwise leave covered.
 class ContextMenuRegion extends StatefulWidget {
   final List<CommonPopupMenuItem>? menuItems;
+
+  /// Builds the current actions only when this region opens its menu.
+  final List<CommonPopupMenuItem> Function(BuildContext context)? menuBuilder;
   final int? maxVisibleItems;
   final Widget child;
 
   const ContextMenuRegion({
     super.key,
     this.menuItems,
+    this.menuBuilder,
     this.maxVisibleItems,
     required this.child,
-  });
+  }) : assert(menuItems == null || menuBuilder == null);
 
   @override
   State<ContextMenuRegion> createState() => _ContextMenuRegionState();
@@ -41,7 +46,7 @@ class _ContextMenuRegionState extends State<ContextMenuRegion> {
 
   bool get _enabled {
     final items = widget.menuItems;
-    return items != null && items.isNotEmpty;
+    return widget.menuBuilder != null || (items != null && items.isNotEmpty);
   }
 
   @override
@@ -86,7 +91,7 @@ class _ContextMenuRegionState extends State<ContextMenuRegion> {
   }
 
   void _open(Offset globalPosition, {bool avoid = false}) {
-    final items = widget.menuItems;
+    final items = widget.menuItems ?? widget.menuBuilder?.call(context);
     final navigator = Navigator.maybeOf(context);
     final navigatorBox = navigator?.context.findRenderObject();
     final box = context.findRenderObject();

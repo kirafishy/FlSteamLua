@@ -278,7 +278,19 @@ class AppServices extends ChangeNotifier {
   bool _resumePreferences = false;
   bool _resumeMonitoring = false;
   bool _resumeLan = false;
+  final installedComponentStatus =
+      ValueNotifier<
+        ({bool kernelLoaded, String? kernelError, bool cloudLoaded})
+      >((kernelLoaded: false, kernelError: null, cloudLoaded: false));
+  bool get kernelStatusLoaded => installedComponentStatus.value.kernelLoaded;
+  String? get kernelStatusError => installedComponentStatus.value.kernelError;
+  bool get cloudStatusLoaded => installedComponentStatus.value.cloudLoaded;
   final List<String> startupErrors = [];
+
+  void reportStartupError(String error) {
+    startupErrors.add(error);
+    notifyListeners();
+  }
 
   void setDesktopForeground(bool value) {
     _desktopVisibilityManaged = true;
@@ -340,6 +352,11 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    await initializeCore();
+    await initializeRemaining();
+  }
+
+  Future<void> initializeCore() async {
     await Directory(paths.defaultRoot).create(recursive: true);
     try {
       await settings.load();
@@ -350,6 +367,9 @@ class AppServices extends ChangeNotifier {
     await paths.initialize();
     applicationLog.setCaptureEnabled(settings.appLogCaptureEnabled);
     await applicationLog.initialize();
+  }
+
+  Future<void> initializeRemaining() async {
     try {
       await kernel.syncManifestConfiguration();
       if (kernel.installMode == KernelInstallMode.dedicatedDirectory &&
@@ -375,6 +395,7 @@ class AppServices extends ChangeNotifier {
     } catch (error) {
       startupErrors.add('Steam: $error');
     }
+    await initializeInstalledComponents();
     try {
       await manifests.initialize();
     } catch (error) {
@@ -407,6 +428,33 @@ class AppServices extends ChangeNotifier {
       applicationLog.record(LogLevel.error, 'startup', error);
     }
     notifyListeners();
+  }
+
+  Future<void> initializeInstalledComponents() async {
+    String? kernelError;
+    try {
+      await kernel.loadLocal();
+    } catch (error) {
+      kernelError = '$error';
+      startupErrors.add('Kernel: $error');
+    }
+    installedComponentStatus.value = (
+      kernelLoaded: kernelError == null,
+      kernelError: kernelError,
+      cloudLoaded: false,
+    );
+    var cloudLoaded = false;
+    try {
+      await cloud.refreshStatus();
+      cloudLoaded = true;
+    } catch (error) {
+      startupErrors.add('Cloud: $error');
+    }
+    installedComponentStatus.value = (
+      kernelLoaded: kernelError == null,
+      kernelError: kernelError,
+      cloudLoaded: cloudLoaded,
+    );
   }
 
   Future<void> setStorageBasePath(String path) async {
@@ -537,6 +585,7 @@ class AppServices extends ChangeNotifier {
   @override
   void dispose() {
     _backgroundIdleTimer?.cancel();
+    installedComponentStatus.dispose();
     backgroundIdle.dispose();
     foreground.dispose();
     logs.dispose();

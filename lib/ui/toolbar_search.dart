@@ -1135,9 +1135,13 @@ class _BarSearch extends StatelessWidget {
                 );
               },
             );
-            return FadeTransition(
+            return LiquidGlassFade(
               opacity: opacity,
-              child: GooSurface(glass: glass, color: color, child: search),
+              child: GooSurface(
+                glass: glass,
+                color: color,
+                child: TonalButtonTheme(glass: glass != null, child: search),
+              ),
             );
           },
         ),

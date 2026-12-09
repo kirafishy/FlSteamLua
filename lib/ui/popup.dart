@@ -1,5 +1,6 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Menu detail, persistent selection and focus updates from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
 import 'dart:async' show Timer, scheduleMicrotask, unawaited;
 import 'dart:math' as math;
 import 'dart:ui' as ui show Image;
@@ -27,6 +28,7 @@ import 'elastic_press.dart' show ElasticPress, ElasticPressHandle;
 import 'text.dart';
 import 'scroll.dart';
 import 'scroll_behavior.dart';
+import 'text_style.dart';
 
 typedef PopupAnchorResolver = Rect? Function();
 
@@ -47,6 +49,7 @@ const _itemRadius = AppCorner.md;
 const _cardRadius = _itemRadius + _cardInset;
 
 const _itemIconSize = 20.0;
+const _detailGap = 8.0;
 const _submenuArrowSize = 16.0;
 
 const _itemPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 12);
@@ -337,9 +340,8 @@ class CommonPopupRoute<T> extends PopupRoute<T> {
               surface: _surface,
               sourceColor: sourceColor,
               sourceImage: sourceImage,
-              surfaceColor: SurfaceLevel.floatingOf(
-                colorScheme,
-              ).colorOf(colorScheme),
+              surfaceColor: SurfaceLevel.floatingOf(colorScheme)
+                  .colorOf(colorScheme),
               shadows: menuShadows(colorScheme),
               glass: glass
                   ? (
@@ -1732,23 +1734,31 @@ class _PopupPressRecognizer extends OneSequenceGestureRecognizer {
 class CommonPopupMenuItem {
   const CommonPopupMenuItem({
     required this.label,
+    this.detail,
     this.subtitle,
     this.glyph,
     this.leading,
     this.onPressed,
     this.danger = false,
     this.checked,
+    this.keepsOpen = false,
     this.section,
     this.subItems = const [],
   });
 
   final String label;
+
+  /// Follows the label in the secondary color, such as a count or shortcut.
+  final String? detail;
   final String? subtitle;
   final Glyph? glyph;
   final Widget? leading;
   final VoidCallback? onPressed;
   final bool danger;
   final bool? checked;
+
+  /// Keeps the menu open while one of several independent choices toggles.
+  final bool keepsOpen;
 
   /// Sets this item and those after it apart from the items above, as an
   /// inline section of an iOS menu does.
@@ -1768,6 +1778,9 @@ const _defaultMaxVisibleItems = 7;
 
 class CommonPopupMenu extends StatefulWidget {
   const CommonPopupMenu({super.key, required this.items, this.maxVisibleItems});
+
+  static final double labelMaxWidth =
+      _menuMaxWidth - 2 * _cardInset - _itemPadding.horizontal;
 
   final List<CommonPopupMenuItem> items;
 
@@ -1870,6 +1883,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
   /// the header standing on its item, so letting go there changes nothing.
   bool _landed = false;
   bool _carrying = false;
+  final _toggled = <CommonPopupMenuItem>{};
 
   @override
   void initState() {
@@ -1927,9 +1941,8 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
     // Whole rows above, not centring, keep the half row a label cut at the foot.
     final visible = _maxVisibleItems;
     final alignment = (visible ~/ 2) / (visible - 0.5);
-    Scrollable.maybeOf(
-      row,
-    )?.position.ensureVisible(row.findRenderObject()!, alignment: alignment);
+    Scrollable.maybeOf(row)?.position
+        .ensureVisible(row.findRenderObject()!, alignment: alignment);
   }
 
   double _rowExtentOf(BuildContext context) =>
@@ -1951,7 +1964,9 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
   /// labels as the rows lay them out.
   double _lazyWidthOf(BuildContext context, List<CommonPopupMenuItem> items) {
     final style = AppTextStyle.subheadline.of(context);
-    final root = DefaultTextStyle.of(context).style.merge(style);
+    final inherited = DefaultTextStyle.of(context).style;
+    final root = inherited.merge(style);
+    final tabular = inherited.merge(style.toTabular);
     final textScaler = MediaQuery.textScalerOf(context);
     final boldText = MediaQuery.boldTextOf(context);
     const limit = _menuMaxWidth - 2 * _cardInset;
@@ -1962,12 +1977,20 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
       }
       final label = _labelWidths[(item.label, root, textScaler, boldText)] ??=
           EmojiText.widthOf(context, item.label, root);
-      final checked = item.checked == true;
+      final detail = switch (item.detail) {
+        null => 0.0,
+        final detail =>
+          _detailGap +
+              (_labelWidths[(detail, tabular, textScaler, boldText)] ??=
+                  EmojiText.widthOf(context, detail, tabular)),
+      };
+      final checked = _isChecked(item);
       final row =
           (checked ? _itemArrowPadding : _itemPadding).horizontal +
           (item.glyph != null ? _itemIconSize + 12 : 0) +
           (item.leading != null ? _itemIconSize + 12 : 0) +
           label +
+          detail +
           (checked ? 8 + _submenuArrowSize : 0);
       width = math.max(width, row);
       if (width >= limit) {
@@ -2149,6 +2172,16 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
     _unfoldTop();
   }
 
+  bool _isChecked(CommonPopupMenuItem item) =>
+      (item.checked ?? false) != _toggled.contains(item);
+
+  void _toggle(CommonPopupMenuItem item, VoidCallback onPressed) {
+    setState(() {
+      if (!_toggled.remove(item)) _toggled.add(item);
+    });
+    onPressed();
+  }
+
   void _select(VoidCallback onPressed) {
     Navigator.of(context).pop();
     final runPicked = _runPicked;
@@ -2292,7 +2325,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
       if (arrowTurns != null) {
         arrow = RotationTransition(turns: arrowTurns, child: arrow);
       }
-    } else if (item.checked == true) {
+    } else if (_isChecked(item)) {
       arrow = GlyphIcon(
         AppGlyphs.check,
         size: _submenuArrowSize,
@@ -2329,14 +2362,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    EmojiText(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.subheadline
-                          .of(context)
-                          .copyWith(color: foregroundColor),
-                    ),
+                    _buildLabel(context, item, foregroundColor, enabled),
                     if (item.subtitle case final subtitle?)
                       EmojiText(
                         subtitle,
@@ -2370,9 +2396,40 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
       child: Semantics(
         button: true,
         enabled: enabled,
-        checked: item.checked,
+        checked: item.checked == null ? null : _isChecked(item),
         child: child,
       ),
+    );
+  }
+
+  Widget _buildLabel(
+    BuildContext context,
+    CommonPopupMenuItem item,
+    Color color,
+    bool enabled,
+  ) {
+    final style = AppTextStyle.subheadline.of(context);
+    final label = EmojiText(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style.copyWith(color: color),
+    );
+    final detail = item.detail;
+    if (detail == null) return label;
+    final secondary = context.colorScheme.onSurfaceVariant;
+    return Row(
+      spacing: _detailGap,
+      children: [
+        Flexible(child: label),
+        EmojiText(
+          detail,
+          maxLines: 1,
+          style: style.toTabular.copyWith(
+            color: enabled ? secondary : secondary.opacity30,
+          ),
+        ),
+      ],
     );
   }
 
@@ -2400,7 +2457,11 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
       item: item,
       index: index,
       pressed: pressed,
-      onTap: onPressed == null ? null : () => _select(onPressed),
+      onTap: switch (onPressed) {
+        null => null,
+        _ when item.keepsOpen => () => _toggle(item, onPressed),
+        _ => () => _select(onPressed),
+      },
     );
   }
 
@@ -2507,98 +2568,103 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
     return GestureDetector(
       excludeFromSemantics: true,
       onTap: receding ? _pop : null,
-      child: ExcludeSemantics(
+      child: ExcludeFocus(
         excluding: receding,
-        child: RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _motion,
-            builder: (context, child) {
-              final unfold = _unfold.value;
-              final settled = unfold.clamp(0.0, 1.0);
-              final width = step == null
-                  ? 1.0
-                  : (settled / _widthSpan).clamp(0.0, 1.0);
-              final distance = receding ? depth - 1 + settled : 0.0;
-              final scale = math.max(0.0, 1 - _levelScaleStep * distance);
-              final shadow = receding
-                  ? math.max(_minShadow, 1 - distance * _levelShadowStep)
-                  : step == null
-                  ? 1.0
-                  : settled;
-              final bare = _platter?.value ?? false;
-              return Opacity(
-                opacity: receding && bare ? 0 : 1,
-                child: Transform(
-                  transform: Matrix4.diagonal3Values(scale, scale, 1),
-                  alignment: Alignment.topRight,
-                  origin: Offset(0, pivot),
-                  child: PopupMenuCard(
-                    key: cardKey,
-                    grow: step == null ? 1 : unfold,
-                    origin: step == null
-                        ? null
-                        : (
-                            top: step.itemTop - level.top,
-                            height: step.itemHeight,
-                          ),
-                    shadows: menuShadows(colorScheme, shadow),
-                    fill: fill,
-                    dim: colorScheme.surface.withValues(
-                      alpha: math.min(0.4, _levelFadeStep * distance),
-                    ),
-                    glass: step == null
-                        ? glass
-                        : glass?.scale(_glassSpan.transform(unfold)),
-                    rim: step == null
-                        ? rim
-                        : rim?.scale(_glassSpan.transform(unfold)),
-                    bare: bare,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: lerpDouble(
-                          level.fromWidth,
-                          level.minWidth,
-                          width,
-                        )!,
-                        maxWidth: lerpDouble(
-                          level.fromWidth,
-                          level.maxWidth,
-                          width,
-                        )!,
-                        maxHeight: _maxHeightOf(context, level),
+        child: ExcludeSemantics(
+          excluding: receding,
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _motion,
+              builder: (context, child) {
+                final unfold = _unfold.value;
+                final settled = unfold.clamp(0.0, 1.0);
+                final width = step == null
+                    ? 1.0
+                    : (settled / _widthSpan).clamp(0.0, 1.0);
+                final distance = receding ? depth - 1 + settled : 0.0;
+                final scale = math.max(0.0, 1 - _levelScaleStep * distance);
+                final shadow = receding
+                    ? math.max(_minShadow, 1 - distance * _levelShadowStep)
+                    : step == null
+                    ? 1.0
+                    : settled;
+                final bare = _platter?.value ?? false;
+                return Opacity(
+                  opacity: receding && bare ? 0 : 1,
+                  child: Transform(
+                    transform: Matrix4.diagonal3Values(scale, scale, 1),
+                    alignment: Alignment.topRight,
+                    origin: Offset(0, pivot),
+                    child: PopupMenuCard(
+                      key: cardKey,
+                      grow: step == null ? 1 : unfold,
+                      origin: step == null
+                          ? null
+                          : (
+                              top: step.itemTop - level.top,
+                              height: step.itemHeight,
+                            ),
+                      shadows: menuShadows(colorScheme, shadow),
+                      fill: fill,
+                      dim: colorScheme.surface.withValues(
+                        alpha: math.min(0.4, _levelFadeStep * distance),
                       ),
-                      child: child,
+                      glass: step == null
+                          ? glass
+                          : glass?.scale(_glassSpan.transform(unfold)),
+                      rim: step == null
+                          ? rim
+                          : rim?.scale(_glassSpan.transform(unfold)),
+                      bare: bare,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: lerpDouble(
+                            level.fromWidth,
+                            level.minWidth,
+                            width,
+                          )!,
+                          maxWidth: lerpDouble(
+                            level.fromWidth,
+                            level.maxWidth,
+                            width,
+                          )!,
+                          maxHeight: _maxHeightOf(context, level),
+                        ),
+                        child: child,
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
-            child: IgnorePointer(
-              ignoring: receding,
-              child: Material(
-                type: MaterialType.transparency,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(
-                    start: _cardInset,
-                    top: _cardInset,
-                    bottom: _cardInset,
-                  ),
-                  child: _buildsLazily(level)
-                      ? _buildLazyContent(context, level)
-                      : SingleChildScrollView(
-                          physics: const ClampingScrollPhysics(),
-                          child: Padding(
-                            padding: EdgeInsetsDirectional.only(end: endInset),
-                            child: IntrinsicWidth(
-                              child: _buildContent(
-                                context,
-                                level,
-                                active: !receding,
-                                covered: covered,
+                );
+              },
+              child: IgnorePointer(
+                ignoring: receding,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: _cardInset,
+                      top: _cardInset,
+                      bottom: _cardInset,
+                    ),
+                    child: _buildsLazily(level)
+                        ? _buildLazyContent(context, level)
+                        : SingleChildScrollView(
+                            physics: const ClampingScrollPhysics(),
+                            child: Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                end: endInset,
+                              ),
+                              child: IntrinsicWidth(
+                                child: _buildContent(
+                                  context,
+                                  level,
+                                  active: !receding,
+                                  covered: covered,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                  ),
                 ),
               ),
             ),

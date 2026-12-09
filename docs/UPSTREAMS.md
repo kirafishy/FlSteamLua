@@ -2,15 +2,21 @@
 
 ## UI reference
 
-FlClash: https://github.com/chen08209/FlClash
+FlClash: https://github.com/concord-net/FlClash
 
-Pinned source: `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7` (`main`),
-inspected on 2026-11-01. The upstream package reports `0.9.2+2026102401`.
+Pinned source: `deba70d80d2af509171f9c6465de9d14719f0399` (`main`),
+updated on 2026-12-08. The upstream package reports `0.9.5+2026110401`
+and requires Flutter 3.50.0 or later. Its shared components now live in the
+`plugins/prism_ui` submodule, pinned to
+`cae9a43572bddb9b20b9350ef7fde3f434a758c7` (version 0.1.3).
 Use this fixed commit when comparing changes; do not silently replace the
 reference with the current moving branch.
 
-The reference checkout is kept in `.git/references/FlClash`. The UI now ports
-actual upstream presentation implementations instead of matching timings alone.
+The reference checkout is kept in `.git/references/FlClash`; its working tree
+and Prism submodule use the revisions above. Local `lib/ui` keeps the application
+adapters and ports compatible component changes from Prism. The table below
+records the original FlClash source locations before the shared library was
+extracted; current component sources use `plugins/prism_ui/lib/`.
 
 | Local presentation | Upstream source | Adaptation |
 | --- | --- | --- |
@@ -26,8 +32,9 @@ actual upstream presentation implementations instead of matching timings alone.
 
 The project targets Flutter 3.50.2 / Dart 3.14.2. Presentation imports retain
 the SDK's Material types to match existing dependencies while preserving the
-upstream implementations; migration to upstream `material_ui` 1.5.0 is outside
-this SDK upgrade. Proxy/VPN business providers and backend code are not included.
+upstream implementations. Prism's replacement of Material and the complete
+FlClash navigation shell are not copied over the Steam application shell.
+Proxy/VPN business providers and backend code are not included.
 
 SDK UI-library deprecation notices are suppressed at individual import lines.
 Generated localization files receive their suppression through the `l10n.yaml`

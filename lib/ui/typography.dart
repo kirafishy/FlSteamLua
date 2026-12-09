@@ -36,6 +36,9 @@ enum AppTextStyle {
   TextStyle of(BuildContext context, {bool emphasized = false}) =>
       _apply(_slotOf(Theme.of(context).textTheme)!, emphasized: emphasized);
 
+  /// Emphasizes a span while inheriting the surrounding size and color.
+  static const TextStyle emphasis = TextStyle(fontWeight: FontWeight.w600);
+
   /// For text sized to the shape it marks, such as a letter in an icon.
   static TextStyle custom(
     BuildContext context, {

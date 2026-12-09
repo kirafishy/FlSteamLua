@@ -997,7 +997,7 @@ class _LibraryPageState extends State<LibraryPage> {
   );
 
   Widget _card(GameEntry game) => ui.ContextMenuRegion(
-    menuItems: _selectionMode ? const [] : _menuItems(game),
+    menuBuilder: _selectionMode ? null : (_) => _menuItems(game),
     maxVisibleItems: 9,
     child: Stack(
       children: [
@@ -1043,7 +1043,7 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _listTile(GameEntry game, {String? tableDetail}) =>
       ui.ContextMenuRegion(
-        menuItems: _selectionMode ? const [] : _menuItems(game),
+        menuBuilder: _selectionMode ? null : (_) => _menuItems(game),
         maxVisibleItems: 9,
         child: ui.CommonCard(
           child: ListTile(
@@ -1182,7 +1182,9 @@ class _LibraryPageState extends State<LibraryPage> {
                   final game = items[index];
                   return ui.ContextMenuRegion(
                     key: ValueKey('library-table-row-${game.appId}'),
-                    menuItems: _selectionMode ? const [] : _menuItems(game),
+                    menuBuilder: _selectionMode
+                        ? null
+                        : (_) => _menuItems(game),
                     maxVisibleItems: 9,
                     child: Semantics(
                       selected: _selected.contains(game.appId),

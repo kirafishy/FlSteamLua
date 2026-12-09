@@ -1,5 +1,5 @@
 // FlClash's page frame reduced to the presentation API used by FlSteamLua.
-// Source: 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// Source: FlClash deba70d80d2af509171f9c6465de9d14719f0399 / prism_ui cae9a435.
 // SPDX-License-Identifier: GPL-3.0-only
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'button.dart';
 import 'context.dart';
 import 'icons/icons.dart';
+import 'liquid_glass.dart';
 import 'loading.dart';
 import 'metrics.dart';
 import 'popup.dart';
@@ -109,93 +110,99 @@ class CommonScaffold extends StatelessWidget {
             left: 0,
             right: 0,
             height: pageToolbarHeight,
-            child: ToolbarSearchBar(
-              title: titleContent,
-              leading: canGoBack
-                  ? BackButton(
-                      onPressed:
-                          backAction ?? () => Navigator.of(context).maybePop(),
-                    )
-                  : null,
-              actions:
-                  actionGroups?.expand((group) => group).toList() ?? actions,
-              trailingAction: trailingAction,
-              actionsBuilder: (actions) {
-                final groups = actionGroups;
-                final Widget group = groups == null
-                    ? CommonToolbarGroup(
-                        key: actionsKey == null ? null : ValueKey(actionsKey),
-                        children: actions,
+            child: TonalButtonTheme(
+              glass: LiquidGlassScope.of(context),
+              child: ToolbarSearchBar(
+                title: titleContent,
+                leading: canGoBack
+                    ? BackButton(
+                        onPressed:
+                            backAction ?? () => Navigator.of(context).maybePop(),
                       )
-                    : Row(
-                        key: actionsKey == null ? null : ValueKey(actionsKey),
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          for (var index = 0; index < groups.length; index++)
-                            CommonToolbarGroup(
-                              key: ValueKey(
-                                'common-scaffold-action-group-$index',
-                              ),
-                              children: [
-                                ...groups[index],
-                                if (index == groups.length - 1)
-                                  ...actions.skip(
-                                    groups.fold<int>(
-                                      0,
-                                      (sum, group) => sum + group.length,
+                    : null,
+                actions:
+                    actionGroups?.expand((group) => group).toList() ?? actions,
+                trailingAction: trailingAction,
+                actionsBuilder: (actions) {
+                  final groups = actionGroups;
+                  final Widget group = groups == null
+                      ? CommonToolbarGroup(
+                          key: actionsKey == null
+                              ? null
+                              : ValueKey(actionsKey),
+                          children: actions,
+                        )
+                      : Row(
+                          key: actionsKey == null
+                              ? null
+                              : ValueKey(actionsKey),
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: [
+                            for (var index = 0; index < groups.length; index++)
+                              CommonToolbarGroup(
+                                key: ValueKey(
+                                  'common-scaffold-action-group-$index',
+                                ),
+                                children: [
+                                  ...groups[index],
+                                  if (index == groups.length - 1)
+                                    ...actions.skip(
+                                      groups.fold<int>(
+                                        0,
+                                        (sum, group) => sum + group.length,
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
+                          ],
+                        );
+                  if (actionsKey == null) return group;
+                  final duration = context.motionDuration(
+                    const Duration(milliseconds: 260),
+                  );
+                  return AnimatedSwitcher(
+                    key: const ValueKey('scaffold-actions-switcher'),
+                    duration: duration,
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerRight,
+                      children: [...previous, ?current],
+                    ),
+                    transitionBuilder: (child, animation) => SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(.06, 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          alignment: Alignment.centerRight,
+                          scale: Tween<double>(begin: .9, end: 1).animate(
+                            CurvedAnimation(
+                              parent: animation,
+                              curve: Curves.easeOutCubic,
                             ),
-                        ],
-                      );
-                if (actionsKey == null) return group;
-                final duration = context.motionDuration(
-                  const Duration(milliseconds: 260),
-                );
-                return AnimatedSwitcher(
-                  key: const ValueKey('scaffold-actions-switcher'),
-                  duration: duration,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.centerRight,
-                    children: [...previous, ?current],
-                  ),
-                  transitionBuilder: (child, animation) => SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(.06, 0),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(
-                        alignment: Alignment.centerRight,
-                        scale: Tween<double>(begin: .9, end: 1).animate(
-                          CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeOutCubic,
                           ),
+                          child: child,
                         ),
-                        child: child,
                       ),
                     ),
-                  ),
-                  child: group,
-                );
-              },
-              searchState: searchState,
-              searchHint: searchHint,
+                    child: group,
+                  );
+                },
+                searchState: searchState,
+                searchHint: searchHint,
+              ),
             ),
           ),
-          if (isLoading)
-            const Positioned(
-              top: pageToolbarHeight,
-              left: 0,
-              right: 0,
-              child: CommonProgressBar(value: null, height: 2),
-            ),
+          Positioned(
+            top: pageToolbarHeight,
+            left: 0,
+            right: 0,
+            child: LoadingBar(active: isLoading),
+          ),
         ],
       ),
     );

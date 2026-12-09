@@ -36,6 +36,7 @@ class _QuickStartServices extends AppServices {
     settings: settings,
     configDirectory: paths.file('cloud-fixture'),
     kernelRoot: () => kernel.installRoot,
+    processReader: () async => [],
   );
 
   // AppServices passes this getter to KernelSetupService during construction.
@@ -46,8 +47,10 @@ class _QuickStartServices extends AppServices {
 void main() {
   late Directory temp;
   late AppServices services;
+  var servicesShutdown = false;
 
   setUp(() async {
+    servicesShutdown = false;
     final testRoot = Directory(
       p.join(Directory.current.path, '.temp', 'tests'),
     );
@@ -61,7 +64,7 @@ void main() {
   });
 
   tearDown(() async {
-    await services.shutdown();
+    if (!servicesShutdown) await services.shutdown();
     services.dispose();
     await temp.delete(recursive: true);
   });
@@ -72,6 +75,25 @@ void main() {
       await tester.runAsync(services.settings.flush);
     }
     await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> shutdownWithPumps(
+    WidgetTester tester,
+    AppServices target,
+  ) async {
+    var closed = false;
+    final pending = target.shutdown().then((_) => closed = true);
+    // Widget-started work belongs to the fake async zone, while filesystem
+    // completion and native watchers need the real event loop to advance.
+    for (var frame = 0; frame < 200 && !closed; frame++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(closed, isTrue, reason: 'Application shutdown must finish');
+    await pending;
+    if (identical(target, services)) servicesShutdown = true;
   }
 
   Future<void> mount(
@@ -216,8 +238,10 @@ void main() {
         expect(find.byType(QuickStartWindow), findsNothing);
         await tester.pumpWidget(const SizedBox.shrink());
       } finally {
-        await tester.runAsync(reloaded.shutdown);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await shutdownWithPumps(tester, reloaded);
         reloaded.dispose();
+        await shutdownWithPumps(tester, services);
       }
     },
   );
@@ -549,36 +573,40 @@ void main() {
   testWidgets(
     'initialization shows every step and requires a Steam directory',
     (tester) async {
-      await mount(tester, disableAnimations: true);
-      await advanceStep(tester);
-      await advanceStep(tester);
-      final panel = tester.widget<KernelSetupPanel>(
-        find.byType(KernelSetupPanel),
-      );
-      expect(panel.service, same(services.kernelSetup));
-      expect(panel.steamAvailable, isFalse);
-      for (final step in KernelSetupStep.values) {
-        expect(
-          find.byKey(ValueKey('kernel-setup-${step.name}')),
-          findsOneWidget,
+      try {
+        await mount(tester, disableAnimations: true);
+        await advanceStep(tester);
+        await advanceStep(tester);
+        final panel = tester.widget<KernelSetupPanel>(
+          find.byType(KernelSetupPanel),
         );
+        expect(panel.service, same(services.kernelSetup));
+        expect(panel.steamAvailable, isFalse);
+        for (final step in KernelSetupStep.values) {
+          expect(
+            find.byKey(ValueKey('kernel-setup-${step.name}')),
+            findsOneWidget,
+          );
+          expect(
+            services.kernelSetup.statusOf(step),
+            KernelSetupStepStatus.pending,
+            reason: step.name,
+          );
+        }
         expect(
-          services.kernelSetup.statusOf(step),
-          KernelSetupStepStatus.pending,
-          reason: step.name,
+          tester
+              .widget<ui.TonalButton>(
+                find.byKey(const ValueKey('kernel-setup-all')),
+              )
+              .onPressed,
+          isNull,
         );
+        expect(services.tasks.tasks, isEmpty);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await shutdownWithPumps(tester, services);
       }
-      expect(
-        tester
-            .widget<ui.TonalButton>(
-              find.byKey(const ValueKey('kernel-setup-all')),
-            )
-            .onPressed,
-        isNull,
-      );
-      expect(services.tasks.tasks, isEmpty);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

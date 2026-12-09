@@ -91,6 +91,7 @@ void main() {
     await steam.create();
     await File(p.join(steam.path, 'steam.exe')).writeAsBytes([77, 90]);
     await settings.set('steamPath', steam.path);
+    await settings.set('cloudPluginRepository', cloudPluginUpstreamRepository);
     requests = [];
     service = createService();
     await service.setSyncPath(p.join(temp.path, 'saves'));
@@ -105,6 +106,14 @@ void main() {
   File getDll() => File(p.join(settings.steamPath, 'cloud_redirect.dll'));
   File getMetadata() => File(paths.file('data/cloud-redirect-plugin.json'));
   File getConfig() => File(p.join(service.configDirectory, 'config.json'));
+
+  test('unconfigured plugin repository defaults to Gitee', () async {
+    await settings.set('cloudPluginRepository', null);
+    expect(service.pluginRepository, cloudPluginCommunityRepository);
+    final release = await service.cachedPluginRelease();
+    expect(release.repository.value, cloudPluginCommunityRepository);
+    expect(requests.single.host, 'gitee.com');
+  });
 
   test(
     'reinstalling identical plugin bytes does not create redundant history',
@@ -179,30 +188,28 @@ void main() {
     expect(service.pluginReleaseChecked.value, same(results[1]));
   });
 
-  test(
-    'default upstream and custom GitHub repository are normalized',
-    () async {
-      expect(service.pluginRepository, cloudPluginDefaultRepository);
-      final release = await service.setPluginRepository(
-        'https://github.com/Example/CloudFork.git/',
-      );
-      expect(service.pluginRepository, 'Example/CloudFork');
-      expect(release.repository.value, 'Example/CloudFork');
-      expect(requests.single.path, '/repos/Example/CloudFork/releases/latest');
-      expect(await getDll().exists(), isFalse);
-      final reloaded = SettingsStore(paths);
-      await reloaded.load();
-      expect(reloaded.get('cloudPluginRepository', ''), 'Example/CloudFork');
-      reloaded.dispose();
-    },
-  );
+  test('Gitee default and custom GitHub repository are normalized', () async {
+    await settings.set('cloudPluginRepository', null);
+    expect(service.pluginRepository, cloudPluginDefaultRepository);
+    final release = await service.setPluginRepository(
+      'https://github.com/Example/CloudFork.git/',
+    );
+    expect(service.pluginRepository, 'Example/CloudFork');
+    expect(release.repository.value, 'Example/CloudFork');
+    expect(requests.single.path, '/repos/Example/CloudFork/releases/latest');
+    expect(await getDll().exists(), isFalse);
+    final reloaded = SettingsStore(paths);
+    await reloaded.load();
+    expect(reloaded.get('cloudPluginRepository', ''), 'Example/CloudFork');
+    reloaded.dispose();
+  });
 
   test(
     'GitHub and Gitee same tag retain separate bytes and provenance',
     () async {
       await service.installPlugin();
       final original = await service.installedPluginMetadata();
-      expect(original?.repository, cloudPluginDefaultRepository);
+      expect(original?.repository, cloudPluginUpstreamRepository);
       expect(original?.tag, tag);
       expect(original?.sha256Digest, sha256.convert(githubBytes).toString());
       final release = await service.setPluginRepository(

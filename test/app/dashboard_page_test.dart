@@ -9,6 +9,7 @@ import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
@@ -74,6 +75,9 @@ class _Cloud extends CloudService {
 
   final List<String> operations = [];
   TaskContext? enableTask;
+  var statusReads = 0;
+  Future<void>? statusGate;
+  VoidCallback? onStatusRead;
 
   @override
   String get kernelRoot => paths.file('Steam');
@@ -89,7 +93,12 @@ class _Cloud extends CloudService {
   }
 
   @override
-  Future<void> refreshStatus() async => notifyListeners();
+  Future<void> refreshStatus() async {
+    statusReads++;
+    onStatusRead?.call();
+    await statusGate;
+    notifyListeners();
+  }
 
   @override
   Future<CloudPluginStatus> inspectPlugin() async => CloudPluginStatus(
@@ -116,24 +125,44 @@ class _Cloud extends CloudService {
   }
 }
 
+class _Kernel extends KernelService {
+  _Kernel(AppPaths paths, SettingsStore settings)
+    : super(paths: paths, settings: settings);
+
+  var localReads = 0;
+
+  @override
+  Future<void> loadLocal() {
+    localReads++;
+    return super.loadLocal();
+  }
+}
+
 class _Services extends AppServices {
   _Services(super.paths)
     : fixtureLibrary = _Library(paths, SettingsStore(paths)),
+      fixtureKernel = _Kernel(paths, SettingsStore(paths)),
       fixtureCloud = _Cloud(paths, SettingsStore(paths));
   final _Library fixtureLibrary;
+  final _Kernel fixtureKernel;
   final _Cloud fixtureCloud;
   @override
   LibraryService get library => fixtureLibrary;
+  @override
+  KernelService get kernel => fixtureKernel;
   @override
   CloudService get cloud => fixtureCloud;
   @override
   void dispose() {
     final fixtureSettings = fixtureLibrary.settings;
+    final fixtureKernelSettings = fixtureKernel.settings;
     final fixtureCloudSettings = fixtureCloud.settings;
     super.library.dispose();
+    super.kernel.dispose();
     super.cloud.dispose();
     super.dispose();
     fixtureSettings.dispose();
+    fixtureKernelSettings.dispose();
     fixtureCloudSettings.dispose();
   }
 }
@@ -163,6 +192,7 @@ void main() {
     void Function(String)? onOpenFeature,
     VoidCallback? onShowTasks,
     VoidCallback? onSettings,
+    bool initializeComponents = true,
   }) async {
     tester.view.physicalSize = Size(width, height);
     tester.view.devicePixelRatio = 1;
@@ -198,9 +228,8 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           theme: ui.buildAppTheme(),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
           home: Scaffold(
@@ -216,7 +245,7 @@ void main() {
           ),
         ),
       );
-      await services.kernel.loadLocal();
+      if (initializeComponents) await services.initializeInstalledComponents();
       // Finish the real cached-image reads before a test can tear down its files.
       await Future.wait(
         tester
@@ -276,6 +305,102 @@ void main() {
     await tester.runAsync(action);
     await tester.pump();
   }
+
+  testWidgets('component status updates without dashboard rereading it', (
+    tester,
+  ) async {
+    final texts = localizationsFor('en');
+    final kernel = find.byKey(const ValueKey('dashboard-kernel'));
+    final cloudSwitch = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-cloud')),
+      matching: find.byType(ui.CommonSwitch),
+    );
+    await mount(tester, initializeComponents: false);
+    expect(
+      find.descendant(of: kernel, matching: find.text(texts.detectingKernel)),
+      findsOneWidget,
+    );
+    expect(services.fixtureKernel.localReads, 0);
+    expect(services.fixtureCloud.statusReads, 0);
+    expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNull);
+
+    late Completer<void> cloudGate;
+    late Future<void> initialization;
+    try {
+      await tester.runAsync(() async {
+        final cloudStarted = Completer<void>();
+        cloudGate = Completer<void>();
+        services.fixtureCloud
+          ..statusGate = cloudGate.future
+          ..onStatusRead = cloudStarted.complete;
+        initialization = services.initializeInstalledComponents();
+        await cloudStarted.future.timeout(const Duration(seconds: 5));
+      });
+      await tester.pump();
+      expect(services.kernelStatusLoaded, isTrue);
+      expect(services.cloudStatusLoaded, isFalse);
+      expect(
+        find.descendant(of: kernel, matching: find.text(texts.notInstalled)),
+        findsOneWidget,
+      );
+      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNull);
+
+      await tester.runAsync(() async {
+        cloudGate.complete();
+        await initialization.timeout(const Duration(seconds: 5));
+      });
+      await tester.pump();
+      expect(services.cloudStatusLoaded, isTrue);
+      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNotNull);
+      expect(services.fixtureKernel.localReads, 1);
+      expect(services.fixtureCloud.statusReads, 1);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await mount(tester, initializeComponents: false);
+      expect(services.fixtureKernel.localReads, 1);
+      expect(services.fixtureCloud.statusReads, 1);
+      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNotNull);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.runAsync(() async {
+        if (!cloudGate.isCompleted) cloudGate.complete();
+        await initialization.timeout(const Duration(seconds: 5));
+      });
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets('kernel read failure survives consumed startup feedback', (
+    tester,
+  ) async {
+    await mount(tester, initializeComponents: false);
+    await tester.runAsync(() async {
+      await File(services.paths.file('kernel-packages'))
+          .writeAsString('A file blocks the kernel package directory');
+      await services.initializeInstalledComponents();
+    });
+    await tester.pump();
+    final failure = find.descendant(
+      of: find.byKey(const ValueKey('dashboard-kernel')),
+      matching: find.text(localizationsFor('en').couldNotReadKernel),
+    );
+    expect(failure, findsOneWidget);
+    expect(services.kernelStatusError, isNotNull);
+    expect(
+      services.startupErrors.where((error) => error.startsWith('Kernel:')),
+      hasLength(1),
+    );
+    expect(services.cloudStatusLoaded, isTrue);
+
+    services.startupErrors.clear();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(tester, initializeComponents: false);
+    expect(failure, findsOneWidget);
+    expect(services.fixtureKernel.localReads, 1);
+    expect(services.fixtureCloud.statusReads, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('library tabs and Steam controls keep their actions', (
     tester,

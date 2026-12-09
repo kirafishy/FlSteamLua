@@ -1151,7 +1151,7 @@ void main() {
     await settings.set('autoLibraryRefresh', false);
     final oldRelease = _cloudPluginRelease();
     final newRelease = _cloudPluginRelease(
-      repository: cloudPluginCommunityRepository,
+      repository: cloudPluginUpstreamRepository,
     );
     final pending = Completer<CloudPluginRelease?>();
     addTearDown(() {
@@ -1177,11 +1177,11 @@ void main() {
       DateTime.now().toUtc().toIso8601String(),
     );
     expect(preferences.cloudPluginUpdateRelease, same(oldRelease));
-    await settings.set('cloudPluginRepository', cloudPluginCommunityRepository);
+    await settings.set('cloudPluginRepository', cloudPluginUpstreamRepository);
     expect(preferences.cloudPluginUpdateRelease, isNull);
     expect(requested, [
       cloudPluginDefaultRepository,
-      cloudPluginCommunityRepository,
+      cloudPluginUpstreamRepository,
     ]);
     pending.complete(newRelease);
     await _drain();
@@ -1194,7 +1194,7 @@ void main() {
       await settings.set('autoLibraryRefresh', false);
       final oldRelease = _cloudPluginRelease();
       final newRelease = _cloudPluginRelease(
-        repository: cloudPluginCommunityRepository,
+        repository: cloudPluginUpstreamRepository,
       );
       final oldWork = Completer<CloudPluginRelease?>();
       final newWork = Completer<CloudPluginRelease?>();
@@ -1228,7 +1228,7 @@ void main() {
       );
       await settings.set(
         'cloudPluginRepository',
-        cloudPluginCommunityRepository,
+        cloudPluginUpstreamRepository,
       );
       expect(requested, [cloudPluginDefaultRepository]);
       oldWork.complete(oldRelease);
@@ -1237,7 +1237,7 @@ void main() {
       expect(staleCandidatePublished, isFalse);
       expect(requested, [
         cloudPluginDefaultRepository,
-        cloudPluginCommunityRepository,
+        cloudPluginUpstreamRepository,
       ]);
       newWork.complete(newRelease);
       await _drain();

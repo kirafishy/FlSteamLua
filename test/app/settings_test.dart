@@ -13,6 +13,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
@@ -157,9 +158,8 @@ void main() {
               services: services,
               onOpenPage: (page) {
                 opened.add(page);
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute<void>(builder: (_) => page));
+                Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => page));
               },
             ),
           ),
@@ -591,6 +591,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('theme glass choices persist and remember their selection', (
+    tester,
+  ) async {
+    await tester.runAsync(() => services.settings.set('liquidGlass', 'ultra'));
+    await renderTheme(tester);
+    final standard = find.byKey(const ValueKey('liquid-glass-standard'));
+    final ultra = find.byKey(const ValueKey('liquid-glass-ultra'));
+    final none = find.byKey(const ValueKey('liquid-glass-none'));
+    await reveal(tester, none);
+    expect(standard, findsOneWidget);
+    expect(ultra, findsOneWidget);
+    expect(services.settings.liquidGlass, 'ultra');
+
+    await tester.runAsync(() async {
+      tester.widget<ui.DecorationListItem>(standard).onPressed!();
+      await services.settingsController.flush();
+    });
+    await tester.pumpAndSettle();
+    expect(services.settings.liquidGlass, 'standard');
+    expect(tester.widget<ui.DecorationListItem>(standard).isSelected, isTrue);
+    final saved = SettingsStore(services.paths);
+    await tester.runAsync(saved.load);
+    expect(saved.liquidGlass, 'standard');
+    saved.dispose();
+
+    await tester.runAsync(() async {
+      tester.widget<ui.DecorationListItem>(none).onPressed!();
+      await services.settingsController.flush();
+    });
+    await tester.pumpAndSettle();
+    expect(services.settings.liquidGlass, 'none');
+    expect(tester.widget<ui.DecorationListItem>(none).isSelected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('theme editors use FlClash sheets instead of native dialogs', (
     tester,
   ) async {
@@ -717,6 +752,42 @@ void main() {
     final cloudPlugin = opened.last as CloudRedirectPluginPage;
     expect(identical(cloudPlugin.service, services.cloud), isTrue);
     await popFrom(tester, find.byType(CloudRedirectPluginPage));
+  });
+
+  testWidgets('settings updates core and plugin rows after startup reads', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final steam = Directory(p.join(directory.path, 'steam'));
+      await steam.create();
+      await services.settings.set('steamPath', steam.path);
+      await File(p.join(steam.path, 'OpenSteamTool.dll'))
+          .writeAsString('fixture');
+      await File(p.join(steam.path, 'dwmapi.dll')).writeAsString('fixture');
+    });
+    await render(tester);
+    await reveal(tester, find.text('OpenSteamTool 内核'));
+    expect(find.text('未安装'), findsOneWidget);
+
+    await tester.runAsync(services.kernel.refreshInstallation);
+    await tester.pump();
+    expect(find.text(localizationsFor('zh').unknownVersion), findsOneWidget);
+    expect(find.text('未安装'), findsNothing);
+
+    await reveal(tester, find.text('CloudRedirect 云存档插件'));
+    expect(find.text('已禁用'), findsOneWidget);
+    services.cloud.status = const CloudStatus(
+      enabled: true,
+      pluginInstalled: true,
+      configured: true,
+      syncPath: '',
+      provider: 'folder',
+    );
+    services.cloud.notifyListeners();
+    await tester.pump();
+    expect(find.text('folder'), findsOneWidget);
+    expect(find.text('已禁用'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('About keeps a fixed repository with a selectable update host', (

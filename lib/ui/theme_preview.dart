@@ -1,15 +1,12 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Provider inputs are explicit; the miniature adapts the desktop FlSteamLua shell.
 // SPDX-License-Identifier: GPL-3.0-only
-import 'dart:ui' show ImageFilter;
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'context.dart';
 import 'icons/icons.dart';
 import 'list.dart';
-import 'liquid_glass.dart';
 import 'localization.dart';
 import 'metrics.dart';
 import 'selection_mark.dart';
@@ -305,8 +302,6 @@ class _MiniScreenPainter extends CustomPainter {
   final double progress;
   final MiniTabAnimation tabAnimation;
 
-  bool get _glass => floatingBar && liquidGlass;
-
   static void fill(Canvas canvas, Rect rect, Color color, ShapeBorder shape) {
     ShapeDecoration(color: color, shape: shape)
         .createBoxPainter(() {})
@@ -374,40 +369,7 @@ class _MiniScreenPainter extends CustomPainter {
     final background = sidebarBlur
         ? colorScheme.surfaceContainerLow.withValues(alpha: .65)
         : colorScheme.surfaceContainerLow;
-    if (_glass) {
-      final path = shape.getOuterPath(g.sidebar);
-      final style = LiquidGlassStyle.pill(colorScheme);
-      canvas
-        ..save()
-        ..clipPath(path)
-        ..saveLayer(
-          g.sidebar,
-          Paint()
-            ..imageFilter = ImageFilter.blur(sigmaX: u * .4, sigmaY: u * .4),
-        );
-      canvas.drawRect(
-        g.sidebar,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [colorScheme.primary.withValues(alpha: .14), background],
-          ).createShader(g.sidebar),
-      );
-      canvas
-        ..restore()
-        ..drawPath(path, Paint()..color = style.tint)
-        ..drawPath(
-          path,
-          Paint()
-            ..color = colorScheme.outlineVariant.withValues(alpha: .5)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * .08,
-        )
-        ..restore();
-    } else {
-      fill(canvas, g.sidebar, background, shape);
-    }
+    fill(canvas, g.sidebar, background, shape);
     if (!floatingBar) {
       canvas.drawLine(
         g.sidebar.topRight,

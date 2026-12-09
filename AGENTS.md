@@ -14,7 +14,8 @@
 - FlSteamLua is a Windows Flutter desktop application, not a generic Material demo.
 - FlClash is the visual and interaction reference. Inspect source before changing UI.
 - Primary FlClash source: `.git/references/FlClash`.
-- Default reference commit: `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
+- Default reference: `concord-net/FlClash` commit `deba70d80d2af509171f9c6465de9d14719f0399`.
+- Shared components are in `plugins/prism_ui`, pinned by that checkout to `cae9a43572bddb9b20b9350ef7fde3f434a758c7`.
 - Port or adapt FlClash source and the local components under `lib/ui` before creating a new widget.
 - Screenshots are acceptance material, not implementation instructions. Use source code to determine layout, animation, spacing, surfaces, and interaction.
 - If FlClash lacks a required business component, build the smallest FlClash-style adapter from existing source patterns and record why it was necessary.

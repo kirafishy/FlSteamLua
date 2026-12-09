@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app_services.dart';
 import 'app/app_shell.dart';
 import 'app/quick_start_page.dart';
+import 'app/startup_glass.dart';
 import 'core/app_paths.dart';
 import 'core/system_appearance.dart';
 import 'features/library/local_game_picker.dart';
@@ -28,17 +29,18 @@ Future<void> main() async {
     'Starting FlSteamLua',
   );
   try {
-    await services.initialize();
+    await services.initializeCore();
   } catch (error, stack) {
+    services.reportStartupError('Startup: $error');
     services.applicationLog.record(
       LogLevel.error,
       'startup',
       '$error',
       stack: stack,
     );
-    await services.applicationLog.flush();
-    rethrow;
   }
+  final prepareGlassAtStartup =
+      Platform.isWindows && services.settings.liquidGlass != 'none';
   if (Platform.isWindows) {
     final desktop = DesktopIntegration(
       settings: services.settings,
@@ -50,18 +52,43 @@ Future<void> main() async {
         services.applicationLog.record(LogLevel.error, 'desktop', '$error');
       },
     );
-    await desktop.initialize();
+    try {
+      await desktop.initialize();
+    } catch (error, stack) {
+      services.startupErrors.add('Desktop: $error');
+      services.applicationLog.record(
+        LogLevel.error,
+        'desktop',
+        '$error',
+        stack: stack,
+      );
+    }
   }
   runApp(
     ProviderScope(
       overrides: [appServicesProvider.overrideWithValue(services)],
-      child: const FlSteamLuaApp(),
+      child: FlSteamLuaApp(
+        startupInitialization: services.initializeRemaining,
+        startupPreparation: prepareGlassAtStartup
+            ? () async {
+                await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+                await prepareStartupGlass();
+              }
+            : null,
+      ),
     ),
   );
 }
 
 class FlSteamLuaApp extends ConsumerStatefulWidget {
-  const FlSteamLuaApp({super.key});
+  const FlSteamLuaApp({
+    super.key,
+    this.startupInitialization,
+    this.startupPreparation,
+  });
+
+  final Future<void> Function()? startupInitialization;
+  final Future<void> Function()? startupPreparation;
 
   @override
   ConsumerState<FlSteamLuaApp> createState() => _FlSteamLuaAppState();
@@ -69,14 +96,58 @@ class FlSteamLuaApp extends ConsumerStatefulWidget {
 
 class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
     with WidgetsBindingObserver {
+  var _startupStarted = false;
+  var _startupPreparationComplete = false;
+
   @override
   void initState() {
     super.initState();
+    _startupPreparationComplete = widget.startupPreparation == null;
     WidgetsBinding.instance.addObserver(this);
     // Seed the lifecycle before subsequent window or engine events arrive.
     scheduleMicrotask(() {
       if (mounted) _updateVisibility(WidgetsBinding.instance.lifecycleState);
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.startupInitialization case final initialize?) {
+        unawaited(_initialize(initialize));
+      }
+      if (widget.startupPreparation case final prepare?) {
+        unawaited(_prepareStartup(prepare));
+      }
+    });
+  }
+
+  Future<void> _initialize(Future<void> Function() initialize) async {
+    if (_startupStarted) return;
+    _startupStarted = true;
+    try {
+      await initialize();
+    } catch (error, stack) {
+      _reportStartupFailure('Startup: $error', error, stack);
+    }
+  }
+
+  Future<void> _prepareStartup(Future<void> Function() prepare) async {
+    try {
+      await prepare();
+    } catch (error, stack) {
+      _reportStartupFailure('Startup glass: $error', error, stack);
+    } finally {
+      if (mounted) setState(() => _startupPreparationComplete = true);
+    }
+  }
+
+  void _reportStartupFailure(String message, Object error, StackTrace stack) {
+    final services = ref.read(appServicesProvider);
+    services.reportStartupError(message);
+    services.applicationLog.record(
+      LogLevel.error,
+      'startup',
+      '$error',
+      stack: stack,
+    );
   }
 
   void _updateVisibility(AppLifecycleState? state) {
@@ -103,6 +174,7 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
     final services = ref.watch(appServicesProvider);
     return ListenableBuilder(
       listenable: Listenable.merge([
+        services,
         services.settings,
         services.settingsController,
       ]),
@@ -162,12 +234,12 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
                       : media,
                   child: ui.LiquidGlassScope(
                     enabled: appearance.liquidGlass.value != 'none',
-                    quality: appearance.liquidGlass.value == 'standard'
-                        ? ui.LiquidGlassQuality.standard
-                        : ui.LiquidGlassQuality.ultra,
+                    quality: switch (appearance.liquidGlass.value) {
+                      'standard' => ui.LiquidGlassQuality.standard,
+                      _ => ui.LiquidGlassQuality.ultra,
+                    },
                     child: ui.LiquidGlassHost(
                       enabled: appearance.liquidGlass.value != 'none',
-                      suspended: services.backgroundIdle,
                       child: ui.StatusManager(
                         key: ui.appFeedbackKey,
                         topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
@@ -190,11 +262,36 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
               ),
             );
           },
-          home: settings.quickStartDismissed
-              ? AppShell(services: services)
-              : QuickStartWindow(services: services),
+          home: Builder(
+            builder: (context) => _startupPreparationComplete
+                ? ui.SheetCoverSnapshot(
+                    cover: ui.sheetCoverOf(context),
+                    child: settings.quickStartDismissed
+                        ? AppShell(services: services)
+                        : QuickStartWindow(services: services),
+                  )
+                : const _StartupPage(),
+          ),
         );
       },
     );
   }
+}
+
+class _StartupPage extends StatelessWidget {
+  const _StartupPage();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const ui.CommonCircleLoading.page(),
+          const SizedBox(height: 24),
+          Text(context.l10n.appStarting),
+        ],
+      ),
+    ),
+  );
 }

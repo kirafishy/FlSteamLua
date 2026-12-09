@@ -61,6 +61,7 @@ export 'pop_scope.dart';
 export 'record.dart';
 export 'record_table.dart';
 export 'release_notes.dart';
+export 'route_scope.dart';
 export 'selection_mark.dart';
 export 'setting.dart';
 export 'sheet_header.dart';

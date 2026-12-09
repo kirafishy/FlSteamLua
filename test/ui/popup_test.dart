@@ -2,9 +2,137 @@ import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:fl_steam_lua/ui/localization.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final lazy in [false, true]) {
+    testWidgets(
+      'persistent menu toggles and keeps details visible lazy=$lazy',
+      (tester) async {
+        var changes = 0;
+        var closedAction = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ui.buildAppTheme(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    ui.CommonPopupRoute<void>(
+                      anchorOf: () => const Rect.fromLTWH(100, 80, 30, 30),
+                      barrierLabel: 'Dismiss',
+                      builder: (_) => ui.CommonPopupMenu(
+                        maxVisibleItems: lazy ? 5 : null,
+                        items: [
+                          ui.CommonPopupMenuItem(
+                            label: 'Visible games',
+                            detail: '128',
+                            checked: false,
+                            keepsOpen: true,
+                            onPressed: () => changes++,
+                          ),
+                          ui.CommonPopupMenuItem(
+                            label: 'Finish',
+                            onPressed: () => closedAction = true,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        expect(find.text('128'), findsOneWidget);
+        await tester.tap(find.text('Visible games'));
+        await tester.pumpAndSettle();
+        expect(changes, 1);
+        expect(find.byType(ui.CommonPopupMenu), findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is ui.GlyphIcon && widget.glyph == ui.AppGlyphs.check,
+          ),
+          findsOneWidget,
+        );
+        final detail = tester.getRect(find.text('128'));
+        final card = tester.getRect(find.byType(ui.PopupMenuCard));
+        expect(detail.right, lessThan(card.right));
+        expect(
+          detail.center.dy,
+          closeTo(tester.getCenter(find.text('Visible games')).dy, 1),
+        );
+        await tester.tap(find.text('Visible games'));
+        await tester.pumpAndSettle();
+        expect(changes, 2);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is ui.GlyphIcon && widget.glyph == ui.AppGlyphs.check,
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        expect(closedAction, isTrue);
+        expect(find.byType(ui.CommonPopupMenu), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'context menu builder runs only on opening and sees current data',
+    (tester) async {
+      var builds = 0;
+      var current = 'First';
+      late StateSetter refresh;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ui.buildAppTheme(),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                refresh = setState;
+                return ui.ContextMenuRegion(
+                  menuBuilder: (_) {
+                    builds++;
+                    return [
+                      ui.CommonPopupMenuItem(label: current, onPressed: () {}),
+                    ];
+                  },
+                  child: const SizedBox(
+                    width: 200,
+                    height: 80,
+                    child: Text('Region'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      refresh(() => current = 'Second');
+      await tester.pump();
+      expect(builds, 0);
+      final click = await tester.startGesture(
+        tester.getCenter(find.text('Region')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await click.up();
+      await tester.pumpAndSettle();
+      expect(builds, 1);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.text('First'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final lazy in [false, true]) {
     testWidgets(
       'scrolling menu keeps checks and arrows outside thumb lane lazy=$lazy',

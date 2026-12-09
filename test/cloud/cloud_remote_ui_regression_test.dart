@@ -18,6 +18,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/features/library/process_observer.dart';
 import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/ui/ui.dart' as ui;
+
 import 'support/native_inventory_worker.dart';
 
 void main() {
@@ -34,13 +35,16 @@ void main() {
       await paths.initialize();
       settings = SettingsStore(paths);
       await settings.set('language', 'en');
+      await settings.set(
+        'cloudPluginRepository',
+        cloudPluginUpstreamRepository,
+      );
       await settings.set('steamPath', p.join(directory.path, 'steam'));
       final dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
       await dll.parent.create(recursive: true);
       await dll.writeAsBytes([77, 90]);
-      await File(
-        p.join(settings.steamPath, 'steam.exe'),
-      ).writeAsBytes([77, 90]);
+      await File(p.join(settings.steamPath, 'steam.exe'))
+          .writeAsBytes([77, 90]);
       supported = true;
       service = CloudService(
         paths: paths,
@@ -85,13 +89,11 @@ void main() {
                 'assets': [
                   {
                     'name': 'cloud_redirect.dll',
-                    'browser_download_url':
-                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll',
+                    'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll',
                   },
                   {
                     'name': 'cloud_redirect.dll.sha256',
-                    'browser_download_url':
-                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll.sha256',
+                    'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll.sha256',
                   },
                 ],
               }),
@@ -107,8 +109,18 @@ void main() {
 
   Future<void> cleanup(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    var closed = false;
+    service.shutdown().then((_) => closed = true);
+    // Service work started by widgets completes in the fake async zone.
+    // Advance it while native file watchers finish on the real clock.
+    for (var i = 0; i < 200 && !closed; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(closed, isTrue, reason: 'Cloud service shutdown must finish');
     await tester.runAsync(() async {
-      await service.shutdown();
       service.dispose();
       settings.dispose();
       await directory.delete(recursive: true);

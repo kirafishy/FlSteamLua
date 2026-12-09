@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:ui' as graphics;
 
 import 'package:fl_steam_lua/app/app_services.dart';
+import 'package:fl_steam_lua/app/dashboard_page.dart';
 import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/app/theme_settings_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -324,13 +325,52 @@ Future<void> _preferencesScenario(_FixtureServices services) async {
   await _viewport(services, const Size(1280, 960), 1);
 }
 
+Future<void> _waitForFeedbackToClear(String text) async {
+  final deadline = Stopwatch()..start();
+  while (deadline.elapsed < const Duration(seconds: 7) &&
+      _elements().any(
+        (element) =>
+            element.widget is Text && (element.widget as Text).data == text,
+      )) {
+    await _settle(100);
+  }
+  _require(
+    !_elements().any(
+      (element) =>
+          element.widget is Text && (element.widget as Text).data == text,
+    ),
+    'previous-error-feedback-cleared-before-appearance-captures',
+  );
+}
+
 ui.MiniScreen _livePreview() =>
     _elements(_keyed('theme-preview'))
         .map((element) => element.widget)
         .whereType<ui.MiniScreen>()
         .single;
 
+Future<void> _revealGlassChoices() async {
+  final page = _ofType<ThemeSettingsPage>();
+  final scroll = _elements(page).firstWhere(
+    (element) => element is StatefulElement && element.state is ScrollableState,
+  ) as StatefulElement;
+  final position = (scroll.state as ScrollableState).position;
+  while (!_elements(page).any(
+    (element) => element.widget.key == const ValueKey('liquid-glass-none'),
+  )) {
+    _require(
+      position.pixels < position.maxScrollExtent,
+      'glass-choices-reachable',
+    );
+    position.jumpTo((position.pixels + 400).clamp(0, position.maxScrollExtent));
+    await _settle(50);
+  }
+  await Scrollable.ensureVisible(_keyed('liquid-glass-none'), alignment: .15);
+  await _settle();
+}
+
 Future<void> _appearanceScenario(_FixtureServices services) async {
+  await _waitForFeedbackToClear(localizationsFor('zh').fileOperationFailedHint);
   final settingsPage = _ofType<SettingsPage>().widget as SettingsPage;
   settingsPage.onOpenPage(ThemeSettingsPage(settings: services.settings));
   await _settle();
@@ -361,8 +401,8 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
     await _nextFrame();
     final preview = _livePreview();
     if (preview.previous == null ||
-        preview.progress <= 0 ||
-        preview.progress >= 1) {
+        preview.progress < .35 ||
+        preview.progress > .65) {
       continue;
     }
     _require(
@@ -385,7 +425,7 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
   _require(
     _assertions['production-preview-animates-target-style-before-confirmed-storage'] ==
         true,
-    'appearance-animation-intermediate-frame-was-observed',
+    'appearance-animation-middle-frame-was-observed',
   );
   await _capture('05-theme-preview-animation-before-confirmation-1280.png');
   services.settings.release();
@@ -405,6 +445,56 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
     'confirmed-appearance-remains-visible-in-narrow-large-text-window',
   );
   await _capture('06-theme-confirmed-large-text-760.png');
+
+  await _viewport(services, const Size(1280, 960), 1);
+  await _revealGlassChoices();
+  final standardBefore = _rect(_keyed('liquid-glass-standard'));
+  services.settings.gate = Completer<void>();
+  (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+      .onPressed!();
+  await _settle();
+  _require(
+    appearance.liquidGlass.value == 'standard' &&
+        appearance.liquidGlass.confirmed == 'none' &&
+        services.settings.liquidGlass == 'none' &&
+        !services.settings.gate!.isCompleted,
+    'standard-selection-shows-before-persistence',
+  );
+  _require(
+    ui.LiquidGlassScope.of(_ofType<ThemeSettingsPage>()) &&
+        ui.LiquidGlassScope.qualityOf(_ofType<ThemeSettingsPage>()) ==
+            ui.LiquidGlassQuality.standard &&
+        (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+                .isSelected ==
+            true,
+    'production-root-uses-standard-quality',
+  );
+  _require(
+    _rect(_keyed('liquid-glass-standard')) == standardBefore,
+    'standard-selection-retains-row-geometry',
+  );
+  await _capture('07-standard-glass-pending-1280.png');
+  services.settings.release();
+  await appearance.flush();
+  final saved = SettingsStore(services.paths);
+  await saved.load();
+  _require(
+    saved.liquidGlass == 'standard' &&
+        appearance.liquidGlass.confirmed == 'standard',
+    'standard-selection-persists-and-reloads',
+  );
+  saved.dispose();
+  await _viewport(services, const Size(760, 700), 1.5);
+  await _revealGlassChoices();
+  _require(
+    ui.LiquidGlassScope.qualityOf(_ofType<ThemeSettingsPage>()) ==
+            ui.LiquidGlassQuality.standard &&
+        (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+                .isSelected ==
+            true,
+    'standard-selection-remains-in-narrow-large-text-window',
+  );
+  await _capture('08-standard-glass-confirmed-large-text-760.png');
 }
 
 Future<void> main() async {
@@ -457,14 +547,78 @@ Future<void> main() async {
     await windowManager.setPosition(const Offset(-2400, -1800));
     await windowManager.setSkipTaskbar(true);
     binding.resume();
+    final startupGate = Completer<void>();
     runApp(
       ProviderScope(
         overrides: [appServicesProvider.overrideWithValue(fixture)],
-        child: RepaintBoundary(key: _captureKey, child: const FlSteamLuaApp()),
+        child: RepaintBoundary(
+          key: _captureKey,
+          child: FlSteamLuaApp(startupInitialization: () => startupGate.future),
+        ),
       ),
     );
     await binding.waitUntilFirstFrameRasterized;
     await _settle();
+    _require(
+      _elements().any((element) => element.widget is ui.NavigationSidebar),
+      'main-shell-visible-before-startup-finishes',
+    );
+    _require(
+      !_elements().any((element) {
+        final widget = element.widget;
+        return widget is Text &&
+            widget.data ==
+                localizationsFor(fixture.settings.language).appStarting;
+      }),
+      'no-full-screen-startup-loading-gate',
+    );
+    await _capture('00-main-shell-while-startup-pending-1280.png');
+    final sidebar =
+        _ofType<ui.NavigationSidebar>().widget as ui.NavigationSidebar;
+    final dashboardIndex = sidebar.destinations.indexWhere(
+      (destination) => destination.label == localizationsFor('zh').dashboard,
+    );
+    sidebar.onSelected(dashboardIndex);
+    await _settle();
+    _require(
+      !startupGate.isCompleted &&
+          (_ofType<ui.NavigationSidebar>().widget as ui.NavigationSidebar)
+                  .selectedIndex ==
+              dashboardIndex &&
+          _elements().any((element) => element.widget is DashboardPage),
+      'main-shell-navigates-while-startup-is-pending',
+    );
+    _require(
+      _elements().any((element) {
+        final widget = element.widget;
+        return widget is Text &&
+            widget.data == localizationsFor('zh').detectingKernel;
+      }),
+      'dashboard-keeps-pending-kernel-status',
+    );
+    await _capture('00-dashboard-while-startup-pending-1280.png');
+    _elements()
+        .map((element) => element.widget)
+        .whereType<ui.SidebarFooterButton>()
+        .singleWhere(
+          (button) => button.label == localizationsFor('zh').settings,
+        )
+        .onTap();
+    await _settle();
+    _require(
+      !startupGate.isCompleted &&
+          _elements().any((element) => element.widget is SettingsPage) &&
+          _elements()
+              .map((element) => element.widget)
+              .whereType<ui.SidebarFooterButton>()
+              .singleWhere(
+                (button) => button.label == localizationsFor('zh').settings,
+              )
+              .selected,
+      'settings-remains-available-before-startup-finishes',
+    );
+    startupGate.complete();
+    await _settle(50);
     await _preferencesScenario(fixture);
     await _appearanceScenario(fixture);
     _require(_errors.isEmpty, 'production-pages-have-no-rendering-errors');
@@ -501,7 +655,7 @@ Future<void> main() async {
         'steamIpc': false,
         'network': false,
         'inputInjection': false,
-        'driver': 'production FlSteamLuaApp, typed page callbacks and held fixture settings writes',
+        'driver': 'production FlSteamLuaApp with held startup initialization, typed page callbacks and held fixture settings writes',
       }),
       encoding: utf8,
       flush: true,

@@ -83,13 +83,16 @@ class _AppShellState extends State<AppShell> {
     (index) => Navigator(
       key: _navigators[index],
       onGenerateRoute: (_) => MaterialPageRoute(
-        builder: (_) => ListenableBuilder(
-          listenable: Listenable.merge([
-            services.settings,
-            services.library,
-            if (index == 1) _libraryRequests,
-          ]),
-          builder: (_, _) => _page(index),
+        builder: (context) => ui.SheetCoverSnapshot(
+          cover: ui.sheetCoverOf(context),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              services.settings,
+              services.library,
+              if (index == 1) _libraryRequests,
+            ]),
+            builder: (_, _) => _page(index),
+          ),
         ),
       ),
     ),
@@ -118,6 +121,7 @@ class _AppShellState extends State<AppShell> {
     _activePage = ValueNotifier(_index)..addListener(_saveActiveTab);
     _sidebarExpanded = services.settings.sidebarExpanded;
     _sidebarPersisted = _sidebarExpanded;
+    services.addListener(_servicesChanged);
     services.settings.addListener(_settingsChanged);
     services.lanTransfer.addListener(_lanTransferChanged);
     services.preferences.addListener(_updateStateChanged);
@@ -175,6 +179,10 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     );
+  }
+
+  void _servicesChanged() {
+    if (mounted) _showStartupErrors();
   }
 
   void _settingsChanged() {
@@ -292,6 +300,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     if (Platform.isWindows) _storeActivation.setMethodCallHandler(null);
+    services.removeListener(_servicesChanged);
     services.settings.removeListener(_settingsChanged);
     services.lanTransfer.removeListener(_lanTransferChanged);
     services.preferences.removeListener(_updateStateChanged);

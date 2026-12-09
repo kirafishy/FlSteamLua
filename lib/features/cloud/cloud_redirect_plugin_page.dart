@@ -781,7 +781,7 @@ class _CloudPluginRepositoryFormState
         title: context.l10n.repositoryShortcuts,
         items: [
           for (final entry in [
-            (cloudPluginDefaultRepository, context.l10n.cloudPluginUpstream),
+            (cloudPluginUpstreamRepository, context.l10n.cloudPluginUpstream),
             (cloudPluginCommunityRepository, context.l10n.cloudPluginCommunity),
           ])
             ui.DecorationListItem(

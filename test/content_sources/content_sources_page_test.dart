@@ -1,4 +1,5 @@
 import 'package:fl_steam_lua/ui/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -371,7 +372,9 @@ void main() {
         of: scriptCard,
         matching: find.byType(ui.ContextMenuRegion),
       );
-      final items = tester.widget<ui.ContextMenuRegion>(region).menuItems!;
+      final items = tester.widget<ui.ContextMenuRegion>(region).menuBuilder!(
+        tester.element(region),
+      );
       expect(
         items.map((item) => item.label),
         containsAll(['Edit script', 'Configure source', 'Validate script']),

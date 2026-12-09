@@ -527,7 +527,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get setupAllConfirm =>
-      'Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.';
+      'Install the latest OpenSteamTool core and CloudRedirect plugin and enable them? Steam Cloud 760 will be selected when supported; otherwise your current storage settings will be kept. Existing core files are backed up before replacement.';
+
+  @override
+  String get setupSteam760Skipped => 'Skipped: not supported by this plugin';
 
   @override
   String setupProgress(int completed, int total) {
@@ -3529,6 +3532,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get startupConfiguration => 'Startup configuration';
+
+  @override
+  String get appStarting => 'Starting FlSteamLua…';
+
+  @override
+  String get startupFailed => 'FlSteamLua could not start';
 
   @override
   String startupConfigurationIncomplete(String count) {

@@ -13,6 +13,7 @@ python scripts/validate-windows-ui.py --scenario welcome
 python scripts/validate-windows-ui.py --scenario library
 python scripts/validate-windows-ui.py --scenario family_sharing_loading
 python scripts/validate-windows-ui.py --scenario settings_feedback
+python scripts/validate-windows-ui.py --scenario popup_cold_start
 python scripts/validate-windows-ui.py --scenario cloud_feedback
 python scripts/validate-windows-ui.py --scenario background_idle
 python scripts/validate-windows-ui.py --scenario spacewar_language
@@ -36,12 +37,15 @@ Dart 入口直接使用生产页面和共享组件，以测试数据驱动操作
 和开启中间帧。按实际滑块位置和尺寸采样，不以固定等待时间代替动画判定。
 
 `family_sharing_loading` 检查家庭共享页在读取配置期间的加载状态。1280 宽窗及
-760×560、1.5 倍字号下，加载圈保持 48×48 并位于内容区中央；读取完成后加载圈
-消失，两个列表区域正常出现。四张截图使用隔离内核样本，不连接 Steam 或网络。
+760×560、1.5 倍字号下，页面加载使用响应尺寸（128×128；窗口内容高度小于 560
+时为 96×96）并位于内容区中央；读取完成后加载动画消失，两个列表区域正常出现。
+四张截图使用隔离内核样本，不连接 Steam 或网络。
 另四张截图覆盖宽窗保存中及确认结果、窄窗保存中及失败回退。保存挂起时开关先显示
 用户目标值，已保存值保持原样，页面没有额外加载条；失败后恢复原值并显示错误反馈。
 
-`settings_feedback` 使用生产 `FlSteamLuaApp`、偏好页和外观页，共六张截图。偏好页
+`settings_feedback` 使用生产 `FlSteamLuaApp`、仪表盘、偏好页和外观页，共十张截图。
+关闭玻璃并挂起启动初始化时，先检查主界面已出现，再切换至仪表盘并返回设置，
+确认导航可用且未完成的内核读取仍显示检测中。偏好页
 用受控的文件提交检查两个目标立即响应、共享开关中间帧，以及一个设置失败时只回退
 自身而保留另一项成功值。外观页在保存挂起时检查根主题、选择项和预览已使用目标值，
 并采样预览切页的动画中间帧；最终检查 760×700、1.5 倍字号的确认结果。
@@ -49,6 +53,16 @@ Dart 入口直接使用生产页面和共享组件，以测试数据驱动操作
 `cloud_feedback` 使用生产云插件页，共三张截图。真实配置文件的写资源被挂起时，
 设置仍显示目标值、确认值保持原样，其他设置和仓库入口保持可用。场景比较设置行
 前后位置，检查没有额外页面加载条，并验证成功只刷新一次、失败回退和具体错误反馈。
+
+`popup_cold_start` 在新进程中挂载生产 `FlSteamLuaApp` 并启用玻璃，确认着色器准备期间
+启动加载页已光栅化且主界面尚未出现；准备结束后检查加载页退出、主界面出现和临时捕获释放。
+场景记录准备耗时及加载首帧到主界面可用的时间。随后用隔离的离线页面检查最高档玻璃下
+库菜单和内容源菜单的首次、重复打开及内核页，最后检查标准档菜单。
+性能观察期间持续更新进度条，记录整帧耗时、
+构建结束到光栅化开始的等待和相邻出帧间隔；菜单与内核页使用 50 ms 门限，首帧后
+准备完成后的交互窗口使用 250 ms 门限。性能断言在测量完成后统一判定，首次失败仍保留重复
+打开的对照。截图在计时后重播动作，避免图像编码影响冷次测量；这些结果不代表
+原生屏幕扫描输出或从关闭玻璃启动后首次手动开启的性能。
 
 `background_idle` 使用生产根组件和隔离服务，以真实计时检查 5 秒短暂隐藏不触发
 暂停，连续隐藏 15 秒后进入后台节能，恢复只补一次对账，并保留库模式和页面 State。

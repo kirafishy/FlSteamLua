@@ -1,10 +1,79 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Stable route scope and sheet cover snapshots from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
 import 'package:fl_steam_lua/ui/drag_back.dart';
 import 'package:fl_steam_lua/ui/surface.dart';
 import 'package:flutter/rendering.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+
+import 'route_scope.dart';
+import 'sheet_navigator.dart';
+import 'liquid_glass.dart';
+
+/// Draws a still page from one snapshot while a sheet moves over it.
+/// Glass keeps the page live so its panes continue sampling the backdrop.
+class SheetCoverSnapshot extends StatefulWidget {
+  const SheetCoverSnapshot({
+    super.key,
+    required this.cover,
+    required this.child,
+  });
+
+  final Animation<double> cover;
+  final Widget child;
+
+  @override
+  State<SheetCoverSnapshot> createState() => _SheetCoverSnapshotState();
+}
+
+class _SheetCoverSnapshotState extends State<SheetCoverSnapshot> {
+  final _snapshot = SnapshotController();
+  var _glass = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.cover.addStatusListener(_update);
+  }
+
+  @override
+  void didUpdateWidget(SheetCoverSnapshot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover != widget.cover) {
+      oldWidget.cover.removeStatusListener(_update);
+      widget.cover.addStatusListener(_update);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _glass = LiquidGlassScope.of(context);
+  }
+
+  void _update(AnimationStatus status) {
+    _snapshot.allowSnapshotting = !_glass && status.isAnimating;
+  }
+
+  @override
+  void dispose() {
+    widget.cover.removeStatusListener(_update);
+    _snapshot.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _update(widget.cover.status);
+    return SnapshotWidget(
+      controller: _snapshot,
+      mode: SnapshotMode.permissive,
+      autoresize: true,
+      child: widget.child,
+    );
+  }
+}
 
 /// The motion a pushed page and a page inside a sheet share: a
 /// [SharedXPageTransition] that a drag back from the edge takes over.
@@ -61,7 +130,10 @@ mixin SharedXPageRouteMixin<T> on PageRoute<T>, DragBackRouteMixin<T> {
           uncoveredByGesture: navigator!.userGestureInProgress,
           child: ColoredBox(
             color: backdropOf(surface, dragging: dragging),
-            child: child,
+            child: SheetCoverSnapshot(
+              cover: sheetCoverOfRoute(this),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -430,7 +502,7 @@ class _AppPageRoute<T> extends PageRoute<T>
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
-  ) => builder(context);
+  ) => scopePageRoute(this, Builder(builder: builder));
   @override
   Widget buildTransitions(
     BuildContext context,

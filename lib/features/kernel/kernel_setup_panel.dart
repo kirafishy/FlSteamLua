@@ -108,7 +108,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
                 child: Text(
                   texts.setupProgress(
                     service.completedCount,
-                    KernelSetupStep.values.length,
+                    service.stepCount,
                   ),
                   style: ui.AppTextStyle.subheadline.of(context),
                 ),
@@ -136,7 +136,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
           ),
           const SizedBox(height: 12),
           ui.CommonProgressBar(
-            value: service.completedCount / KernelSetupStep.values.length,
+            value: service.completedCount / service.stepCount,
           ),
           ui.generateSection(
             items: [
@@ -164,6 +164,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
       KernelSetupStepStatus.running => texts.setupRunning,
       KernelSetupStepStatus.failed => texts.failed,
       KernelSetupStepStatus.pending => texts.setupPending,
+      KernelSetupStepStatus.skipped => texts.setupSteam760Skipped,
     };
     return ui.DecorationListItem(
       key: ValueKey('kernel-setup-${step.name}'),
@@ -188,6 +189,8 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
         child: Center(
           child: complete
               ? const ui.SelectionCheck()
+              : state == KernelSetupStepStatus.skipped
+              ? const SizedBox.shrink()
               : ui.TonalButton(
                   label: state == KernelSetupStepStatus.failed
                       ? texts.retry

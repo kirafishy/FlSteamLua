@@ -1,4 +1,4 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From FlClash deba70d80d2af509171f9c6465de9d14719f0399 / prism_ui cae9a435.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:async';
 import 'dart:math';
@@ -707,30 +707,35 @@ class _ScrollbarHintPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final style = AppTextStyle.caption1.of(context, emphasized: true);
+    final style = AppTextStyle.footnote
+        .of(context, emphasized: true)
+        .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
     final rate = scrubRate;
     return DecoratedBox(
       key: const ValueKey('scrollbarHintPill'),
       decoration: ShapeDecoration(
         color: SurfaceLevel.floatingOf(colorScheme).colorOf(colorScheme),
-        shape: AppShape.sm,
-        shadows: kElevationToShadow[2],
+        shape: AppShape.full,
+        shadows: [
+          BoxShadow(
+            color: colorScheme.shadow.withValues(alpha: 0.12),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: style.copyWith(color: colorScheme.onSurfaceVariant),
-            ),
+            Text(label, style: style.copyWith(color: colorScheme.onSurface)),
             if (rate != null && rate < 1) ...[
               const SizedBox(width: 6),
               Text(
-                'x1/${(1 / rate).round()}',
+                '$rate×',
                 key: const ValueKey('scrollbarScrubRate'),
-                style: style.copyWith(color: colorScheme.primary),
+                style: style.copyWith(color: colorScheme.onSurfaceVariant),
               ),
             ],
           ],

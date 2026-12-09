@@ -43,8 +43,8 @@ class _FamilyKernel extends KernelService {
   @override
   Future<KernelFamilyShareSettings> readFamilyShareSettings() =>
       pendingRead != null && !pendingRead!.isCompleted
-          ? pendingRead!.future
-          : Future.value(value);
+      ? pendingRead!.future
+      : Future.value(value);
 
   @override
   Future<void> saveFamilyShareSettings(KernelFamilyShareSettings next) async {
@@ -358,7 +358,7 @@ void main() {
     (Size(1280, 820), 1.0),
     (Size(760, 560), 1.5),
   ]) {
-    testWidgets('loading circle stays 48px and centered until settings arrive: '
+    testWidgets('page loading stays centered until settings arrive: '
         '$viewport textScale=$textScale', (tester) async {
       final pending = Completer<KernelFamilyShareSettings>();
       kernel.pendingRead = pending;
@@ -377,7 +377,7 @@ void main() {
         final content = tester.getRect(
           find.ancestor(of: loading, matching: find.byType(Column)).first,
         );
-        expect(bounds.size, const Size.square(48));
+        expect(bounds.size, Size.square(viewport.height < 560 ? 96 : 128));
         expect((bounds.center - content.center).distance, lessThan(.5));
         expect(
           find.byKey(const ValueKey('family-share-current')),

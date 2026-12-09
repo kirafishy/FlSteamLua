@@ -223,7 +223,10 @@ void main() {
       final region = tester.widget<ui.ContextMenuRegion>(
         find.byType(ui.ContextMenuRegion).first,
       );
-      region.menuItems!.firstWhere((item) => item.label == 'Test').onPressed!();
+      region
+          .menuBuilder!(tester.element(find.byType(ui.ContextMenuRegion).first))
+          .firstWhere((item) => item.label == 'Test')
+          .onPressed!();
       await tester.pumpAndSettle();
       expect(tasks.tasks.single.status, TaskStatus.failed);
       expect(find.text('Fixture source passed the test.'), findsNothing);

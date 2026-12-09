@@ -28,7 +28,7 @@ class AppWindowHeader extends StatefulWidget {
 }
 
 class _AppWindowHeaderState extends State<AppWindowHeader> {
-  bool _kernelReading = true, _cloudReading = true;
+  bool _kernelReading = false, _cloudReading = false;
   bool _kernelReadFailed = false, _cloudReadFailed = false;
   late (String, String) _location;
   int _generation = 0;
@@ -40,10 +40,15 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
   void initState() {
     super.initState();
     _location = _currentLocation;
+    _kernelReadFailed = widget.services.startupErrors.any(
+      (error) => error.startsWith('Kernel:'),
+    );
+    _cloudReadFailed = widget.services.startupErrors.any(
+      (error) => error.startsWith('Cloud:'),
+    );
     widget.services.settings.addListener(_settingsChanged);
     widget.services.kernel.addListener(_kernelChanged);
     widget.services.cloud.addListener(_cloudChanged);
-    unawaited(_refresh());
   }
 
   void _settingsChanged() {

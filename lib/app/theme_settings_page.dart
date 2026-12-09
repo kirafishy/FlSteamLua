@@ -487,31 +487,36 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         selected: 1,
       ),
     );
-    return ui.PreviewChoiceGroup<String>(
-      info: ui.Info(
-        label: context.l10n.liquidGlass,
-        glyph: ui.AppGlyphs.liquidGlass,
-      ),
-      value: settings.liquidGlass.value,
-      keyBuilder: (value) => ValueKey('liquid-glass-$value'),
-      choices: [
-        ui.PreviewChoice(
-          value: 'none',
-          label: context.l10n.none,
-          pictogram: preview(false),
-        ),
-        ui.PreviewChoice(
-          value: 'standard',
-          label: context.l10n.standard,
-          pictogram: preview(true),
-        ),
-        ui.PreviewChoice(
-          value: 'ultra',
-          label: context.l10n.ultra,
-          pictogram: preview(true),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ui.PreviewChoiceGroup<String>(
+          info: ui.Info(
+            label: context.l10n.liquidGlass,
+            glyph: ui.AppGlyphs.liquidGlass,
+          ),
+          value: settings.liquidGlass.value,
+          keyBuilder: (value) => ValueKey('liquid-glass-$value'),
+          choices: [
+            ui.PreviewChoice(
+              value: 'none',
+              label: context.l10n.none,
+              pictogram: preview(false),
+            ),
+            ui.PreviewChoice(
+              value: 'standard',
+              label: context.l10n.standard,
+              pictogram: preview(true),
+            ),
+            ui.PreviewChoice(
+              value: 'ultra',
+              label: context.l10n.ultra,
+              pictogram: preview(true),
+            ),
+          ],
+          onChanged: (value) => _set(settings.liquidGlass, value),
         ),
       ],
-      onChanged: (value) => _set(settings.liquidGlass, value),
     );
   }
 

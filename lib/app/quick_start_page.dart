@@ -13,7 +13,6 @@ import '../features/kernel/kernel_install_paths.dart';
 import '../features/kernel/kernel_models.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/kernel/kernel_setup_panel.dart';
-import '../features/kernel/kernel_setup_service.dart';
 import '../features/library/lua_directories.dart';
 import '../features/library/lua_directories_page.dart';
 import '../features/network/network_preferences.dart';
@@ -113,11 +112,11 @@ class _QuickStartPageState extends State<QuickStartPage> {
               configRoot: kernelInstallRootOf(services.settings),
             ).read().first
           : null;
+      if (mounted) setState(() => _luaDirectory = lua);
       await services.kernelSetup.refresh();
       if (!mounted) return;
       setState(() {
         _steamAvailable = available;
-        _luaDirectory = lua;
       });
     } catch (error) {
       if (mounted) ui.showAppError(context, error);
@@ -331,7 +330,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           title: texts.setupTitle,
           subtitle: texts.setupProgress(
             services.kernelSetup.completedCount,
-            KernelSetupStep.values.length,
+            services.kernelSetup.stepCount,
           ),
           glyph: services.kernelSetup.complete
               ? ui.AppGlyphs.checkCircle

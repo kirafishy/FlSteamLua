@@ -1,9 +1,11 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From FlClash deba70d80d2af509171f9c6465de9d14719f0399 / prism_ui cae9a435.
 // Focus and input-limit adapters reduced for FlSteamLua.
 // SPDX-License-Identifier: GPL-3.0-only
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'button.dart';
 import 'icons/icons.dart';
 import 'localization.dart';
 import 'shape.dart';
@@ -72,10 +74,13 @@ class _SearchFieldState extends State<SearchField> {
           textAlignVertical: TextAlignVertical.center,
           textInputAction: TextInputAction.search,
           style: AppTextStyle.body.of(context),
+          inputFormatters: [LengthLimitingTextInputFormatter(256)],
           onChanged: widget.onChanged,
           onSubmitted: (_) => widget.onSubmitted?.call(),
           decoration: InputDecoration(
-            constraints: BoxConstraints.tightFor(height: widget.height ?? 44),
+            constraints: BoxConstraints.tightFor(
+              height: widget.height ?? TonalButtonSize.bar.button,
+            ),
             floatingLabelBehavior: FloatingLabelBehavior.never,
             filled: widget.fill != null,
             fillColor: widget.fill,
@@ -104,9 +109,9 @@ class _SearchFieldState extends State<SearchField> {
                             tooltip: context.l10n.clear,
                             onPressed: _clear,
                             style: IconButton.styleFrom(
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onSurface,
+                              foregroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface,
                               overlayColor: Colors.transparent,
                               splashFactory: NoSplash.splashFactory,
                             ),

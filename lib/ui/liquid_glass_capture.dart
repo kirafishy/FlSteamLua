@@ -1,5 +1,7 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From prism_ui cae9a43572bddb9b20b9350ef7fde3f434a758c7 (FlClash deba70d).
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Keep the upstream constructor declarations unchanged.
+// ignore_for_file: prefer_initializing_formals
 part of 'liquid_glass.dart';
 
 // A capture shrinks while a sigma of its frost still spans two of its own
@@ -48,19 +50,23 @@ class LiquidGlassHost extends StatelessWidget {
   const LiquidGlassHost({
     super.key,
     required this.enabled,
-    this.suspended,
     required this.child,
   });
 
   final bool enabled;
-  final ValueListenable<bool>? suspended;
   final Widget child;
 
   @visibleForTesting
   static LiquidGlassCapture? debugLastCapture;
 
   @visibleForTesting
+  static int debugCaptures = 0;
+
+  @visibleForTesting
   static bool? debugCarryBandsOverride;
+
+  @visibleForTesting
+  static bool? debugSkipRimOverride;
 
   /// How many panes hold a capture, under a host or not.
   @visibleForTesting
@@ -72,7 +78,6 @@ class LiquidGlassHost extends StatelessWidget {
       enabled: enabled,
       devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
       quality: LiquidGlassScope.qualityOf(context),
-      suspended: suspended,
       child: child,
     );
   }
@@ -279,14 +284,12 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     required this.enabled,
     required this.devicePixelRatio,
     required this.quality,
-    required this.suspended,
     super.child,
   });
 
   final bool enabled;
   final double devicePixelRatio;
   final LiquidGlassQuality quality;
-  final ValueListenable<bool>? suspended;
 
   @override
   _RenderLiquidGlassHost createRenderObject(BuildContext context) {
@@ -294,7 +297,6 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
       enabled: enabled,
       devicePixelRatio: devicePixelRatio,
       quality: quality,
-      suspended: suspended,
     );
   }
 
@@ -306,28 +308,20 @@ class _LiquidGlassHostBox extends SingleChildRenderObjectWidget {
     renderObject
       ..enabled = enabled
       ..devicePixelRatio = devicePixelRatio
-      ..quality = quality
-      ..suspended = suspended;
+      ..quality = quality;
   }
 }
 
 class _RenderLiquidGlassHost extends RenderProxyBox {
   _RenderLiquidGlassHost({
-    required this._enabled,
-    required this._devicePixelRatio,
-    required this._quality,
-    required this._suspended,
-  });
+    required bool enabled,
+    required double devicePixelRatio,
+    required LiquidGlassQuality quality,
+  }) : _enabled = enabled,
+       _devicePixelRatio = devicePixelRatio,
+       _quality = quality;
 
   final _layer = LayerHandle<_LiquidGlassHostLayer>();
-
-  ValueListenable<bool>? _suspended;
-  set suspended(ValueListenable<bool>? value) {
-    if (identical(value, _suspended)) return;
-    _suspended = value;
-    _layer.layer?.suspended = value;
-    markNeedsPaint();
-  }
 
   bool _enabled;
   set enabled(bool value) {
@@ -371,7 +365,6 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
     layer
       ..devicePixelRatio = _devicePixelRatio
       ..quality = _quality
-      ..suspended = _suspended
       ..bounds = offset & size;
     context.pushLayer(layer, super.paint, offset);
   }
@@ -391,11 +384,7 @@ class _RenderLiquidGlassHost extends RenderProxyBox {
   }
 }
 
-class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
-  _LiquidGlassHostLayer() {
-    WidgetsBinding.instance.addObserver(this);
-  }
-
+class _LiquidGlassHostLayer extends ContainerLayer {
   static int _pass = 0;
 
   double devicePixelRatio = 1;
@@ -408,41 +397,25 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
   // would hold the atlas it last drew from until it painted again.
   var _panes = <_LiquidGlassLayer>{};
 
-  ValueListenable<bool>? _suspended;
-  set suspended(ValueListenable<bool>? value) {
-    if (identical(value, _suspended)) return;
-    _suspended?.removeListener(_suspensionChanged);
-    _suspended = value;
-    _suspended?.addListener(_suspensionChanged);
-    _suspensionChanged();
-  }
-
-  bool get _visible => switch (WidgetsBinding.instance.lifecycleState) {
-    AppLifecycleState.hidden ||
-    AppLifecycleState.paused ||
-    AppLifecycleState.detached => false,
-    _ => true,
-  };
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_suspended == null && !_visible) _releaseCaptures();
-    markNeedsAddToScene();
-  }
-
-  void _suspensionChanged() {
-    if (_suspended?.value ?? !_visible) _releaseCaptures();
-    markNeedsAddToScene();
-  }
-
   @override
   void addToScene(ui.SceneBuilder builder) {
-    if (_visible && !(_suspended?.value ?? false)) _capture();
+    if (!_hasHostAbove) {
+      _capture();
+    }
     super.addToScene(builder);
   }
 
-  void _releaseCaptures() {
-    _pass++;
+  bool get _hasHostAbove {
+    for (Layer? above = parent; above != null; above = above.parent) {
+      if (above is _LiquidGlassHostLayer) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
     for (final pane in _panes) {
       pane._dropCaptured();
     }
@@ -451,13 +424,6 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
       atlas.image.dispose();
     }
     _atlases.clear();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _suspended?.removeListener(_suspensionChanged);
-    _releaseCaptures();
     super.dispose();
   }
 
@@ -523,6 +489,7 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
       _atlases.removeLast().image.dispose();
     }
     assert(() {
+      LiquidGlassHost.debugCaptures++;
       LiquidGlassHost.debugLastCapture = (
         snapshots: snapshots,
         keptBands: keptBands,
@@ -564,7 +531,10 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
             _Behind(
               pane,
               pane.steadyFrost && stretch > 0
-                  ? style.copyWith(blur: style.blur / stretch)
+                  ? style.copyWith(
+                      blur: style.blur / stretch,
+                      hazeBlur: style.hazeBlur / stretch,
+                    )
                   : style,
               toHost,
               root,
@@ -601,10 +571,12 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
     final stretch = math.max(storage[0].abs(), storage[5].abs());
     final device = entry.device;
     if (stretch == 0 || device.isEmpty || !device.overlaps(bounds)) {
-      pane._held = null;
+      pane
+        .._held = null
+        .._heldHaze = null;
       return false;
     }
-    final hold = hazed ? null : pane.hold;
+    final hold = pane.hold;
     final sweep = hold == null
         ? device
         : device.expandToInclude(MatrixUtils.transformRect(entry.toHost, hold));
@@ -616,7 +588,7 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
     final needed = device.inflate(reach).intersect(bounds);
     final covered = sweep.inflate(reach).intersect(bounds);
     final longest = math.max(covered.width, covered.height) * devicePixelRatio;
-    final captured = hold != null && pane.program != null
+    final captured = !hazed && hold != null && pane.program != null
         ? math.min(blur, pane.holdFrost ?? blur)
         : blur;
     final divisor = math.max(
@@ -635,7 +607,7 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
     final blurSigma = frost > softness
         ? math.sqrt(frost * frost - softness * softness)
         : 0.0;
-    final held = pane._held;
+    final held = hazed ? pane._heldHaze : pane._held;
     final _Placement placement;
     if (hold != null &&
         held != null &&
@@ -662,7 +634,9 @@ class _LiquidGlassHostLayer extends ContainerLayer with WidgetsBindingObserver {
         blurSigma: blurSigma,
       );
     }
-    if (!hazed) {
+    if (hazed) {
+      pane._heldHaze = hold == null ? null : placement;
+    } else {
       pane._held = hold == null ? null : placement;
     }
     entry
@@ -1197,11 +1171,13 @@ class _Replay {
       return;
     }
     final saves = _saves.removeLast();
-    if (layer case ShaderMaskLayer(
-      :final shader?,
-      :final maskRect?,
-      :final blendMode?,
-    ) when !root) {
+    if (layer
+        case ShaderMaskLayer(
+          :final shader?,
+          :final maskRect?,
+          :final blendMode?,
+        )
+        when !root) {
       canvas
         ..translate(maskRect.left, maskRect.top)
         ..drawRect(

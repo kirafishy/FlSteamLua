@@ -87,8 +87,10 @@ class _FormState extends State<_Form> {
 void main() {
   Future<void> mount(
     WidgetTester tester,
-    ValueChanged<String?> onResult,
-  ) async {
+    ValueChanged<String?> onResult, {
+    Future<void> Function(bool)? onDismiss,
+    VoidCallback? onExit,
+  }) async {
     tester.view.physicalSize = const Size(1100, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -106,6 +108,8 @@ void main() {
                 await ui.showPagedFormSheet<String>(
                   context: context,
                   builder: (_) => const _Form(),
+                  onDismiss: onDismiss,
+                  onExit: onExit,
                 ),
               ),
               child: const Text('Open form'),
@@ -220,4 +224,46 @@ void main() {
     expect(find.byType(ui.NestedPagedSheet), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('outside dismissal can keep a dirty nested form open', (
+    tester,
+  ) async {
+    final dismissals = <bool>[];
+    var completed = false;
+    await mount(
+      tester,
+      (_) => completed = true,
+      onDismiss: (hasPages) async => dismissals.add(hasPages),
+    );
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(dismissals, [false]);
+    expect(completed, isFalse);
+    await tester.tap(find.text('Open choices'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(dismissals, [false, true]);
+    expect(find.byKey(const ValueKey('child-page')), findsOneWidget);
+    expect(completed, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'root exit callback does not pop or complete the retained route',
+    (tester) async {
+      var exits = 0;
+      var completed = false;
+      await mount(tester, (_) => completed = true, onExit: () => exits++);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(exits, 1);
+      expect(completed, isFalse);
+      expect(find.byKey(const ValueKey('root-form')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(exits, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

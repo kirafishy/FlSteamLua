@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/task_center.dart';
 import 'remote/native_provider_store.dart';
+import 'remote/remote_store.dart';
 
 class CloudPluginCapabilities {
   const CloudPluginCapabilities({this.steam760 = false});
@@ -159,13 +160,28 @@ class CloudWorker {
   }
 
   Future<CloudPluginCapabilities> probe(String library) async {
-    final provider = await providerInfo(library, 'steam760');
-    return CloudPluginCapabilities(
-      steam760:
-          provider.provider == 'steam760' &&
-          provider.fileLayout &&
-          provider.requiresSteamSession,
-    );
+    try {
+      final provider = await providerInfo(library, 'steam760');
+      return CloudPluginCapabilities(
+        steam760:
+            provider.provider == 'steam760' &&
+            provider.fileLayout &&
+            provider.requiresSteamSession,
+      );
+    } on ProcessException catch (error) {
+      // Published plugins without the provider API print usage and no JSON.
+      if (const LineSplitter()
+          .convert(error.message)
+          .any((line) => line.trim() == 'Unknown command: provider-info')) {
+        return const CloudPluginCapabilities();
+      }
+      rethrow;
+    } on RemoteStoreException catch (error) {
+      if (error.message == 'Unknown provider: steam760') {
+        return const CloudPluginCapabilities();
+      }
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> steam760({

@@ -224,7 +224,8 @@
   "quickStartContent": "Content & start",
   "setupTitle": "Core & plugins",
   "setupAll": "Set up automatically",
-  "setupAllConfirm": "Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.",
+  "setupAllConfirm": "Install the latest OpenSteamTool core and CloudRedirect plugin and enable them? Steam Cloud 760 will be selected when supported; otherwise your current storage settings will be kept. Existing core files are backed up before replacement.",
+  "setupSteam760Skipped": "Skipped: not supported by this plugin",
   "setupProgress": "{completed} of {total} completed",
   "@setupProgress": {
     "placeholders": {
@@ -1641,6 +1642,8 @@
   "gameBindings": "Game bindings",
   "operationFailed": "Operation failed",
   "startupConfiguration": "Startup configuration",
+  "appStarting": "Starting FlSteamLua…",
+  "startupFailed": "FlSteamLua could not start",
   "startupConfigurationIncomplete": "{count} startup configuration steps did not finish. Open Details for the cause.",
   "@startupConfigurationIncomplete": {
     "placeholders": {

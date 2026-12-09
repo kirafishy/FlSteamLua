@@ -315,6 +315,7 @@ void main() {
   );
 
   test('enable validates DLL checksum and preserves unrelated TOML', () async {
+    await settings.set('cloudPluginRepository', cloudPluginUpstreamRepository);
     final bytes = [77, 90, 1, 2, 3];
     final client = MockClient((request) async {
       if (request.url.host == 'api.github.com') {
@@ -440,6 +441,7 @@ void main() {
   );
 
   test('bad DLL checksum does not deploy files or enable kernel', () async {
+    await settings.set('cloudPluginRepository', cloudPluginUpstreamRepository);
     final other = CloudService(
       paths: paths,
       settings: settings,

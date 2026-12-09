@@ -50,7 +50,6 @@ class DesktopIntegration with WindowListener, TrayListener {
         windowButtonVisibility: false,
       ),
     );
-    await show();
     try {
       await trayManager.setIcon('assets/branding/app.ico');
       await trayManager.setToolTip('FlSteamLua');

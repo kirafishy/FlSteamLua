@@ -1,6 +1,11 @@
 # FlClash Upstream Components
 
-Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
+Current reference: `concord-net/FlClash` commit
+`deba70d80d2af509171f9c6465de9d14719f0399`, with shared components in
+`plugins/prism_ui` at `cae9a43572bddb9b20b9350ef7fde3f434a758c7`.
+Original ports below refer to FlClash commit
+`7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`; current shared-component paths
+are under `plugins/prism_ui/lib/` unless otherwise noted.
 
 Quick start and core initialization reuse `views/tools.dart` grouped rows and
 `views/resources.dart` batch/per-item actions. The upstream has no Steam setup
@@ -44,7 +49,8 @@ toolbar shortcuts, retaining their original body actions and callbacks.
 
 Family-sharing loading follows `views/access.dart` at the pinned source:
 `Center(child: CommonCircleLoading.page())` releases the page constraints so the
-indicator remains 48 pixels. Lua and family-sharing switches keep the shared
+indicator uses the shared page loading illustration's natural size. Lua and
+family-sharing switches keep the shared
 `CommonSwitch`; their pages hold the requested value during a save and restore
 the confirmed value on failure. Family-sharing changes are written in order
 because the kernel stores the enabled flag and AppID list as one configuration.
@@ -76,11 +82,11 @@ Application visibility follows FlClash `manager/app_manager.dart`'s
 the local `window_manager` adapter owns visibility through native show/hide and
 minimize/restore events: a minimized view can still report Flutter `inactive`.
 Once the desktop adapter is active, engine lifecycle events do not overwrite
-its visibility state. Glass atlases
-and theme snapshots share the application's delayed background-idle signal,
-preserving resources during brief hides. After 15 seconds hidden they release
-without requiring a background paint and rebuild on the next foreground frame.
-Shared components without an idle signal retain direct lifecycle cleanup.
+its visibility state. Theme snapshots use the application's delayed
+background-idle signal, preserving resources during brief hides. After 15
+seconds hidden they release without requiring a background paint and rebuild
+on the next foreground frame. Glass capture resources follow Prism UI's host
+and pane disposal lifecycle.
 
 ## Migrated
 
@@ -100,6 +106,7 @@ Shared components without an idle signal retain direct lifecycle cleanup.
 - `form_sheet.dart`
 - `keyed_animated_list.dart`
 - `line_chart.dart`
+- `list_row.dart`
 - `loading.dart`
 - `measure.dart`
 - `pop_scope.dart`
@@ -141,6 +148,57 @@ Shared components without an idle signal retain direct lifecycle cleanup.
   It shares existing typography, surfaces and dialog frames. The fixed FlClash
   reference has no generic Markdown renderer, so this is a small data adapter.
 
+## Shared component update
+
+The current Prism UI reference supplies `ListRow`'s render layout for grouped
+rows. Long trailing values share the available width with the title instead of
+consuming its space; the title may contain a `LayoutBuilder`, while trailing
+content is measured by its intrinsic width. Directionality places the slots in
+RTL order, and dry layout and baseline measurements follow the actual row
+layout. `DecorationListItem` keeps FlSteamLua's `CommonCard`, selection,
+disabled mask, focus-ring option and separators around this layout. The adapter
+also retains the application's desktop row metrics and Material button themes.
+
+`ListHeader` accepts a caption below its title, section-sized actions and an
+`atTop` option. Its actions center against the title and caption together, and
+the spacing accounts for their height. `generateSection` forwards those
+options while keeping the existing `trailing` and footer parameters. Actions
+use the application's existing `List<Widget>` interface and tonal controls in
+place of Prism UI's `IconButtonData` model. The shared color extension adds
+`onSuccess` and `onWarning`, and `AppTextStyle.emphasis` gives an inline span
+the emphasized weight while inheriting its surrounding size and color.
+
+Menus build region actions only when opened. Items can show a secondary detail
+after their label or keep the menu open while independent choices toggle;
+covered menu levels release focus. The existing `leading` widget and nine-row
+library menu cap remain available. Sized segmented controls use each label's
+width, or equal shares when stretched, with RTL placement and reduced-motion
+transitions. The search field keeps its clear action and submission callbacks
+while using the shared toolbar height and limiting entered queries to 256
+characters. Switches use gesture feedback without a Material ink layer, and
+scrollbar hints use the upstream pill and tabular-number styling while keeping
+the local desktop content lane.
+
+`SheetCoverSnapshot` connects the sheet-cover animation to `SnapshotWidget`
+in shared page transitions. A page beneath a moving sheet can draw from a
+snapshot when glass is disabled; with glass enabled it remains live so panes
+continue sampling the backdrop. The controller returns to live drawing when
+the sheet settles. This consumes the shared cover tracking instead of leaving
+it as an unused route API, and retains FlSteamLua's horizontal page transition
+and drag-back behavior. Paged forms keep the application's nested navigator,
+result passing and dismissal callbacks.
+
+`CommonCircleLoading` uses Prism UI's solid arc at ordinary control sizes. Its
+page constructor uses the shared relay of shapes, sized from the empty-state
+illustration, and `ActivityPresence` passes the switcher's exit animation into
+those shapes. `LoadingBar` grows below the toolbar and retracts without changing
+the body's layout. `NullStatusSwitcher` shows an arriving page's first loading
+state for at least 400 ms, waits for route motion to settle before revealing
+content, and uses the upstream surface veil for that reveal. Later refreshes
+continue to follow the caller's `isLoading` state. Custom loading content,
+Steam/Lua illustrations, search status, labels and actions stay in the existing
+business adapters.
+
 ## Game library table
 
 The library's table view composes the existing `RecordTableFrame`,
@@ -155,8 +213,9 @@ status/path or Steam playtime.
 ## Not Ported
 
 - Business widgets under FlClash `lib/widgets` remain business-specific.
-- Paged, snap, nested, and standalone sheet routing remain outside this
-  project's current navigator and shell ownership.
+- Snap and standalone sheet routing remain outside this project's current
+  navigator and shell ownership. Paged forms adapt the shared routing to the
+  existing form-sheet navigator.
 - `navigation_dock.dart` and `sidebar.dart` remain represented by the
   existing FlSteamLua shell and its already-adapted elastic interaction code.
 - `qr_code.dart` is deferred because it adds a rendering dependency without a
@@ -716,6 +775,22 @@ language change; the ordinary value transition is unchanged.
 Library game menus use a nine-row visibility cap through `CommonPopupMenu`.
 `ContextMenuRegion` forwards that optional cap so card buttons, right-click
 menus and list rows share the same height, within the screen's available space.
+
+`liquid_glass.dart`, `liquid_glass_capture.dart`, `goo.dart` and the bundled
+glass shader use the pinned Prism UI source directly, with only application
+imports, the shader asset path and source notices adapted. Pane shader
+requests, non-shader frost, capture management and sampling quality follow
+that source. On Windows, `app/startup_glass.dart` renders the upstream loading
+and shader frames in an independent tree before `runApp` when glass is enabled.
+It awaits both rasterized images so the GLES pipeline is ready before the first
+interactive frame; awaiting `FragmentProgram.fromAsset` alone only queues that
+compilation. This application startup adapter leaves the upstream glass and
+shader unchanged, releases its temporary tree and captures, and adds the
+compilation time to window startup. Disabled glass skips this preparation.
+The Windows runner shows the window after its first rasterized frame, and
+desktop initialization no longer shows it early.
+The common page toolbar also passes the active glass scope to its tonal button
+theme, matching FlClash's scaffold.
 
 `CommonScrollBar` reserves a stable desktop content lane on the trailing side:
 the existing 8px track margin, 10px maximum thumb width and a 6px content gap.

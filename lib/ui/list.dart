@@ -1,23 +1,33 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Desktop grouped-row adapter. SPDX-License-Identifier: GPL-3.0-only
+// Headers and row layout updated from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
+import 'dart:math' as math;
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+
+import 'button.dart';
 import 'card.dart';
 import 'context.dart';
 import 'dialog.dart';
 import 'disabled_mask.dart';
+import 'elastic_press.dart';
 import 'icons/icons.dart';
 import 'inherited.dart';
 import 'input.dart';
 import 'item_position.dart';
+import 'list_row.dart';
+import 'measure.dart';
 import 'metrics.dart';
 import 'popup.dart';
 import 'shape.dart';
 import 'switch.dart';
 import 'typography.dart';
+
+export 'list_row.dart' show ListRow, ListRowAlignment;
 
 part 'list_selected.dart';
 part 'list_row_separator.dart';
@@ -399,37 +409,97 @@ Widget generateGroup(Iterable<Widget> items) {
 
 /// A section title above FlClash's grouped rows.
 class ListHeader extends StatelessWidget {
+  static const _actionSize = TonalButtonSize.section;
+
   const ListHeader({
     super.key,
     required this.title,
+    this.caption,
     this.padding,
     this.trailing,
+    this.actions = const [],
+    this.atTop = false,
   });
 
   final String title;
+  final String? caption;
   final EdgeInsets? padding;
   final Widget? trailing;
+  final List<Widget> actions;
+  final bool atTop;
+
+  Widget _buildActions() {
+    final grouped = actions.length > 1 ? actions.take(2).toList() : null;
+    return TonalButtonTheme(
+      size: _actionSize,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (grouped != null)
+            TonalButtonGroup(size: _actionSize, children: grouped),
+          for (final action in actions.skip(grouped?.length ?? 0))
+            ElasticPress(child: action),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final padding = this.padding ?? listHeaderPaddingOf(context);
+    final lineHeight = MeasureScope.of(context)
+        .textHeight(AppTextStyle.headline);
+    final caption = this.caption;
+    final hasActions = actions.isNotEmpty || trailing != null;
+    final overhang = caption == null && hasActions
+        ? (_actionSize.button - lineHeight) / 2
+        : 0.0;
+    final titleText = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.headline
+          .of(context, emphasized: true)
+          .copyWith(color: context.colorScheme.onSurfaceVariant),
+    );
     return Padding(
-      padding: padding,
-      child: Row(
-        spacing: 12,
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.headline
-                  .of(context)
-                  .copyWith(color: context.colorScheme.onSurfaceVariant),
+      padding: EdgeInsets.fromLTRB(
+        padding.left,
+        atTop ? 0 : math.max(0, padding.top - overhang),
+        padding.right,
+        hasActions ? math.max(6, padding.bottom - overhang) : padding.bottom,
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: hasActions ? _actionSize.button : 0,
+        ),
+        child: Row(
+          spacing: 12,
+          children: [
+            Expanded(
+              child: caption == null
+                  ? titleText
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        titleText,
+                        Text(
+                          caption,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(
+                                color: context.colorScheme.onSurfaceVariant,
+                              ),
+                        ),
+                      ],
+                    ),
             ),
-          ),
-          ?trailing,
-        ],
+            ?trailing,
+            if (actions.isNotEmpty) _buildActions(),
+          ],
+        ),
       ),
     );
   }
@@ -462,18 +532,28 @@ class ListSectionGap extends StatelessWidget {
 
 Widget generateSection({
   String? title,
+  String? caption,
   required Iterable<Widget> items,
   Widget? trailing,
+  List<Widget> actions = const [],
   String? footer,
+  bool atTop = false,
 }) {
   final rows = items.toList();
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (rows.isNotEmpty)
-        title == null
-            ? const ListSectionGap()
-            : ListHeader(title: title, trailing: trailing),
+        if (title != null)
+          ListHeader(
+            title: title,
+            caption: caption,
+            trailing: trailing,
+            actions: actions,
+            atTop: atTop,
+          )
+        else if (!atTop)
+          const ListSectionGap(),
       generateGroup(rows),
       if (rows.isNotEmpty && footer != null) ListFooter(text: footer),
     ],

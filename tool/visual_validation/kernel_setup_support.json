@@ -1,0 +1,15 @@
+{
+  "captures": [
+    "01-unsupported-ready.png",
+    "02-unsupported-enabling.png",
+    "03-completion-progress-animation.png",
+    "04-unsupported-complete.png",
+    "05-supported-complete.png",
+    "06-unsupported-large-text.png",
+    "07-settings-wide-before.png",
+    "08-settings-wide-after.png",
+    "09-settings-narrow-before.png",
+    "10-settings-narrow-after.png"
+  ],
+  "timeout_seconds": 45
+}

@@ -426,8 +426,11 @@ class TonalButtonTheme extends StatelessWidget {
         colorScheme,
         colorScheme.primary,
       );
-      return LiquidGlass.buttonStyle(
-        (states) => tinted(states) ? tintedGlass : regularGlass,
+      return ButtonStyle(
+        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+        backgroundBuilder: LiquidGlass.buttonBackground(
+          (states) => tinted(states) ? tintedGlass : regularGlass,
+        ),
       );
     }
 
@@ -438,10 +441,9 @@ class TonalButtonTheme extends StatelessWidget {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         backgroundColor: pane?.backgroundColor,
         backgroundBuilder: (context, states, child) {
-          final base = behind == null
-              ? child!
-              : behind(context, states, child);
-          final content = hoverHighlight &&
+          final base = behind == null ? child! : behind(context, states, child);
+          final content =
+              hoverHighlight &&
                   states.contains(WidgetState.hovered) &&
                   !states.contains(WidgetState.disabled)
               ? DecoratedBox(
@@ -465,7 +467,10 @@ class TonalButtonTheme extends StatelessWidget {
     }
 
     final iconPane = goo
-        ? GooSurface.buttonStyle
+        ? const ButtonStyle(
+            backgroundColor: WidgetStatePropertyAll(Colors.transparent),
+            backgroundBuilder: GooSurface.buttonBackground,
+          )
         : paneOf((states) => states.contains(WidgetState.selected));
     final filledPane = paneOf(
       (states) => !states.contains(WidgetState.disabled),

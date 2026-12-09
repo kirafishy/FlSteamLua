@@ -141,12 +141,12 @@ void main() {
     settings = SettingsStore(paths);
     await settings.set('steamPath', p.join(temp.path, 'Steam'));
     await settings.set('language', 'en');
-    if (community) {
-      await settings.set(
-        'cloudPluginRepository',
-        cloudPluginCommunityRepository,
-      );
-    }
+    await settings.set(
+      'cloudPluginRepository',
+      community
+          ? cloudPluginCommunityRepository
+          : cloudPluginUpstreamRepository,
+    );
     dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
     await dll.parent.create(recursive: true);
     await dll.writeAsBytes([77, 90, 1, 2]);
@@ -154,7 +154,7 @@ void main() {
     metadata = File(paths.file('data/cloud-redirect-plugin.json'));
     await metadata.writeAsString(
       jsonEncode({
-        'repository': cloudPluginDefaultRepository,
+        'repository': cloudPluginUpstreamRepository,
         'tag': 'v2.6.10',
         'sha256': sha256.convert(await dll.readAsBytes()).toString(),
         'path': dll.path,
@@ -1352,7 +1352,7 @@ void main() {
           final installed = jsonDecode(await metadata.readAsString()) as Map;
           expect(installed['tag'], latestTag);
           expect(installed['sha256'], sha256.convert(downloadedDll).toString());
-          expect(installed['repository'], cloudPluginDefaultRepository);
+          expect(installed['repository'], cloudPluginUpstreamRepository);
         });
         expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
         expect(find.byType(ui.SideSheetScaffold), findsNothing);
@@ -1406,7 +1406,7 @@ void main() {
                 element.findAncestorWidgetOfExactType<ui.FormPage>() == null,
           );
       expect(feedback, hasLength(1));
-      expect(service.pluginRepository, cloudPluginDefaultRepository);
+      expect(service.pluginRepository, cloudPluginUpstreamRepository);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

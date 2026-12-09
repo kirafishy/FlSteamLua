@@ -1,6 +1,7 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Route integration is reduced to Flutter's root/nested navigators while the
 // bar search keeps FlClash's motion model. SPDX-License-Identifier: GPL-3.0-only
+// Cover tracking from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import 'button.dart';
 import 'context.dart';
 import 'edge_fade.dart';
 import 'elastic_press.dart';
@@ -24,6 +26,7 @@ import 'search_field.dart';
 import 'search_state.dart';
 import 'shape.dart';
 import 'sheet_header.dart';
+import 'sheet_navigator.dart';
 import 'surface.dart';
 import 'color.dart';
 import 'typography.dart';
@@ -40,7 +43,7 @@ const _sheetActionInset = 16.0;
 double _widthFor(double viewWidth) =>
     (viewWidth * _widthFactor).clamp(_minWidth, _maxWidth);
 
-class _SideSheetRoute<T> extends PopupRoute<T> {
+class _SideSheetRoute<T> extends PopupRoute<T> with SheetCoverRouteMixin<T> {
   _SideSheetRoute({
     required this.builder,
     required this.barrierLabel,
@@ -1322,9 +1325,13 @@ class _BarSearch extends StatelessWidget {
                 );
               },
             );
-            return FadeTransition(
+            return LiquidGlassFade(
               opacity: opacity,
-              child: GooSurface(glass: glass, color: color, child: search),
+              child: GooSurface(
+                glass: glass,
+                color: color,
+                child: TonalButtonTheme(glass: glass != null, child: search),
+              ),
             );
           },
         ),

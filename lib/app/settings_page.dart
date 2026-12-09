@@ -108,7 +108,12 @@ class SettingsPage extends StatelessWidget {
   final void Function(Widget) onOpenPage;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([services.kernel, services.cloud]),
+    builder: (context, _) => _buildSettings(context),
+  );
+
+  Widget _buildSettings(BuildContext context) {
     final settings = services.settings;
     final values = SettingsController.forStore(settings);
     final locale = resolveAppLocale(values.setting('language', 'zh').value);

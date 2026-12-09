@@ -430,9 +430,8 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
     actions: [
       ui.DashboardIconButton(
         glyph: ui.AppGlyphs.refresh,
-        tooltip: MaterialLocalizations.of(
-          context,
-        ).refreshIndicatorSemanticLabel,
+        tooltip: MaterialLocalizations.of(context)
+            .refreshIndicatorSemanticLabel,
         onPressed: _busy
             ? null
             : () => _run(() => widget.registry.initialize()),
@@ -543,14 +542,13 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                   itemCount: sources.length,
                   itemBuilder: (context, index) {
                     final source = sources[index];
-                    final actions = _actions(source);
                     final description = source.description.isNotEmpty
                         ? source.description
                         : source.kind == ContentSourceKind.subscription
                         ? context.l10n.dynamicSubscriptionSource
                         : '';
                     return ui.ContextMenuRegion(
-                      menuItems: actions,
+                      menuBuilder: (_) => _actions(source),
                       child: ui.CommonCard(
                         key: ValueKey('content-source-${source.id}'),
                         padding: EdgeInsets.all(padding),

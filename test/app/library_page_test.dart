@@ -445,7 +445,7 @@ void main() {
         find.ancestor(of: card, matching: find.byType(ui.ContextMenuRegion)),
       );
       await tester.runAsync(() async {
-        menu.menuItems!
+        menu.menuBuilder!(tester.element(card))
             .singleWhere((item) => item.label == texts.deleteLua)
             .onPressed!();
       });
@@ -817,7 +817,9 @@ void main() {
       of: sharedCard,
       matching: find.byType(ui.ContextMenuRegion),
     );
-    final contextItems = tester.widget<ui.ContextMenuRegion>(card).menuItems!;
+    final contextItems = tester.widget<ui.ContextMenuRegion>(card).menuBuilder!(
+      tester.element(card),
+    );
     Iterable<String> labelsOf(Iterable<ui.CommonPopupMenuItem> items) sync* {
       for (final item in items) {
         yield item.label;
@@ -872,11 +874,9 @@ void main() {
         matching: find.byType(ui.ContextMenuRegion),
       ),
     );
-    expect(labelsOf(pinnedMenu.menuItems!), contains(l10n.unpinVersion));
-    expect(
-      labelsOf(pinnedMenu.menuItems!),
-      isNot(contains(l10n.validateGameFiles)),
-    );
+    final pinnedItems = pinnedMenu.menuBuilder!(tester.element(pinnedCard));
+    expect(labelsOf(pinnedItems), contains(l10n.unpinVersion));
+    expect(labelsOf(pinnedItems), isNot(contains(l10n.validateGameFiles)));
     expect(contextItems.length, lessThanOrEqualTo(8));
     expect(contextItems.map((item) => item.label), [
       l10n.copyAppid,
@@ -1086,7 +1086,7 @@ void main() {
                 matching: find.byType(ui.ContextMenuRegion),
               ),
             )
-            .menuItems!
+            .menuBuilder!(tester.element(card))
             .singleWhere((item) => item.label == l10n.manifests)
             .subItems;
       }
@@ -1537,7 +1537,7 @@ void main() {
               matching: find.byType(ui.ContextMenuRegion),
             ),
           )
-          .menuItems!
+          .menuBuilder!(tester.element(card))
           .singleWhere((item) => item.label == l10n.manifests)
           .subItems;
     }

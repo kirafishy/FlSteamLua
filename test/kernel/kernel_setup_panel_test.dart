@@ -14,6 +14,7 @@ class _Backend implements KernelSetupBackend {
   final completed = <KernelSetupStep>{};
   final calls = <KernelSetupStep>[];
   bool fail = false;
+  bool supports760 = true;
   Completer<void>? pending;
   TaskContext? activeContext;
 
@@ -24,7 +25,8 @@ class _Backend implements KernelSetupBackend {
     cloudInstalled: completed.contains(KernelSetupStep.cloudInstall),
     cloudEnabled: completed.contains(KernelSetupStep.cloudEnable),
     steam760Selected: completed.contains(KernelSetupStep.steam760),
-    supportsSteam760: completed.contains(KernelSetupStep.cloudInstall),
+    supportsSteam760:
+        supports760 && completed.contains(KernelSetupStep.cloudInstall),
   );
 
   @override
@@ -133,6 +135,38 @@ void main() {
         isNull,
       );
       expect(find.text(texts.setupProgress(1, 5)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'unsupported 760 is skipped without an action or unfinished progress',
+    (tester) async {
+      backend.supports760 = false;
+      backend.completed.addAll([
+        KernelSetupStep.kernelInstall,
+        KernelSetupStep.kernelEnable,
+        KernelSetupStep.cloudInstall,
+        KernelSetupStep.cloudEnable,
+      ]);
+      await show(tester);
+
+      expect(find.text(texts.setupProgress(4, 4)), findsOneWidget);
+      expect(find.text(texts.setupSteam760Skipped), findsOneWidget);
+      expect(button(KernelSetupStep.steam760), findsNothing);
+      expect(
+        find.descendant(
+          of: row(KernelSetupStep.steam760),
+          matching: find.byType(ui.SelectionCheck),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<ui.CommonProgressBar>(find.byType(ui.CommonProgressBar))
+            .value,
+        1,
+      );
       expect(tester.takeException(), isNull);
     },
   );

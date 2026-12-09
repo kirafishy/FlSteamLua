@@ -1,4 +1,4 @@
-// From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
+// From FlClash deba70d80d2af509171f9c6465de9d14719f0399 / prism_ui cae9a435.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:async';
 import 'dart:math' as math;
@@ -25,6 +25,7 @@ class CommonSwitch extends StatefulWidget {
 
   static const trackWidth = 52.0;
   static const trackHeight = 32.0;
+  static const edgeInset = 4.0;
 
   @override
   State<CommonSwitch> createState() => _CommonSwitchState();
@@ -32,7 +33,7 @@ class CommonSwitch extends StatefulWidget {
 
 class _CommonSwitchState extends State<CommonSwitch>
     with TickerProviderStateMixin {
-  static const _inset = 4.0;
+  static const _inset = CommonSwitch.edgeInset;
   static const _thumb = 24.0;
   static const _midThumb = Size(34, 22);
   static const _heldThumb = 40.0;
@@ -76,6 +77,11 @@ class _CommonSwitchState extends State<CommonSwitch>
   void didUpdateWidget(CommonSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.value != widget.value) {
+      if (_toggle.isDismissed || _toggle.isCompleted) {
+        _position
+          ..curve = Curves.easeOutBack
+          ..reverseCurve = Curves.easeOutBack.flipped;
+      }
       final across = (_toggle.value - (widget.value ? 1 : 0)).abs() > 0.5;
       if (across && widget.onChanged != null) {
         _liftAcross();
@@ -307,24 +313,11 @@ class _CommonSwitchState extends State<CommonSwitch>
 
   Widget _buildTapTarget({required bool enabled, required Widget child}) {
     if (!enabled) return child;
-    if (Material.maybeOf(context) == null) {
-      return GestureDetector(
-        excludeFromSemantics: true,
-        onTapDown: (_) => _handlePress(),
-        onTap: _handleRelease,
-        onTapCancel: _handleCancel,
-        child: child,
-      );
-    }
-    return InkResponse(
+    return GestureDetector(
       onTapDown: (_) => _handlePress(),
       onTap: _handleRelease,
       onTapCancel: _handleCancel,
       excludeFromSemantics: true,
-      canRequestFocus: false,
-      enableFeedback: false,
-      splashFactory: NoSplash.splashFactory,
-      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       child: child,
     );
   }

@@ -1,11 +1,15 @@
 // From FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
 // Presentation imports adapted for FlSteamLua. SPDX-License-Identifier: GPL-3.0-only
+// Dismiss routing and inset handling from Prism UI cae9a43572bddb9b20b9350ef7fde3f434a758c7.
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'color.dart';
 import 'context.dart';
 import 'dialog.dart';
+import 'inherited.dart';
 import 'paged_sheet.dart';
 import 'scroll.dart';
 import 'sheet_navigator.dart';
@@ -18,7 +22,7 @@ const double _margin = 40;
 
 /// A form in a card centered over the navigator, moving as a dialog does.
 class FormSheetRoute<T> extends PopupRoute<T>
-    with AlertMotionRouteMixin<T>, AlertHostRoute<T> {
+    with SheetCoverRouteMixin<T>, AlertMotionRouteMixin<T>, AlertHostRoute<T> {
   FormSheetRoute({
     required this.builder,
     required this.barrierColor,
@@ -38,6 +42,21 @@ class FormSheetRoute<T> extends PopupRoute<T>
   @override
   bool get barrierDismissible => true;
 
+  final _dismissHandler = ValueNotifier<SheetDismissHandler?>(null);
+
+  @override
+  VoidCallback get onBarrierDismiss =>
+      () => unawaited(_dismiss());
+
+  Future<void> _dismiss() async {
+    final handler = _dismissHandler.value;
+    if (handler != null) {
+      await handler();
+    } else {
+      await navigator?.maybePop();
+    }
+  }
+
   @override
   Widget buildPage(
     BuildContext context,
@@ -45,15 +64,30 @@ class FormSheetRoute<T> extends PopupRoute<T>
     Animation<double> secondaryAnimation,
   ) {
     return ElevatedSurfaceTheme(
-      child: _FormSheet(backgroundColor: backgroundColor, builder: builder),
+      child: _FormSheet(
+        backgroundColor: backgroundColor,
+        dismissHandler: _dismissHandler,
+        builder: builder,
+      ),
     );
+  }
+
+  @override
+  void dispose() {
+    _dismissHandler.dispose();
+    super.dispose();
   }
 }
 
 class _FormSheet extends StatelessWidget {
-  const _FormSheet({required this.backgroundColor, required this.builder});
+  const _FormSheet({
+    required this.backgroundColor,
+    required this.dismissHandler,
+    required this.builder,
+  });
 
   final Color? backgroundColor;
+  final ValueNotifier<SheetDismissHandler?> dismissHandler;
   final WidgetBuilder builder;
 
   @override
@@ -65,9 +99,8 @@ class _FormSheet extends StatelessWidget {
       explicitChildNodes: true,
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(
-            _margin,
-          ).copyWith(bottom: _margin + keyboard),
+          padding: const EdgeInsets.all(_margin)
+              .copyWith(bottom: _margin + keyboard),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
@@ -82,13 +115,18 @@ class _FormSheet extends StatelessWidget {
                       SurfaceLevel.page.colorOf(theme.colorScheme),
                   shape: AppShape.xxl,
                   clipBehavior: Clip.antiAlias,
-                  child: MediaQuery.removeViewInsets(
-                    context: context,
-                    removeBottom: true,
-                    child: SurfaceScope(
-                      level: SurfaceLevel.page,
-                      child: ScrollbarMetricsScope.sheet(
-                        child: Builder(builder: builder),
+                  child: Builder(
+                    builder: (context) => MediaQuery.removeViewInsets(
+                      context: context,
+                      removeBottom: true,
+                      child: SurfaceScope(
+                        level: SurfaceLevel.page,
+                        child: ScrollbarMetricsScope.sheet(
+                          child: SheetDismissScope(
+                            handler: dismissHandler,
+                            child: Builder(builder: builder),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -122,8 +160,11 @@ Future<T?> showPagedFormSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   Color? backgroundColor,
+  VoidCallback? onExit,
+  FutureOr<void> Function(bool hasPushedPages)? onDismiss,
 }) => showFormSheet<T>(
   context: context,
   backgroundColor: backgroundColor,
-  builder: (_) => NestedPagedSheet(builder: builder),
+  builder: (_) =>
+      NestedPagedSheet(builder: builder, onExit: onExit, onDismiss: onDismiss),
 );
