@@ -1,3 +1,5 @@
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
@@ -8,12 +10,12 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_service.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
 import 'package:fl_steam_lua/features/tools/steam_extraction_pages.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
 import '../support/recording_library.dart';
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('standalone extraction page opens authorization tickets', (
@@ -40,10 +42,10 @@ void main() {
     });
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: DenuvoExtractionPage(
             paths: paths,
             library: library,

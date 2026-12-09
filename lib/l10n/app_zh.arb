@@ -224,7 +224,8 @@
   "quickStartContent": "内容与开始",
   "setupTitle": "内核与插件",
   "setupAll": "一键配置",
-  "setupAllConfirm": "安装最新的 OpenSteamTool 内核与 CloudRedirect 插件，启用组件，并将 Steam Cloud 760 设为同步目标？替换内核前会备份现有文件。",
+  "setupAllConfirm": "安装最新的 OpenSteamTool 内核与 CloudRedirect 插件并启用组件？插件支持时会将 Steam Cloud 760 设为同步目标，否则保留现有存储设置。替换内核前会备份现有文件。",
+  "setupSteam760Skipped": "插件不支持，已跳过",
   "setupProgress": "已完成 {completed} / {total} 项",
   "@setupProgress": {
     "placeholders": {
@@ -516,9 +517,15 @@
   "storageMigrationProgress": "{file} · {current}/{total}",
   "@storageMigrationProgress": {
     "placeholders": {
-      "file": { "type": "String" },
-      "current": { "type": "String" },
-      "total": { "type": "String" }
+      "file": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "appCache": "缓存",
@@ -1382,6 +1389,8 @@
   "gameBindings": "游戏绑定",
   "operationFailed": "操作未完成",
   "startupConfiguration": "启动配置",
+  "appStarting": "正在启动 FlSteamLua…",
+  "startupFailed": "FlSteamLua 启动失败",
   "startupConfigurationIncomplete": "启动时有 {count} 项配置未能完成，可查看详情。",
   "chooseOutputFolder": "选择输出目录",
   "luaVdfConversion": "Lua / VDF 转换",
@@ -1817,6 +1826,7 @@
   "brightness": "亮度",
   "hex": "十六进制",
   "color": "颜色",
+  "opacity": "不透明度",
   "edit": "编辑",
   "installedFonts": "已安装字体",
   "deleteColorTip": "删除这个自定义颜色？",
@@ -3902,15 +3912,23 @@
   "goldbergGenerateTaskTitle": "生成配置 · {game}",
   "@goldbergGenerateTaskTitle": {
     "placeholders": {
-      "game": { "type": "String" }
+      "game": {
+        "type": "String"
+      }
     }
   },
   "goldbergGenerateProgress": "{phase} · {completed}/{total}",
   "@goldbergGenerateProgress": {
     "placeholders": {
-      "phase": { "type": "String" },
-      "completed": { "type": "int" },
-      "total": { "type": "int" }
+      "phase": {
+        "type": "String"
+      },
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "goldbergGenerateDlc": "DLC 资料",
@@ -3954,5 +3972,8 @@
   "steamlessRecalculateChecksumHelp": "重新计算脱壳后程序的 PE 文件校验和。",
   "steamlessExperimental": "实验性功能",
   "steamlessExperimentalHelp": "启用当前 Steamless 版本提供的实验性处理。",
-  "steamlessStartUnpack": "开始脱壳"
+  "steamlessStartUnpack": "开始脱壳",
+  "uiCopy": "复制",
+  "uiCut": "剪切",
+  "uiPaste": "粘贴"
 }

@@ -1,18 +1,23 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
-import '../../ui/context.dart';
-import '../../ui/ui.dart' as ui;
+
 import '../network/network_cover_image.dart';
 import '../library/library_service.dart';
 import '../library/steam_account_picker.dart';
 import 'achievement_icon.dart';
 import 'achievement_models.dart';
 import 'achievement_service.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class AchievementsPage extends StatefulWidget {
   const AchievementsPage({
@@ -55,13 +60,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
   String? _accountId;
   List<SteamAccountOption> _accounts = const [];
   bool _choosingMode = true;
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
 
   @override
   void initState() {
     super.initState();
     _accountId = widget.service.accountId;
-    _searchState = ui.AppBarSearchState(
+    _searchState = flapp.AppBarSearchState(
       onSearch: (value) {
         if (!_editorOpen) {
           _gameSearch.text = value;
@@ -173,7 +178,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
       return true;
     } catch (error) {
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
       return false;
     }
@@ -218,22 +223,24 @@ class _AchievementsPageState extends State<AchievementsPage> {
   Future<bool> _confirmDiscard() async {
     if (!widget.service.hasChanges) return true;
     final localeText = context.l10n;
-    return await ui.showFlDialog<bool>(
+    return await ui.showFloatingDialog<bool>(
           context: context,
-          builder: (context) => ui.CommonDialog(
-            title: localeText.discardPendingChanges,
-            destructive: true,
-            actions: [
-              ui.CommonDialogAction(
-                label: localeText.keepEditing,
-                onPressed: () => Navigator.pop(context, false),
-              ),
-              ui.CommonDialogAction(
-                label: localeText.discardAndContinue,
-                onPressed: () => Navigator.pop(context, true),
-              ),
-            ],
-            child: Text(localeText.achievementSwitchDiscardHint),
+          child: Builder(
+            builder: (context) => ui.AlertDialog(
+              title: localeText.discardPendingChanges,
+              destructive: true,
+              actions: [
+                ui.TextButton(
+                  child: Text(localeText.keepEditing),
+                  onPressed: () => Navigator.pop(context, false),
+                ),
+                ui.TextButton(
+                  child: Text(localeText.discardAndContinue),
+                  onPressed: () => Navigator.pop(context, true),
+                ),
+              ],
+              child: Text(localeText.achievementSwitchDiscardHint),
+            ),
           ),
         ) ==
         true;
@@ -244,9 +251,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
       ? context.l10n.achievementOfflineMode
       : context.l10n.achievementOnlineMode;
 
-  List<ui.CommonPopupMenuItem> _modeMenu(bool busy) => [
+  List<ui.PopupMenuItem> _modeMenu(bool busy) => [
     for (final mode in AchievementEditMode.values)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: _modeLabel(mode),
         checked: mode == _mode,
         onPressed: busy
@@ -312,7 +319,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
   Widget _gameBrowser(BuildContext context, List<GameEntry> allGames) {
     final service = widget.service;
     final busy = service.isLoading || service.isSaving || _choosingMode;
-    final contentTopPadding = service.hasChanges ? 0.0 : ui.pageContentTopInset;
+    final contentTopPadding = service.hasChanges
+        ? 0.0
+        : flapp.pageContentTopInset;
     final query = _gameSearch.text.trim().toLowerCase();
     final games = allGames.where((game) {
       return query.isEmpty ||
@@ -328,7 +337,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
       },
     );
     Widget fadeList(Widget child) => service.hasChanges
-        ? ui.FadeEdge(
+        ? flapp.FadeEdge(
             key: const ValueKey('achievement-game-list-fade'),
             extent: _listFadeExtent,
             child: child,
@@ -343,14 +352,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.pageContentTopInset,
+              flapp.pageContentTopInset,
               16,
               0,
             ),
             child: ui.generateGroup([
               ui.DecorationListItem(
                 key: const ValueKey('achievement-continue-editing'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.edit),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.edit),
                 title: Text(
                   context.l10n.continueEditing((service.game!.name).toString()),
                 ),
@@ -359,7 +368,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 ),
                 onPressed: busy ? null : () => _openGame(service.game!),
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
@@ -374,18 +383,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
                       ? context.l10n.yourLibraryHasNoGamesYet
                       : context.l10n.noMatchingGames,
                   illustration: allGames.isEmpty
-                      ? ui.NullStatusIllustration.achievement
-                      : ui.NullStatusIllustration.search,
+                      ? flapp.AppIllustration.achievement
+                      : flapp.AppIllustration.search,
                 )
               : _gameGrid
               ? fadeList(
                   GridView.builder(
-                    padding: ui.CommonScrollBar.pageContentPadding(
-                      context,
-                      horizontal: 16,
-                      top: contentTopPadding,
-                      bottom: 24,
-                    ),
+                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: 280,
@@ -396,7 +400,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     itemCount: games.length,
                     itemBuilder: (context, index) {
                       final game = games[index];
-                      return ui.CommonCard(
+                      return ui.Card(
                         key: ValueKey('achievement-game-${game.appId}'),
                         onPressed: busy ? null : () => _openGame(game),
                         child: Column(
@@ -409,14 +413,14 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                 game.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleSmall,
+                                style: AppTextStyle.subheadline.of(context),
                               ),
                             ),
                             Padding(
                               padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
                               child: Text(
                                 'AppID ${game.appId}',
-                                style: Theme.of(context).textTheme.bodySmall,
+                                style: AppTextStyle.footnote.of(context),
                               ),
                             ),
                           ],
@@ -427,28 +431,22 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 )
               : fadeList(
                   ListView.separated(
-                    padding: ui.CommonScrollBar.pageContentPadding(
-                      context,
-                      horizontal: 16,
-                      top: contentTopPadding,
-                      bottom: 24,
-                    ),
+                    padding: EdgeInsets.fromLTRB(16, contentTopPadding, 16, 24),
                     itemCount: games.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final game = games[index];
-                      return ui.CommonCard(
+                      return ui.Card(
                         key: ValueKey('achievement-game-${game.appId}'),
                         onPressed: busy ? null : () => _openGame(game),
-                        child: ui.ListItem<void>(
+                        child: ui.ListRow(
                           leading: _cover(game, width: 88, height: 42),
                           title: Text(game.name),
                           subtitle: Text('AppID ${game.appId}'),
                           trailing: const ui.GlyphIcon(
-                            ui.AppGlyphs.chevronForward,
+                            flapp.AppGlyphs.chevronForward,
                             size: 18,
                           ),
-                          onTap: busy ? null : () => _openGame(game),
                         ),
                       );
                     },
@@ -464,74 +462,78 @@ class _AchievementsPageState extends State<AchievementsPage> {
     final service = widget.service;
     final count = service.changeCount;
     final offline = service.mode == AchievementEditMode.offline;
-    final confirmed = await ui.showFlDialog<bool>(
+    final confirmed = await ui.showFloatingDialog<bool>(
       context: context,
-      builder: (context) => ui.CommonDialog(
-        title: localeText.saveChanges((count).toString()),
-        actions: [
-          ui.CommonDialogAction(
-            label: localeText.cancel,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          ui.CommonDialogAction(
-            label: offline
-                ? localeText.achievementSaveLocal
-                : localeText.saveToSteam,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-        child: SizedBox(
-          width: 440,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  service.game!.name,
-                  style: ui.AppTextStyle.headline.of(context),
-                ),
-                const SizedBox(height: 16),
-                if (offline) ...[
-                  Text(localeText.achievementOfflineSaveHint),
-                  const SizedBox(height: 12),
+      child: Builder(
+        builder: (context) => ui.AlertDialog(
+          title: localeText.saveChanges((count).toString()),
+          actions: [
+            ui.TextButton(
+              child: Text(localeText.cancel),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            ui.TextButton(
+              child: Text(
+                offline
+                    ? localeText.achievementSaveLocal
+                    : localeText.saveToSteam,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ],
+          child: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    service.game!.name,
+                    style: ui.AppTextStyle.headline.of(context),
+                  ),
+                  const SizedBox(height: 16),
+                  if (offline) ...[
+                    Text(localeText.achievementOfflineSaveHint),
+                    const SizedBox(height: 12),
+                  ],
+                  ui.generateGroup([
+                    for (final item in service.data!.achievements)
+                      if (service.pending.containsKey(item.id) ||
+                          service.pendingTimes.containsKey(item.id))
+                        ui.DecorationListItem(
+                          leading: ui.GlyphIcon(
+                            service.effectiveAchieved(item)
+                                ? flapp.AppGlyphs.lockOpen
+                                : flapp.AppGlyphs.lock,
+                          ),
+                          title: Text(item.name),
+                          subtitle: Text(
+                            [
+                              item.id,
+                              if (service.pendingTimes.containsKey(item.id))
+                                '${_timeLabel(item.unlockedAt)} → ${_timeLabel(service.effectiveUnlockedAt(item))}',
+                            ].join('\n'),
+                          ),
+                          trailing: Text(
+                            service.effectiveAchieved(item)
+                                ? localeText.unlock
+                                : localeText.lock,
+                          ),
+                        ),
+                    for (final stat in service.data!.stats)
+                      if (service.pendingStats.containsKey(stat.id))
+                        ui.DecorationListItem(
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.status),
+                          title: Text(stat.name),
+                          subtitle: Text(stat.id),
+                          trailing: Text(
+                            '${stat.valueKnown ? stat.value : localeText.achievementUnknownValue} → ${service.pendingStats[stat.id]}',
+                          ),
+                        ),
+                  ]),
                 ],
-                ui.generateGroup([
-                  for (final item in service.data!.achievements)
-                    if (service.pending.containsKey(item.id) ||
-                        service.pendingTimes.containsKey(item.id))
-                      ui.DecorationListItem(
-                        leading: ui.GlyphIcon(
-                          service.effectiveAchieved(item)
-                              ? ui.AppGlyphs.lockOpen
-                              : ui.AppGlyphs.lock,
-                        ),
-                        title: Text(item.name),
-                        subtitle: Text(
-                          [
-                            item.id,
-                            if (service.pendingTimes.containsKey(item.id))
-                              '${_timeLabel(item.unlockedAt)} → ${_timeLabel(service.effectiveUnlockedAt(item))}',
-                          ].join('\n'),
-                        ),
-                        trailing: Text(
-                          service.effectiveAchieved(item)
-                              ? localeText.unlock
-                              : localeText.lock,
-                        ),
-                      ),
-                  for (final stat in service.data!.stats)
-                    if (service.pendingStats.containsKey(stat.id))
-                      ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.status),
-                        title: Text(stat.name),
-                        subtitle: Text(stat.id),
-                        trailing: Text(
-                          '${stat.valueKnown ? stat.value : localeText.achievementUnknownValue} → ${service.pendingStats[stat.id]}',
-                        ),
-                      ),
-                ]),
-              ],
+              ),
             ),
           ),
         ),
@@ -540,7 +542,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
     if (confirmed != true || !mounted) return;
     final saved = await _run(service.save);
     if (mounted && saved) {
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         offline
             ? localeText.achievementOfflineSaved
@@ -587,7 +589,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
     final staged =
         service.pending.containsKey(item.id) ||
         service.pendingTimes.containsKey(item.id);
-    final switchControl = ui.CommonSwitch(
+    final switchControl = ui.Switch(
       value: current,
       onChanged: busy || protected
           ? null
@@ -609,11 +611,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
             ),
           ],
           if (protected)
-            ui.CommonTooltip(
+            ui.Tooltip(
               message: service.mode == AchievementEditMode.offline
                   ? context.l10n.achievementOfflineReadOnly
                   : context.l10n.thisAchievementIsManagedByTheGameServer,
-              child: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 16),
+              child: const ui.GlyphIcon(flapp.AppGlyphs.verified, size: 16),
             ),
         ],
       ),
@@ -642,25 +644,25 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     onPressed: busy || protected || !current
                         ? null
                         : () => _editTime(item),
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.clock, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.clock, size: 18),
                   ),
                 if (known)
                   switchControl
                 else
-                  ui.CommonPopupBox(
+                  ui.PopupAnchor(
                     targetBuilder: (open) => IconButton(
                       tooltip: context.l10n.achievementUnknownState,
                       onPressed: busy || protected ? null : open,
-                      icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+                      icon: const ui.GlyphIcon(flapp.AppGlyphs.more, size: 20),
                     ),
-                    popupBuilder: (_) => ui.CommonPopupMenu(
+                    popupBuilder: (_) => ui.PopupMenu(
                       items: [
-                        ui.CommonPopupMenuItem(
+                        ui.PopupMenuItem(
                           label: context.l10n.unlock,
                           onPressed: () =>
                               service.setAchievement(item.id, true),
                         ),
-                        ui.CommonPopupMenuItem(
+                        ui.PopupMenuItem(
                           label: context.l10n.lock,
                           onPressed: () =>
                               service.setAchievement(item.id, false),
@@ -688,7 +690,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
         widget.service.setStat(stat.id, value);
       } catch (error) {
         if (mounted) {
-          ui.showAppError(context, error);
+          appui.showAppError(context, error);
         }
       }
     }
@@ -708,21 +710,21 @@ class _AchievementsPageState extends State<AchievementsPage> {
       final sortedGames = allGames.values.toList()
         ..sort((a, b) => a.name.compareTo(b.name));
       if (!_editorOpen) {
-        return ui.CommonScaffold(
+        return flapp.AppScaffold(
           title: '${context.l10n.achievements} · ${_modeLabel(_mode)}',
           titleMenuItems: _modeMenu(busy),
           searchState: _searchState,
           searchHint: context.l10n.searchGamesOrAppid,
           actions: [
             if (_mode == AchievementEditMode.offline) _accountAction(busy),
-            ui.CommonPopupBox(
+            ui.PopupAnchor(
               key: const ValueKey('achievement-filter'),
-              targetBuilder: (open) => ui.DashboardIconButton(
-                glyph: ui.AppGlyphs.sort,
+              targetBuilder: (open) => flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.sort,
                 tooltip: context.l10n.sort,
                 onPressed: open,
               ),
-              popupBuilder: (_) => ui.CommonPopupMenu(
+              popupBuilder: (_) => ui.PopupMenu(
                 items: [
                   for (final option in [
                     ('name', context.l10n.nameAscending),
@@ -730,7 +732,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     ('appid', context.l10n.appidAscending),
                     ('appid_desc', context.l10n.appidDescending),
                   ])
-                    ui.CommonPopupMenuItem(
+                    ui.PopupMenuItem(
                       label: option.$2,
                       checked: _gameSort == option.$1,
                       onPressed: () => setState(() => _gameSort = option.$1),
@@ -738,8 +740,10 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 ],
               ),
             ),
-            ui.DashboardIconButton(
-              glyph: _gameGrid ? ui.AppGlyphs.appsList : ui.AppGlyphs.dashboard,
+            flapp.DashboardIconButton(
+              glyph: _gameGrid
+                  ? flapp.AppGlyphs.appsList
+                  : flapp.AppGlyphs.dashboard,
               tooltip: _gameGrid
                   ? context.l10n.listView
                   : context.l10n.gridView,
@@ -791,7 +795,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
           !busy &&
           snapshot != null &&
           snapshot.achievements.any((item) => (item.permission & 3) == 0);
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: '${context.l10n.achievements} · ${_modeLabel(_mode)}',
         titleMenuItems: _modeMenu(busy),
         isLoading: busy,
@@ -807,13 +811,13 @@ class _AchievementsPageState extends State<AchievementsPage> {
         actions: [
           if (_mode == AchievementEditMode.offline) _accountAction(busy),
           if (_segment == 0)
-            ui.CommonPopupBox(
-              targetBuilder: (open) => ui.DashboardIconButton(
-                glyph: ui.AppGlyphs.filter,
+            ui.PopupAnchor(
+              targetBuilder: (open) => flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.filter,
                 tooltip: context.l10n.filter,
                 onPressed: open,
               ),
-              popupBuilder: (_) => ui.CommonPopupMenu(
+              popupBuilder: (_) => ui.PopupMenu(
                 items: [
                   for (final filter in [
                     ('all', context.l10n.all),
@@ -822,7 +826,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     ('unknown', context.l10n.achievementUnknownState),
                     ('pending', context.l10n.pending),
                   ])
-                    ui.CommonPopupMenuItem(
+                    ui.PopupMenuItem(
                       label: filter.$2,
                       checked: _filter == filter.$1,
                       onPressed: () => setState(() => _filter = filter.$1),
@@ -830,44 +834,44 @@ class _AchievementsPageState extends State<AchievementsPage> {
                 ],
               ),
             ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('achievement-reload'),
-            glyph: ui.AppGlyphs.refresh,
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: context.l10n.reload,
             onPressed: busy || game == null ? null : () => _load(game),
           ),
           if (_segment == 0 && snapshot != null) ...[
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: const ValueKey('achievement-unlock-all'),
-              glyph: ui.AppGlyphs.lockOpen,
+              glyph: flapp.AppGlyphs.lockOpen,
               tooltip: context.l10n.unlockAll,
               onPressed: canBatch ? () => _batch('unlock') : null,
             ),
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: const ValueKey('achievement-lock-all'),
-              glyph: ui.AppGlyphs.lock,
+              glyph: flapp.AppGlyphs.lock,
               tooltip: context.l10n.lockAll,
               onPressed: canBatch ? () => _batch('lock') : null,
             ),
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: const ValueKey('achievement-invert'),
-              glyph: ui.AppGlyphs.sync,
+              glyph: flapp.AppGlyphs.sync,
               tooltip: context.l10n.invert,
               onPressed: canBatch ? () => _batch('invert') : null,
             ),
           ],
           if (service.hasChanges)
-            ui.CommonPopupBox(
+            ui.PopupAnchor(
               key: const ValueKey('achievement-more'),
-              targetBuilder: (open) => ui.DashboardIconButton(
-                glyph: ui.AppGlyphs.more,
+              targetBuilder: (open) => flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.more,
                 tooltip: context.l10n.more,
                 onPressed: busy ? null : open,
               ),
-              popupBuilder: (_) => ui.CommonPopupMenu(
+              popupBuilder: (_) => ui.PopupMenu(
                 items: [
-                  ui.CommonPopupMenuItem(
-                    glyph: ui.AppGlyphs.delete,
+                  ui.PopupMenuItem(
+                    glyph: flapp.AppGlyphs.delete,
                     label: context.l10n.discard,
                     danger: true,
                     onPressed: busy ? null : service.discardChanges,
@@ -876,9 +880,9 @@ class _AchievementsPageState extends State<AchievementsPage> {
               ),
             ),
         ],
-        trailingAction: ui.DashboardIconButton(
+        trailingAction: flapp.DashboardIconButton(
           key: const ValueKey('achievement-save'),
-          glyph: ui.AppGlyphs.check,
+          glyph: flapp.AppGlyphs.check,
           tooltip: context.l10n.saveChanges2,
           onPressed: busy || !service.hasChanges ? null : _save,
         ),
@@ -888,11 +892,11 @@ class _AchievementsPageState extends State<AchievementsPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.pageContentTopInset,
+                flapp.pageContentTopInset,
                 16,
                 12,
               ),
-              child: ui.CommonCard(
+              child: ui.Card(
                 radius: 24,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -910,16 +914,16 @@ class _AchievementsPageState extends State<AchievementsPage> {
                               game?.name ?? context.l10n.achievements,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: AppTextStyle.title3.of(context),
                             ),
                             const SizedBox(height: 4),
                             Text(
                               'AppID ${game?.appId ?? ''}${snapshot == null ? '' : ' · $unlocked / $total ${context.l10n.unlocked}'}',
-                              style: Theme.of(context).textTheme.bodySmall,
+                              style: AppTextStyle.footnote.of(context),
                             ),
                             if (snapshot != null) ...[
                               const SizedBox(height: 8),
-                              ui.CommonProgressBar(
+                              ui.LinearProgressIndicator(
                                 value: total == 0 ? 0 : unlocked / total,
                               ),
                             ],
@@ -934,7 +938,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
             if (service.error != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: ui.CommonNotice(message: '${service.error}'),
+                child: flapp.CommonNotice(message: '${service.error}'),
               ),
             if (snapshot == null && busy)
               const Expanded(child: _AchievementLoadingSkeleton())
@@ -945,7 +949,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                   description: _mode == AchievementEditMode.offline
                       ? context.l10n.achievementOfflineLoadHint
                       : context.l10n.startSteamSignInThenSelectReload,
-                  illustration: ui.NullStatusIllustration.achievement,
+                  illustration: flapp.AppIllustration.achievement,
                 ),
               )
             else if (snapshot != null)
@@ -971,7 +975,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                     ),
                     const SizedBox(height: 12),
                     Expanded(
-                      child: ui.FadeEdge(
+                      child: flapp.FadeEdge(
                         key: const ValueKey('achievement-list-fade'),
                         extent: _listFadeExtent,
                         child: IndexedStack(
@@ -986,18 +990,17 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                               .l10n
                                               .noMatchingAchievements,
                                           illustration:
-                                              ui.NullStatusIllustration.search,
+                                              flapp.AppIllustration.search,
                                         )
                                       : ListView.builder(
                                           scrollCacheExtent:
                                               const ScrollCacheExtent.pixels(0),
-                                          padding:
-                                              ui.CommonScrollBar.pageContentPadding(
-                                                context,
-                                                horizontal: 16,
-                                                top: _listFadeExtent,
-                                                bottom: 24,
-                                              ),
+                                          padding: EdgeInsets.fromLTRB(
+                                            16,
+                                            _listFadeExtent,
+                                            16,
+                                            24,
+                                          ),
                                           itemCount: achievements.length,
                                           itemBuilder: (context, index) {
                                             final item = achievements[index];
@@ -1029,16 +1032,15 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                                     .l10n
                                                     .noMatchingStatistics,
                                           illustration:
-                                              ui.NullStatusIllustration.data,
+                                              flapp.AppIllustration.data,
                                         )
                                       : ListView.builder(
-                                          padding:
-                                              ui.CommonScrollBar.pageContentPadding(
-                                                context,
-                                                horizontal: 16,
-                                                top: _listFadeExtent,
-                                                bottom: 24,
-                                              ),
+                                          padding: EdgeInsets.fromLTRB(
+                                            16,
+                                            _listFadeExtent,
+                                            16,
+                                            24,
+                                          ),
                                           itemCount: stats.length,
                                           itemBuilder: (context, index) {
                                             final stat = stats[index];
@@ -1057,7 +1059,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                               child: ui.DecorationListItem(
                                                 isSelected: staged,
                                                 leading: const ui.GlyphIcon(
-                                                  ui.AppGlyphs.status,
+                                                  flapp.AppGlyphs.status,
                                                 ),
                                                 title: Row(
                                                   children: [
@@ -1096,7 +1098,7 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                                                 .achievementUnknownValue,
                                                     ),
                                                     const SizedBox(width: 8),
-                                                    ui.CommonTooltip(
+                                                    ui.Tooltip(
                                                       message: readOnly
                                                           ? context
                                                                 .l10n
@@ -1106,8 +1108,12 @@ class _AchievementsPageState extends State<AchievementsPage> {
                                                                 .editStatistic,
                                                       child: ui.GlyphIcon(
                                                         readOnly
-                                                            ? ui.AppGlyphs.lock
-                                                            : ui.AppGlyphs.edit,
+                                                            ? flapp
+                                                                  .AppGlyphs
+                                                                  .lock
+                                                            : flapp
+                                                                  .AppGlyphs
+                                                                  .edit,
                                                         size: 18,
                                                       ),
                                                     ),
@@ -1146,12 +1152,7 @@ class _AchievementLoadingSkeleton extends StatelessWidget {
       builder: (context, opacity, child) =>
           Opacity(opacity: opacity, child: child),
       child: ListView.builder(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: 24,
-          bottom: 24,
-        ),
+        padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
         itemCount: 5,
         itemBuilder: (_, _) => Padding(
           padding: const EdgeInsets.only(bottom: 16),
@@ -1238,14 +1239,14 @@ class _AchievementTimeFormState extends State<_AchievementTimeForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.achievementEditTime,
     saveLabel: context.l10n.stageChange,
     onSave: _save,
     error: _error,
     actions: [
-      ui.FormPageAction(
-        glyph: ui.AppGlyphs.clearField,
+      flapp.FormPageAction(
+        glyph: flapp.AppGlyphs.clearField,
         tooltip: context.l10n.achievementClearTime,
         onPressed: () =>
             Navigator.pop(context, const _AchievementTimeEdit(null)),
@@ -1254,18 +1255,18 @@ class _AchievementTimeFormState extends State<_AchievementTimeForm> {
     children: [
       ui.generateSection(
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.achievementDate,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               key: const ValueKey('achievement-time-date'),
               controller: _date,
               hintText: context.l10n.achievementDateFormat,
               autofocus: true,
             ),
           ),
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.achievementTime,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               key: const ValueKey('achievement-time-clock'),
               controller: _time,
               hintText: context.l10n.achievementTimeFormat,
@@ -1325,7 +1326,7 @@ class _StatEditDialogState extends State<_StatEditDialog> {
   Widget build(BuildContext context) {
     final localeText = context.l10n;
     final stat = widget.stat;
-    return ui.FormPage(
+    return flapp.FormPage(
       title: stat.name,
       onSave: _submit,
       saveLabel: localeText.stageChange,
@@ -1334,11 +1335,11 @@ class _StatEditDialogState extends State<_StatEditDialog> {
         ui.generateSection(
           title: localeText.editStatistic,
           items: [
-            ui.FormRow(
+            flapp.FormRow(
               title: stat.type == StatType.integer
                   ? localeText.integerValue
                   : localeText.value,
-              trailing: ui.FormRowTextField(
+              trailing: flapp.FormRowTextField(
                 controller: _controller,
                 autofocus: true,
                 keyboardType: TextInputType.numberWithOptions(

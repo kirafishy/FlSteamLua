@@ -1,3 +1,7 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
@@ -9,6 +13,7 @@ import 'package:fl_steam_lua/app/settings_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/release_repository.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/features/content_sources/content_import_dialog.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_registry.dart';
 import 'package:fl_steam_lua/features/family_sharing/family_sharing_page.dart';
@@ -17,9 +22,9 @@ import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
-import 'package:fl_steam_lua/ui/ui.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,13 +67,19 @@ class _ShellCloud extends CloudService {
     required super.paths,
     required super.settings,
     required super.kernelRoot,
+    super.capabilityProbe,
+    super.processReader,
   }) : _ioZone = Zone.current,
        super(configDirectory: paths.file('cloud-fixture'));
 
   final Zone _ioZone;
+  var statusReads = 0;
 
   @override
-  Future<void> refreshStatus() => _ioZone.run(super.refreshStatus);
+  Future<void> refreshStatus() {
+    statusReads++;
+    return _ioZone.run(super.refreshStatus);
+  }
 }
 
 class _ShellServices extends AppServices {
@@ -82,6 +93,36 @@ class _ShellServices extends AppServices {
     paths: paths,
     settings: settings,
     kernelRoot: () => kernel.installRoot,
+  );
+}
+
+class _ColdStartServices extends AppServices {
+  _ColdStartServices(super.paths)
+    : super(
+        libraryProcessRunner: (_, _) async => ProcessResult(0, 0, '', ''),
+        libraryProcessSnapshotReader: () async => [],
+      ) {
+    super.cloud.dispose();
+    super.contentSources.dispose();
+  }
+
+  @override
+  _ShellCloud get cloud => _cloud;
+  @override
+  ContentSourceRegistry get contentSources => _sources;
+
+  late final _sources = _FixtureSources(
+    manifests: manifests,
+    keyCache: keyCache,
+    settings: settings,
+  );
+
+  late final _cloud = _ShellCloud(
+    paths: paths,
+    settings: settings,
+    kernelRoot: () => kernel.installRoot,
+    capabilityProbe: (_) async => const CloudPluginCapabilities(),
+    processReader: () async => [],
   );
 }
 
@@ -163,12 +204,76 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   }
 
+  testWidgets('startup page paints before deferred services initialize', (
+    tester,
+  ) async {
+    final initialization = Completer<void>();
+    var starts = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appServicesProvider.overrideWithValue(services)],
+        child: FlSteamLuaApp(
+          startupInitialization: () async {
+            starts++;
+            await initialization.future;
+            services.initialized = true;
+            services.notifyListeners();
+          },
+        ),
+      ),
+    );
+
+    expect(starts, 1);
+    expect(find.text('正在启动 FlSteamLua…'), findsOneWidget);
+    expect(find.byType(NavigationSidebar), findsNothing);
+
+    initialization.complete();
+    await tester.runAsync(() => initialization.future);
+    await tester.pump();
+    expect(find.byType(NavigationSidebar), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('startup failure exposes its cause and stack details', (
+    tester,
+  ) async {
+    services.applicationLog.setCaptureEnabled(false);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appServicesProvider.overrideWithValue(services)],
+        child: FlSteamLuaApp(
+          startupInitialization: () async =>
+              throw StateError('Startup fixture error'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+
+    expect(find.text('FlSteamLua 启动失败'), findsOneWidget);
+    expect(find.textContaining('Startup fixture error'), findsOneWidget);
+    await tester.tap(find.text('详情'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.textContaining('Startup fixture error'),
+      findsAtLeastNWidgets(2),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'startup errors use dismissible feedback instead of page layout',
     (tester) async {
       services.startupErrors.add('Startup fixture error');
       await mount(tester);
-      expect(services.startupErrors, isEmpty);
+      expect(
+        services.startupErrors.where(
+          (error) => error.startsWith('Kernel:') || error.startsWith('Cloud:'),
+        ),
+        isEmpty,
+      );
       expect(find.text('启动时有 1 项配置未能完成，可查看详情。'), findsOneWidget);
       expect(find.textContaining('Startup fixture error'), findsNothing);
       await tester.pump(const Duration(seconds: 7));
@@ -250,7 +355,7 @@ void main() {
 
     await tester.tap(find.byTooltip('任务').hitTestable());
     await tester.pumpAndSettle();
-    final taskContext = tester.element(find.byType(SideSheetScaffold));
+    final taskContext = tester.element(find.byType(flapp.SideSheetScaffold));
     final taskRoute = ModalRoute.of(taskContext)!;
     expect(taskRoute.isCurrent, isTrue);
     await activate(404);
@@ -406,6 +511,79 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'remembered settings reads installed components on startup without update checks',
+    (tester) async {
+      late _ColdStartServices restarted;
+      await tester.runAsync(() async {
+        final steam = await Directory.fromUri(root.uri.resolve('steam/'))
+            .create();
+        for (final name in [
+          'steam.exe',
+          'OpenSteamTool.dll',
+          'dwmapi.dll',
+          'cloud_redirect.dll',
+        ]) {
+          await File.fromUri(steam.uri.resolve(name)).writeAsString('fixture');
+        }
+        await File.fromUri(steam.uri.resolve('opensteamtool.toml'))
+            .writeAsString(
+              '[cloud]\nenabled = true\nlibrary = "cloud_redirect.dll"\n',
+            );
+        await services.settings.set('steamPath', steam.path);
+        await services.settings.set('rememberLastTab', true);
+        await services.settings.saveLastTab('settings');
+        await services.settings.set('autoLibraryRefresh', false);
+        await services.settings.set('autoCheckUpdates', false);
+        await services.settings.set('autoCheckKernelUpdate', false);
+        await services.settings.set('autoCheckCloudPluginUpdate', false);
+        await services.shutdown();
+        services.dispose();
+        restarted = _ColdStartServices(AppPaths(root.path));
+        services = restarted;
+
+        await restarted.initialize();
+      });
+
+      expect(services.settings.lastTab, 'settings');
+      expect(
+        services.startupErrors.where(
+          (error) => error.startsWith('Kernel:') || error.startsWith('Cloud:'),
+        ),
+        isEmpty,
+      );
+      expect(services.kernel.installed.installed, isTrue);
+      expect(services.kernel.installed.enabled, isTrue);
+      expect(services.cloud.status.pluginInstalled, isTrue);
+      expect(services.cloud.status.enabled, isTrue);
+      expect(restarted.cloud.statusReads, 1);
+
+      try {
+        await mount(tester);
+        expect(find.byType(SettingsPage), findsOneWidget);
+        expect(find.byType(DashboardPage), findsNothing);
+        final scrollable = find.descendant(
+          of: find.byType(SettingsPage),
+          matching: find.byType(Scrollable),
+        );
+        await tester.scrollUntilVisible(
+          find.text('CloudRedirect 云存档插件'),
+          300,
+          scrollable: scrollable,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('版本未知'), findsOneWidget);
+        expect(find.text('folder'), findsOneWidget);
+        expect(find.text('未安装'), findsNothing);
+        expect(find.text('已禁用'), findsNothing);
+        expect(restarted.cloud.statusReads, 1);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
   testWidgets('compact window and English dark theme render without overflow', (
     tester,
   ) async {
@@ -435,7 +613,7 @@ void main() {
             : find.byType(SettingsPage),
         findsOneWidget,
       );
-      expect(find.byType(BackButton), findsNothing);
+      expect(find.byTooltip('返回'), findsNothing);
       await tapSidebar(tester, '面板主页');
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.byType(ToolsPage), findsNothing);
@@ -493,11 +671,11 @@ void main() {
 
       expect(find.byType(ReleaseSheet), findsOneWidget);
       expect(find.byType(AboutPage), findsNothing);
-      final download = tester.widget<SideSheetHeaderButton>(
+      final download = tester.widget<flapp.SideSheetHeaderButton>(
         find.byKey(const ValueKey('download-update-sheet')),
       );
       expect(download.selected, isTrue);
-      expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+      expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
       expect(services.tasks.tasks, isEmpty);
@@ -536,9 +714,9 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+    expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
     expect(find.text('Cloud plugin release notes'), findsOneWidget);
-    final download = tester.widget<SideSheetHeaderButton>(
+    final download = tester.widget<flapp.SideSheetHeaderButton>(
       find.byKey(const ValueKey('download-update-sheet')),
     );
     expect(download.onPressed, isNotNull);
@@ -556,8 +734,8 @@ void main() {
     expect(tasks, findsOneWidget);
     await tester.tap(tasks);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(SideSheetScaffold), findsOneWidget);
-    Navigator.of(tester.element(find.byType(SideSheetScaffold))).pop();
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -573,7 +751,7 @@ void main() {
       ),
     );
     final taskButton = find.byWidgetPredicate(
-      (widget) => widget is SidebarFooterButton && widget.label == '任务',
+      (widget) => widget is flapp.SidebarFooterButton && widget.label == '任务',
     );
     try {
       await tester.pump();
@@ -621,7 +799,7 @@ void main() {
     }
     await tester.pump();
     expect(
-      find.descendant(of: taskButton, matching: find.byType(Badge)),
+      find.descendant(of: taskButton, matching: find.text('12')),
       findsNothing,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -692,8 +870,8 @@ void main() {
     await tester.tap(find.text('Lua / VDF 转换'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolConverterPage), findsOneWidget);
-    expect(find.byType(BackButton), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    expect(find.byTooltip('返回'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolsPage), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -320));

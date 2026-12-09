@@ -5,9 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
-import 'package:fl_steam_lua/ui/image.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/image.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Future<void> seedCloudCovers(

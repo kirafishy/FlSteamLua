@@ -1,8 +1,10 @@
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final hidden in [false, true]) {
@@ -10,8 +12,8 @@ void main() {
       'no reserved lane for hidden or touch scrollbar hidden=$hidden',
       (tester) async {
         await tester.pumpWidget(
-          MaterialApp(
-            theme: ui.buildAppTheme().copyWith(
+          TestApp(
+            theme: appui.buildAppTheme().copyWith(
               platform: hidden
                   ? TargetPlatform.windows
                   : TargetPlatform.android,
@@ -46,11 +48,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+      TestApp(
+        theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
         scrollBehavior: const ui.BaseScrollBehavior(),
-        home: Scaffold(
-          body: ui.CommonScrollBar(
+        home: TestPage(
+          child: ui.Scrollbar(
             controller: null,
             child: ListView(
               children: const [
@@ -83,15 +85,15 @@ void main() {
                 key: ValueKey('scroll-content'),
                 height: 800,
                 width: double.infinity,
-                child: ColoredBox(color: Colors.blue),
+                child: ColoredBox(color: Color(0xff0000ff)),
               ),
             );
             if (explicit) {
-              body = ui.CommonScrollBar(controller: controller, child: body);
+              body = ui.Scrollbar(controller: controller, child: body);
             }
             await tester.pumpWidget(
-              MaterialApp(
-                theme: ui.buildAppTheme().copyWith(
+              TestApp(
+                theme: appui.buildAppTheme().copyWith(
                   platform: TargetPlatform.windows,
                 ),
                 scrollBehavior: const ui.BaseScrollBehavior(),
@@ -168,8 +170,8 @@ void main() {
         final controller = ScrollController();
         try {
           await tester.pumpWidget(
-            MaterialApp(
-              theme: ui.buildAppTheme().copyWith(
+            TestApp(
+              theme: appui.buildAppTheme().copyWith(
                 platform: TargetPlatform.windows,
               ),
               scrollBehavior: const ui.BaseScrollBehavior(),
@@ -181,18 +183,16 @@ void main() {
                     width: 300,
                     height: 220,
                     child: Builder(
-                      builder: (context) => ui.CommonScrollBar(
+                      builder: (context) => ui.Scrollbar(
                         controller: controller,
                         child: ListView(
                           controller: controller,
-                          padding: ui.CommonScrollBar.pageContentPadding(
-                            context,
-                          ),
+                          padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                           children: const [
                             SizedBox(
                               key: ValueKey('page-content'),
                               height: 800,
-                              child: ColoredBox(color: Colors.blue),
+                              child: ColoredBox(color: Color(0xff0000ff)),
                             ),
                           ],
                         ),

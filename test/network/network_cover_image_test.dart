@@ -5,12 +5,13 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
-import 'package:fl_steam_lua/ui/image.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/image.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory root;
@@ -41,7 +42,7 @@ void main() {
     required http.Client client,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         home: Center(
           child: SizedBox(
             width: 192,

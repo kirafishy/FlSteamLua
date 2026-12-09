@@ -1,13 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_info_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 Finder _key(String value) => find.byKey(ValueKey(value));
 
@@ -15,13 +19,13 @@ Widget _sheet({
   required Future<GoldbergGenerationReport> result,
   required TaskCenter tasks,
   required TaskProgress task,
-}) => MaterialApp(
-  theme: ui.buildAppTheme(),
+}) => TestApp(
+  theme: appui.buildAppTheme(),
   locale: const Locale('en'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  home: Scaffold(
-    body: Align(
+  localizationsDelegates: appLocalizationsDelegates,
+  home: TestPage(
+    child: Align(
       alignment: Alignment.topRight,
       child: SizedBox(
         width: 500,
@@ -83,8 +87,8 @@ void main() {
       final texts = tester.element(phase).l10n;
 
       expect(tester.widget<Text>(phase).data, texts.goldbergGenerateInfo);
-      expect(tester.widget<ui.CommonProgressBar>(progress).value, isNull);
-      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+      expect(tester.widget<ui.LinearProgressIndicator>(progress).value, isNull);
+      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
       expect(_key('goldberg-generation-percent'), findsNothing);
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.binding.hasScheduledFrame, isTrue);
@@ -92,7 +96,7 @@ void main() {
       context.reportProgress('DLC definitions', .25);
       await tester.pump();
       expect(tester.widget<Text>(phase).data, 'DLC definitions');
-      expect(tester.widget<ui.CommonProgressBar>(progress).value, .25);
+      expect(tester.widget<ui.LinearProgressIndicator>(progress).value, .25);
       expect(find.text('25%'), findsOneWidget);
 
       context.reportProgress('Controller configuration', .75);
@@ -113,7 +117,7 @@ void main() {
       final header = tester.getRect(_key('goldberg-generation-sheet'));
       expect(
         panel.top,
-        greaterThanOrEqualTo(header.top + ui.SideSheetScaffold.headerHeight),
+        greaterThanOrEqualTo(header.top + flapp.SideSheetScaffold.headerHeight),
       );
       expect(panel.contains(tester.getCenter(progress)), isTrue);
       await tester.tap(_key('goldberg-generation-cancel'));
@@ -132,7 +136,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text(texts.operationCancelled), findsOneWidget);
-      expect(find.byType(ui.CommonCircleLoading), findsNothing);
+      expect(find.byType(ui.ActivityIndicator), findsNothing);
       expect(progress, findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -172,8 +176,8 @@ void main() {
       final texts = tester.element(_key('goldberg-generation-sheet')).l10n;
       expect(find.text(texts.goldbergGeneratePartial), findsOneWidget);
       expect(find.text(texts.goldbergGenerateStaged(3)), findsOneWidget);
-      expect(find.byType(ui.CommonProgressBar), findsNothing);
-      expect(find.byType(ui.CommonCircleLoading), findsNothing);
+      expect(find.byType(ui.LinearProgressIndicator), findsNothing);
+      expect(find.byType(ui.ActivityIndicator), findsNothing);
       for (final kind in ['application', 'inventory']) {
         final row = _key('goldberg-generation-$kind');
         expect(row, findsOneWidget);

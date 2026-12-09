@@ -224,7 +224,8 @@
   "quickStartContent": "Content & start",
   "setupTitle": "Core & plugins",
   "setupAll": "Set up automatically",
-  "setupAllConfirm": "Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.",
+  "setupAllConfirm": "Install the latest OpenSteamTool core and CloudRedirect plugin and enable them? Steam Cloud 760 will be selected when supported; otherwise your current storage settings will be kept. Existing core files are backed up before replacement.",
+  "setupSteam760Skipped": "Skipped: not supported by this plugin",
   "setupProgress": "{completed} of {total} completed",
   "@setupProgress": {
     "placeholders": {
@@ -277,26 +278,46 @@
   "keyCacheUpdateDepotSummary": "Depot keys: {total} total, {added} added, {removed} removed, {changed} changed",
   "@keyCacheUpdateDepotSummary": {
     "placeholders": {
-      "total": { "type": "int" },
-      "added": { "type": "int" },
-      "removed": { "type": "int" },
-      "changed": { "type": "int" }
+      "total": {
+        "type": "int"
+      },
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "int"
+      }
     }
   },
   "keyCacheUpdateTokenSummary": "App tokens: {total} total, {added} added, {removed} removed, {changed} changed",
   "@keyCacheUpdateTokenSummary": {
     "placeholders": {
-      "total": { "type": "int" },
-      "added": { "type": "int" },
-      "removed": { "type": "int" },
-      "changed": { "type": "int" }
+      "total": {
+        "type": "int"
+      },
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "int"
+      }
     }
   },
   "keyCacheUpdateSkippedSummary": "Skipped invalid entries: {depots} depot keys, {tokens} app tokens",
   "@keyCacheUpdateSkippedSummary": {
     "placeholders": {
-      "depots": { "type": "int" },
-      "tokens": { "type": "int" }
+      "depots": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "int"
+      }
     }
   },
   "launch": "Launch {value1}",
@@ -689,9 +710,15 @@
   "storageMigrationProgress": "{file} · {current}/{total}",
   "@storageMigrationProgress": {
     "placeholders": {
-      "file": { "type": "String" },
-      "current": { "type": "String" },
-      "total": { "type": "String" }
+      "file": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "appCache": "Cache",
@@ -1641,6 +1668,8 @@
   "gameBindings": "Game bindings",
   "operationFailed": "Operation failed",
   "startupConfiguration": "Startup configuration",
+  "appStarting": "Starting FlSteamLua…",
+  "startupFailed": "FlSteamLua could not start",
   "startupConfigurationIncomplete": "{count} startup configuration steps did not finish. Open Details for the cause.",
   "@startupConfigurationIncomplete": {
     "placeholders": {
@@ -2166,6 +2195,7 @@
   "brightness": "Brightness",
   "hex": "Hex",
   "color": "Color",
+  "opacity": "Opacity",
   "edit": "Edit",
   "installedFonts": "Installed fonts",
   "deleteColorTip": "Delete this custom color?",
@@ -4436,15 +4466,23 @@
   "goldbergGenerateTaskTitle": "Generate configuration · {game}",
   "@goldbergGenerateTaskTitle": {
     "placeholders": {
-      "game": { "type": "String" }
+      "game": {
+        "type": "String"
+      }
     }
   },
   "goldbergGenerateProgress": "{phase} · {completed}/{total}",
   "@goldbergGenerateProgress": {
     "placeholders": {
-      "phase": { "type": "String" },
-      "completed": { "type": "int" },
-      "total": { "type": "int" }
+      "phase": {
+        "type": "String"
+      },
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "goldbergGenerateDlc": "DLC definitions",
@@ -4488,5 +4526,8 @@
   "steamlessRecalculateChecksumHelp": "Recalculate the unpacked executable's PE checksum.",
   "steamlessExperimental": "Experimental features",
   "steamlessExperimentalHelp": "Enable experimental processing provided by the installed Steamless version.",
-  "steamlessStartUnpack": "Start unpacking"
+  "steamlessStartUnpack": "Start unpacking",
+  "uiCopy": "Copy",
+  "uiCut": "Cut",
+  "uiPaste": "Paste"
 }

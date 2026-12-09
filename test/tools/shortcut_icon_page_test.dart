@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,11 +10,10 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/tools/shortcut_icon_page.dart';
 import 'package:fl_steam_lua/features/tools/shortcut_icon_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Icons extends ShortcutIconService {
   _Icons(SettingsStore settings, String folder)
@@ -69,19 +73,21 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+        TestApp(
+          theme: appui.buildAppTheme().copyWith(
+            platform: TargetPlatform.windows,
+          ),
           scrollBehavior: const ui.BaseScrollBehavior(),
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: ShortcutIconPage(service: icons, tasks: tasks),
         ),
       );
       expect(icons.selected, isEmpty);
       expect(
         tester
-            .widget<ui.DashboardIconButton>(
+            .widget<flapp.DashboardIconButton>(
               find.byKey(const ValueKey('shortcut-icon-refresh-cache')),
             )
             .onPressed,
@@ -94,7 +100,7 @@ void main() {
       expect(icons.refreshes, 1);
       expect(
         tester
-            .widget<ui.DashboardIconButton>(
+            .widget<flapp.DashboardIconButton>(
               find.byKey(const ValueKey('shortcut-icon-repair')),
             )
             .onPressed,
@@ -109,12 +115,12 @@ void main() {
       expect(find.text('Game 20'), findsOneWidget);
       final scrollBar = find.descendant(
         of: find.byType(ListView),
-        matching: find.byType(ui.CommonScrollBar),
+        matching: find.byType(ui.Scrollbar),
       );
       expect(scrollBar, findsOneWidget);
       expect(
         tester.getRect(scrollBar).right,
-        tester.getRect(find.byType(ui.CommonScaffold)).right,
+        tester.getRect(find.byType(flapp.AppScaffold)).right,
       );
       expect(icons.selected, isEmpty);
       await tester.tap(find.byKey(const ValueKey('shortcut-icon-20-Game 20')));

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -5,13 +10,13 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_storage_form.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 Future<void> _flush(WidgetTester tester) async {
   await tester.runAsync(
@@ -26,13 +31,13 @@ Widget _app(
   CloudService service, {
   String provider = 'gdrive',
   Map<String, dynamic> values = const {},
-}) => MaterialApp(
+}) => TestApp(
   locale: const Locale('en'),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
-  theme: ui.buildAppTheme(),
-  home: Scaffold(
-    body: Builder(
+  theme: appui.buildAppTheme(),
+  home: TestPage(
+    child: Builder(
       builder: (context) => ui.TonalButton(
         label: 'Open form',
         onPressed: () => ui.showFormSheet<void>(
@@ -210,16 +215,16 @@ void main() {
       try {
         await tester.tap(find.text('Cancel'));
         await _flush(tester);
-        expect(find.byType(ui.CommonDialog), findsOneWidget);
+        expect(find.byType(ui.AlertDialog), findsOneWidget);
         await tester.tap(
           find.descendant(
-            of: find.byType(ui.CommonDialog),
+            of: find.byType(ui.AlertDialog),
             matching: find.text('Cancel'),
           ),
         );
         await _flush(tester);
-        expect(find.byType(ui.CommonDialog), findsNothing);
-        final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+        expect(find.byType(ui.AlertDialog), findsNothing);
+        final form = tester.widget<flapp.FormPage>(find.byType(flapp.FormPage));
         expect(form.saving, isFalse);
         expect(form.error, isNull);
         expect(tester.widget<Slider>(buffer).value, 44);
@@ -263,14 +268,16 @@ void main() {
       tester.widget<Slider>(buffer).onChanged!(44);
       await tester.pump();
       final provider = find.byKey(const ValueKey('cloud-storage-provider'));
-      tester.widget<ui.FormRowSelect<String>>(provider).onChanged!('onedrive');
+      tester.widget<flapp.FormRowSelect<String>>(provider).onChanged!(
+        'onedrive',
+      );
       await tester.pumpAndSettle();
       expect(buffer, findsNothing);
-      tester.widget<ui.FormRowSelect<String>>(provider).onChanged!('gdrive');
+      tester.widget<flapp.FormRowSelect<String>>(provider).onChanged!('gdrive');
       await tester.pumpAndSettle();
       expect(tester.widget<Slider>(buffer).value, 44);
       await tester.runAsync(() async {
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
         await Future<void>.delayed(const Duration(milliseconds: 150));
       });
       await tester.pumpAndSettle();

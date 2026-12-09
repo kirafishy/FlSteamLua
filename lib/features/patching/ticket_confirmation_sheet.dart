@@ -1,9 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'ticket_authorization.dart';
 
 Future<TicketIdentityUpdate?> showTicketApplySheet(
@@ -42,11 +45,11 @@ class _TicketApplySheetState extends State<_TicketApplySheet> {
     required String description,
   }) => ui.DecorationListItem(
     key: ValueKey('ticket-identity-${value.name}'),
-    leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.key, size: 20),
     title: Text(title),
     subtitle: Text(description),
     onPressed: () => setState(() => _identityUpdate = value),
-    trailing: ui.CommonCheckBox(
+    trailing: ui.Checkbox(
       value: _identityUpdate == value,
       isCircle: true,
       onChanged: (_) => setState(() => _identityUpdate = value),
@@ -57,20 +60,20 @@ class _TicketApplySheetState extends State<_TicketApplySheet> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final plan = widget.plan;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.confirmApplyTickets,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('confirm-ticket-apply'),
           tooltip: texts.applyTicket,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
           onPressed: () => Navigator.pop(context, _identityUpdate),
         ),
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -121,11 +124,11 @@ class _TicketApplySheetState extends State<_TicketApplySheet> {
           ),
           if (plan.before.identityMismatch(plan.ticket.steamId) &&
               _identityUpdate == TicketIdentityUpdate.preserve)
-            ui.LogRecordCard(
+            flapp.LogRecordCard(
               time: '',
               level: texts.ticketIdentityWarningLabel,
               message: texts.ticketCachedIdentityWarning,
-              tone: ui.RecordTone.warning,
+              tone: flapp.RecordTone.warning,
             ),
           if (plan.lua.isNotEmpty)
             ui.generateSection(
@@ -158,20 +161,20 @@ Future<bool?> showTicketRestoreSheet(
   context: context,
   builder: (context) {
     final texts = context.l10n;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.restorePreApplyCredentials,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: texts.restore,
           key: const ValueKey('confirm-ticket-restore'),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
           onPressed: () => Navigator.pop(context, true),
         ),
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),

@@ -1,17 +1,23 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../core/app_paths.dart';
 import '../core/storage_manager.dart';
 import '../core/task_center.dart';
 import '../platform/desktop/folder_launcher.dart';
-import '../ui/context.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'app_services.dart';
 import 'data_management_service.dart';
 import 'backup_recovery_sheet.dart';
@@ -60,7 +66,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         _lanCache = inventory.lanCache;
       });
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -138,10 +144,10 @@ class _DataManagementPageState extends State<DataManagementPage> {
 
   bool _canRunStorageOperation() {
     if (services.tasks.runningCount == 0) return true;
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       context.l10n.storageChangeBlockedByTasks,
-      level: ui.MessageLevel.warning,
+      level: flapp.MessageLevel.warning,
     );
     return false;
   }
@@ -153,7 +159,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
       plan = await services.dataManagement.prepareMove(destination);
     } on StorageMoveException catch (error) {
       if (mounted) {
-        ui.showAppError(context, switch (error.failure) {
+        appui.showAppError(context, switch (error.failure) {
           StorageMoveFailure.overlappingFolder =>
             localeText.chooseSeparateStorageFolder,
           StorageMoveFailure.nonemptyFolder =>
@@ -162,13 +168,13 @@ class _DataManagementPageState extends State<DataManagementPage> {
       }
       return;
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
       return;
     }
     if (plan == null || !mounted) return;
     final StorageMovePlan movePlan = plan;
     final confirmed =
-        await ui.AppDialogs.confirm(
+        await appui.AppDialogs.confirm(
           context,
           title: localeText.moveStorageData(localeText.appData),
           message: localeText.moveStorageDataDescription,
@@ -198,18 +204,20 @@ class _DataManagementPageState extends State<DataManagementPage> {
         );
       }, exclusive: true);
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.storageFolderUpdated);
+        appui.showAppSuccess(context, context.l10n.storageFolderUpdated);
         await _refresh();
       }
     } on StorageMoveCommittedException {
       if (mounted) {
-        ui.showAppError(context, localeText.storageMigrationCleanupFailed);
+        appui.showAppError(context, localeText.storageMigrationCleanupFailed);
         await _refresh();
       }
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, localeText.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, localeText.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -219,7 +227,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
     if (!_canRunStorageOperation()) return;
     final localeText = context.l10n;
     final confirmed =
-        await ui.AppDialogs.confirm(
+        await appui.AppDialogs.confirm(
           context,
           title: localeText.clearCache,
           message:
@@ -235,24 +243,24 @@ class _DataManagementPageState extends State<DataManagementPage> {
         await services.dataManagement.clearCache();
       });
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.cacheCleared);
+        appui.showAppSuccess(context, context.l10n.cacheCleared);
         await _refresh();
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.dataManagement,
     isLoading: _loading,
     actions: [
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('operation-backup-recovery'),
-        glyph: ui.AppGlyphs.undo,
+        glyph: flapp.AppGlyphs.undo,
         tooltip: context.l10n.operationBackupRecovery,
         onPressed: _busy != null
             ? null
@@ -261,18 +269,18 @@ class _DataManagementPageState extends State<DataManagementPage> {
                 if (mounted) await _refresh();
               },
       ),
-      ui.DashboardIconButton(
-        glyph: ui.AppGlyphs.refresh,
+      flapp.DashboardIconButton(
+        glyph: flapp.AppGlyphs.refresh,
         tooltip: context.l10n.refresh,
         onPressed: _loading || _busy != null ? null : _refresh,
       ),
     ],
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
-        context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        flapp.pageContentTopInset,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         _storageOverview(context),
@@ -281,20 +289,18 @@ class _DataManagementPageState extends State<DataManagementPage> {
           items: [
             ui.DecorationListItem(
               key: const ValueKey('storage-base-path'),
-              enabled: _busy == null,
-              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
               title: Text(context.l10n.storageBasePath),
               subtitle: Text(paths.root),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+              trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
               onPressed: _busy == null ? _changeBasePath : null,
             ),
             ui.DecorationListItem(
               key: const ValueKey('storage-open-root'),
-              enabled: _busy == null,
-              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
               title: Text(context.l10n.applicationFolders),
               subtitle: Text(context.l10n.openFolder),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+              trailing: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
               onPressed: _busy == null
                   ? () => showAction(context, () => _openDirectory(paths.root))
                   : null,
@@ -312,7 +318,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
           title: context.l10n.cleanup,
           items: [
             ui.DecorationListItem(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.broom, size: 20),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.broom, size: 20),
               title: Text(context.l10n.appCache),
               subtitle: Text(
                 _usage['cache'] == null
@@ -322,7 +328,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
             ),
             if (_lanCache case final stats?)
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.devices, size: 20),
                 title: Text(context.l10n.lanTransferCache),
                 subtitle: Text(
                   '${formatStorageBytes(stats.bytes)} · ${stats.files} ${context.l10n.files}\n${context.l10n.lanChunkCacheDescription}',
@@ -335,7 +341,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
         SizedBox(
           width: double.infinity,
           child: ui.TonalButton(
-            glyph: ui.AppGlyphs.broom,
+            glyph: flapp.AppGlyphs.broom,
             label:
                 '${context.l10n.clearCache} · ${formatStorageBytes((_usage['cache']?.bytes ?? 0) + (_lanCache?.bytes ?? 0))}',
             onPressed: _busy == null && _usage.isNotEmpty ? _clearCache : null,
@@ -349,7 +355,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
     final categories = _categories;
     final total = _totalBytes;
     final colorScheme = Theme.of(context).colorScheme;
-    return ui.CommonCard(
+    return ui.Card(
       inert: true,
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -396,7 +402,7 @@ class _DataManagementPageState extends State<DataManagementPage> {
             height: 12,
             child: _loading
                 ? const ui.SkeletonPill(width: double.infinity, height: 12)
-                : ui.StorageUsageBar(
+                : flapp.StorageUsageBar(
                     key: const ValueKey('storage-usage-bar'),
                     segments: [
                       for (final name in categories)
@@ -435,14 +441,13 @@ class _DataManagementPageState extends State<DataManagementPage> {
     final path = _storageLocation(name);
     return ui.DecorationListItem(
       key: ValueKey('storage-location-$name'),
-      enabled: _busy == null,
       leading: SizedBox.square(
         dimension: 20,
         child: Center(
           child: DecoratedBox(
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: _categoryColor(context, name),
-              shape: BoxShape.circle,
+              shape: ui.AppShape.circle,
             ),
             child: const SizedBox.square(dimension: 10),
           ),
@@ -483,12 +488,12 @@ class _DataManagementPageState extends State<DataManagementPage> {
             ],
           ),
           const SizedBox(width: 6),
-          IconButton(
+          ui.IconButton(
             tooltip: context.l10n.openFolder,
             onPressed: _busy == null
                 ? () => showAction(context, () => _openDirectory(path))
                 : null,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 20),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.openExternal, size: 20),
           ),
         ],
       ),

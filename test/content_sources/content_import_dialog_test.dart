@@ -1,8 +1,12 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
@@ -16,10 +20,11 @@ import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _KeyCache extends KeyCacheService {
   _KeyCache({required super.paths, required super.settings});
@@ -305,13 +310,13 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: ui.StatusManager(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: flapp.StatusManager(
             child: ContentImportDialog(
               registry: registry,
               resolver: resolver ?? ContentResolver(registry),
@@ -337,14 +342,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: ui.StatusManager(
-          child: Scaffold(
-            body: Builder(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: flapp.StatusManager(
+          child: TestPage(
+            child: Builder(
               builder: (context) => TextButton(
                 onPressed: () async => onResult(
                   await showContentImportDialog(
@@ -374,8 +379,8 @@ void main() {
   ) async {
     await mount(tester);
     final fields = tester
-        .widgetList<ui.FormRowSelect<String>>(
-          find.byType(ui.FormRowSelect<String>),
+        .widgetList<flapp.FormRowSelect<String>>(
+          find.byType(flapp.FormRowSelect<String>),
         )
         .toList();
     expect(fields, hasLength(2));
@@ -406,8 +411,8 @@ void main() {
     await mount(tester);
 
     final fields = tester
-        .widgetList<ui.FormRowSelect<String>>(
-          find.byType(ui.FormRowSelect<String>),
+        .widgetList<flapp.FormRowSelect<String>>(
+          find.byType(flapp.FormRowSelect<String>),
         )
         .toList();
     expect(fields.first.value, 'script:both');
@@ -438,11 +443,11 @@ void main() {
     );
     await mount(tester, initialLuaSourceId: 'script:other-lua');
 
-    final lua = tester.widget<ui.FormRowSelect<String>>(
+    final lua = tester.widget<flapp.FormRowSelect<String>>(
       find.byKey(const ValueKey('content-import-lua-source')),
     );
     expect(lua.value, 'script:other-lua');
-    final manifest = tester.widget<ui.FormRowSelect<String>>(
+    final manifest = tester.widget<flapp.FormRowSelect<String>>(
       find.byKey(const ValueKey('content-import-manifest-source')),
     );
     expect(manifest.value, '');
@@ -483,7 +488,7 @@ void main() {
     expect(registry.importSelection()!.manifestSourceId, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await mount(tester, initialLuaSourceId: 'script:both');
-    final manifest = tester.widget<ui.FormRowSelect<String>>(
+    final manifest = tester.widget<flapp.FormRowSelect<String>>(
       find.byKey(const ValueKey('content-import-manifest-source')),
     );
     expect(manifest.value, '');
@@ -502,8 +507,8 @@ void main() {
       await tester.tap(find.text('Both provider').last);
       await tester.pumpAndSettle();
       var fields = tester
-          .widgetList<ui.FormRowSelect<String>>(
-            find.byType(ui.FormRowSelect<String>),
+          .widgetList<flapp.FormRowSelect<String>>(
+            find.byType(flapp.FormRowSelect<String>),
           )
           .toList();
       expect(fields.first.value, 'script:both');
@@ -518,7 +523,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ui.FormRowSelect<String>>(
+            .widget<flapp.FormRowSelect<String>>(
               find.byKey(const ValueKey('content-import-manifest-source')),
             )
             .value,
@@ -529,8 +534,8 @@ void main() {
       await tester.tap(find.text('Lua provider').last);
       await tester.pumpAndSettle();
       fields = tester
-          .widgetList<ui.FormRowSelect<String>>(
-            find.byType(ui.FormRowSelect<String>),
+          .widgetList<flapp.FormRowSelect<String>>(
+            find.byType(flapp.FormRowSelect<String>),
           )
           .toList();
       expect(fields.last.value, '');
@@ -547,7 +552,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ui.FormRowSelect<String>>(
+            .widget<flapp.FormRowSelect<String>>(
               find.byKey(const ValueKey('content-import-manifest-source')),
             )
             .value,
@@ -573,7 +578,7 @@ void main() {
         ),
       );
       await mount(tester);
-      final field = tester.widget<ui.FormRowSelect<String>>(
+      final field = tester.widget<flapp.FormRowSelect<String>>(
         find.byKey(const ValueKey('content-import-manifest-source')),
       );
       expect(field.value, '');
@@ -592,7 +597,7 @@ void main() {
       await mount(tester, resolver: _FailingResolver(registry));
       await tester.tap(find.widgetWithText(TextButton, 'Preview content'));
       await tester.pumpAndSettle();
-      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      final form = tester.widget<flapp.FormPage>(find.byType(flapp.FormPage));
       expect(form.error, isNull);
       expect(form.canSave, isTrue);
       expect(find.textContaining('invalid'), findsOneWidget);
@@ -623,11 +628,11 @@ void main() {
         reason: '${tasks.tasks.first.error}',
       );
       expect(resolver.plans, hasLength(1));
-      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      final form = tester.widget<flapp.FormPage>(find.byType(flapp.FormPage));
       expect(form.saveLabel, 'Import');
 
       String? selectedSource() => tester
-          .widget<ui.FormRowSelect<String>>(
+          .widget<flapp.FormRowSelect<String>>(
             find.byKey(const ValueKey('content-import-lua-source')),
           )
           .value;
@@ -638,7 +643,7 @@ void main() {
         find.byKey(const ValueKey('content-import-files')),
         300,
         scrollable: find.descendant(
-          of: find.byType(ui.FormPage),
+          of: find.byType(flapp.FormPage),
           matching: find.byType(Scrollable),
         ),
       );
@@ -660,7 +665,7 @@ void main() {
       await tester.pumpAndSettle();
       final analysis = find.byType(LuaStructurePage);
       expect(analysis, findsOneWidget);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       final analysisScroll = find.descendant(
         of: find.byKey(const ValueKey('lua-structure-scroll')),
         matching: find.byType(Scrollable),
@@ -681,7 +686,7 @@ void main() {
       expect(find.text('AppID 441'), findsOneWidget);
       expect(
         tester
-            .widgetList<ui.AppImage>(find.byType(ui.AppImage))
+            .widgetList<flapp.AppImage>(find.byType(flapp.AppImage))
             .any((image) => image.url.contains('/441/header.jpg')),
         isTrue,
       );
@@ -710,10 +715,10 @@ void main() {
       );
       expect(
         tester
-            .widget<ui.AppImage>(
+            .widget<flapp.AppImage>(
               find.descendant(
                 of: missingDlc,
-                matching: find.byType(ui.AppImage),
+                matching: find.byType(flapp.AppImage),
               ),
             )
             .url,
@@ -787,7 +792,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(resolver.plans, hasLength(1));
     expect(
-      tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+      tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).canSave,
       isTrue,
     );
 
@@ -819,7 +824,7 @@ void main() {
       structure,
       300,
       scrollable: find.descendant(
-        of: find.byType(ui.FormPage),
+        of: find.byType(flapp.FormPage),
         matching: find.byType(Scrollable),
       ),
     );
@@ -835,7 +840,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LuaStructurePage), findsOneWidget);
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     final dlc = find.byKey(const ValueKey('lua-structure-dlc-441'));
     expect(dlc, findsOneWidget);
     final context = tester.element(dlc);
@@ -946,13 +951,13 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: ui.StatusManager(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: flapp.StatusManager(
             child: LocalContentImportDialog(
               resolver: _LocalResolver(registry, cancelSecond: cancelSecond),
               importer: _FailingImporter(library),
@@ -994,7 +999,7 @@ void main() {
         find.textContaining('The operation could not finish'),
         findsOneWidget,
       );
-      final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      final form = tester.widget<flapp.FormPage>(find.byType(flapp.FormPage));
       expect(form.error, isNull);
       expect(form.canSave, isTrue);
       expect(tester.takeException(), isNull);

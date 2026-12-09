@@ -1,27 +1,32 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/game_picker_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 Future<void> _open(
   WidgetTester tester,
   void Function(BuildContext) open,
 ) async {
   await tester.pumpWidget(
-    MaterialApp(
-      theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+    TestApp(
+      theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
       scrollBehavior: const ui.BaseScrollBehavior(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
+        builder: (context) => TestPage(
+          child: TextButton(
             onPressed: () => open(context),
             child: const Text('Open'),
           ),
@@ -46,34 +51,34 @@ void main() {
       tester,
       (context) => ui.showFormSheet<void>(
         context: context,
-        builder: (_) => ui.FormPage(
+        builder: (_) => flapp.FormPage(
           title: 'Form',
           actions: [
-            ui.FormPageAction(
-              glyph: ui.AppGlyphs.refresh,
+            flapp.FormPageAction(
+              glyph: flapp.AppGlyphs.refresh,
               tooltip: 'Refresh',
               onPressed: () {},
             ),
           ],
           onSave: () {},
-          children: const [ui.FormRow(title: 'Account')],
+          children: const [flapp.FormRow(title: 'Account')],
         ),
       ),
     );
-    final panel = tester.getRect(find.byType(ui.FormPage));
+    final panel = tester.getRect(find.byType(flapp.FormPage));
     expect(tester.getCenter(find.text('Form')).dx, panel.center.dx);
     expect(panel.right - tester.getRect(find.byType(IconButton)).right, 16);
     _expectInsets(panel, tester.getRect(find.byType(ui.AlertActions)), 16);
-    _expectInsets(panel, tester.getRect(find.byType(ui.FormRow)), 16);
+    _expectInsets(panel, tester.getRect(find.byType(flapp.FormRow)), 16);
   });
 
   testWidgets('alert fields align with their actions', (tester) async {
     const field = ValueKey('field');
     await _open(
       tester,
-      (context) => ui.AppDialogs.show<void>(
+      (context) => appui.AppDialogs.show<void>(
         context,
-        ui.CommonDialog(
+        ui.AlertDialog(
           title: 'Edit',
           hasFields: true,
           actions: [TextButton(onPressed: () {}, child: const Text('Save'))],
@@ -82,7 +87,9 @@ void main() {
       ),
     );
     final surface = find.byWidgetPredicate(
-      (widget) => widget is Material && widget.type == MaterialType.card,
+      (widget) =>
+          widget is ui.Surface &&
+          widget.shape == ui.AppShape.all(ui.AppCorner.alert),
     );
     final panel = tester.getRect(surface);
     _expectInsets(panel, tester.getRect(find.byType(ui.AlertActions)), 16);
@@ -103,8 +110,8 @@ void main() {
       ),
     );
     _expectInsets(
-      tester.getRect(find.byType(ui.SideSheetScaffold)),
-      tester.getRect(find.byType(ui.CommonCard)),
+      tester.getRect(find.byType(flapp.SideSheetScaffold)),
+      tester.getRect(find.byType(ui.Card)),
       16,
     );
   });
@@ -117,7 +124,7 @@ void main() {
       (i) => GameEntry(appId: i, name: 'Game $i'),
     );
     await _open(tester, (context) => showGamePickerSheet(context, games));
-    final panel = tester.getRect(find.byType(ui.SideSheetScaffold));
+    final panel = tester.getRect(find.byType(flapp.SideSheetScaffold));
     final row = tester.getRect(find.byKey(const ValueKey('game-picker-0')));
     _expectInsets(panel, row, 16);
 

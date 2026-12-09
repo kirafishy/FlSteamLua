@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../cloud/cloud_service.dart';
 import 'kernel_service.dart';
 
@@ -14,7 +16,7 @@ enum KernelSetupStep {
   cloudEnable,
 }
 
-enum KernelSetupStepStatus { pending, running, complete, failed }
+enum KernelSetupStepStatus { pending, running, complete, skipped, failed }
 
 class KernelSetupSnapshot {
   const KernelSetupSnapshot({
@@ -31,6 +33,9 @@ class KernelSetupSnapshot {
   final bool kernelInstalled, kernelEnabled, cloudInstalled, cloudEnabled;
   final bool steam760Selected, supportsSteam760;
   final String? kernelVersion, cloudVersion;
+
+  bool skipped(KernelSetupStep step) =>
+      step == KernelSetupStep.steam760 && cloudInstalled && !supportsSteam760;
 
   bool completed(KernelSetupStep step) => switch (step) {
     KernelSetupStep.kernelInstall => kernelInstalled,
@@ -74,7 +79,9 @@ class KernelSetupService extends ChangeNotifier {
   int get completedCount => KernelSetupStep.values
       .where((step) => statusOf(step) == KernelSetupStepStatus.complete)
       .length;
-  bool get complete => completedCount == KernelSetupStep.values.length;
+  int get stepCount =>
+      KernelSetupStep.values.where((step) => !snapshot.skipped(step)).length;
+  bool get complete => completedCount == stepCount;
   bool canRun(KernelSetupStep step) => !busy && _prerequisitesMet(step);
 
   bool _prerequisitesMet(KernelSetupStep step) => switch (step) {
@@ -101,7 +108,9 @@ class KernelSetupService extends ChangeNotifier {
     snapshot = await _backend.inspect();
     for (final step in KernelSetupStep.values) {
       if (step == activeStep) continue;
-      _states[step] = snapshot.completed(step)
+      _states[step] = snapshot.skipped(step)
+          ? KernelSetupStepStatus.skipped
+          : snapshot.completed(step)
           ? KernelSetupStepStatus.complete
           : KernelSetupStepStatus.pending;
     }
@@ -123,6 +132,7 @@ class KernelSetupService extends ChangeNotifier {
       await _inspect();
       for (final step in steps) {
         context?.checkCancelled();
+        if (snapshot.skipped(step)) continue;
         activeStep = step;
         _states[step] = KernelSetupStepStatus.running;
         notifyListeners();
@@ -228,15 +238,10 @@ class _InstalledKernelSetup implements KernelSetupBackend {
         final plugin = await cloud.inspectPlugin();
         final installed = await cloud.installedPluginMetadata();
         if (!plugin.installed ||
-            !cloud.supportsSteam760 ||
             installed?.tag != release.tag ||
             installed?.repository != release.repository.value) {
           await cloud.runMutation(
-            () => cloud.installPlugin(
-              context: context,
-              release: release,
-              validateCandidate: cloud.requireSteam760Plugin,
-            ),
+            () => cloud.installPlugin(context: context, release: release),
           );
         }
       case KernelSetupStep.steam760:

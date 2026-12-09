@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline rendering of the production patch source selector and cloud links.
 import 'dart:async';
 import 'dart:convert';
@@ -15,13 +21,12 @@ import 'package:fl_steam_lua/features/tools/online/online_fix_666_service.dart';
 import 'package:fl_steam_lua/features/tools/online/online_fix_666_view.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _navigatorKey = GlobalKey<NavigatorState>();
@@ -174,14 +179,12 @@ Future<void> _capture(String name) async {
   _captures.add('$name.png');
 }
 
-Widget _app(_Services services) => MaterialApp(
+Widget _app(_Services services) => TestApp(
   navigatorKey: _navigatorKey,
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -195,18 +198,18 @@ Widget _app(_Services services) => MaterialApp(
         quality: ui.LiquidGlassQuality.ultra,
         child: ui.LiquidGlassHost(
           enabled: true,
-          child: ui.StatusManager(
-            topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+          child: flapp.StatusManager(
+            topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
             child: child!,
           ),
         ),
       ),
     ),
   ),
-  home: Scaffold(
-    body: Column(
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(
           child: GamePatchDownloadPage(
             tasks: services.tasks,
@@ -231,7 +234,7 @@ void _checkList(String size) {
   final sourceRect = _rect(sources);
   final firstRow = _rect(_keyed('online-fix-$_articleUrl'));
   _require(
-    sourceRect.top >= ui.windowHeaderHeight + ui.pageToolbarHeight &&
+    sourceRect.top >= appui.windowHeaderHeight + ui.pageToolbarHeight &&
         firstRow.top >= sourceRect.bottom,
     '$size-source-and-list-below-toolbar',
   );
@@ -249,7 +252,7 @@ Future<void> _openDetail(String size) async {
       .onPressed!();
   await _settle();
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
   final link = _keyed('online-fix-666-link-$_driveUrl');
   await Scrollable.ensureVisible(link, alignment: .5);

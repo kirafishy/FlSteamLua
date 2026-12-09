@@ -1,10 +1,12 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets(
@@ -21,13 +23,13 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        TestApp(
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
           home: Builder(
-            builder: (context) => Scaffold(
-              body: ui.TonalButton(
+            builder: (context) => TestPage(
+              child: ui.TonalButton(
                 label: 'Run fixture',
                 onPressed: () async {
                   if (await confirmCloudOperation(
@@ -51,7 +53,7 @@ void main() {
       );
       await tester.tap(find.text('Run fixture'));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('Automatic pre-operation backup'), findsOneWidget);
       expect(find.text('Close Steam and continue'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -64,7 +66,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(stops, 1);
       expect(applied, 1);
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
     },
   );
 }

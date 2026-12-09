@@ -1,9 +1,9 @@
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-
-import '../../ui/icons/icons.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
 
 class SteamAvatar extends StatelessWidget {
   const SteamAvatar({super.key, required this.path, this.size = 32});
@@ -32,7 +32,7 @@ class SteamAvatar extends StatelessWidget {
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
     child: Center(
       child: GlyphIcon(
-        AppGlyphs.account,
+        flapp.AppGlyphs.account,
         size: size * .58,
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),

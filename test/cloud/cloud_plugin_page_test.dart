@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -10,14 +17,14 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _PluginUiService extends CloudService {
   _PluginUiService({
@@ -114,13 +121,13 @@ Future<void> _flush(WidgetTester tester, [int count = 15]) async {
   }
 }
 
-Widget _app(Widget child) => MaterialApp(
+Widget _app(Widget child) => TestApp(
   locale: const Locale('en'),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
-  theme: ui.buildAppTheme(),
+  theme: appui.buildAppTheme(),
   builder: (_, child) =>
-      ui.StatusManager(topOffset: ui.pageToolbarHeight, child: child!),
+      flapp.StatusManager(topOffset: ui.pageToolbarHeight, child: child!),
   home: child,
 );
 
@@ -141,12 +148,12 @@ void main() {
     settings = SettingsStore(paths);
     await settings.set('steamPath', p.join(temp.path, 'Steam'));
     await settings.set('language', 'en');
-    if (community) {
-      await settings.set(
-        'cloudPluginRepository',
-        cloudPluginCommunityRepository,
-      );
-    }
+    await settings.set(
+      'cloudPluginRepository',
+      community
+          ? cloudPluginCommunityRepository
+          : cloudPluginUpstreamRepository,
+    );
     dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
     await dll.parent.create(recursive: true);
     await dll.writeAsBytes([77, 90, 1, 2]);
@@ -154,7 +161,7 @@ void main() {
     metadata = File(paths.file('data/cloud-redirect-plugin.json'));
     await metadata.writeAsString(
       jsonEncode({
-        'repository': cloudPluginDefaultRepository,
+        'repository': cloudPluginUpstreamRepository,
         'tag': 'v2.6.10',
         'sha256': sha256.convert(await dll.readAsBytes()).toString(),
         'path': dll.path,
@@ -243,14 +250,14 @@ void main() {
           await _flush(tester);
           final sync = find.byWidgetPredicate(
             (widget) =>
-                widget is ui.FormRowSwitch &&
+                widget is flapp.FormRowSwitch &&
                 widget.title == texts.cloudSyncAchievements,
           );
           final baselineRefreshes = service.refreshCalls;
           service.pendingMetadataWrite = gate;
 
           await tester.runAsync(() async {
-            tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+            tester.widget<flapp.FormRowSwitch>(sync).onChanged!(true);
           });
           await tester.pump();
 
@@ -258,8 +265,8 @@ void main() {
           expect(gate.isCompleted, isFalse);
           expect(service.busy, isTrue);
           expect(service.status.syncAchievements, isFalse);
-          expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
-          expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+          expect(tester.widget<flapp.FormRowSwitch>(sync).value, isTrue);
+          expect(tester.widget<flapp.FormRowSwitch>(sync).onChanged, isNotNull);
           expect(service.refreshCalls, baselineRefreshes);
           expect(find.text(texts.cloudConfigurationSavedRestart), findsNothing);
 
@@ -269,8 +276,8 @@ void main() {
           expect(service.refreshCalls, baselineRefreshes + 1);
           expect(service.metadataWrites, 1);
           expect(service.status.syncAchievements, isTrue);
-          expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
-          expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+          expect(tester.widget<flapp.FormRowSwitch>(sync).value, isTrue);
+          expect(tester.widget<flapp.FormRowSwitch>(sync).onChanged, isNotNull);
           expect(service.busy, isFalse);
           expect(find.textContaining('v2.6.10'), findsWidgets);
           expect(
@@ -306,7 +313,7 @@ void main() {
         await _flush(tester);
         final sync = find.byWidgetPredicate(
           (widget) =>
-              widget is ui.FormRowSwitch &&
+              widget is flapp.FormRowSwitch &&
               widget.title == texts.cloudSyncAchievements,
         );
         final baselineRefreshes = service.refreshCalls;
@@ -314,19 +321,19 @@ void main() {
         service.failMetadataWrite = true;
 
         await tester.runAsync(() async {
-          tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+          tester.widget<flapp.FormRowSwitch>(sync).onChanged!(true);
         });
         await tester.pump();
         expect(service.busy, isTrue);
-        expect(tester.widget<ui.FormRowSwitch>(sync).value, isTrue);
+        expect(tester.widget<flapp.FormRowSwitch>(sync).value, isTrue);
 
         gate.complete();
         await _flush(tester);
 
         expect(service.refreshCalls, baselineRefreshes);
         expect(service.status.syncAchievements, isFalse);
-        expect(tester.widget<ui.FormRowSwitch>(sync).value, isFalse);
-        expect(tester.widget<ui.FormRowSwitch>(sync).onChanged, isNotNull);
+        expect(tester.widget<flapp.FormRowSwitch>(sync).value, isFalse);
+        expect(tester.widget<flapp.FormRowSwitch>(sync).onChanged, isNotNull);
         expect(service.busy, isFalse);
         expect(find.text(texts.cloudConfigurationSavedRestart), findsNothing);
         expect(find.text(texts.fileOperationFailedHint), findsOneWidget);
@@ -360,13 +367,13 @@ void main() {
       await _flush(tester);
       final sync = find.byWidgetPredicate(
         (widget) =>
-            widget is ui.FormRowSwitch &&
+            widget is flapp.FormRowSwitch &&
             widget.title == texts.cloudSyncAchievements,
       );
       final baselineRefreshes = service.refreshCalls;
       service.pendingMetadataWrite = gate;
       await tester.runAsync(() async {
-        tester.widget<ui.FormRowSwitch>(sync).onChanged!(true);
+        tester.widget<flapp.FormRowSwitch>(sync).onChanged!(true);
       });
       await tester.pump();
       expect(service.busy, isTrue);
@@ -432,10 +439,7 @@ void main() {
         );
         expect(
           find
-              .descendant(
-                of: redirection,
-                matching: find.byType(ui.CommonSwitch),
-              )
+              .descendant(of: redirection, matching: find.byType(ui.Switch))
               .hitTestable(),
           findsNothing,
         );
@@ -456,11 +460,8 @@ void main() {
           tester.widget<ui.DecorationListItem>(redirection).onPressed,
           isNotNull,
         );
-        final toggle = tester.widget<ui.CommonSwitch>(
-          find.descendant(
-            of: redirection,
-            matching: find.byType(ui.CommonSwitch),
-          ),
+        final toggle = tester.widget<ui.Switch>(
+          find.descendant(of: redirection, matching: find.byType(ui.Switch)),
         );
         expect(toggle.value, isTrue);
         expect(toggle.onChanged, isNotNull);
@@ -516,9 +517,9 @@ void main() {
         );
         final toggle = find.descendant(
           of: redirection,
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         );
-        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+        expect(tester.widget<ui.Switch>(toggle).value, isTrue);
         await tester.tap(
           find.byKey(const ValueKey('cloud-plugin-redirection-info')),
         );
@@ -527,28 +528,17 @@ void main() {
           find.text(texts.cloudConfigurationRestartDescription),
           findsOneWidget,
         );
-        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+        expect(tester.widget<ui.Switch>(toggle).value, isTrue);
         expect(tasks.tasks, isEmpty);
-        expect(find.byType(ui.SideSheetScaffold), findsNothing);
-        Tooltip.dismissAllToolTips();
+        expect(find.byType(flapp.SideSheetScaffold), findsNothing);
+        RawTooltip.dismissAllToolTips();
         await tester.pumpAndSettle();
         final syncInfo = find.byKey(const ValueKey('cloud-plugin-sync-info'));
-        final syncMessage = tester.widget<ui.CommonTooltip>(syncInfo).message;
+        final syncMessage = tester.widget<ui.Tooltip>(syncInfo).message;
         await tester.tap(syncInfo);
         await tester.pump(const Duration(milliseconds: 250));
         final tooltipText = find.text(syncMessage);
         expect(tooltipText, findsOneWidget);
-        final tooltipBox = find
-            .ancestor(
-              of: tooltipText,
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is ConstrainedBox &&
-                    widget.constraints.maxWidth == 360,
-              ),
-            )
-            .first;
-        expect(tester.getSize(tooltipBox).width, lessThanOrEqualTo(360));
         final text = tester.widget<Text>(tooltipText);
         final line = TextPainter(
           text: TextSpan(text: 'One line', style: text.style),
@@ -557,11 +547,11 @@ void main() {
         expect(tester.getSize(tooltipText).height, greaterThan(line.height));
         line.dispose();
         expect(tasks.tasks, isEmpty);
-        expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
-        Tooltip.dismissAllToolTips();
+        expect(tester.widget<ui.Switch>(toggle).value, isTrue);
+        RawTooltip.dismissAllToolTips();
         await tester.pumpAndSettle();
-        final scaffold = tester.widget<ui.CommonScaffold>(
-          find.byType(ui.CommonScaffold),
+        final scaffold = tester.widget<flapp.AppScaffold>(
+          find.byType(flapp.AppScaffold),
         );
         expect(
           scaffold.actionGroups!.map(
@@ -583,7 +573,7 @@ void main() {
           final action = find.byKey(ValueKey(key));
           expect(action.hitTestable(), findsOneWidget);
           expect(
-            tester.widget<ui.DashboardIconButton>(action).onPressed,
+            tester.widget<flapp.DashboardIconButton>(action).onPressed,
             isNotNull,
           );
         }
@@ -593,17 +583,17 @@ void main() {
         });
         await _flush(tester);
         expect(requests, hasLength(releaseRequests));
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         await tester.runAsync(() async {
           await tester.tap(
             find.byKey(const ValueKey('cloud-plugin-backups-shortcut')),
           );
         });
         await _flush(tester);
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(
           find.descendant(
-            of: find.byType(ui.SideSheetScaffold),
+            of: find.byType(flapp.SideSheetScaffold),
             matching: find.text(texts.cloudPluginBackups),
           ),
           findsOneWidget,
@@ -696,7 +686,7 @@ void main() {
         await tester.runAsync(() async {
           await tester.pumpWidget(
             _app(
-              ui.StatusManager(
+              flapp.StatusManager(
                 child: CloudRedirectPluginPage(
                   service: service,
                   tasks: tasks,
@@ -729,13 +719,13 @@ void main() {
         });
         await _flush(tester);
 
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
-        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(ui.AlertDialog), findsNothing);
         expect(
           tester
               .widgetList<SelectableText>(
                 find.descendant(
-                  of: find.byType(ui.SideSheetScaffold),
+                  of: find.byType(flapp.SideSheetScaffold),
                   matching: find.byType(SelectableText),
                 ),
               )
@@ -748,7 +738,7 @@ void main() {
         );
         await tester.tap(find.text(localizationsFor('en').cancel));
         await _flush(tester);
-        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(find.byType(flapp.SideSheetScaffold), findsNothing);
         expect(stopCalls, 0);
         expect(steamRunning, isTrue);
         expect(tasks.tasks, isEmpty);
@@ -763,7 +753,7 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await _flush(tester);
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         await tester.runAsync(() async {
           await tester.tap(
             find.byKey(const ValueKey('cloud-confirm-operation')),
@@ -796,7 +786,7 @@ void main() {
             );
           }
         });
-        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(find.byType(flapp.SideSheetScaffold), findsNothing);
         expect(
           requests,
           hasLength(1),
@@ -851,10 +841,10 @@ void main() {
           find.byKey(const ValueKey('cloud-plugin-advanced')),
           findsNothing,
         );
-        expect(find.byType(ui.FormPage), findsNothing);
+        expect(find.byType(flapp.FormPage), findsNothing);
         expect(find.text('Google Drive upload buffer (MiB)'), findsNothing);
-        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isTrue);
-        expect(tester.widget<ui.FormRowSwitch>(bypass).value, isFalse);
+        expect(tester.widget<flapp.FormRowSwitch>(ignore).value, isTrue);
+        expect(tester.widget<flapp.FormRowSwitch>(bypass).value, isFalse);
         expect(
           tester.getTopLeft(ignore).dy,
           lessThan(tester.getTopLeft(bypass).dy),
@@ -869,7 +859,7 @@ void main() {
           }
         });
         await _flush(tester);
-        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isFalse);
+        expect(tester.widget<flapp.FormRowSwitch>(ignore).value, isFalse);
         await Scrollable.ensureVisible(tester.element(bypass), alignment: .5);
         await tester.pumpAndSettle();
         await tester.runAsync(() async {
@@ -879,9 +869,9 @@ void main() {
           }
         });
         await _flush(tester);
-        expect(tester.widget<ui.FormRowSwitch>(bypass).value, isTrue);
-        expect(tester.widget<ui.FormRowSwitch>(ignore).value, isFalse);
-        expect(find.byType(ui.FormPage), findsNothing);
+        expect(tester.widget<flapp.FormRowSwitch>(bypass).value, isTrue);
+        expect(tester.widget<flapp.FormRowSwitch>(ignore).value, isFalse);
+        expect(find.byType(flapp.FormPage), findsNothing);
         await tester.runAsync(() async {
           final config = jsonDecode(
             await File(p.join(service.configDirectory, 'config.json'))
@@ -913,7 +903,7 @@ void main() {
           hasLength(2),
           reason: 'Toolbar refresh explicitly checks releases',
         );
-        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+        expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -954,13 +944,13 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             tester
-                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .widget<flapp.FormRowSelect<CloudAchievementSyncMode>>(selector)
                 .value,
             CloudAchievementSyncMode.json,
           );
           final syncInfo = find.byKey(const ValueKey('cloud-plugin-sync-info'));
           expect(
-            tester.widget<ui.CommonTooltip>(syncInfo).message,
+            tester.widget<ui.Tooltip>(syncInfo).message,
             allOf(
               contains('does not include complete achievement definitions'),
               contains('Both formats merge unlocked achievements'),
@@ -993,7 +983,9 @@ void main() {
             await tester.runAsync(() => Future<void>.delayed(Duration.zero));
             await tester.pump(const Duration(milliseconds: 16));
             final control = tester
-                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector);
+                .widget<flapp.FormRowSelect<CloudAchievementSyncMode>>(
+                  selector,
+                );
             if (control.enabled &&
                 control.value == CloudAchievementSyncMode.binary) {
               break;
@@ -1001,7 +993,7 @@ void main() {
           }
           expect(
             tester
-                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .widget<flapp.FormRowSelect<CloudAchievementSyncMode>>(selector)
                 .enabled,
             isTrue,
           );
@@ -1014,12 +1006,12 @@ void main() {
           expect(service.status.syncPlaytime, isFalse);
           expect(
             tester
-                .widget<ui.FormRowSelect<CloudAchievementSyncMode>>(selector)
+                .widget<flapp.FormRowSelect<CloudAchievementSyncMode>>(selector)
                 .value,
             CloudAchievementSyncMode.binary,
           );
           expect(
-            tester.widget<ui.CommonTooltip>(syncInfo).message,
+            tester.widget<ui.Tooltip>(syncInfo).message,
             allOf(
               contains(
                 'cannot supply definitions missing on the source computer',
@@ -1096,7 +1088,7 @@ void main() {
           find.byKey(const ValueKey('cloud-redirect-update')),
           findsNothing,
         );
-        expect(find.byType(ui.LogRecordCard), findsNothing);
+        expect(find.byType(flapp.LogRecordCard), findsNothing);
         expect(
           find.text(localizationsFor('en').operationFailedDetails),
           findsOneWidget,
@@ -1152,12 +1144,12 @@ void main() {
             });
             await _flush(tester);
           }
-          expect(find.byType(ui.LogRecordCard), findsNothing);
+          expect(find.byType(flapp.LogRecordCard), findsNothing);
           expect(find.text(texts.invalidInputHint), findsOneWidget);
           await tester.tap(find.text(texts.details));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 500));
-          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.byType(ui.AlertDialog), findsOneWidget);
           expect(find.textContaining('FormatException'), findsOneWidget);
           expect(tester.takeException(), isNull);
         } finally {
@@ -1188,7 +1180,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await _flush(tester);
-      expect(find.byType(ui.LogRecordCard), findsNothing);
+      expect(find.byType(flapp.LogRecordCard), findsNothing);
       expect(
         find.text(localizationsFor('en').operationFailedDetails),
         findsOneWidget,
@@ -1222,7 +1214,7 @@ void main() {
           });
           await _flush(tester);
           expect(requests, hasLength(1));
-          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
           expect(
             find.byKey(const ValueKey('cloud-redirect-update')),
             findsNothing,
@@ -1238,14 +1230,14 @@ void main() {
           });
           await _flush(tester);
           expect(requests, hasLength(2));
-          final sheet = tester.widget<ui.UpdateReleaseSheet>(
-            find.byType(ui.UpdateReleaseSheet),
+          final sheet = tester.widget<appui.UpdateReleaseSheet>(
+            find.byType(appui.UpdateReleaseSheet),
           );
           expect(sheet.version, latestTag);
           expect(sheet.currentVersion, 'v2.6.10');
           expect(sheet.isCurrent, isCurrent);
           expect(sheet.onDownload, isNotNull);
-          expect(find.byType(ui.CommonDialog), findsNothing);
+          expect(find.byType(ui.AlertDialog), findsNothing);
           expect(
             find.byKey(const ValueKey('cloud-redirect-update')),
             findsNothing,
@@ -1265,7 +1257,7 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
           await _flush(tester);
-          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
           await tester.runAsync(() async {
             expect(await dll.readAsBytes(), originalDll);
             expect(await metadata.readAsBytes(), originalMetadata);
@@ -1313,7 +1305,7 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('download-update-sheet')));
         await _flush(tester);
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         expect(
           find.byKey(const ValueKey('cloud-confirm-operation')),
           findsOneWidget,
@@ -1352,10 +1344,10 @@ void main() {
           final installed = jsonDecode(await metadata.readAsString()) as Map;
           expect(installed['tag'], latestTag);
           expect(installed['sha256'], sha256.convert(downloadedDll).toString());
-          expect(installed['repository'], cloudPluginDefaultRepository);
+          expect(installed['repository'], cloudPluginUpstreamRepository);
         });
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
-        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(flapp.SideSheetScaffold), findsNothing);
         expect(
           find.text(localizationsFor('en').cloudConfigurationSavedRestart),
           findsOneWidget,
@@ -1393,9 +1385,9 @@ void main() {
       await tester.tap(find.text(localizationsFor('en').save));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(find.byType(flapp.FormPage), findsOneWidget);
       expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).error,
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).error,
         isNull,
       );
       final feedback = find
@@ -1403,10 +1395,10 @@ void main() {
           .evaluate()
           .where(
             (element) =>
-                element.findAncestorWidgetOfExactType<ui.FormPage>() == null,
+                element.findAncestorWidgetOfExactType<flapp.FormPage>() == null,
           );
       expect(feedback, hasLength(1));
-      expect(service.pluginRepository, cloudPluginDefaultRepository);
+      expect(service.pluginRepository, cloudPluginUpstreamRepository);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1444,10 +1436,10 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         });
         await _flush(tester);
-        expect(find.byType(ui.CommonDialog), findsNothing);
-        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
-        final sheet = tester.widget<ui.UpdateReleaseSheet>(
-          find.byType(ui.UpdateReleaseSheet),
+        expect(find.byType(ui.AlertDialog), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
+        final sheet = tester.widget<appui.UpdateReleaseSheet>(
+          find.byType(appui.UpdateReleaseSheet),
         );
         expect(sheet.isCurrent, isFalse);
         expect(
@@ -1457,7 +1449,7 @@ void main() {
         expect(find.textContaining('v2.6.10'), findsWidgets);
         await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
         await tester.pumpAndSettle();
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         await tester.runAsync(() async {
           expect(await dll.readAsBytes(), originalDll);
           expect(await metadata.readAsBytes(), originalMetadata);

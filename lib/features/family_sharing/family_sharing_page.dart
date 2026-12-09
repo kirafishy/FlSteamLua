@@ -1,9 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../kernel/kernel_service.dart';
 import 'family_sharing_controller.dart';
 import '../library/game_card.dart';
@@ -29,7 +35,7 @@ class FamilySharingPage extends StatefulWidget {
 class _FamilySharingPageState extends State<FamilySharingPage> {
   final _currentScroll = ScrollController();
   final _gamesScroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   late FamilySharingController _controller;
@@ -71,7 +77,12 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
     previous?.removeListener(_changed);
     _controller = widget.kernel.familySharing;
     _controller.addListener(_changed);
-    _run(() => _controller.load());
+    final controller = _controller;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_controller, controller)) {
+        _run(controller.load);
+      }
+    });
   }
 
   void _changed() {
@@ -90,7 +101,9 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
     try {
       await action();
     } catch (error) {
-      if (mounted && _controller == controller) ui.showAppError(context, error);
+      if (mounted && _controller == controller) {
+        appui.showAppError(context, error);
+      }
     }
   }
 
@@ -101,7 +114,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
   Future<void> _addByAppId() async {
     final controller = _controller;
     final existingIds = _controller.value!.appIds;
-    final value = await ui.AppDialogs.input(
+    final value = await appui.AppDialogs.input(
       context,
       title: context.l10n.familyShareAddByAppId,
       labelText: context.l10n.appIdForExtraction,
@@ -144,14 +157,14 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
     return result;
   }
 
-  Widget _sortButton() => ui.CommonPopupBox(
-    targetBuilder: (open) => ui.DashboardIconButton(
+  Widget _sortButton() => ui.PopupAnchor(
+    targetBuilder: (open) => flapp.DashboardIconButton(
       key: const ValueKey('family-share-sort'),
-      glyph: ui.AppGlyphs.sort,
+      glyph: flapp.AppGlyphs.sort,
       tooltip: context.l10n.sort,
       onPressed: open,
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
         for (final (value, label) in [
           (_GameSort.name, context.l10n.nameAscending),
@@ -159,7 +172,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
           (_GameSort.appId, context.l10n.appidAscending),
           (_GameSort.appIdDescending, context.l10n.appidDescending),
         ])
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: label,
             checked: _sort == value,
             onPressed: () => setState(() => _sort = value),
@@ -177,33 +190,33 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
         games[id] ?? GameEntry(appId: id, name: texts.appIdFallback('$id')),
     ]);
     final candidates = _filtered(games.values);
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.familySharing,
       searchState: _search,
       searchHint: texts.searchGamesOrAppid,
       isLoading: _controller.isLoading,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('family-share-info'),
-          glyph: ui.AppGlyphs.info,
+          glyph: flapp.AppGlyphs.info,
           tooltip: texts.familySharing,
-          onPressed: () => ui.AppDialogs.alert(
+          onPressed: () => appui.AppDialogs.alert(
             context,
             title: texts.familySharing,
             message: texts.familyShareDescription,
           ),
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('family-share-refresh'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: texts.refresh,
           onPressed: _controller.isLoading || _controller.isSaving
               ? null
               : _load,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('family-share-add'),
-          glyph: ui.AppGlyphs.add,
+          glyph: flapp.AppGlyphs.add,
           tooltip: texts.familyShareAddByAppId,
           onPressed: _canEdit ? _addByAppId : null,
         ),
@@ -211,7 +224,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
       ],
       trailingAction: Tooltip(
         message: texts.familyShareEnabled,
-        child: ui.CommonSwitch(
+        child: ui.Switch(
           key: const ValueKey('family-share-enabled'),
           value: _controller.value?.enabled ?? false,
           semanticLabel: texts.familyShareEnabled,
@@ -221,7 +234,12 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
         ),
       ),
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, ui.pageContentTopInset, 16, 16),
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          16,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -230,14 +248,16 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
                 items: [
                   ui.DecorationListItem(
                     key: const ValueKey('family-share-kernel-required'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.wrench),
                     title: Text(texts.kernelManagement),
                     subtitle: Text(
                       texts.familyShareKernelRequired(
                         familyShareMinimumKernelVersion,
                       ),
                     ),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                     onPressed: widget.onOpenKernel,
                   ),
                 ],
@@ -246,13 +266,13 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
             ],
             Expanded(
               child: _controller.isLoading
-                  ? const Center(child: ui.CommonCircleLoading.page())
+                  ? const Center(child: ui.ActivityIndicator.page())
                   : _controller.value == null
                   ? ui.NullStatus(
                       label: texts.failed,
-                      illustration: ui.NullStatusIllustration.error,
+                      illustration: flapp.AppIllustration.error,
                       action: ui.TonalButton(
-                        glyph: ui.AppGlyphs.refresh,
+                        glyph: flapp.AppGlyphs.refresh,
                         label: texts.refresh,
                         onPressed: _load,
                       ),
@@ -299,7 +319,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
           padding: EdgeInsets.fromLTRB(
             4,
             4,
-            ui.CommonScrollBar.gutterOf(context) + 4,
+            ui.ListInsets.of(context).trailing + 4,
             0,
           ),
           child: ConstrainedBox(
@@ -334,21 +354,21 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
                   ? texts.familyShareEmpty
                   : texts.yourLibraryHasNoGamesYet,
               description: current ? texts.familyShareEmptyDescription : null,
-              illustration: ui.NullStatusIllustration.steam,
+              illustration: flapp.AppIllustration.steam,
             ),
             searchStatus: ui.NullStatus(
               label: texts.noSearchResults,
-              illustration: ui.NullStatusIllustration.search,
+              illustration: flapp.AppIllustration.search,
             ),
             child: MediaQuery.removePadding(
               context: context,
               removeTop: true,
               child: ui.FloatingBarScope(
                 inset: 0,
-                child: ui.CommonScrollBar(
+                child: ui.Scrollbar(
                   controller: scroll,
-                  child: ui.FadeEdge(
-                    side: ui.FadeEdgeSide.both,
+                  child: flapp.FadeEdge(
+                    side: flapp.FadeEdgeSide.both,
                     extent: 24,
                     child: ui.KeyedAnimatedList<GameEntry>(
                       items: games,
@@ -377,7 +397,7 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
         _canEdit &&
         !_controller.isPending(game.appId) &&
         (current || validId && !included);
-    return ui.CommonCard(
+    return ui.Card(
       key: ValueKey(
         'family-share-${current ? 'game' : 'candidate'}-${game.appId}',
       ),
@@ -422,15 +442,15 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
               ),
             ),
             const SizedBox(width: 8),
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: ValueKey(
                 'family-share-${current ? 'remove' : 'add'}-${game.appId}',
               ),
               glyph: current
-                  ? ui.AppGlyphs.remove
+                  ? flapp.AppGlyphs.remove
                   : included
-                  ? ui.AppGlyphs.check
-                  : ui.AppGlyphs.add,
+                  ? flapp.AppGlyphs.check
+                  : flapp.AppGlyphs.add,
               selected: !current && included,
               tooltip: current
                   ? context.l10n.familyShareRemove(game.name)

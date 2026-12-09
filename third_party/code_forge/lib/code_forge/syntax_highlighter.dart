@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/painting.dart';
 import 'package:re_highlight/re_highlight.dart';
 
 import '../LSP/lsp.dart';
@@ -586,7 +586,10 @@ class SyntaxHighlighter {
     final baseStyle = style ?? baseTextStyle ?? editorTheme['root'];
 
     return ui.TextStyle(
-      color: baseStyle?.color ?? editorTheme['root']?.color ?? Colors.black,
+      color:
+          baseStyle?.color ??
+          editorTheme['root']?.color ??
+          const Color(0xff000000),
       fontSize: fontSize,
       fontFamily: fontFamily,
       fontWeight: baseStyle?.fontWeight,
@@ -603,7 +606,10 @@ class SyntaxHighlighter {
     final baseStyle = themeStyle ?? baseTextStyle ?? editorTheme['root'];
 
     return ui.TextStyle(
-      color: baseStyle?.color ?? editorTheme['root']?.color ?? Colors.black,
+      color:
+          baseStyle?.color ??
+          editorTheme['root']?.color ??
+          const Color(0xff000000),
       fontSize: fontSize,
       fontFamily: fontFamily,
       fontWeight: baseStyle?.fontWeight,

@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -10,12 +16,12 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_widgets.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final paused in [false, true]) {
@@ -146,8 +152,8 @@ void main() {
       expect(notice, findsOneWidget);
       final message = localizationsFor('en').lanWaitingSteamNotice;
       expect(
-        tester.widget<ui.CommonNotice>(notice).level,
-        ui.MessageLevel.warning,
+        tester.widget<flapp.CommonNotice>(notice).level,
+        flapp.MessageLevel.warning,
       );
       final text = find.descendant(of: notice, matching: find.text(message));
       expect(text, findsOneWidget);
@@ -241,11 +247,11 @@ void main() {
 
     emit(TransferSessionStatus.transferring, 10e6, 7e6);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(seedColor: Colors.blue),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
         home: LanTransferSessionPage(
           service: service,
           settings: settings,
@@ -261,7 +267,7 @@ void main() {
     final initialChart = tester.widget<ui.LineChart>(chartFinder);
     final revision = initialChart.revision;
     final diskHistory = List<double>.of(initialChart.values);
-    final networkHistory = List<double>.of(initialChart.barValues);
+    final networkHistory = List<double>.of(initialChart.values);
     final chartState = tester.state(chartFinder);
     expect(diskHistory, [7e6, 8e6]);
     expect(networkHistory, [10e6, 12e6]);
@@ -274,21 +280,21 @@ void main() {
       expect(service.sessions.single.sampleRevision, revision);
       expect(pausedChart.revision, revision);
       expect(pausedChart.values, diskHistory);
-      expect(pausedChart.barValues, networkHistory);
+      expect(pausedChart.values, networkHistory);
       expect(identical(tester.state(chartFinder), chartState), isTrue);
     }
     await tester.pump(const Duration(seconds: 2));
     final idleChart = tester.widget<ui.LineChart>(chartFinder);
     expect(idleChart.revision, revision);
     expect(idleChart.values, diskHistory);
-    expect(idleChart.barValues, networkHistory);
+    expect(idleChart.values, networkHistory);
 
     emit(TransferSessionStatus.transferring, 18e6, 11e6);
     await tester.pump(const Duration(milliseconds: 200));
     final resumedChart = tester.widget<ui.LineChart>(chartFinder);
     expect(resumedChart.revision, revision + 1);
     expect(resumedChart.values, [...diskHistory, 11e6]);
-    expect(resumedChart.barValues, [...networkHistory, 18e6]);
+    expect(resumedChart.values, [...networkHistory, 18e6]);
     expect(tester.takeException(), isNull);
   });
 
@@ -398,11 +404,11 @@ Future<_Fixture> _mountPage(
     settings.dispose();
   });
   await tester.pumpWidget(
-    MaterialApp(
+    TestApp(
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      theme: ui.buildAppTheme(seedColor: Colors.blue),
+      localizationsDelegates: appLocalizationsDelegates,
+      theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
       home: LanTransferSessionPage(
         service: service,
         settings: settings,

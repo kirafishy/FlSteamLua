@@ -1,9 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 const feedbackGroupNumber = '745268752';
 
@@ -16,20 +18,20 @@ Future<void> showSupportAuthorSheet(BuildContext context) =>
 Future<void> showFeedbackGroupSheet(BuildContext context) =>
     ui.showModalSideSheet<void>(
       context: context,
-      builder: (context) => ui.SideSheetScaffold(
+      builder: (context) => flapp.SideSheetScaffold(
         key: const ValueKey('feedback-group-sheet'),
         title: context.l10n.feedbackGroup,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(
             24,
-            ui.SideSheetScaffold.headerHeight + 24,
+            flapp.SideSheetScaffold.headerHeight + 24,
             24,
             24,
           ),
           children: [
             SelectableText(
               feedbackGroupNumber,
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: AppTextStyle.largeTitle.of(context),
             ),
             const SizedBox(height: 12),
             Text(context.l10n.feedbackGroupHint),
@@ -38,14 +40,17 @@ Future<void> showFeedbackGroupSheet(BuildContext context) =>
               alignment: AlignmentDirectional.centerStart,
               child: ui.TonalButton(
                 key: const ValueKey('copy-feedback-group'),
-                glyph: ui.AppGlyphs.copy,
+                glyph: flapp.AppGlyphs.copy,
                 label: context.l10n.copyGroupNumber,
                 onPressed: () async {
                   await Clipboard.setData(
                     const ClipboardData(text: feedbackGroupNumber),
                   );
                   if (context.mounted) {
-                    ui.showAppSuccess(context, context.l10n.groupNumberCopied);
+                    appui.showAppSuccess(
+                      context,
+                      context.l10n.groupNumberCopied,
+                    );
                   }
                 },
               ),
@@ -59,8 +64,8 @@ class SupportAuthorButton extends StatelessWidget {
   const SupportAuthorButton({super.key});
 
   @override
-  Widget build(BuildContext context) => ui.DashboardIconButton(
-    glyph: ui.AppGlyphs.coffee,
+  Widget build(BuildContext context) => flapp.DashboardIconButton(
+    glyph: flapp.AppGlyphs.coffee,
     tooltip: context.l10n.supportAuthor,
     onPressed: () => showSupportAuthorSheet(context),
   );
@@ -77,20 +82,20 @@ class _SupportAuthorSheetState extends State<SupportAuthorSheet> {
   var _method = 0;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     key: const ValueKey('support-author-sheet'),
     title: context.l10n.supportAuthor,
     body: ListView(
       padding: EdgeInsets.fromLTRB(
         24,
-        ui.SideSheetScaffold.headerHeight + 24,
+        flapp.SideSheetScaffold.headerHeight + 24,
         24,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         Text(
           context.l10n.supportAuthorThanks,
-          style: Theme.of(context).textTheme.bodyLarge,
+          style: AppTextStyle.body.of(context),
         ),
         const SizedBox(height: 24),
         ui.SegmentedControl<int>(

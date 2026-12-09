@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:fl_steam_lua/ui/theme_cross_fade.dart';
+import 'package:flapp_ui/theme_transition.dart';
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _ThemeFixture {
   final brightness = ValueNotifier(Brightness.light);
@@ -21,7 +23,7 @@ class _ThemeFixture {
   }) async {
     addTearDown(brightness.dispose);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         home: Center(
           child: RepaintBoundary(
             key: boundaryKey,
@@ -44,7 +46,7 @@ class _ThemeFixture {
                   return Theme(
                     data: ThemeData(brightness: value),
                     child: wrapTransition
-                        ? ThemeCrossFade(
+                        ? ThemeTransition(
                             reduceMotion: reduceMotion,
                             suspended: suspended,
                             child: child,
@@ -61,7 +63,7 @@ class _ThemeFixture {
   }
 
   Future<void> reveal(WidgetTester tester, Brightness value) =>
-      ThemeCrossFade.revealFrom(
+      ThemeTransition.revealFrom(
         contentContext,
         origin:
             tester.getTopLeft(find.byKey(boundaryKey)) + const Offset(24, 16),
@@ -185,7 +187,7 @@ void main() {
     await tester.pump();
     await unchanged;
     await expectLater(
-      ThemeCrossFade.revealFrom(
+      ThemeTransition.revealFrom(
         fixture.contentContext,
         origin: const Offset(20, 20),
         change: () async => throw StateError('Settings write failed'),
@@ -247,7 +249,7 @@ void main() {
         final snapshot = created.last;
         expect(snapshot.debugDisposed, isFalse);
         final fade = tester.renderObject<RenderProxyBox>(
-          find.byType(ThemeCrossFade),
+          find.byType(ThemeTransition),
         );
         final overlay = fade.debugLayer!.lastChild! as PictureLayer;
         final picture = overlay.picture!;
@@ -320,7 +322,7 @@ void main() {
     await tester.pump();
     final snapshot = created.last;
     final fade = tester.renderObject<RenderProxyBox>(
-      find.byType(ThemeCrossFade),
+      find.byType(ThemeTransition),
     );
     final picture = (fade.debugLayer!.lastChild! as PictureLayer).picture!;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

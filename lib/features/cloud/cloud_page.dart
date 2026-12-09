@@ -1,17 +1,23 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/game_entry.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../patching/ticket_authorization.dart';
 import '../library/library_service.dart';
 import '../library/game_card.dart';
@@ -64,7 +70,7 @@ class CloudPage extends StatefulWidget {
 }
 
 class _CloudPageState extends State<CloudPage> {
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (v) => setState(() => _query = v.trim().toLowerCase()),
   );
   String _query = '', _account = '';
@@ -194,7 +200,7 @@ class _CloudPageState extends State<CloudPage> {
   );
   Future<void> _storages() async {
     final browsed = await Navigator.of(context).push(
-      ui.buildAppPageRoute<bool>(
+      appui.buildAppPageRoute<bool>(
         builder: (_) => CloudStoragePage(
           service: service,
           appId: widget.game?.appId,
@@ -207,7 +213,7 @@ class _CloudPageState extends State<CloudPage> {
   }
 
   void _plugin() => Navigator.of(context).push(
-    ui.buildAppPageRoute<void>(
+    appui.buildAppPageRoute<void>(
       builder: (_) => CloudRedirectPluginPage(
         service: service,
         tasks: widget.tasks,
@@ -217,7 +223,7 @@ class _CloudPageState extends State<CloudPage> {
   );
 
   void _steam760() => Navigator.of(context).push(
-    ui.buildAppPageRoute<void>(
+    appui.buildAppPageRoute<void>(
       builder: (_) => CloudSteam760Page(
         service: service,
         tasks: widget.tasks,
@@ -263,7 +269,7 @@ class _CloudPageState extends State<CloudPage> {
     final rows = groups.entries.toList()
       ..sort((a, b) => _gameName(a.key.$1).compareTo(_gameName(b.key.$1)));
     final status = service.status;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: widget.game == null
           ? context.l10n.cloudSaves
           : '${widget.game!.name} · ${context.l10n.cloudSaves}',
@@ -272,12 +278,12 @@ class _CloudPageState extends State<CloudPage> {
       isLoading: service.loading,
       actionGroups: [
         [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-stats-entry'),
-            glyph: ui.AppGlyphs.star,
+            glyph: flapp.AppGlyphs.star,
             tooltip: context.l10n.cloudRemoteStats,
             onPressed: () => Navigator.of(context).push(
-              ui.buildAppPageRoute<void>(
+              appui.buildAppPageRoute<void>(
                 builder: (_) => CloudStatsPage(
                   service: service,
                   games: [
@@ -290,31 +296,31 @@ class _CloudPageState extends State<CloudPage> {
               ),
             ),
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-steam760-entry'),
-            glyph: ui.AppGlyphs.cloudSync,
+            glyph: flapp.AppGlyphs.cloudSync,
             tooltip: context.l10n.cloud760Title,
             onPressed: _steam760,
           ),
-          ui.CommonPopupBox(
-            targetBuilder: (open) => ui.DashboardIconButton(
+          ui.PopupAnchor(
+            targetBuilder: (open) => flapp.DashboardIconButton(
               key: const ValueKey('cloud-maintenance'),
-              glyph: ui.AppGlyphs.wrench,
+              glyph: flapp.AppGlyphs.wrench,
               tooltip: context.l10n.manage,
               onPressed: open,
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.cloudPluginCache,
-                  glyph: ui.AppGlyphs.memory,
+                  glyph: flapp.AppGlyphs.memory,
                   onPressed: _caches,
                 ),
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.cloudCleanupTitle,
-                  glyph: ui.AppGlyphs.delete,
+                  glyph: flapp.AppGlyphs.delete,
                   onPressed: () => Navigator.of(context).push(
-                    ui.buildAppPageRoute<void>(
+                    appui.buildAppPageRoute<void>(
                       builder: (_) => CloudCleanupPage(
                         service: service,
                         steam: widget.steamProcess,
@@ -324,11 +330,11 @@ class _CloudPageState extends State<CloudPage> {
                     ),
                   ),
                 ),
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.cloudRemoteMigration,
-                  glyph: ui.AppGlyphs.cloudSync,
+                  glyph: flapp.AppGlyphs.cloudSync,
                   onPressed: () => Navigator.of(context).push(
-                    ui.buildAppPageRoute<void>(
+                    appui.buildAppPageRoute<void>(
                       builder: (_) => CloudMigrationPage(
                         service: service,
                         games: widget.games,
@@ -352,45 +358,40 @@ class _CloudPageState extends State<CloudPage> {
             title: context.l10n.cloudAccountFilter,
             onSelected: (id) => setState(() => _account = id),
           ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.clock,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.clock,
             tooltip: context.l10n.saveBackups,
             onPressed: () => _backups(),
           ),
         ],
         [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-plugin-management'),
-            glyph: ui.AppGlyphs.layers,
+            glyph: flapp.AppGlyphs.layers,
             tooltip: context.l10n.cloudRedirectPlugin,
             onPressed: _plugin,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-configure'),
-            glyph: ui.AppGlyphs.settings,
+            glyph: flapp.AppGlyphs.settings,
             tooltip: context.l10n.cloudStorages,
             onPressed: _storages,
           ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.refresh,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: context.l10n.refresh,
             onPressed: service.loading ? null : _refresh,
           ),
         ],
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 24,
-        ),
+        padding: EdgeInsets.fromLTRB(16, flapp.pageContentTopInset, 16, 24),
         children: [
           ui.generateSection(
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-storage-status'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
                 title: Text(
                   '${context.l10n.cloudBrowsing} · ${service.browsingStorage.name}',
                 ),
@@ -425,10 +426,10 @@ class _CloudPageState extends State<CloudPage> {
                     : context.l10n.noRedirectedSavesFound,
                 description: service.lastError,
                 illustration: service.lastError != null
-                    ? ui.NullStatusIllustration.error
+                    ? flapp.AppIllustration.error
                     : _query.isNotEmpty
-                    ? ui.NullStatusIllustration.search
-                    : ui.NullStatusIllustration.data,
+                    ? flapp.AppIllustration.search
+                    : flapp.AppIllustration.data,
                 action: service.lastError == null
                     ? null
                     : ui.TonalButton(
@@ -466,7 +467,7 @@ class _CloudPageState extends State<CloudPage> {
                       '${context.l10n.cloudLastSaved} · ${_formatCloudSaveAt(context, _latestCloudSaveAt(row.value))}',
                     ].join('\n'),
                   ),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                   onPressed: () => _showGame(row.key.$1, row.key.$2),
                 ),
             ],
@@ -530,9 +531,9 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       : service.storage(save.storageId).name;
 
   ui.Glyph _locationGlyph(CloudSave save) => switch (save.location) {
-    CloudSaveLocation.folder => ui.AppGlyphs.resources,
-    CloudSaveLocation.remote => ui.AppGlyphs.cloudSync,
-    CloudSaveLocation.cache => ui.AppGlyphs.memory,
+    CloudSaveLocation.folder => flapp.AppGlyphs.resources,
+    CloudSaveLocation.remote => flapp.AppGlyphs.cloudSync,
+    CloudSaveLocation.cache => flapp.AppGlyphs.memory,
   };
 
   bool _canPull(CloudSave save) =>
@@ -540,55 +541,55 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       save.storageId == service.activeStorageId &&
       service.status.pluginInstalled;
 
-  List<ui.CommonPopupMenuItem> _saveMenu(
+  List<ui.PopupMenuItem> _saveMenu(
     BuildContext context,
     CloudSave save,
     bool busy,
   ) => [
     if (!save.isRemote)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.openFolder,
-        glyph: ui.AppGlyphs.openExternal,
+        glyph: flapp.AppGlyphs.openExternal,
         onPressed: busy ? null : () => _action('open', save),
       ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.backUpThisGame,
-      glyph: ui.AppGlyphs.upload,
+      glyph: flapp.AppGlyphs.upload,
       onPressed: busy ? null : () => _action('backup', save),
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: save.isRepository
           ? context.l10n.cloudExportRepository
           : context.l10n.export,
-      glyph: ui.AppGlyphs.export,
+      glyph: flapp.AppGlyphs.export,
       onPressed: busy ? null : () => _action('export', save),
     ),
     if (save.isRepository)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.diagnostics,
-        glyph: ui.AppGlyphs.info,
+        glyph: flapp.AppGlyphs.info,
         onPressed: busy ? null : () => _action('diagnostics', save),
       ),
     if (save.isRemote && save.isRepository)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.cloudPull,
         subtitle: save.storageId == service.activeStorageId
             ? context.l10n.cloudPullHint
             : context.l10n.cloudSyncActiveOnly,
-        glyph: ui.AppGlyphs.cloudDownload,
+        glyph: flapp.AppGlyphs.cloudDownload,
         onPressed: busy || !_canPull(save) ? null : () => _action('pull', save),
       ),
     if (save.location == CloudSaveLocation.folder &&
         service.provider != 'folder' &&
         service.repositoryStorage(service.activeStorageId))
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.cloudRepositoryCopy,
-        glyph: ui.AppGlyphs.sync,
+        glyph: flapp.AppGlyphs.sync,
         onPressed: busy ? null : () => _action('upload', save),
       ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.previewDeletion,
-      glyph: ui.AppGlyphs.delete,
+      glyph: flapp.AppGlyphs.delete,
       danger: true,
       onPressed: busy ? null : () => _action('delete', save),
     ),
@@ -644,7 +645,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
           ],
         ),
         onPressed: busy ? null : () => _action('files', save),
-        trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+        trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
       ),
     );
   }
@@ -762,7 +763,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         success: action == 'pull' ? context.l10n.cloudSyncVerified : null,
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -772,12 +773,12 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       if (!mounted) return;
       await ui.showModalSideSheet<void>(
         context: context,
-        builder: (sheet) => ui.SideSheetScaffold(
+        builder: (sheet) => flapp.SideSheetScaffold(
           title: sheet.l10n.cloudCompare,
           body: ListView(
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24,
             ),
@@ -789,6 +790,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
                 ui.NullStatus(
                   label: sheet.l10n.cloudManifestEqual,
                   scrollable: false,
+                  illustration: flapp.AppIllustration.data,
                 ),
               for (final group in [
                 (sheet.l10n.cloudLocalOnly, result.localOnly),
@@ -808,7 +810,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         ),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -829,12 +831,12 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
         caches.firstOrNull;
     final remote = repositories.where((v) => v.isRemote).firstOrNull;
     final busy = saves.any(service.isSaveBusy);
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: widget.name,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.saveBackups,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.clock),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.clock),
           onPressed: () => ui.showModalSideSheet<void>(
             context: context,
             builder: (_) => CloudBackupsSheet(
@@ -850,7 +852,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -867,6 +869,7 @@ class _GameSaveSheetState extends State<_GameSaveSheet> {
             ui.NullStatus(
               label: context.l10n.noRedirectedSavesFound,
               scrollable: false,
+              illustration: flapp.AppIllustration.data,
             ),
           if (repositories.isNotEmpty)
             ui.generateSection(
@@ -954,12 +957,12 @@ class _CloudCacheSheetState extends State<_CloudCacheSheet> {
                 .compareTo(widget.gameName(b.appId));
             return name == 0 ? a.accountId.compareTo(b.accountId) : name;
           });
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: context.l10n.cloudPluginCache,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -972,6 +975,7 @@ class _CloudCacheSheetState extends State<_CloudCacheSheet> {
             ui.NullStatus(
               label: context.l10n.noRedirectedSavesFound,
               scrollable: false,
+              illustration: flapp.AppIllustration.data,
             ),
           ui.AnimatedEntries(
             grouped: true,
@@ -979,10 +983,10 @@ class _CloudCacheSheetState extends State<_CloudCacheSheet> {
               for (final save in caches)
                 ui.DecorationListItem(
                   key: ValueKey('cloud-cache-${save.appId}-${save.accountId}'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.memory),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.memory),
                   title: Text(widget.gameName(save.appId)),
                   subtitle: Text('${save.accountId}\n${save.path}'),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                   onPressed: () => ui.showModalSideSheet<void>(
                     context: context,
                     builder: (_) => _GameSaveSheet(

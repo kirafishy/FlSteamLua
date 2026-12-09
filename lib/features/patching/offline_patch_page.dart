@@ -1,17 +1,24 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app/task_panel.dart';
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/game_picker_sheet.dart';
 import '../library/library_service.dart' show SteamLocalAccount;
 import '../library/local_game_picker.dart';
@@ -141,7 +148,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
             accounts.firstOrNull;
         if (recent != null) _fillAccount(recent);
       } catch (error) {
-        if (mounted) ui.showAppError(context, error);
+        if (mounted) appui.showAppError(context, error);
       }
       await _loadGameLanguage();
       if (!mounted) return;
@@ -150,7 +157,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
     } catch (error) {
       if (mounted) {
         _loadFailed = true;
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -183,7 +190,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
         _config.language = language!;
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -219,7 +226,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
       });
     } catch (error) {
       if (mounted && generation == _targetGeneration) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     }
   }
@@ -356,7 +363,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
     try {
       await _refreshPackages();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -382,12 +389,12 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
       _redeploying = false;
       await _refreshTarget();
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.offlinePatchComplete);
+        appui.showAppSuccess(context, context.l10n.offlinePatchComplete);
       }
     } on TaskCancelled {
       // The shared task panel retains the cancelled result.
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -415,14 +422,14 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
         );
       });
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
   Future<void> _restore({Future<bool> Function()? confirmDiscard}) async {
     if (confirmDiscard != null && !await confirmDiscard()) return;
     if (!mounted) return;
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.offlinePatchRestore,
       message: context.l10n.offlinePatchRestoreConfirm,
@@ -463,7 +470,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
         );
       });
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       _showingSteamlessOptions = false;
     }
@@ -486,7 +493,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
         throw const OfflinePatchException('openFailed');
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -499,52 +506,52 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
         onPressed: _busy || !_hasBackup
             ? null
             : () => _restore(confirmDiscard: confirmDiscard),
-        icon: const ui.GlyphIcon(ui.AppGlyphs.undo),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.undo),
       ),
-      ui.CommonPopupBox(
+      ui.PopupAnchor(
         key: const ValueKey('offline-utilities'),
         targetBuilder: (open) => IconButton(
           key: const ValueKey('offline-utilities-button'),
           tooltip: texts.offlinePatchUtilities,
           onPressed: _busy ? null : open,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.tools),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.tools),
         ),
-        popupBuilder: (_) => ui.CommonPopupMenu(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
-            ui.CommonPopupMenuItem(
-              glyph: ui.AppGlyphs.compose,
+            ui.PopupMenuItem(
+              glyph: flapp.AppGlyphs.compose,
               label: texts.offlinePatchUnpackAction,
               onPressed: _targetDirectory.isEmpty ? null : _unpack,
             ),
-            ui.CommonPopupMenuItem(
-              glyph: ui.AppGlyphs.cloudDownload,
+            ui.PopupMenuItem(
+              glyph: flapp.AppGlyphs.cloudDownload,
               label: texts.offlinePatchGoldbergPackages,
               subtitle: _goldberg?.version,
-              section: const ui.CommonPopupMenuSection(),
+              section: const ui.PopupMenuSection(),
               onPressed: () => _releases(OfflinePatchTool.goldberg),
             ),
-            ui.CommonPopupMenuItem(
-              glyph: ui.AppGlyphs.cloudDownload,
+            ui.PopupMenuItem(
+              glyph: flapp.AppGlyphs.cloudDownload,
               label: texts.offlinePatchSteamlessPackages,
               subtitle: _steamless?.version,
               onPressed: () => _releases(OfflinePatchTool.steamless),
             ),
             if (confirmDiscard != null)
-              ui.CommonPopupMenuItem(
-                glyph: ui.AppGlyphs.refresh,
+              ui.PopupMenuItem(
+                glyph: flapp.AppGlyphs.refresh,
                 label: texts.offlinePatchRedeploy,
                 onPressed: () => _redeploy(confirmDiscard),
               ),
-            ui.CommonPopupMenuItem(
-              glyph: ui.AppGlyphs.resources,
+            ui.PopupMenuItem(
+              glyph: flapp.AppGlyphs.resources,
               label: texts.gameDirectory,
-              section: const ui.CommonPopupMenuSection(),
+              section: const ui.PopupMenuSection(),
               onPressed: _targetDirectory.isEmpty
                   ? null
                   : () => _openDirectory(_targetDirectory),
             ),
-            ui.CommonPopupMenuItem(
-              glyph: ui.AppGlyphs.logs,
+            ui.PopupMenuItem(
+              glyph: flapp.AppGlyphs.logs,
               label: texts.logs,
               onPressed: _logs,
             ),
@@ -561,14 +568,14 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
     ValueChanged<String>? onChanged,
     Widget? action,
     TextInputType? keyboardType,
-  }) => ui.FormRow(
+  }) => flapp.FormRow(
     title: title,
     trailing: SizedBox(
       width: 340,
       child: Row(
         children: [
           Expanded(
-            child: ui.FormRowTextField(
+            child: flapp.FormRowTextField(
               key: ValueKey(key),
               controller: controller,
               enabled: !_busy,
@@ -587,10 +594,10 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
           key: ValueKey('offline-account-shortcut-$field'),
           tooltip: context.l10n.goldbergManagerSelectLocalAccount,
           onPressed: _busy ? null : _chooseAccount,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.account, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.account, size: 20),
         );
 
-  Widget _executableAction() => ui.CommonPopupBox(
+  Widget _executableAction() => ui.PopupAnchor(
     key: const ValueKey('offline-executable-choices'),
     targetBuilder: (open) => IconButton(
       key: const ValueKey('offline-executable-browse'),
@@ -598,20 +605,20 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
       onPressed: _busy
           ? null
           : (_executables.isEmpty ? _chooseExecutable : open),
-      icon: const ui.GlyphIcon(ui.AppGlyphs.resources, size: 20),
+      icon: const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 20),
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
         for (final executable in _executables)
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: p.basename(executable),
             subtitle: p.relative(executable, from: _targetDirectory),
             checked: p.equals(executable, _executable.text.trim()),
             onPressed: () => setState(() => _executable.text = executable),
           ),
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.browse,
-          section: const ui.CommonPopupMenuSection(),
+          section: const ui.PopupMenuSection(),
           onPressed: _chooseExecutable,
         ),
       ],
@@ -662,7 +669,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
             _executable.text.trim().isNotEmpty);
     return LocalGameCatalog(
       games: _games,
-      child: ui.CommonScaffold(
+      child: flapp.AppScaffold(
         title: texts.offlinePatchInstallTitle,
         isLoading: _busy,
         backAction: _redeploying
@@ -676,13 +683,13 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
               onPressed: _busy
                   ? null
                   : () => _releases(OfflinePatchTool.goldberg),
-              icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
             ),
           ..._tools(),
         ],
         trailingAction: ui.TonalButton(
           key: const ValueKey('offline-deploy'),
-          glyph: ui.AppGlyphs.puzzle,
+          glyph: flapp.AppGlyphs.puzzle,
           label: texts.offlinePatchDeploy,
           onPressed: canDeploy ? _deploy : null,
         ),
@@ -691,22 +698,23 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
           isEmpty: _loadFailed,
           nullStatus: ui.NullStatus(
             label: texts.operationFailed,
-            illustration: ui.NullStatusIllustration.error,
+            illustration: flapp.AppIllustration.error,
             action: ui.TonalButton(
               key: const ValueKey('offline-load-retry'),
               label: texts.retry,
-              glyph: ui.AppGlyphs.refresh,
+              glyph: flapp.AppGlyphs.refresh,
               onPressed: _load,
             ),
           ),
-          child: ui.CommonScrollBar(
+          child: ui.Scrollbar(
             controller: null,
             child: ListView(
               key: const ValueKey('offline-deployment-content'),
-              padding: ui.CommonScrollBar.pageContentPadding(
-                context,
-                top: ui.pageContentTopInset,
-                bottom: 28,
+              padding: EdgeInsets.fromLTRB(
+                16,
+                flapp.pageContentTopInset,
+                16,
+                28,
               ),
               children: [
                 ui.generateSection(
@@ -722,13 +730,13 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                             : texts.offlinePatchGoldbergPackages,
                       ),
                       leading: const ui.GlyphIcon(
-                        ui.AppGlyphs.cloudDownload,
+                        flapp.AppGlyphs.cloudDownload,
                         size: 20,
                       ),
                       trailing: ui.TonalButton(
                         key: const ValueKey('offline-install-empty'),
                         label: texts.offlinePatchGoldbergPackages,
-                        glyph: ui.AppGlyphs.cloudDownload,
+                        glyph: flapp.AppGlyphs.cloudDownload,
                         onPressed: _busy
                             ? null
                             : () => _releases(OfflinePatchTool.goldberg),
@@ -744,7 +752,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                       title: Text(texts.chooseLocalGame),
                       subtitle: _gameName.isEmpty ? null : Text(_gameName),
                       leading: const ui.GlyphIcon(
-                        ui.AppGlyphs.appsList,
+                        flapp.AppGlyphs.appsList,
                         size: 20,
                       ),
                       onPressed: _busy ? null : _chooseGame,
@@ -758,12 +766,12 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                         tooltip: texts.browse,
                         onPressed: _busy ? null : _browseDirectory,
                         icon: const ui.GlyphIcon(
-                          ui.AppGlyphs.resources,
+                          flapp.AppGlyphs.resources,
                           size: 20,
                         ),
                       ),
                     ),
-                    ui.FormRow(
+                    flapp.FormRow(
                       title: texts.offlinePatchAppId,
                       trailing: SizedBox(
                         width: 340,
@@ -788,7 +796,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                 ui.generateSection(
                   title: texts.offlinePatchBasicSettings,
                   items: [
-                    ui.FormRowSelect<OfflinePatchBuild>(
+                    flapp.FormRowSelect<OfflinePatchBuild>(
                       key: const ValueKey('offline-build'),
                       title: texts.offlinePatchBuildMode,
                       value: _config.build,
@@ -810,7 +818,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                       onChanged: (build) =>
                           setState(() => _config.build = build!),
                     ),
-                    ui.FormRowSelect<String>(
+                    flapp.FormRowSelect<String>(
                       key: const ValueKey('offline-language'),
                       title: texts.offlinePatchGameLanguage,
                       value: _config.language,
@@ -823,7 +831,7 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                         if (OfflinePatchConfig.languages.contains(
                           _steamLanguage,
                         ))
-                          ui.CommonPopupMenuItem(
+                          ui.PopupMenuItem(
                             label: texts.goldbergManagerUseGameLanguage,
                             subtitle: _steamLanguage,
                             onPressed: () => setState(
@@ -848,13 +856,13 @@ class _OfflinePatchPageState extends State<OfflinePatchPage> {
                       keyboardType: TextInputType.number,
                       action: _accountAction('steamId'),
                     ),
-                    ui.FormRow(
+                    flapp.FormRow(
                       key: const ValueKey('offline-use-steam-save-path'),
                       title: texts.offlinePatchSteamSavePath,
                       help: _steamSavePath.text.isEmpty
                           ? texts.offlinePatchSteamSaveUnavailable
                           : null,
-                      trailing: ui.CommonSwitch(
+                      trailing: ui.Switch(
                         value: _config.useSteamSavePath,
                         onChanged: _busy || _steamSavePath.text.isEmpty
                             ? null

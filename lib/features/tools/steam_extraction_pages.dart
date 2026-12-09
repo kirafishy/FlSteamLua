@@ -1,18 +1,24 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../achievements/achievement_service.dart';
 import '../library/local_game_picker.dart';
 import '../library/library_service.dart';
@@ -81,7 +87,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
     final texts = context.l10n;
     final id = int.tryParse(_appId.text.trim());
     if (id == null || id <= 0) {
-      ui.showAppError(context, FormatException(texts.enterAValidAppid));
+      appui.showAppError(context, FormatException(texts.enterAValidAppid));
       return;
     }
     final output =
@@ -126,7 +132,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
           ),
         );
       });
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         texts.luaExtractionComplete(
           '${result.keyCount}',
@@ -137,7 +143,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
       if (!mounted) return;
       final message = _friendlyError(error, texts);
       setState(() => _log('error', message));
-      ui.showAppError(context, FormatException(message));
+      appui.showAppError(context, FormatException(message));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -148,7 +154,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
     if (path == null) return;
     if (!await Directory(path).exists()) {
       if (mounted) {
-        ui.showAppError(
+        appui.showAppError(
           context,
           FormatException(context.l10n.outputDirectoryDoesNotExist),
         );
@@ -176,30 +182,30 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.luaExtraction,
       isLoading: _busy,
       actions: [
         IconButton(
           tooltip: texts.extractLua,
           onPressed: _busy ? null : _extract,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.export),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.export),
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 28 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          28 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          ui.CommonNotice(
+          flapp.CommonNotice(
             message: texts.realOwnershipRequiredNotice,
-            level: ui.MessageLevel.warning,
+            level: flapp.MessageLevel.warning,
           ),
           const SizedBox(height: 12),
-          ui.CommonCard(
+          ui.Card(
             inert: true,
             radius: 24,
             padding: const EdgeInsets.all(18),
@@ -208,7 +214,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
               children: [
                 Row(
                   children: [
-                    const ui.GlyphIcon(ui.AppGlyphs.account, size: 22),
+                    const ui.GlyphIcon(flapp.AppGlyphs.account, size: 22),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -245,7 +251,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                ui.FormRow(
+                flapp.FormRow(
                   title: texts.appIdForExtraction,
                   trailing: AppIdPickerField(
                     controller: _appId,
@@ -257,7 +263,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    const ui.GlyphIcon(ui.AppGlyphs.resources, size: 20),
+                    const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -285,7 +291,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                     ),
                     ui.TonalButton(
                       size: ui.TonalButtonSize.compact,
-                      glyph: ui.AppGlyphs.resources,
+                      glyph: flapp.AppGlyphs.resources,
                       label: texts.chooseOutputFolder,
                       onPressed: _busy ? null : _selectOutput,
                     ),
@@ -331,7 +337,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: ui.TonalButton(
-                    glyph: ui.AppGlyphs.export,
+                    glyph: flapp.AppGlyphs.export,
                     label: texts.extractLua,
                     onPressed: _busy ? null : _extract,
                   ),
@@ -341,7 +347,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
           ),
           if (_result case final result?) ...[
             const SizedBox(height: 12),
-            ui.CommonCard(
+            ui.Card(
               inert: true,
               radius: 22,
               padding: const EdgeInsets.all(16),
@@ -350,7 +356,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                 children: [
                   Row(
                     children: [
-                      const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 20),
+                      const ui.GlyphIcon(flapp.AppGlyphs.checkCircle, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -363,7 +369,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
                       ),
                       ui.TonalButton(
                         size: ui.TonalButtonSize.compact,
-                        glyph: ui.AppGlyphs.openExternal,
+                        glyph: flapp.AppGlyphs.openExternal,
                         label: texts.openFolder,
                         onPressed: _openResult,
                       ),
@@ -399,13 +405,13 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
               title: texts.activityLog,
               items: [
                 for (final log in _logs.reversed)
-                  ui.LogRecordCard(
+                  flapp.LogRecordCard(
                     time: _formatTime(log.at),
                     level: log.level,
                     message: log.message,
                     tone: log.level == 'error'
-                        ? ui.RecordTone.error
-                        : ui.RecordTone.neutral,
+                        ? flapp.RecordTone.error
+                        : flapp.RecordTone.neutral,
                   ),
               ],
             ),
@@ -419,7 +425,7 @@ class _LuaExtractionPageState extends State<LuaExtractionPage> {
     children: [
       Text(title),
       const SizedBox(width: 6),
-      ui.CommonSwitch(value: value, onChanged: _busy ? null : changed),
+      ui.Switch(value: value, onChanged: _busy ? null : changed),
     ],
   );
 }
@@ -476,11 +482,11 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
     final texts = context.l10n;
     final id = int.tryParse(_appId.text.trim());
     if (id == null || id <= 0) {
-      ui.showAppError(context, FormatException(texts.enterAValidAppid));
+      appui.showAppError(context, FormatException(texts.enterAValidAppid));
       return;
     }
     if (widget.settings.steamPath.isEmpty) {
-      ui.showAppError(
+      appui.showAppError(
         context,
         FormatException(texts.selectTheSteamFolderFirst),
       );
@@ -532,11 +538,11 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
         _resultTicket = result.ticket;
         _log('success', texts.ticketExtractionComplete(result.path));
       });
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         texts.ticketExtractionComplete(result.path),
-        level: ui.MessageLevel.success,
-        actionState: ui.MessageActionState(
+        level: flapp.MessageLevel.success,
+        actionState: flapp.MessageActionState(
           actionText: texts.reviewExtractedTickets,
           action: _openTicketPage,
         ),
@@ -545,7 +551,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
       if (!mounted) return;
       final message = _friendlyError(error, texts);
       setState(() => _log('error', message));
-      ui.showAppError(context, FormatException(message));
+      appui.showAppError(context, FormatException(message));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -574,7 +580,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
             : games.where((entry) => entry.appId == id).firstOrNull ??
                   GameEntry(appId: id, name: 'AppID $id'));
     await Navigator.of(context).push(
-      ui.buildAppPageRoute<void>(
+      appui.buildAppPageRoute<void>(
         builder: (_) => TicketPage(
           library: widget.library,
           settings: widget.settings,
@@ -603,42 +609,42 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.denuvoTicketExtraction,
       isLoading: _busy,
       actions: [
         IconButton(
           tooltip: texts.openAuthorizationPage,
           onPressed: _busy ? null : _openTicketPage,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.layers),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.layers),
         ),
         IconButton(
           tooltip: texts.extractDenuvoTicket,
           onPressed: _busy ? null : _extract,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.key),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.key),
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 28 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          28 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          ui.CommonNotice(
+          flapp.CommonNotice(
             message: texts.realOwnershipRequiredNotice,
-            level: ui.MessageLevel.warning,
+            level: flapp.MessageLevel.warning,
           ),
           const SizedBox(height: 12),
-          ui.CommonCard(
+          ui.Card(
             inert: true,
             radius: 24,
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ui.FormRow(
+                flapp.FormRow(
                   title: texts.appIdForExtraction,
                   trailing: AppIdPickerField(
                     controller: _appId,
@@ -650,7 +656,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+                    const ui.GlyphIcon(flapp.AppGlyphs.key, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -696,7 +702,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: ui.TonalButton(
-                    glyph: ui.AppGlyphs.cloudDownload,
+                    glyph: flapp.AppGlyphs.cloudDownload,
                     label: texts.extractDenuvoTicket,
                     onPressed: _busy ? null : _extract,
                   ),
@@ -707,7 +713,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
           if (_resultFile case final file?)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: ui.CommonCard(
+              child: ui.Card(
                 inert: true,
                 radius: 22,
                 padding: const EdgeInsets.all(16),
@@ -716,7 +722,10 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                   children: [
                     Row(
                       children: [
-                        const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 20),
+                        const ui.GlyphIcon(
+                          flapp.AppGlyphs.checkCircle,
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -729,7 +738,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                         ),
                         ui.TonalButton(
                           size: ui.TonalButtonSize.compact,
-                          glyph: ui.AppGlyphs.openExternal,
+                          glyph: flapp.AppGlyphs.openExternal,
                           label: texts.openFolder,
                           onPressed: _openResult,
                         ),
@@ -738,7 +747,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                     const SizedBox(height: 12),
                     ui.TonalButton(
                       key: const ValueKey('review-extracted-ticket'),
-                      glyph: ui.AppGlyphs.key,
+                      glyph: flapp.AppGlyphs.key,
                       label: texts.reviewExtractedTickets,
                       onPressed: _openTicketPage,
                     ),
@@ -756,7 +765,7 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
                       alignment: AlignmentDirectional.centerEnd,
                       child: ui.TonalButton(
                         size: ui.TonalButtonSize.compact,
-                        glyph: ui.AppGlyphs.key,
+                        glyph: flapp.AppGlyphs.key,
                         label: texts.openAuthorizationPage,
                         onPressed: _busy ? null : _openTicketPage,
                       ),
@@ -770,13 +779,13 @@ class _DenuvoExtractionPageState extends State<DenuvoExtractionPage> {
               title: texts.activityLog,
               items: [
                 for (final log in _logs.reversed)
-                  ui.LogRecordCard(
+                  flapp.LogRecordCard(
                     time: _formatTime(log.at),
                     level: log.level,
                     message: log.message,
                     tone: log.level == 'error'
-                        ? ui.RecordTone.error
-                        : ui.RecordTone.neutral,
+                        ? flapp.RecordTone.error
+                        : flapp.RecordTone.neutral,
                   ),
               ],
             ),

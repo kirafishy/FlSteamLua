@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -20,15 +25,13 @@ import 'package:fl_steam_lua/features/tools/online/online_fix_666_service.dart';
 import 'package:fl_steam_lua/features/tools/online/online_fix_666_view.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/recording_library.dart';
+import '../helpers/prism_test_app.dart';
 
 class _Catalog extends GamePatchSourceService {
   _Catalog(AppPaths paths) : super(paths: paths);
@@ -200,9 +203,9 @@ void main() {
     }
   });
 
-  Widget app({required Widget page}) => MaterialApp(
+  Widget app({required Widget page}) => TestApp(
     locale: const Locale('en'),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: page,
   );
@@ -247,7 +250,8 @@ void main() {
   }) async {
     await tester.pump();
     final completed =
-        ready ?? () => find.byType(ui.CommonProgressBar).evaluate().isEmpty;
+        ready ??
+        () => find.byType(ui.LinearProgressIndicator).evaluate().isEmpty;
     for (var attempt = 0; attempt < attempts && !completed(); attempt++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
@@ -298,7 +302,7 @@ void main() {
         );
     await desktopEvent('entered', [point.dx, point.dy]);
     await tester.pump();
-    expect(find.byType(ui.FileDropOverlay), findsOneWidget);
+    expect(find.byType(flapp.FileDropOverlay), findsOneWidget);
     await tester.runAsync(
       () => desktopEvent(
         'performOperation',
@@ -308,7 +312,7 @@ void main() {
     await tester.pump();
     expect(imports.imported, [(files.first.path, 123)]);
     expect(tester.widget<DropTarget>(target).enable, isFalse);
-    expect(find.byType(ui.FileDropOverlay), findsNothing);
+    expect(find.byType(flapp.FileDropOverlay), findsNothing);
     imports.firstImport.complete();
     await drain(
       tester,
@@ -341,8 +345,8 @@ void main() {
     await tester.pumpWidget(app(page: downloadPage()));
     await drain(tester);
     await tester.pumpAndSettle();
-    final scaffold = tester.widget<ui.CommonScaffold>(
-      find.byType(ui.CommonScaffold),
+    final scaffold = tester.widget<flapp.AppScaffold>(
+      find.byType(flapp.AppScaffold),
     );
     expect(scaffold.actions.whereType<SizedBox>(), isEmpty);
     expect(
@@ -374,7 +378,7 @@ void main() {
     expect(find.byTooltip('Related tools'), findsNothing);
     expect(
       tester
-          .widget<ui.DashboardIconButton>(
+          .widget<flapp.DashboardIconButton>(
             find.byKey(const ValueKey('patch-onlinefix-recent')),
           )
           .selected,
@@ -384,7 +388,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<ui.DashboardIconButton>(
+          .widget<flapp.DashboardIconButton>(
             find.byKey(const ValueKey('patch-onlinefix-popular')),
           )
           .selected,
@@ -464,7 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('网盘联机补丁'));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text('Download only'), findsNothing);
     expect(find.text('Download and install'), findsNothing);
     const url = 'https://www.onlinefix666.com/dl/baidu/1822/';
@@ -584,7 +588,7 @@ void main() {
         );
         unawaited(
           navigator.push<void>(
-            ui.buildAppPageRoute<void>(
+            appui.buildAppPageRoute<void>(
               builder: (_) => GamePatchDownloadPage(
                 tasks: tasks,
                 tools: tools,
@@ -601,7 +605,7 @@ void main() {
           tester,
           ready: () =>
               find.text('Fixture fix').evaluate().isNotEmpty &&
-              find.byType(ui.CommonProgressBar).evaluate().isEmpty,
+              find.byType(ui.LinearProgressIndicator).evaluate().isEmpty,
         );
         await tester.pumpAndSettle();
         expect((online as _OnlineFix).searched, ['Game A']);
@@ -648,7 +652,8 @@ void main() {
         await tester.tap(uninstall);
         await drain(
           tester,
-          ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+          ready: () =>
+              find.byType(flapp.SideSheetScaffold).evaluate().isNotEmpty,
         );
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Uninstall'));
@@ -738,7 +743,7 @@ void main() {
       });
       await tester.pumpWidget(
         app(
-          page: ui.StatusManager(
+          page: flapp.StatusManager(
             child: managerPage(
               game: game,
               availableGames: [game],
@@ -754,12 +759,12 @@ void main() {
       await tester.tap(uninstall);
       await drain(
         tester,
-        ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+        ready: () => find.byType(flapp.SideSheetScaffold).evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
       final texts = lookupAppLocalizations(const Locale('en'));
       expect(find.text(texts.patchRestoreIncomplete), findsOneWidget);
-      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(find.byType(ui.AlertDialog), findsNothing);
       await tester.runAsync(() async {
         await tester.tap(find.byTooltip('Uninstall'));
         await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -783,7 +788,7 @@ void main() {
       expect(find.widgetWithText(ui.TonalButton, 'Uninstall'), findsNothing);
       expect(find.text(texts.patchRestoreIncomplete), findsOneWidget);
       expect(find.text(texts.validateGameFiles), findsOneWidget);
-      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(find.byType(ui.AlertDialog), findsNothing);
       expect(verificationRequests, isEmpty);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -830,7 +835,7 @@ void main() {
       });
       await tester.pumpWidget(
         app(
-          page: ui.StatusManager(
+          page: flapp.StatusManager(
             child: managerPage(
               game: game,
               availableGames: [game],
@@ -846,7 +851,7 @@ void main() {
       await tester.tap(uninstall);
       await drain(
         tester,
-        ready: () => find.byType(ui.SideSheetScaffold).evaluate().isNotEmpty,
+        ready: () => find.byType(flapp.SideSheetScaffold).evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Uninstall'));
@@ -904,10 +909,10 @@ void main() {
     await tester.tap(find.text('Lock version'));
     await drain(
       tester,
-      ready: () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+      ready: () => find.byType(ui.AlertDialog).evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(find.byType(ui.AlertDialog), findsOneWidget);
     expect(
       find.textContaining("This will modify the game's Lua file."),
       findsOneWidget,
@@ -929,12 +934,12 @@ void main() {
     await tester.tap(find.text('Lock version'));
     await drain(
       tester,
-      ready: () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+      ready: () => find.byType(ui.AlertDialog).evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(ui.CommonDialog),
+        of: find.byType(ui.AlertDialog),
         matching: find.text('Lock version'),
       ),
     );
@@ -1075,7 +1080,7 @@ void main() {
       ready: () => find.byType(V38ConfigSheet).evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.byKey(const ValueKey('v38-file')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('v38-use-current-account')),
@@ -1164,7 +1169,7 @@ void main() {
         ready: () => find.byType(OnlineFixConfigSheet).evaluate().isNotEmpty,
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.byKey(const ValueKey('online-fix-save')), findsOneWidget);
       expect(find.byKey(const ValueKey('online-fix-file')), findsOneWidget);
       final sheet = tester.widget<OnlineFixConfigSheet>(
@@ -1264,7 +1269,9 @@ void main() {
         await tester.tap(repair);
       });
       await tester.pumpAndSettle();
-      final options = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+      final options = tester.widget<flapp.FormPage>(
+        find.byType(flapp.FormPage),
+      );
       await tester.runAsync(() async {
         options.onSave();
         await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -1291,8 +1298,8 @@ void main() {
       await drain(
         tester,
         ready: () =>
-            tester.widget<ui.CommonCheckBox>(choice).value == false &&
-            tester.widget<ui.CommonCheckBox>(choice).onChanged != null,
+            tester.widget<ui.Checkbox>(choice).value == false &&
+            tester.widget<ui.Checkbox>(choice).onChanged != null,
       );
       await tester.pumpAndSettle();
       await tester.runAsync(() async {

@@ -1,24 +1,26 @@
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-import 'package:fl_steam_lua/ui/localization.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/app/presentation/release_notes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flapp_ui/markdown.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets(
     'renders headings, emphasis, code and GFM tables without source markers',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
-          home: const Scaffold(
-            body: SingleChildScrollView(
-              child: ui.ReleaseNotes(
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
+          home: const TestPage(
+            child: SingleChildScrollView(
+              child: appui.ReleaseNotes(
                 data: '''
 ### 中文
 
@@ -45,7 +47,12 @@ addappid(10)
       );
       await tester.pumpAndSettle();
       final texts = tester
-          .widgetList<SelectableText>(find.byType(SelectableText))
+          .widgetList<Text>(
+            find.descendant(
+              of: find.byType(FlappMarkdown),
+              matching: find.byType(Text),
+            ),
+          )
           .map((text) => text.data ?? text.textSpan!.toPlainText())
           .join('\n');
       expect(texts, contains('中文'));
@@ -79,13 +86,19 @@ addappid(10)
         ),
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: ui.ReleaseNotes(
-              data: '[Details](/loydgik001/FlSteamLua/releases)',
+          localizationsDelegates: appLocalizationsDelegates,
+          home: TestPage(
+            child: appui.ReleaseNotes(
+              data: '''
+[Local file](file:///C:/private.txt)
+
+[Steam](steam://install/10)
+
+[Details](/loydgik001/FlSteamLua/releases)
+''',
               baseUrl: Uri.parse(
                 'https://github.com/loydgik001/FlSteamLua/releases/tag/v0.1.5',
               ),
@@ -93,12 +106,11 @@ addappid(10)
           ),
         ),
       );
-      final markdown = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
-      markdown.onTapLink!('unsafe', 'file:///C:/private.txt', '');
-      markdown.onTapLink!('unsafe', 'steam://install/10', '');
+      await tester.tapOnText(find.textRange.ofSubstring('Local file'));
+      await tester.tapOnText(find.textRange.ofSubstring('Steam'));
       await tester.pump();
       expect(calls, isEmpty);
-      markdown.onTapLink!('Details', '/loydgik001/FlSteamLua/releases', '');
+      await tester.tapOnText(find.textRange.ofSubstring('Details'));
       await tester.pump();
       expect(
         calls.single.arguments['url'],

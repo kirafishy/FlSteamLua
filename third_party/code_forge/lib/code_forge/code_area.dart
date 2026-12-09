@@ -14,16 +14,115 @@ import 'syntax_highlighter.dart';
 import 'undo_redo.dart';
 
 import 'package:re_highlight/re_highlight.dart';
-import 'package:markdown_widget/markdown_widget.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:flutter/widgets.dart';
 import 'package:vector_math/vector_math_64.dart' show Vector3;
 
 const String _wordCharPattern = r'[\w\u0600-\u06FF\u08A0-\u08FF\u0590-\u05FF]';
+
+/// Builds a selection menu at global anchors, managed by [ContextMenuController].
+typedef CodeForgeContextMenuBuilder =
+    Widget Function(
+      BuildContext context,
+      TextSelectionToolbarAnchors anchors,
+      List<ContextMenuButtonItem> buttonItems,
+    );
+
+/// Semantic glyphs requested by the CodeForge editor presentation.
+enum CodeForgeGlyph {
+  cut,
+  copy,
+  paste,
+  selectAll,
+  error,
+  warning,
+  info,
+  hint,
+  check,
+  close,
+  lightbulb,
+  foldPrevious,
+}
+
+/// Supplies app-owned surfaces, actions, documentation, and glyphs to CodeForge.
+///
+/// Implement this in the host application to render editor affordances through
+/// its shared component system.
+abstract interface class CodeForgePresentation {
+  /// Builds a surface used by a popup or editor detail panel.
+  Widget buildSurface(
+    BuildContext context, {
+    required Widget child,
+    Color? color,
+    ShapeBorder? shape,
+    EdgeInsetsGeometry? margin,
+    Color? surfaceTintColor,
+    double? elevation,
+  });
+
+  /// Builds an interactive wrapper with optional tooltip and interaction colors.
+  Widget buildAction(
+    BuildContext context, {
+    required Widget child,
+    required VoidCallback onPressed,
+    String? tooltip,
+    BorderRadius? borderRadius,
+    Color? hoverColor,
+    Color? focusColor,
+    Color? splashColor,
+  });
+
+  /// Builds a Markdown document, including fenced source blocks when supported.
+  Widget buildMarkdown(
+    BuildContext context, {
+    required String data,
+    required TextStyle textStyle,
+    required Map<String, TextStyle> syntaxTheme,
+    required String language,
+    Color? codeBackgroundColor,
+    Color? codeBorderColor,
+  });
+
+  /// Opens the host's color picker and returns the confirmed color, if any.
+  Future<Color?> pickColor(BuildContext context, {required Color initialColor});
+
+  /// Builds a host-owned glyph for editor actions and diagnostics.
+  Widget buildGlyph(
+    BuildContext context,
+    CodeForgeGlyph glyph, {
+    Color? color,
+    double? size,
+  });
+
+  /// Builds a host-owned glyph for an LSP completion item.
+  Widget buildCompletionGlyph(
+    BuildContext context,
+    CompletionItemType type, {
+    Color? color,
+    double? size,
+  });
+}
+
+class _EditorColors {
+  static const transparent = Color(0x00000000);
+  static const black = Color(0xff000000);
+  static const white = Color(0xffffffff);
+  static const grey = Color(0xff9e9e9e);
+  static const gray300 = Color(0xffe0e0e0);
+  static const gray400 = Color(0xffbdbdbd);
+  static const gray900 = Color(0xff212121);
+  static const blue = Color(0xff2196f3);
+  static const blueAccent = Color(0xff448aff);
+  static const red = Color(0xfff44336);
+  static const orange = Color(0xffff9800);
+  static const yellow = Color(0xffffeb3b);
+  static const yellow700 = Color(0xfffbc02d);
+  static const yellowAccent = Color(0xffffff00);
+  static const amberAccent = Color(0xffffd740);
+}
 
 /// A highly customizable code editor widget for Flutter.
 ///
@@ -38,10 +137,12 @@ const String _wordCharPattern = r'[\w\u0600-\u06FF\u08A0-\u08FF\u0590-\u05FF]';
 /// - Search highlighting
 ///
 /// Example:
+/// The host supplies its shared [CodeForgePresentation] as `presentation`.
 /// ```dart
 /// final controller = CodeForgeController();
 ///
 /// CodeForge(
+///   presentation: presentation,
 ///   controller: controller,
 ///   language: langDart,
 ///   enableFolding: true,
@@ -105,8 +206,9 @@ class CodeForge extends StatefulWidget {
   /// Example:
   /// ```dart
   /// CodeForge(
+  ///   presentation: presentation,
   ///   ghostTextStyle: TextStyle(
-  ///     color: Colors.grey.withOpacity(0.5),
+  ///     color: Color(0x809e9e9e),
   ///     fontStyle: FontStyle.italic,
   ///   ),
   /// )
@@ -239,6 +341,12 @@ class CodeForge extends StatefulWidget {
   )?
   finderBuilder;
 
+  /// Replaces the built-in menu while keeping the editor's selection actions.
+  final CodeForgeContextMenuBuilder? contextMenuBuilder;
+
+  /// Host UI used to render editor surfaces and supporting controls.
+  final CodeForgePresentation presentation;
+
   final int _tabSize;
 
   /// Creates a [CodeForge] code editor widget.
@@ -278,14 +386,133 @@ class CodeForge extends StatefulWidget {
     this.hoverDetailsStyle,
     this.matchHighlightStyle,
     this.finderBuilder,
+    this.contextMenuBuilder,
     this.findController,
+    required this.presentation,
   }) : _tabSize = tabSize ?? (useSpaceAsTab ? 2 : 1);
 
   @override
   State<CodeForge> createState() => _CodeForgeState();
 }
 
+class _InjectedContextMenu extends StatefulWidget {
+  const _InjectedContextMenu({
+    required this.owner,
+    required this.builder,
+    required this.anchors,
+    required this.buttonItems,
+    required this.onDismiss,
+  });
+
+  final BuildContext owner;
+  final CodeForgeContextMenuBuilder builder;
+  final TextSelectionToolbarAnchors Function() anchors;
+  final List<ContextMenuButtonItem> buttonItems;
+  final VoidCallback onDismiss;
+
+  @override
+  State<_InjectedContextMenu> createState() => _InjectedContextMenuState();
+}
+
+class _InjectedContextMenuState extends State<_InjectedContextMenu> {
+  late final _menu = ContextMenuController(onRemove: _handleRemoved);
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRefresh();
+  }
+
+  @override
+  void didUpdateWidget(_InjectedContextMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scheduleRefresh();
+  }
+
+  void _scheduleRefresh() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_menu.isShown) {
+        _menu.markNeedsBuild();
+      } else {
+        _menu.show(
+          context: widget.owner,
+          contextMenuBuilder: (_) => widget.builder(
+            widget.owner,
+            widget.anchors(),
+            widget.buttonItems,
+          ),
+        );
+      }
+    });
+  }
+
+  void _handleRemoved() {
+    if (mounted) widget.onDismiss();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _menu.remove());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
+  CodeForgePresentation get _presentation => widget.presentation;
+
+  Widget _buildSurface({
+    required Widget child,
+    Color? color,
+    ShapeBorder? shape,
+    EdgeInsetsGeometry? margin,
+    Color? surfaceTintColor,
+    double? elevation,
+  }) => _presentation.buildSurface(
+    context,
+    child: child,
+    color: color,
+    shape: shape,
+    margin: margin,
+    surfaceTintColor: surfaceTintColor,
+    elevation: elevation,
+  );
+
+  Widget _buildAction({
+    required Widget child,
+    required VoidCallback onTap,
+    String? tooltip,
+    BorderRadius? borderRadius,
+    Color? hoverColor,
+    Color? focusColor,
+    Color? splashColor,
+  }) => _presentation.buildAction(
+    context,
+    child: child,
+    onPressed: onTap,
+    tooltip: tooltip,
+    borderRadius: borderRadius,
+    hoverColor: hoverColor,
+    focusColor: focusColor,
+    splashColor: splashColor,
+  );
+
+  Widget _buildMarkdown({required String data}) => _presentation.buildMarkdown(
+    context,
+    data: data,
+    textStyle: _hoverDetailsStyle.textStyle,
+    syntaxTheme: _editorTheme,
+    language: _controller.lspConfig?.languageId.toLowerCase() ?? 'dart',
+    codeBackgroundColor: _editorTheme['root']?.backgroundColor,
+    codeBorderColor: _editorTheme['root']?.color,
+  );
+
+  Widget _buildGlyph(CodeForgeGlyph glyph, {Color? color, double? size}) =>
+      _presentation.buildGlyph(context, glyph, color: color, size: size);
+
   late final ScrollController _hscrollController, _vscrollController;
   late final CodeForgeController _controller;
   late final FocusNode _focusNode;
@@ -327,7 +554,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
   final _isMac = Platform.isMacOS;
   final GlobalKey _codeFieldKey = GlobalKey();
   TextInputConnection? _connection;
-  StreamSubscription? _lspResponsesSubscription;
+  StreamSubscription<Map<String, dynamic>>? _lspResponsesSubscription;
   bool _isHovering = false, _isSignatureInvoked = false;
   bool _isMobileSuggActive = false, _isInjectingSnippets = false;
   bool _snippetsActive = false, _hoverSetByTap = false;
@@ -435,11 +662,12 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
             return hsl.withLightness(newLightness).toColor();
           })(),
           focusColor: ui.Color.fromARGB(108, 2, 66, 129),
-          hoverColor: Colors.grey.withAlpha(15),
-          splashColor: Colors.blueAccent.withAlpha(50),
+          hoverColor: _EditorColors.grey.withAlpha(15),
+          splashColor: _EditorColors.blueAccent.withAlpha(50),
           selectedBackgroundColor: Color(0xFF094771),
           borderColor:
-              _editorTheme['root']!.color?.withAlpha(50) ?? Colors.grey[400],
+              _editorTheme['root']!.color?.withAlpha(50) ??
+              _EditorColors.gray400,
           borderWidth: 1.0,
           itemHeight: 24.0,
           iconSize: 16.0,
@@ -467,7 +695,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
             side: BorderSide(
               color:
                   _editorTheme['root']!.color?.withAlpha(50) ??
-                  Colors.grey[400]!,
+                  _EditorColors.gray400,
               width: 1.0,
             ),
           ),
@@ -478,7 +706,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
         HoverDetailsStyle(
           shape: BeveledRectangleBorder(
             side: BorderSide(
-              color: _editorTheme['root']!.color ?? Colors.grey[400]!,
+              color: _editorTheme['root']!.color ?? _EditorColors.gray400,
               width: 0.2,
             ),
           ),
@@ -492,9 +720,9 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
             );
             return hsl.withLightness(newLightness).toColor();
           })(),
-          focusColor: Colors.blueAccent.withAlpha(50),
-          hoverColor: Colors.grey.withAlpha(15),
-          splashColor: Colors.blueAccent.withAlpha(50),
+          focusColor: _EditorColors.blueAccent.withAlpha(50),
+          hoverColor: _EditorColors.grey.withAlpha(15),
+          splashColor: _EditorColors.blueAccent.withAlpha(50),
           textStyle: (() {
             TextStyle style = widget.textStyle ?? _editorTheme['root']!;
             if (style.color == null) {
@@ -553,8 +781,6 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
         }
       }
     });
-
-    Future.microtask(CustomIcons.loadAllCustomFonts);
 
     if (_filePath == null && _controller.lspConfig != null) {
       throw ArgumentError(
@@ -1042,168 +1268,95 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
         final hasSelection =
             _controller.selection.start != _controller.selection.end;
 
-        if (_isMobile) {
-          return TextSelectionToolbar(
-            anchorAbove: offset,
-            anchorBelow: Offset(offset.dx, offset.dy + 40),
-            toolbarBuilder: (BuildContext context, Widget child) {
-              return Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: _hoverDetailsStyle.backgroundColor,
-                ),
-                child: child,
+        final contextMenuBuilder = widget.contextMenuBuilder;
+        if (contextMenuBuilder != null) {
+          VoidCallback closeAfter(VoidCallback action) => () {
+            action();
+            _contextMenuOffsetNotifier.value = const Offset(-1, -1);
+          };
+          return _InjectedContextMenu(
+            owner: this.context,
+            builder: contextMenuBuilder,
+            anchors: () {
+              final box =
+                  _codeFieldKey.currentContext!.findRenderObject()!
+                      as RenderBox;
+              final anchor = box.localToGlobal(offset);
+              return TextSelectionToolbarAnchors(
+                primaryAnchor: anchor,
+                secondaryAnchor: anchor + const Offset(0, 40),
               );
             },
-            children: [
+            onDismiss: () {
+              _contextMenuOffsetNotifier.value = const Offset(-1, -1);
+            },
+            buttonItems: [
               if (hasSelection) ...[
                 if (!_controller.readOnly)
-                  TextSelectionToolbarTextButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    onPressed: () {
-                      _controller.cut();
-                      _contextMenuOffsetNotifier.value = const Offset(-1, -1);
-                    },
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.cut,
-                          size: 16,
-                          color: _editorTheme['root']?.color,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Cut',
-                          style: TextStyle(
-                            color: _editorTheme['root']?.color,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
+                  ContextMenuButtonItem(
+                    type: ContextMenuButtonType.cut,
+                    onPressed: closeAfter(_controller.cut),
                   ),
-                TextSelectionToolbarTextButton(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  onPressed: () {
-                    _controller.copy();
-                    _contextMenuOffsetNotifier.value = const Offset(-1, -1);
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.copy,
-                        size: 16,
-                        color: _editorTheme['root']?.color,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Copy',
-                        style: TextStyle(
-                          color: _editorTheme['root']?.color,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+                ContextMenuButtonItem(
+                  type: ContextMenuButtonType.copy,
+                  onPressed: closeAfter(_controller.copy),
                 ),
               ],
               if (!_controller.readOnly)
-                TextSelectionToolbarTextButton(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  onPressed: () async {
-                    await _controller.paste();
-                    _contextMenuOffsetNotifier.value = const Offset(-1, -1);
-                  },
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.paste,
-                        size: 16,
-                        color: _editorTheme['root']?.color,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Paste',
-                        style: TextStyle(
-                          color: _editorTheme['root']?.color,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
+                ContextMenuButtonItem(
+                  type: ContextMenuButtonType.paste,
+                  onPressed: closeAfter(() => unawaited(_controller.paste())),
                 ),
-              TextSelectionToolbarTextButton(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                onPressed: () {
-                  _controller.selectAll();
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.select_all,
-                      size: 16,
-                      color: _editorTheme['root']?.color,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Select All',
-                      style: TextStyle(
-                        color: _editorTheme['root']?.color,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
+              ContextMenuButtonItem(
+                type: ContextMenuButtonType.selectAll,
+                onPressed: closeAfter(_controller.selectAll),
               ),
             ],
           );
-        } else {
-          return Positioned(
-            left: offset.dx,
-            top: offset.dy,
-            child: Card(
-              elevation: 8,
-              color: _editorTheme['root']?.backgroundColor ?? Colors.grey[900],
-              shape: _suggestionStyle.shape,
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (hasSelection) ...[
-                      if (!_controller.readOnly)
-                        _buildDesktopContextMenuItem(
-                          'Cut',
-                          'Ctrl+X',
-                          () => _controller.cut(),
-                        ),
-                      _buildDesktopContextMenuItem(
-                        'Copy',
-                        'Ctrl+C',
-                        () => _controller.copy(),
-                      ),
-                    ],
+        }
+
+        return Positioned(
+          left: offset.dx,
+          top: offset.dy,
+          child: _buildSurface(
+            elevation: 8,
+            color:
+                _editorTheme['root']?.backgroundColor ?? _EditorColors.gray900,
+            shape: _suggestionStyle.shape,
+            child: IntrinsicWidth(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (hasSelection) ...[
                     if (!_controller.readOnly)
                       _buildDesktopContextMenuItem(
-                        'Paste',
-                        'Ctrl+V',
-                        () => _controller.paste(),
+                        'Cut',
+                        'Ctrl+X',
+                        () => _controller.cut(),
                       ),
                     _buildDesktopContextMenuItem(
-                      'Select All',
-                      'Ctrl+A',
-                      () => _controller.selectAll(),
+                      'Copy',
+                      'Ctrl+C',
+                      () => _controller.copy(),
                     ),
                   ],
-                ),
+                  if (!_controller.readOnly)
+                    _buildDesktopContextMenuItem(
+                      'Paste',
+                      'Ctrl+V',
+                      () => _controller.paste(),
+                    ),
+                  _buildDesktopContextMenuItem(
+                    'Select All',
+                    'Ctrl+A',
+                    () => _controller.selectAll(),
+                  ),
+                ],
               ),
             ),
-          );
-        }
+          ),
+        );
       },
     );
   }
@@ -1213,7 +1366,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
     String shortcut,
     VoidCallback onTap,
   ) {
-    return InkWell(
+    return _buildAction(
       onTap: () {
         onTap();
         _contextMenuOffsetNotifier.value = const Offset(-1, -1);
@@ -2304,6 +2457,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                               child: _CodeField(
                                                 key: _codeFieldKey,
                                                 context: context,
+                                                presentation: _presentation,
                                                 controller: _controller,
                                                 editorTheme: _editorTheme,
                                                 language: _language,
@@ -2445,7 +2599,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                 maxHeight: maxBoxHeight,
                                 minWidth: 70,
                               ),
-                              child: Card(
+                              child: _buildSurface(
                                 color: _hoverDetailsStyle.backgroundColor,
                                 shape: _hoverDetailsStyle.shape,
                                 child: RawScrollbar(
@@ -2514,7 +2668,8 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                       style: TextStyle(
                                                         fontWeight:
                                                             FontWeight.bold,
-                                                        color: Colors.blue,
+                                                        color:
+                                                            _EditorColors.blue,
                                                       ),
                                                     ),
                                                     TextSpan(text: finalPart),
@@ -2555,7 +2710,8 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                         style: TextStyle(
                                                           fontWeight:
                                                               FontWeight.bold,
-                                                          color: Colors.blue,
+                                                          color: _EditorColors
+                                                              .blue,
                                                         ),
                                                       ),
                                                       TextSpan(text: finalPart),
@@ -2580,58 +2736,30 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                             })(),
                                           ),
                                         ),
-                                        Divider(
-                                          color:
-                                              signature.documentation.isNotEmpty
-                                              ? _editorTheme['root']?.color
-                                              : Colors.transparent,
-                                          thickness: 0.5,
+                                        Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: SizedBox(
+                                            height: 0.5,
+                                            child: ColoredBox(
+                                              color:
+                                                  signature
+                                                      .documentation
+                                                      .isNotEmpty
+                                                  ? (_editorTheme['root']
+                                                            ?.color ??
+                                                        const Color(0xff808080))
+                                                  : const Color(0x00000000),
+                                            ),
+                                          ),
                                         ),
                                         Padding(
                                           padding: const EdgeInsets.only(
                                             left: 6.5,
                                           ),
-                                          child: MarkdownBlock(
+                                          child: _buildMarkdown(
                                             data: signature.documentation,
-                                            config: MarkdownConfig.darkConfig.copy(
-                                              configs: [
-                                                PConfig(
-                                                  textStyle: _hoverDetailsStyle
-                                                      .textStyle,
-                                                ),
-                                                PreConfig(
-                                                  language:
-                                                      _controller
-                                                          .lspConfig
-                                                          ?.languageId
-                                                          .toLowerCase() ??
-                                                      'dart',
-                                                  theme: _editorTheme,
-                                                  textStyle: TextStyle(
-                                                    fontSize: _hoverDetailsStyle
-                                                        .textStyle
-                                                        .fontSize,
-                                                  ),
-                                                  styleNotMatched: TextStyle(
-                                                    color: _editorTheme['root']!
-                                                        .color,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: _editorTheme['root']!
-                                                        .backgroundColor!,
-                                                    borderRadius:
-                                                        BorderRadius.zero,
-                                                    border: Border.all(
-                                                      width: 0.2,
-                                                      color:
-                                                          _editorTheme['root']!
-                                                              .color ??
-                                                          Colors.grey,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
                                           ),
                                         ),
                                       ],
@@ -2716,7 +2844,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                         maxWidth: 400,
                                         minWidth: 70,
                                       ),
-                                      child: Card(
+                                      child: _buildSurface(
                                         shape: _suggestionStyle.shape,
                                         elevation: _suggestionStyle.elevation,
                                         color: _suggestionStyle.backgroundColor,
@@ -2867,12 +2995,12 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                                 .selectedBackgroundColor ??
                                                             _suggestionStyle
                                                                 .focusColor)
-                                                      : Colors.transparent,
+                                                      : _EditorColors
+                                                            .transparent,
                                                   borderRadius:
                                                       BorderRadius.circular(3),
                                                 ),
-                                                child: InkWell(
-                                                  canRequestFocus: false,
+                                                child: _buildAction(
                                                   hoverColor: _suggestionStyle
                                                       .hoverColor,
                                                   focusColor: _suggestionStyle
@@ -2940,7 +3068,17 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                     children: [
                                                       if (item
                                                           is LspCompletion) ...[
-                                                        item.icon,
+                                                        _presentation.buildCompletionGlyph(
+                                                          context,
+                                                          item.itemType,
+                                                          color:
+                                                              completionItemColors[item
+                                                                  .itemType],
+                                                          size:
+                                                              _suggestionStyle
+                                                                  .iconSize ??
+                                                              16,
+                                                        ),
                                                         const SizedBox(
                                                           width: 8,
                                                         ),
@@ -2956,7 +3094,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                                                   _sugSelIndex)) ||
                                                                           _controller.currentlySelectedSuggestion ==
                                                                               indx)
-                                                                      ? Colors
+                                                                      ? _EditorColors
                                                                             .white
                                                                       : _suggestionStyle
                                                                             .labelTextStyle
@@ -2969,7 +3107,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                                                   _sugSelIndex)) ||
                                                                           _controller.currentlySelectedSuggestion ==
                                                                               indx)
-                                                                      ? Colors
+                                                                      ? _EditorColors
                                                                             .white
                                                                       : _suggestionStyle
                                                                             .textStyle
@@ -3014,19 +3152,19 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                       ],
                                                       if (item
                                                           is _SnippetSuggestion) ...[
-                                                        Icon(
-                                                          completionItemIcons[CompletionItemType
-                                                                  .snippet]!
-                                                              .icon,
-                                                          color:
-                                                              completionItemIcons[CompletionItemType
-                                                                      .snippet]!
-                                                                  .color,
-                                                          size:
-                                                              _suggestionStyle
-                                                                  .iconSize ??
-                                                              16.0,
-                                                        ),
+                                                        _presentation
+                                                            .buildCompletionGlyph(
+                                                              context,
+                                                              CompletionItemType
+                                                                  .snippet,
+                                                              color:
+                                                                  completionItemColors[CompletionItemType
+                                                                      .snippet],
+                                                              size:
+                                                                  _suggestionStyle
+                                                                      .iconSize ??
+                                                                  16,
+                                                            ),
                                                         const SizedBox(
                                                           width: 8,
                                                         ),
@@ -3045,7 +3183,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                                                       _sugSelIndex)) ||
                                                                               _controller.currentlySelectedSuggestion ==
                                                                                   indx)
-                                                                          ? Colors.white
+                                                                          ? _EditorColors.white
                                                                           : (_suggestionStyle.labelTextStyle ??
                                                                                     _suggestionStyle.textStyle)
                                                                                 .color,
@@ -3119,7 +3257,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                           maxHeight: 400,
                                           minWidth: 70,
                                         ),
-                                        child: Card(
+                                        child: _buildSurface(
                                           color: _hoverDetailsStyle
                                               .backgroundColor,
                                           shape: _hoverDetailsStyle.shape,
@@ -3140,50 +3278,8 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                   .withAlpha(100),
                                               child: SingleChildScrollView(
                                                 controller: completionScrlCtrl,
-                                                child: MarkdownBlock(
+                                                child: _buildMarkdown(
                                                   data: _selectedSuggestionMd!,
-                                                  config: MarkdownConfig.darkConfig.copy(
-                                                    configs: [
-                                                      PConfig(
-                                                        textStyle:
-                                                            _hoverDetailsStyle
-                                                                .textStyle,
-                                                      ),
-                                                      PreConfig(
-                                                        language:
-                                                            _controller
-                                                                .lspConfig
-                                                                ?.languageId
-                                                                .toLowerCase() ??
-                                                            'dart',
-                                                        theme: _editorTheme,
-                                                        textStyle: TextStyle(
-                                                          fontSize:
-                                                              _hoverDetailsStyle
-                                                                  .textStyle
-                                                                  .fontSize,
-                                                        ),
-                                                        styleNotMatched: TextStyle(
-                                                          color:
-                                                              _editorTheme['root']!
-                                                                  .color,
-                                                        ),
-                                                        decoration: BoxDecoration(
-                                                          color: _editorTheme['root']!
-                                                              .backgroundColor!,
-                                                          borderRadius:
-                                                              BorderRadius.zero,
-                                                          border: Border.all(
-                                                            width: 0.2,
-                                                            color:
-                                                                _editorTheme['root']!
-                                                                    .color ??
-                                                                Colors.grey,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -3252,7 +3348,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                     maxWidth: width,
                                     maxHeight: maxHeight,
                                   ),
-                                  child: Card(
+                                  child: _buildSurface(
                                     color: _hoverDetailsStyle.backgroundColor,
                                     shape: _hoverDetailsStyle.shape,
                                     child: Padding(
@@ -3267,38 +3363,39 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                               }
 
                               final diagnosticMessage =
-                                  data['diagnostic'] ?? '';
-                              final severity = data['severity'] ?? 0;
-                              final hoverMessage = data['hover'] ?? '';
+                                  data['diagnostic'] as String? ?? '';
+                              final severity = data['severity'] as int? ?? 0;
+                              final hoverMessage =
+                                  data['hover'] as String? ?? '';
 
                               if (diagnosticMessage.isEmpty &&
                                   hoverMessage.isEmpty) {
                                 return SizedBox.shrink();
                               }
 
-                              IconData diagnosticIcon;
+                              CodeForgeGlyph diagnosticIcon;
                               Color diagnosticColor;
 
                               switch (severity) {
                                 case 1:
-                                  diagnosticIcon = Icons.error_outline;
-                                  diagnosticColor = Colors.red;
+                                  diagnosticIcon = CodeForgeGlyph.error;
+                                  diagnosticColor = _EditorColors.red;
                                   break;
                                 case 2:
-                                  diagnosticIcon = Icons.warning_amber_outlined;
-                                  diagnosticColor = Colors.orange;
+                                  diagnosticIcon = CodeForgeGlyph.warning;
+                                  diagnosticColor = _EditorColors.orange;
                                   break;
                                 case 3:
-                                  diagnosticIcon = Icons.info_outline;
-                                  diagnosticColor = Colors.blue;
+                                  diagnosticIcon = CodeForgeGlyph.info;
+                                  diagnosticColor = _EditorColors.blue;
                                   break;
                                 case 4:
-                                  diagnosticIcon = Icons.lightbulb_outline;
-                                  diagnosticColor = Colors.grey;
+                                  diagnosticIcon = CodeForgeGlyph.lightbulb;
+                                  diagnosticColor = _EditorColors.grey;
                                   break;
                                 default:
-                                  diagnosticIcon = Icons.info_outline;
-                                  diagnosticColor = Colors.grey;
+                                  diagnosticIcon = CodeForgeGlyph.info;
+                                  diagnosticColor = _EditorColors.grey;
                               }
 
                               final hoverScrollController = ScrollController();
@@ -3314,7 +3411,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     if (diagnosticMessage.isNotEmpty)
-                                      Card(
+                                      _buildSurface(
                                         surfaceTintColor: diagnosticColor,
                                         color:
                                             _hoverDetailsStyle.backgroundColor,
@@ -3345,7 +3442,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.start,
                                                 children: [
-                                                  Icon(
+                                                  _buildGlyph(
                                                     diagnosticIcon,
                                                     color: diagnosticColor,
                                                     size: 16,
@@ -3365,7 +3462,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
 
                                     if (hoverMessage.isNotEmpty)
                                       Flexible(
-                                        child: Card(
+                                        child: _buildSurface(
                                           color: _hoverDetailsStyle
                                               .backgroundColor,
                                           shape: _hoverDetailsStyle.shape,
@@ -3380,50 +3477,8 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                               child: SingleChildScrollView(
                                                 controller:
                                                     hoverScrollController,
-                                                child: MarkdownBlock(
+                                                child: _buildMarkdown(
                                                   data: hoverMessage,
-                                                  config: MarkdownConfig.darkConfig.copy(
-                                                    configs: [
-                                                      PConfig(
-                                                        textStyle:
-                                                            _hoverDetailsStyle
-                                                                .textStyle,
-                                                      ),
-                                                      PreConfig(
-                                                        language:
-                                                            _controller
-                                                                .lspConfig
-                                                                ?.languageId
-                                                                .toLowerCase() ??
-                                                            "dart",
-                                                        theme: _editorTheme,
-                                                        textStyle: TextStyle(
-                                                          fontSize:
-                                                              _hoverDetailsStyle
-                                                                  .textStyle
-                                                                  .fontSize,
-                                                        ),
-                                                        styleNotMatched: TextStyle(
-                                                          color:
-                                                              _editorTheme['root']!
-                                                                  .color,
-                                                        ),
-                                                        decoration: BoxDecoration(
-                                                          color: _editorTheme['root']!
-                                                              .backgroundColor!,
-                                                          borderRadius:
-                                                              BorderRadius.zero,
-                                                          border: Border.all(
-                                                            width: 0.2,
-                                                            color:
-                                                                _editorTheme['root']!
-                                                                    .color ??
-                                                                Colors.grey,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -3459,7 +3514,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                       2),
                               child: Row(
                                 children: [
-                                  InkWell(
+                                  _buildAction(
                                     onTap: () {
                                       if (_aiNotifier.value == null) return;
                                       _controller.insertAtCurrentCursor(
@@ -3480,14 +3535,14 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                           color: Color(0xff64b5f6),
                                         ),
                                       ),
-                                      child: Icon(
-                                        Icons.check,
+                                      child: _buildGlyph(
+                                        CodeForgeGlyph.check,
                                         color: _editorTheme['root']?.color,
                                       ),
                                     ),
                                   ),
                                   SizedBox(width: 30),
-                                  InkWell(
+                                  _buildAction(
                                     onTap: () {
                                       _aiNotifier.value = null;
                                       _aiOffsetNotifier.value = null;
@@ -3501,11 +3556,11 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                         ),
                                         border: BoxBorder.all(
                                           width: 1.5,
-                                          color: Colors.red,
+                                          color: _EditorColors.red,
                                         ),
                                       ),
-                                      child: Icon(
-                                        Icons.close,
+                                      child: _buildGlyph(
+                                        CodeForgeGlyph.close,
                                         color: _editorTheme['root']?.color,
                                       ),
                                     ),
@@ -3539,7 +3594,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                             maxWidth: 400,
                             minWidth: 70,
                           ),
-                          child: Card(
+                          child: _buildSurface(
                             shape: _suggestionStyle.shape,
                             elevation: _suggestionStyle.elevation,
                             color: _suggestionStyle.backgroundColor,
@@ -3557,95 +3612,93 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
                                 itemBuilder: (_, indx) {
                                   final actionData = _lspActionNotifier.value!
                                       .cast<Map<String, dynamic>>();
-                                  return Tooltip(
-                                    message: actionData[indx]['title'],
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        color: indx == _actionSelIndex
-                                            ? (_suggestionStyle
-                                                      .selectedBackgroundColor ??
-                                                  _suggestionStyle.focusColor)
-                                            : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(3),
-                                      ),
-                                      height: _suggestionStyle.itemHeight,
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      child: InkWell(
-                                        hoverColor: _suggestionStyle.hoverColor,
-                                        splashColor:
-                                            _suggestionStyle.splashColor,
-                                        borderRadius: BorderRadius.circular(3),
-                                        onTap: () {
-                                          try {
-                                            (() async {
-                                              await _controller
-                                                  .applyWorkspaceEdit(
-                                                    actionData[indx],
-                                                  );
-                                            })();
-                                          } catch (e, st) {
-                                            debugPrint(
-                                              'Code action failed: $e\n$st',
-                                            );
-                                          } finally {
-                                            _lspActionNotifier.value = null;
-                                            _lspActionOffsetNotifier.value =
-                                                null;
-                                          }
-                                        },
-                                        child: Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            SizedBox(
-                                              width:
+                                  final actionTitle =
+                                      actionData[indx]['title'] as String;
+                                  return Container(
+                                    decoration: BoxDecoration(
+                                      color: indx == _actionSelIndex
+                                          ? (_suggestionStyle
+                                                    .selectedBackgroundColor ??
+                                                _suggestionStyle.focusColor)
+                                          : _EditorColors.transparent,
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                    height: _suggestionStyle.itemHeight,
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    child: _buildAction(
+                                      tooltip: actionTitle,
+                                      hoverColor: _suggestionStyle.hoverColor,
+                                      splashColor: _suggestionStyle.splashColor,
+                                      borderRadius: BorderRadius.circular(3),
+                                      onTap: () {
+                                        try {
+                                          (() async {
+                                            await _controller
+                                                .applyWorkspaceEdit(
+                                                  actionData[indx],
+                                                );
+                                          })();
+                                        } catch (e, st) {
+                                          debugPrint(
+                                            'Code action failed: $e\n$st',
+                                          );
+                                        } finally {
+                                          _lspActionNotifier.value = null;
+                                          _lspActionOffsetNotifier.value = null;
+                                        }
+                                      },
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.center,
+                                        children: [
+                                          SizedBox(
+                                            width:
+                                                _suggestionStyle.iconSize ?? 16,
+                                            height:
+                                                _suggestionStyle.iconSize ?? 16,
+                                            child: _buildGlyph(
+                                              CodeForgeGlyph.lightbulb,
+                                              color: _EditorColors.yellowAccent,
+                                              size:
                                                   _suggestionStyle.iconSize ??
                                                   16,
-                                              height:
-                                                  _suggestionStyle.iconSize ??
-                                                  16,
-                                              child: Icon(
-                                                Icons.lightbulb_outline,
-                                                color: Colors.yellowAccent,
-                                                size:
-                                                    _suggestionStyle.iconSize ??
-                                                    16,
-                                              ),
                                             ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: Text(
-                                                actionData[indx]['title'],
-                                                style:
-                                                    _suggestionStyle
-                                                        .labelTextStyle
-                                                        ?.copyWith(
-                                                          color:
-                                                              indx ==
-                                                                  _actionSelIndex
-                                                              ? Colors.white
-                                                              : _suggestionStyle
-                                                                    .labelTextStyle
-                                                                    ?.color,
-                                                        ) ??
-                                                    _suggestionStyle.textStyle
-                                                        .copyWith(
-                                                          color:
-                                                              indx ==
-                                                                  _actionSelIndex
-                                                              ? Colors.white
-                                                              : _suggestionStyle
-                                                                    .textStyle
-                                                                    .color,
-                                                        ),
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              actionTitle,
+                                              style:
+                                                  _suggestionStyle
+                                                      .labelTextStyle
+                                                      ?.copyWith(
+                                                        color:
+                                                            indx ==
+                                                                _actionSelIndex
+                                                            ? _EditorColors
+                                                                  .white
+                                                            : _suggestionStyle
+                                                                  .labelTextStyle
+                                                                  ?.color,
+                                                      ) ??
+                                                  _suggestionStyle.textStyle
+                                                      .copyWith(
+                                                        color:
+                                                            indx ==
+                                                                _actionSelIndex
+                                                            ? _EditorColors
+                                                                  .white
+                                                            : _suggestionStyle
+                                                                  .textStyle
+                                                                  .color,
+                                                      ),
+                                              overflow: TextOverflow.ellipsis,
                                             ),
-                                          ],
-                                        ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   );
@@ -3767,6 +3820,7 @@ class _CodeForgeState extends State<CodeForge> with TickerProviderStateMixin {
 
 class _CodeField extends LeafRenderObjectWidget {
   final CodeForgeController controller;
+  final CodeForgePresentation presentation;
   final Map<String, TextStyle> editorTheme;
   final Mode language;
   final List<Mode> extraLanguages;
@@ -3803,6 +3857,7 @@ class _CodeField extends LeafRenderObjectWidget {
   const _CodeField({
     super.key,
     required this.controller,
+    required this.presentation,
     required this.editorTheme,
     required this.language,
     required this.extraLanguages,
@@ -3851,6 +3906,7 @@ class _CodeField extends LeafRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) {
     return _CodeFieldRenderer(
       context: context,
+      presentation: presentation,
       controller: controller,
       editorTheme: editorTheme,
       language: language,
@@ -3909,6 +3965,7 @@ class _CodeField extends LeafRenderObjectWidget {
     }
     renderObject
       ..updateDiagnostics(diagnostics)
+      ..presentation = presentation
       ..editorTheme = editorTheme
       ..language = language
       ..extraLanguages = extraLanguages
@@ -3929,6 +3986,7 @@ class _CodeField extends LeafRenderObjectWidget {
 
 class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
   final CodeForgeController controller;
+  CodeForgePresentation presentation;
   final String? languageId, filePath;
   final ScrollController vscrollController, hscrollController;
   final FocusNode focusNode;
@@ -4272,6 +4330,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
   _CodeFieldRenderer({
     required this.controller,
+    required this.presentation,
     required this.vscrollController,
     required this.hscrollController,
     required this.focusNode,
@@ -4332,7 +4391,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final fontSize = _textStyle?.fontSize ?? 14.0;
     final fontFamily = _textStyle?.fontFamily;
     final color =
-        _textStyle?.color ?? _editorTheme['root']?.color ?? Colors.black;
+        _textStyle?.color ?? _editorTheme['root']?.color ?? _EditorColors.black;
     final lineHeightMultiplier = _textStyle?.height ?? 1.2;
 
     _lineHeight = fontSize * lineHeightMultiplier;
@@ -4609,7 +4668,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
     final fontSize = style?.fontSize ?? 14.0;
     final fontFamily = style?.fontFamily;
-    final color = style?.color ?? _editorTheme['root']?.color ?? Colors.black;
+    final color =
+        style?.color ?? _editorTheme['root']?.color ?? _EditorColors.black;
     final lineHeightMultiplier = style?.height ?? 1.2;
 
     _lineHeight = fontSize * lineHeightMultiplier;
@@ -6490,7 +6550,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final bufferActive = controller.isBufferActive;
     final bufferLineIndex = controller.bufferLineIndex;
     final bufferLineText = controller.bufferLineText;
-    final bgColor = editorTheme['root']?.backgroundColor ?? Colors.white;
+    final bgColor = editorTheme['root']?.backgroundColor ?? _EditorColors.white;
     final textColor = textStyle?.color ?? editorTheme['root']!.color!;
 
     canvas.save();
@@ -6850,7 +6910,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           _rightPaddingWidth,
           size.height,
         ),
-        Paint()..color = Colors.transparent,
+        Paint()..color = _EditorColors.transparent,
       );
     }
 
@@ -6862,7 +6922,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           size.width,
           _bottomPaddingHeight,
         ),
-        Paint()..color = Colors.transparent,
+        Paint()..color = _EditorColors.transparent,
       );
     }
 
@@ -7033,14 +7093,15 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
             canvas.drawRRect(
               rrect,
               Paint()
-                ..color = editorTheme['root']?.backgroundColor ?? Colors.black
+                ..color =
+                    editorTheme['root']?.backgroundColor ?? _EditorColors.black
                 ..style = PaintingStyle.fill,
             );
 
             canvas.drawRRect(
               rrect,
               Paint()
-                ..color = editorTheme['root']?.color ?? Colors.grey
+                ..color = editorTheme['root']?.color ?? _EditorColors.grey
                 ..strokeWidth = 0.5
                 ..style = PaintingStyle.stroke,
             );
@@ -7202,14 +7263,15 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           canvas.drawRRect(
             rrect,
             Paint()
-              ..color = editorTheme['root']?.backgroundColor ?? Colors.black
+              ..color =
+                  editorTheme['root']?.backgroundColor ?? _EditorColors.black
               ..style = PaintingStyle.fill,
           );
 
           canvas.drawRRect(
             rrect,
             Paint()
-              ..color = editorTheme['root']?.color ?? Colors.grey
+              ..color = editorTheme['root']?.color ?? _EditorColors.grey
               ..strokeWidth = 0.5
               ..style = PaintingStyle.stroke,
           );
@@ -7277,7 +7339,9 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
     if (enableGutterDivider) {
       final dividerPaint = Paint()
-        ..color = (editorTheme['root']?.color ?? Colors.grey).withAlpha(150)
+        ..color = (editorTheme['root']?.color ?? _EditorColors.grey).withAlpha(
+          150,
+        )
         ..strokeWidth = 1;
       final dividerX = isRTL ? gutterX : gutterX + _gutterWidth - 1;
       canvas.drawLine(
@@ -7343,10 +7407,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
     final activeLineColor =
         gutterStyle.activeLineNumberColor ??
-        (baseLineNumberStyle?.color ?? Colors.white);
+        (baseLineNumberStyle?.color ?? _EditorColors.white);
     final inactiveLineColor =
         gutterStyle.inactiveLineNumberColor ??
-        (baseLineNumberStyle?.color?.withAlpha(120) ?? Colors.grey);
+        (baseLineNumberStyle?.color?.withAlpha(120) ?? _EditorColors.grey);
     final errorColor = gutterStyle.errorLineNumberColor;
     final warningColor = gutterStyle.warningLineNumberColor;
 
@@ -7437,29 +7501,16 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
               return false;
             }
           })) {
-            final icon = Icons.lightbulb_outline;
-            final actionBulbPainter = TextPainter(
-              text: TextSpan(
-                text: String.fromCharCode(icon.codePoint),
-                style: TextStyle(
-                  fontSize: textStyle?.fontSize ?? 14,
-                  color: Colors.yellowAccent,
-                  fontFamily: icon.fontFamily,
-                  package: icon.fontPackage,
-                ),
-              ),
-              textDirection: _textDirection,
-            );
-            actionBulbPainter.layout();
+            final bulbSize = textStyle?.fontSize ?? 14;
 
             final bulbX = isRTL
                 ? (isMobile
-                      ? offset.dx + size.width - actionBulbPainter.width - 4
+                      ? offset.dx + size.width - bulbSize - 4
                       : offset.dx + size.width - _gutterWidth + 4)
                 : (isMobile
                       ? offset.dx +
                             _gutterWidth -
-                            actionBulbPainter.width -
+                            bulbSize -
                             (baseLineNumberStyle.fontSize ?? 14) +
                             4
                       : offset.dx + 4);
@@ -7469,16 +7520,33 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
                 contentTop +
                 visualYOffset -
                 vscrollController.offset +
-                (_lineHeight - actionBulbPainter.height) / 2;
+                (_lineHeight - bulbSize) / 2;
 
             _actionBulbRects[i] = Rect.fromLTWH(
               bulbX,
               bulbY,
-              actionBulbPainter.width,
-              actionBulbPainter.height,
+              bulbSize,
+              bulbSize,
             );
 
-            actionBulbPainter.paint(canvas, Offset(bulbX, bulbY));
+            final bulbPaint = Paint()
+              ..color = _EditorColors.yellowAccent
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.2
+              ..strokeCap = StrokeCap.round;
+            canvas.drawCircle(
+              Offset(bulbX + bulbSize / 2, bulbY + bulbSize * 0.35),
+              bulbSize * 0.25,
+              bulbPaint,
+            );
+            final stem = Path()
+              ..moveTo(bulbX + bulbSize * 0.35, bulbY + bulbSize * 0.55)
+              ..lineTo(bulbX + bulbSize * 0.4, bulbY + bulbSize * 0.75)
+              ..lineTo(bulbX + bulbSize * 0.6, bulbY + bulbSize * 0.75)
+              ..lineTo(bulbX + bulbSize * 0.65, bulbY + bulbSize * 0.55)
+              ..moveTo(bulbX + bulbSize * 0.42, bulbY + bulbSize * 0.9)
+              ..lineTo(bulbX + bulbSize * 0.58, bulbY + bulbSize * 0.9);
+            canvas.drawPath(stem, bulbPaint);
           }
         }
 
@@ -7489,9 +7557,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
             if (!isInsideFoldedParent) {
               final icon = foldRange.isFolded
-                  ? (isRTL
-                        ? Icons.chevron_left_outlined
-                        : gutterStyle.foldedIcon)
+                  ? gutterStyle.foldedIcon
                   : gutterStyle.unfoldedIcon;
               final iconColor = foldRange.isFolded
                   ? (gutterStyle.foldedIconColor ?? lineNumberStyle.color)
@@ -7504,6 +7570,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
                 iconColor!,
                 lineNumberStyle.fontSize ?? 14,
                 contentTop + visualYOffset - vscrollController.offset,
+                foldRange.isFolded,
               );
             }
           }
@@ -7538,11 +7605,46 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
   void _drawFoldIcon(
     Canvas canvas,
     Offset offset,
-    IconData icon,
+    IconData? icon,
     Color color,
     double fontSize,
     double y,
+    bool folded,
   ) {
+    if (icon == null) {
+      final iconX = isRTL
+          ? offset.dx + size.width - fontSize - 2
+          : offset.dx + _gutterWidth - fontSize - 2;
+      final iconY =
+          offset.dy +
+          (innerPadding?.top ?? 0) +
+          y +
+          (_lineHeight - fontSize) / 2;
+      final chevron = Path();
+      if (folded) {
+        final start = isRTL ? 0.65 : 0.35;
+        final tip = isRTL ? 0.35 : 0.65;
+        chevron
+          ..moveTo(iconX + fontSize * start, iconY + fontSize * 0.25)
+          ..lineTo(iconX + fontSize * tip, iconY + fontSize * 0.5)
+          ..lineTo(iconX + fontSize * start, iconY + fontSize * 0.75);
+      } else {
+        chevron
+          ..moveTo(iconX + fontSize * 0.25, iconY + fontSize * 0.35)
+          ..lineTo(iconX + fontSize * 0.5, iconY + fontSize * 0.65)
+          ..lineTo(iconX + fontSize * 0.75, iconY + fontSize * 0.35);
+      }
+      canvas.drawPath(
+        chevron,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      return;
+    }
     final iconPainter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
@@ -8017,19 +8119,19 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
       final Color underlineColor;
       switch (diagnostic.severity) {
         case 1:
-          underlineColor = Colors.red;
+          underlineColor = _EditorColors.red;
           break;
         case 2:
-          underlineColor = Colors.yellow.shade700;
+          underlineColor = _EditorColors.yellow700;
           break;
         case 3:
-          underlineColor = Colors.blue;
+          underlineColor = _EditorColors.blue;
           break;
         case 4:
-          underlineColor = Colors.grey;
+          underlineColor = _EditorColors.grey;
           break;
         default:
-          underlineColor = Colors.red;
+          underlineColor = _EditorColors.red;
       }
 
       final paint = Paint()
@@ -8186,7 +8288,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
                 ));
 
       final highlightPaint = Paint()
-        ..color = highlightStyle.backgroundColor ?? Colors.amberAccent
+        ..color = highlightStyle.backgroundColor ?? _EditorColors.amberAccent
         ..style = PaintingStyle.fill;
 
       for (int lineIndex = startLine; lineIndex <= endLine; lineIndex++) {
@@ -8480,7 +8582,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     if (highlights.isEmpty) return;
 
     final highlightPaint = Paint()
-      ..color = (editorTheme['root']?.color ?? Colors.white).withValues(
+      ..color = (editorTheme['root']?.color ?? _EditorColors.white).withValues(
         alpha: 0.2,
       )
       ..style = PaintingStyle.fill;
@@ -8797,7 +8899,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final cursorY = _getLineYOffset(cursorLine, hasActiveFolds) + cursorYInLine;
 
     final defaultGhostColor =
-        (textStyle?.color ?? editorTheme['root']?.color ?? Colors.white)
+        (textStyle?.color ?? editorTheme['root']?.color ?? _EditorColors.white)
             .withAlpha(100);
     final ghostStyle = ui.TextStyle(
       color: _ghostTextStyle?.color ?? defaultGhostColor,
@@ -8851,7 +8953,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
                 cursorX -
                 (lineWrap ? 0 : _effectiveHScroll);
 
-      final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+      final bgColor =
+          editorTheme['root']?.backgroundColor ?? _EditorColors.black;
       final originalPara = _paragraphCache[cursorLine];
       if (originalPara != null && clampedCol < lineText.length) {
         final remainingWidth = originalPara.longestLine - cursorX;
@@ -8869,7 +8972,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
         final remainingText = lineText.substring(clampedCol);
 
         final normalStyle = ui.TextStyle(
-          color: textStyle?.color ?? editorTheme['root']?.color ?? Colors.white,
+          color:
+              textStyle?.color ??
+              editorTheme['root']?.color ??
+              _EditorColors.white,
           fontSize: textStyle?.fontSize ?? 14.0,
           fontFamily: textStyle?.fontFamily,
           fontWeight: textStyle?.fontWeight,
@@ -8935,7 +9041,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
                 cursorX -
                 (lineWrap ? 0 : _effectiveHScroll);
 
-      final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+      final bgColor =
+          editorTheme['root']?.backgroundColor ?? _EditorColors.black;
       final originalPara = _paragraphCache[cursorLine];
       if (originalPara != null && clampedCol < lineText.length) {
         final remainingWidth = originalPara.longestLine - cursorX;
@@ -9023,7 +9130,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
       final remainingText = lineText.substring(clampedCol);
 
       final normalStyle = ui.TextStyle(
-        color: textStyle?.color ?? editorTheme['root']?.color ?? Colors.white,
+        color:
+            textStyle?.color ??
+            editorTheme['root']?.color ??
+            _EditorColors.white,
         fontSize: textStyle?.fontSize ?? 14.0,
         fontFamily: textStyle?.fontFamily,
         fontWeight: textStyle?.fontWeight,
@@ -9209,7 +9319,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
         (lineWrap ? 0 : _effectiveHScroll);
 
     final highlightColor =
-        (textStyle?.color ?? editorTheme['root']?.color ?? Colors.yellow)
+        (textStyle?.color ?? editorTheme['root']?.color ?? _EditorColors.yellow)
             .withValues(alpha: opacity);
 
     final paint = Paint()
@@ -9341,7 +9451,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final cursorY = _getLineYOffset(cursorLine, hasActiveFolds) + cursorYInLine;
 
     final defaultGhostColor =
-        (textStyle?.color ?? editorTheme['root']?.color ?? Colors.white)
+        (textStyle?.color ?? editorTheme['root']?.color ?? _EditorColors.white)
             .withAlpha(100);
     final customStyle = ghost.style;
     final ghostStyle = ui.TextStyle(
@@ -9389,7 +9499,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           (lineWrap ? 0 : _effectiveHScroll);
 
       final clampedCol = cursorCol.clamp(0, lineText.length);
-      final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+      final bgColor =
+          editorTheme['root']?.backgroundColor ?? _EditorColors.black;
       final originalPara = _paragraphCache[cursorLine];
       if (originalPara != null && clampedCol < lineText.length) {
         final remainingWidth = originalPara.longestLine - cursorX;
@@ -9407,7 +9518,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
         final remainingText = lineText.substring(clampedCol);
 
         final normalStyle = ui.TextStyle(
-          color: textStyle?.color ?? editorTheme['root']?.color ?? Colors.white,
+          color:
+              textStyle?.color ??
+              editorTheme['root']?.color ??
+              _EditorColors.white,
           fontSize: textStyle?.fontSize ?? 14.0,
           fontFamily: textStyle?.fontFamily,
           fontWeight: textStyle?.fontWeight,
@@ -9466,7 +9580,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           cursorX -
           (lineWrap ? 0 : _effectiveHScroll);
 
-      final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+      final bgColor =
+          editorTheme['root']?.backgroundColor ?? _EditorColors.black;
       final originalPara = _paragraphCache[cursorLine];
       if (originalPara != null && multiClampedCol < lineText.length) {
         final remainingWidth = originalPara.longestLine - cursorX;
@@ -9541,7 +9656,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
       final remainingText = lineText.substring(multiClampedCol);
 
       final normalStyle = ui.TextStyle(
-        color: textStyle?.color ?? editorTheme['root']?.color ?? Colors.white,
+        color:
+            textStyle?.color ??
+            editorTheme['root']?.color ??
+            _EditorColors.white,
         fontSize: textStyle?.fontSize ?? 14.0,
         fontFamily: textStyle?.fontFamily,
         fontWeight: textStyle?.fontWeight,
@@ -9689,8 +9807,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final fontSize = textStyle?.fontSize ?? 14.0;
     final fontFamily = textStyle?.fontFamily;
     final baseColor =
-        textStyle?.color ?? editorTheme['root']?.color ?? Colors.white;
-    final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+        textStyle?.color ?? editorTheme['root']?.color ?? _EditorColors.white;
+    final bgColor = editorTheme['root']?.backgroundColor ?? _EditorColors.black;
 
     final typeHintStyle = ui.TextStyle(
       color: baseColor.withAlpha(150),
@@ -9914,7 +10032,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     final colorBoxSize = fontSize * 0.85;
     final colorBoxSpacing = 4.0;
     final totalColorWidth = colorBoxSize + colorBoxSpacing;
-    final bgColor = editorTheme['root']?.backgroundColor ?? Colors.black;
+    final bgColor = editorTheme['root']?.backgroundColor ?? _EditorColors.black;
     final colorsByLine = <int, List<DocumentColor>>{};
 
     for (final docColor in colors) {
@@ -10031,7 +10149,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
           canvas.save();
           canvas.clipRRect(colorRect);
           final checkerSize = colorBoxSize / 4;
-          final checkerPaint = Paint()..color = Colors.grey.shade300;
+          final checkerPaint = Paint()..color = _EditorColors.gray300;
           for (int row = 0; row < 4; row++) {
             for (int col = 0; col < 4; col++) {
               if ((row + col) % 2 == 0) {
@@ -10052,7 +10170,7 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
 
         canvas.drawRRect(colorRect, Paint()..color = docColor.color);
 
-        final borderColor = editorTheme['root']?.color ?? Colors.white;
+        final borderColor = editorTheme['root']?.color ?? _EditorColors.white;
         canvas.drawRRect(
           colorRect,
           Paint()
@@ -10091,45 +10209,17 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void _showColorPicker(DocumentColor docColor) {
+  Future<void> _showColorPicker(DocumentColor docColor) async {
     final lsp = lspConfig;
     final file = filePath;
     if (lsp == null || file == null) return;
 
-    Color pickerColor = docColor.color;
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Pick a color'),
-          content: SingleChildScrollView(
-            child: ColorPicker(
-              pickerColor: pickerColor,
-              onColorChanged: (color) {
-                pickerColor = color;
-              },
-              enableAlpha: true,
-              displayThumbColor: true,
-              pickerAreaHeightPercent: 0.8,
-            ),
-          ),
-          actions: [
-            TextButton(
-              child: const Text('Cancel'),
-              onPressed: () => Navigator.of(dialogContext).pop(),
-            ),
-            TextButton(
-              child: const Text('Apply'),
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                await _applyColorChange(docColor, pickerColor);
-              },
-            ),
-          ],
-        );
-      },
+    final pickerColor = await presentation.pickColor(
+      context,
+      initialColor: docColor.color,
     );
+    if (pickerColor == null || !attached) return;
+    await _applyColorChange(docColor, pickerColor);
   }
 
   Future<void> _applyColorChange(DocumentColor docColor, Color newColor) async {

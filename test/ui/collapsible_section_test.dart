@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:fl_steam_lua/ui/collapsible_section.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/collapsible_section.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 const _footerKey = ValueKey('following-content');
 
@@ -22,7 +24,7 @@ class _SectionFixture {
   final boundaryKey = GlobalKey();
   final scrollController = ScrollController();
 
-  Finder get header => find.text('Logs', findRichText: true);
+  Finder get header => find.textContaining('Logs', findRichText: true);
   double bottom(WidgetTester tester) =>
       tester.getTopLeft(find.byKey(_footerKey)).dy;
 
@@ -51,10 +53,10 @@ class _SectionFixture {
     await tester.binding.setSurfaceSize(const Size(400, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          backgroundColor: Colors.white,
-          body: RepaintBoundary(
+      TestApp(
+        home: TestPage(
+          color: Colors.white,
+          child: RepaintBoundary(
             key: boundaryKey,
             child: sliver
                 ? CustomScrollView(
@@ -63,7 +65,6 @@ class _SectionFixture {
                       SliverCollapsibleSection(
                         label: 'Logs',
                         itemCount: count,
-                        showCount: false,
                         itemBuilder: _entry,
                       ),
                       const SliverToBoxAdapter(
@@ -185,7 +186,7 @@ void main() {
       final fixture = _SectionFixture(sliver: sliver);
       await fixture.mount(tester);
       await fixture.toggle(tester);
-      await tester.pump(UnfoldEntryTransition.duration);
+      await tester.pump(const Duration(milliseconds: 400));
       final closedBottom = fixture.bottom(tester);
       await tester.pumpAndSettle();
       expect(

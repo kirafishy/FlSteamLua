@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:fl_steam_lua/features/patching/goldberg_game_settings.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_settings_schema.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -168,11 +168,9 @@ void main() {
     const mapText = '{"known":1,"future":{"keep":true}}';
     final mapEntries = GoldbergSettingsSchema.jsonMapEntries(mapText);
     expect(mapEntries.map((entry) => entry.key), ['known', 'future']);
-    final changedMap =
-        jsonDecode(
-              GoldbergSettingsSchema.setJsonMapValue(mapText, 'known', false),
-            )
-            as Map<String, dynamic>;
+    final changedMap = jsonDecode(
+      GoldbergSettingsSchema.setJsonMapValue(mapText, 'known', false),
+    ) as Map<String, dynamic>;
     expect(changedMap['known'], isFalse);
     expect(changedMap['future'], {'keep': true});
     expect(
@@ -184,9 +182,8 @@ void main() {
 
     const arrayText = '[1,"two"]';
     expect(
-      GoldbergSettingsSchema.jsonArrayEntries(
-        arrayText,
-      ).map((entry) => entry.key),
+      GoldbergSettingsSchema.jsonArrayEntries(arrayText)
+          .map((entry) => entry.key),
       ['0', '1'],
     );
     expect(

@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,12 +9,11 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('embedded 760 connection status uses only the page scrollbar', (
@@ -45,11 +48,13 @@ void main() {
     });
     try {
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        TestApp(
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
-          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          theme: appui.buildAppTheme().copyWith(
+            platform: TargetPlatform.windows,
+          ),
           scrollBehavior: const ui.BaseScrollBehavior(),
           home: CloudSteam760Page(service: service),
         ),

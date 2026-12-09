@@ -1,8 +1,10 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'library_service.dart';
 
 bool showLuaValidationFeedback(
@@ -15,31 +17,31 @@ bool showLuaValidationFeedback(
     case LuaValidationStatus.notNeeded:
       return false;
     case LuaValidationStatus.requested:
-      ui.showAppSuccess(context, texts.luaValidationRequested(gameName));
+      appui.showAppSuccess(context, texts.luaValidationRequested(gameName));
     case LuaValidationStatus.skippedRunning:
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         texts.luaValidationSkippedRunning(gameName),
-        level: ui.MessageLevel.warning,
+        level: flapp.MessageLevel.warning,
       );
     case LuaValidationStatus.skippedKernelUnavailable:
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         texts.luaValidationSkippedKernelUnavailable(gameName),
-        level: ui.MessageLevel.warning,
+        level: flapp.MessageLevel.warning,
       );
     case LuaValidationStatus.failed:
       final error = outcome.error;
       final navigator = Navigator.of(context, rootNavigator: true);
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         texts.luaValidationFailed(gameName),
-        level: ui.MessageLevel.warning,
+        level: flapp.MessageLevel.warning,
         actionState: error == null
             ? null
-            : ui.MessageActionState(
+            : flapp.MessageActionState(
                 actionText: texts.details,
-                action: () => ui.AppDialogs.alert(
+                action: () => appui.AppDialogs.alert(
                   navigator.context,
                   title: texts.validateGameFiles,
                   message: '$error',

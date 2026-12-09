@@ -6,7 +6,8 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/settings_store.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 /// Owns desktop resources for the application's lifetime, not a page's lifetime.
 class DesktopIntegration with WindowListener, TrayListener {
@@ -50,7 +51,6 @@ class DesktopIntegration with WindowListener, TrayListener {
         windowButtonVisibility: false,
       ),
     );
-    await show();
     try {
       await trayManager.setIcon('assets/branding/app.ico');
       await trayManager.setToolTip('FlSteamLua');

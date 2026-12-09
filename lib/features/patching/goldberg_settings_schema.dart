@@ -1,6 +1,7 @@
 import 'dart:convert';
 
-import '../../ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'goldberg_game_settings.dart';
 import 'patch_ini.dart';
 import 'v38_config_labels.dart';

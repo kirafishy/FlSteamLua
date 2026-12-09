@@ -1,8 +1,9 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/release_notes.dart' as appui;
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 enum EditorGuideKind { lua, contentSource, subscriptionUrl }
 
@@ -59,17 +60,17 @@ class _EditorDevelopmentGuideState extends State<_EditorDevelopmentGuide> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.editorDevelopmentGuide,
     body: FutureBuilder<String>(
       future: _document,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: ui.CommonCircleLoading.page());
+          return const Center(child: ui.ActivityIndicator.page());
         }
         if (snapshot.hasError) {
           return ui.NullStatus(
-            illustration: ui.NullStatusIllustration.error,
+            illustration: flapp.AppIllustration.error,
             label: context.l10n.operationFailed,
             description: snapshot.error.toString(),
             action: ui.TonalButton(
@@ -80,18 +81,18 @@ class _EditorDevelopmentGuideState extends State<_EditorDevelopmentGuide> {
             ),
           );
         }
-        return ui.CommonScrollBar(
+        return ui.Scrollbar(
           controller: _scrollController,
           child: SingleChildScrollView(
             key: const ValueKey('editor-development-guide-scroll'),
             controller: _scrollController,
             padding: EdgeInsets.fromLTRB(
               24,
-              ui.SideSheetScaffold.headerHeight + 24,
+              flapp.SideSheetScaffold.headerHeight + 24,
               24,
               24 + MediaQuery.paddingOf(context).bottom,
             ),
-            child: ui.ReleaseNotes(data: snapshot.requireData),
+            child: appui.ReleaseNotes(data: snapshot.requireData),
           ),
         );
       },

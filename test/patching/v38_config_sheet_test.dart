@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,12 +13,12 @@ import 'package:fl_steam_lua/features/patching/patch_operation_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory temporary;
@@ -105,14 +109,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late BuildContext host;
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: Locale(locale),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (context) {
             host = context;
-            return const Scaffold(body: SizedBox.expand());
+            return const TestPage(child: SizedBox.expand());
           },
         ),
       ),
@@ -141,7 +145,7 @@ void main() {
 
   Future<void> selectFile(WidgetTester tester, String path) async {
     tester
-        .widget<ui.FormRowSelect<String>>(
+        .widget<flapp.FormRowSelect<String>>(
           find.byKey(const ValueKey('v38-file')),
         )
         .onChanged!(path);
@@ -180,7 +184,7 @@ void main() {
     String key,
     WidgetTester tester,
   ) => tester
-      .widget<ui.FormRowTextField>(field(path, section, key))
+      .widget<flapp.FormRowTextField>(field(path, section, key))
       .controller!
       .text;
 
@@ -229,7 +233,7 @@ void main() {
         tester,
         () =>
             tester
-                .widget<ui.SideSheetHeaderButton>(
+                .widget<flapp.SideSheetHeaderButton>(
                   find.byKey(const ValueKey('v38-use-current-account')),
                 )
                 .onPressed !=
@@ -291,7 +295,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ui.SideSheetHeaderButton>(
+            .widget<flapp.SideSheetHeaderButton>(
               find.byKey(const ValueKey('v38-use-current-account')),
             )
             .onPressed,
@@ -339,7 +343,7 @@ void main() {
         'Edited nickname',
       );
       tester
-          .widget<ui.FormRowSelect<String>>(
+          .widget<flapp.FormRowSelect<String>>(
             find.byKey(const ValueKey('v38-file')),
           )
           .onChanged!(appPath);
@@ -391,7 +395,7 @@ void main() {
         await tester.pumpAndSettle();
         final translation = find.byKey(const ValueKey('v38-translate-fields'));
         expect(
-          tester.widget<ui.SideSheetHeaderButton>(translation).selected,
+          tester.widget<flapp.SideSheetHeaderButton>(translation).selected,
           isFalse,
         );
         expect(find.text('account_name'), findsOneWidget);
@@ -399,7 +403,7 @@ void main() {
         await tester.tap(translation);
         await tester.pumpAndSettle();
         expect(
-          tester.widget<ui.SideSheetHeaderButton>(translation).selected,
+          tester.widget<flapp.SideSheetHeaderButton>(translation).selected,
           isTrue,
         );
         expect(find.text(userLabel), findsOneWidget);
@@ -471,7 +475,7 @@ void main() {
       ]) {
         await revealField(tester, field(appPath, section, key));
         expect(
-          tester.widget<ui.CommonSwitch>(field(appPath, section, key)).value,
+          tester.widget<ui.Switch>(field(appPath, section, key)).value,
           value,
         );
         await toggleBoolean(tester, appPath, section, key);
@@ -523,7 +527,7 @@ void main() {
       ]) {
         await revealField(tester, field(appPath, section, key));
         expect(
-          tester.widget<ui.CommonSwitch>(field(appPath, section, key)).value,
+          tester.widget<ui.Switch>(field(appPath, section, key)).value,
           value,
         );
       }
@@ -565,16 +569,14 @@ void main() {
       await revealField(tester, field(appPath, 'app::dlcs', 'unlock_all'));
       expect(
         tester
-            .widget<ui.CommonSwitch>(field(appPath, 'app::dlcs', 'unlock_all'))
+            .widget<ui.Switch>(field(appPath, 'app::dlcs', 'unlock_all'))
             .value,
         isTrue,
       );
       await revealField(tester, field(appPath, 'app::cloud_saves', 'enabled'));
       expect(
         tester
-            .widget<ui.CommonSwitch>(
-              field(appPath, 'app::cloud_saves', 'enabled'),
-            )
+            .widget<ui.Switch>(field(appPath, 'app::cloud_saves', 'enabled'))
             .value,
         isTrue,
       );
@@ -607,11 +609,11 @@ void main() {
       final checkbox = find.byKey(const ValueKey('patch-write-steam-account'));
       var result = showPatchInstallSheet(host, plan, steamIdentity: identity);
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonCheckBox>(checkbox).value, isFalse);
-      expect(tester.widget<ui.CommonCheckBox>(checkbox).onChanged, isNotNull);
+      expect(tester.widget<ui.Checkbox>(checkbox).value, isFalse);
+      expect(tester.widget<ui.Checkbox>(checkbox).onChanged, isNotNull);
       await tester.tap(checkbox);
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonCheckBox>(checkbox).value, isTrue);
+      expect(tester.widget<ui.Checkbox>(checkbox).value, isTrue);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
       expect(await result, isNull);
@@ -652,7 +654,7 @@ void main() {
       final host = await mount(tester);
       final result = showPatchInstallSheet(host, plan);
       await tester.pumpAndSettle();
-      final checkbox = tester.widget<ui.CommonCheckBox>(
+      final checkbox = tester.widget<ui.Checkbox>(
         find.byKey(const ValueKey('patch-write-steam-account')),
       );
       expect(checkbox.value, isFalse);

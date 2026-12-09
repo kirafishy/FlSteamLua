@@ -1,4 +1,8 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -10,11 +14,11 @@ import 'package:fl_steam_lua/features/content_sources/script_source_editor_page.
 import 'package:fl_steam_lua/features/key_cache/key_cache_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_script_runner.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _FixtureRunner implements ManifestScriptRunner {
   const _FixtureRunner();
@@ -133,11 +137,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 1100));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
         scrollBehavior: const ui.BaseScrollBehavior(),
         home: ContentSourcesPage(
           registry: registryOverride ?? registry,
@@ -151,12 +155,10 @@ void main() {
   Future<void> selectFilter(WidgetTester tester, int index) async {
     await tester.tap(find.byKey(const ValueKey('content-source-filter')));
     await tester.pumpAndSettle();
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items[index].onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
   }
 
@@ -169,25 +171,20 @@ void main() {
       final grid = tester.widget<GridView>(find.byType(GridView));
       expect(
         grid.padding!.resolve(TextDirection.ltr).top,
-        ui.pageContentTopInset,
+        flapp.pageContentTopInset,
       );
       final scrollBar = find.descendant(
         of: find.byType(GridView),
-        matching: find.byType(ui.CommonScrollBar),
+        matching: find.byType(ui.Scrollbar),
       );
       expect(scrollBar, findsOneWidget);
-      final rightCard = tester.getRect(
-        find.byKey(const ValueKey('content-source-script:third')),
-      );
       expect(
-        tester.getRect(scrollBar).right - rightCard.right,
-        greaterThanOrEqualTo(
-          ui.CommonScrollBar.gutterOf(tester.element(scrollBar)),
-        ),
+        tester.getRect(scrollBar).right,
+        tester.getRect(find.byType(flapp.AppScaffold)).right,
       );
       expect(find.byType(ui.MetaChip), findsWidgets);
-      expect(find.byType(ui.DashboardChip), findsNothing);
-      expect(find.byType(TabBar), findsNothing);
+      expect(find.byType(flapp.DashboardChip), findsNothing);
+      expect(find.byType(ui.SegmentedControl<int>), findsOneWidget);
       expect(find.text('Active'), findsNothing);
       await selectFilter(tester, 1);
       expect(find.text('Subscription One'), findsOneWidget);
@@ -218,12 +215,12 @@ void main() {
       final grid = find.byType(GridView);
       final bar = find.descendant(
         of: grid,
-        matching: find.byType(ui.CommonScrollBar),
+        matching: find.byType(ui.Scrollbar),
       );
       expect(bar, findsOneWidget);
       expect(
         tester.getRect(bar).right,
-        tester.getRect(find.byType(ui.CommonScaffold)).right,
+        tester.getRect(find.byType(flapp.AppScaffold)).right,
         reason: '$density must not inset the scrollbar with the cards.',
       );
       final leftCard = tester.getRect(
@@ -257,17 +254,20 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1100, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: Builder(
+          localizationsDelegates: appLocalizationsDelegates,
+          home: TestPage(
+            child: Builder(
               builder: (context) => TextButton(
                 onPressed: () async {
-                  result = await ui.showPagedFormSheet<KeyCacheSubscription>(
+                  result = await ui.showFormSheet<KeyCacheSubscription>(
                     context: context,
-                    builder: (_) => const SubscriptionSourceEditor(),
+                    props: ui.nestedPagedSheetProps,
+                    builder: (_) => ui.NestedPagedSheet(
+                      builder: (_) => const SubscriptionSourceEditor(),
+                    ),
                   );
                 },
                 child: const Text('Edit'),
@@ -299,10 +299,10 @@ void main() {
       );
       tester.widget<ui.DecorationListItem>(editDynamic).onPressed!();
       await tester.pumpAndSettle();
-      final dynamicEditor = tester.widget<ui.CommonCodeEditor>(
+      final dynamicEditor = tester.widget<flapp.CommonCodeEditor>(
         find.byKey(const ValueKey('dynamic-subscription-script-editor')),
       );
-      expect(dynamicEditor.language, ui.CodeEditorLanguage.javaScript);
+      expect(dynamicEditor.language, flapp.CodeEditorLanguage.javaScript);
       final editorSize = tester.getSize(
         find.byKey(const ValueKey('dynamic-subscription-script-editor')),
       );
@@ -312,7 +312,7 @@ void main() {
         const ValueKey('dynamic-subscription-script-save'),
       );
       expect(
-        tester.widget<ui.DashboardIconButton>(saveDynamic).onPressed,
+        tester.widget<flapp.DashboardIconButton>(saveDynamic).onPressed,
         isNull,
       );
       dynamicEditor.controller.requestFocus();
@@ -322,16 +322,16 @@ void main() {
           'async function download(ctx) { return { depotKeysUrl: "https://example.com/a", tokenKeysUrl: "https://example.com/b" }; }';
       tester.testTextInput.enterText(dynamicScript);
       await tester.pump();
-      final editorScaffold = tester.widget<ui.CommonScaffold>(
+      final editorScaffold = tester.widget<flapp.AppScaffold>(
         find.descendant(
           of: find.byType(DynamicSubscriptionScriptPage),
-          matching: find.byType(ui.CommonScaffold),
+          matching: find.byType(flapp.AppScaffold),
         ),
       );
       editorScaffold.backAction!();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      expect(find.byType(ui.AlertDialog), findsOneWidget);
       await tester.tap(find.text('Keep editing'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -361,26 +361,25 @@ void main() {
       final scriptCard = find.byKey(
         const ValueKey('content-source-script:second'),
       );
-      expect(tester.widget<ui.CommonCard>(scriptCard).isError, isFalse);
+      expect(tester.widget<ui.Card>(scriptCard).isError, isFalse);
       final incomplete = find.byKey(
         const ValueKey('content-source-script:third'),
       );
-      expect(tester.widget<ui.CommonCard>(incomplete).isError, isFalse);
+      expect(tester.widget<ui.Card>(incomplete).isError, isFalse);
 
       final region = find.ancestor(
         of: scriptCard,
         matching: find.byType(ui.ContextMenuRegion),
       );
-      final items = tester.widget<ui.ContextMenuRegion>(region).menuItems!;
+      final items = tester.widget<ui.ContextMenuRegion>(region).menuBuilder!(
+        tester.element(region),
+      );
       expect(
         items.map((item) => item.label),
         containsAll(['Edit script', 'Configure source', 'Validate script']),
       );
       expect(
-        find.descendant(
-          of: scriptCard,
-          matching: find.byType(ui.CommonPopupBox),
-        ),
+        find.descendant(of: scriptCard, matching: find.byType(ui.PopupAnchor)),
         findsNothing,
       );
 
@@ -419,11 +418,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1100, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: ScriptSourceEditorPage(
             service: manifests,
             sourceId: source.id,
@@ -443,7 +442,7 @@ void main() {
       );
       expect(tester.widget<IconButton>(save).onPressed, isNull);
 
-      final editor = tester.widget<ui.CommonCodeEditor>(
+      final editor = tester.widget<flapp.CommonCodeEditor>(
         find.byKey(const ValueKey('script-editor-content')),
       );
       editor.controller.replaceRange(

@@ -1,20 +1,19 @@
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/prism_test_app.dart';
+
 void main() {
-  Widget app(ui.AppBarSearchState? searchState) => MaterialApp(
-    theme: ui.buildAppTheme(),
+  Widget app(flapp.AppBarSearchState? searchState) => TestApp(
+    theme: appui.buildAppTheme(),
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    home: ui.CommonScaffold(
-      title: 'Patches',
-      searchState: searchState,
-      body: const SizedBox.expand(),
-    ),
+    localizationsDelegates: appLocalizationsDelegates,
+    home: flapp.AppScaffold(title: 'Patches', body: const SizedBox.expand()),
   );
 
   void expectVisibleQuery(WidgetTester tester, String query) {
@@ -41,7 +40,10 @@ void main() {
     final searched = <String>[];
     await tester.pumpWidget(
       app(
-        ui.AppBarSearchState(onSearch: searched.add, query: 'Risk of Rain 2'),
+        flapp.AppBarSearchState(
+          onSearch: searched.add,
+          query: 'Risk of Rain 2',
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -54,7 +56,7 @@ void main() {
     tester,
   ) async {
     final searched = <String>[];
-    final initial = ui.AppBarSearchState(onSearch: searched.add);
+    final initial = flapp.AppBarSearchState(onSearch: searched.add);
     await tester.pumpWidget(app(initial));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
@@ -79,14 +81,14 @@ void main() {
     (tester) async {
       final firstSearches = <String>[];
       final nextSearches = <String>[];
-      final initial = ui.AppBarSearchState(onSearch: firstSearches.add);
+      final initial = flapp.AppBarSearchState(onSearch: firstSearches.add);
       await tester.pumpWidget(app(initial));
       await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'My custom query');
 
       await tester.pumpWidget(
-        app(ui.AppBarSearchState(onSearch: nextSearches.add)),
+        app(flapp.AppBarSearchState(onSearch: nextSearches.add)),
       );
       await tester.pumpAndSettle();
       expectVisibleQuery(tester, 'My custom query');
@@ -100,7 +102,7 @@ void main() {
     'an explicit new query replaces a manually edited initial query',
     (tester) async {
       final searched = <String>[];
-      final initial = ui.AppBarSearchState(
+      final initial = flapp.AppBarSearchState(
         onSearch: searched.add,
         query: 'First game',
       );

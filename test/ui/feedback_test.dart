@@ -1,19 +1,24 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/app/widgets.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   Future<void> pumpApp(WidgetTester tester, Widget child) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ui.StatusManager(child: child),
+        home: flapp.StatusManager(child: child),
       ),
     );
   }
@@ -22,22 +27,22 @@ void main() {
     var acted = 0;
     await pumpApp(
       tester,
-      Scaffold(
-        body: Builder(
+      TestPage(
+        child: Builder(
           builder: (context) => Column(
             children: [
               TextButton(
                 onPressed: () => context.showFeedback(
                   '保存成功',
-                  level: ui.MessageLevel.success,
+                  level: flapp.MessageLevel.success,
                 ),
                 child: const Text('success'),
               ),
               TextButton(
                 onPressed: () => context.showFeedback(
                   '操作失败',
-                  level: ui.MessageLevel.error,
-                  actionState: ui.MessageActionState(
+                  level: flapp.MessageLevel.error,
+                  actionState: flapp.MessageActionState(
                     actionText: '重试',
                     action: () => acted++,
                   ),
@@ -67,8 +72,8 @@ void main() {
   ) async {
     await pumpApp(
       tester,
-      Scaffold(
-        body: Builder(
+      TestPage(
+        child: Builder(
           builder: (context) => TextButton(
             onPressed: () =>
                 showAction(context, () async => throw StateError('boom')),
@@ -93,11 +98,11 @@ void main() {
     bool? result;
     await pumpApp(
       tester,
-      Scaffold(
-        body: Builder(
+      TestPage(
+        child: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              result = await ui.AppDialogs.confirm(
+              result = await appui.AppDialogs.confirm(
                 context,
                 title: '确认',
                 message: '继续操作？',
@@ -111,7 +116,7 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
-    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(find.byType(ui.AlertDialog), findsOneWidget);
     await tester.tap(find.text('确认').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
@@ -123,27 +128,29 @@ void main() {
   ) async {
     await pumpApp(
       tester,
-      Scaffold(
-        body: Builder(
+      TestPage(
+        child: Builder(
           builder: (context) => TextButton(
-            onPressed: () => ui.showFlDialog<void>(
+            onPressed: () => ui.showFloatingDialog<void>(
               context: context,
-              builder: (context) => ui.CommonDialog(
-                title: '确认',
-                destructive: true,
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel the entire operation'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      'Apply this change to every selected item',
+              child: Builder(
+                builder: (context) => ui.AlertDialog(
+                  title: '确认',
+                  destructive: true,
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel the entire operation'),
                     ),
-                  ),
-                ],
-                child: const Text('继续操作？'),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text(
+                        'Apply this change to every selected item',
+                      ),
+                    ),
+                  ],
+                  child: const Text('继续操作？'),
+                ),
               ),
             ),
             child: const Text('open-long-actions'),

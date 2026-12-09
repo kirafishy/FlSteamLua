@@ -1,19 +1,21 @@
-import 'package:fl_steam_lua/ui/elastic_press.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('hovering a tonal action adds a tint without moving it', (
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: Center(
+      TestApp(
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: Center(
             child: ui.TonalButton(
               key: const ValueKey('hover-action'),
               label: 'Import ticket',
@@ -39,9 +41,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(moves, 0);
-      final buttonStyle = FilledButtonTheme.of(
+      final buttonStyle = ButtonTheme.of(
         tester.element(find.byType(FilledButton)),
-      ).style!;
+      ).filled!;
       expect(
         buttonStyle.overlayColor!.resolve({WidgetState.hovered}),
         Colors.transparent,
@@ -56,9 +58,8 @@ void main() {
       expect(decoration, isA<ShapeDecoration>());
       expect(
         (decoration as ShapeDecoration).color,
-        Theme.of(
-          tester.element(button),
-        ).colorScheme.onSurface.withValues(alpha: .04),
+        Theme.of(tester.element(button)).colorScheme.onSurface
+            .withValues(alpha: .04),
       );
     } finally {
       stopListening();
@@ -69,10 +70,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: Center(
+      TestApp(
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: Center(
             child: ui.TonalButton(
               key: const ValueKey('exit-action'),
               label: 'Import ticket',
@@ -109,10 +110,10 @@ void main() {
     'hovering a grouped action keeps the group mark without swelling',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
-          home: Scaffold(
-            body: Center(
+        TestApp(
+          theme: appui.buildAppTheme(),
+          home: TestPage(
+            child: Center(
               child: ui.TonalButtonGroup(
                 children: [
                   ui.TonalButton(label: 'First', onPressed: _noop),
@@ -138,9 +139,8 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(moves, 0);
-        final buttonStyle = FilledButtonTheme.of(
-          tester.element(find.text('First')),
-        ).style!;
+        final buttonStyle = ButtonTheme.of(tester.element(find.text('First')))
+            .filled!;
         expect(
           buttonStyle.overlayColor!.resolve({WidgetState.hovered}),
           Colors.transparent,
@@ -155,10 +155,10 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: Center(
+      TestApp(
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: Center(
             child: ui.TonalButtonGroup(
               children: [
                 ui.TonalButton(label: 'First', onPressed: _noop),

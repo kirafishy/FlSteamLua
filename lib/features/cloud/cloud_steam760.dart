@@ -134,11 +134,6 @@ extension CloudSteam760 on CloudService {
     }
   }
 
-  Future<void> requireSteam760Plugin(String library) async {
-    final capabilities = await _capabilityProbe(library);
-    if (!capabilities.steam760) throw StateError(_l10n.cloud760Unsupported);
-  }
-
   Future<void> _require760() async {
     await refreshPluginCapabilities();
     if (_cloudClosed) throw const TaskCancelled();

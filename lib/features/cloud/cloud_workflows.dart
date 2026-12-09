@@ -1,11 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_service.dart';
 
 String cloudProviderName(BuildContext context, String provider) =>
@@ -50,19 +55,19 @@ Future<bool> confirmCloudOperation(
   if (!context.mounted) return false;
   final accepted = await ui.showModalSideSheet<bool>(
     context: context,
-    builder: (sheet) => ui.SideSheetScaffold(
+    builder: (sheet) => flapp.SideSheetScaffold(
       fadeBottom: false,
       title: title,
       body: Column(
         children: [
           Expanded(
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.bottom,
+            child: flapp.FadeEdge(
+              side: flapp.FadeEdgeSide.bottom,
               extent: 24,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
@@ -77,12 +82,12 @@ Future<bool> confirmCloudOperation(
                         ),
                       if (backup)
                         ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.layers),
                           title: Text(sheet.l10n.cloudPreOperationBackup),
                         ),
                       if (stopSteam)
                         ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.info),
                           title: Text(sheet.l10n.cloudSteamMustStop),
                         ),
                     ],
@@ -146,16 +151,16 @@ Future<bool> runCloudOperation(
       await execute(null);
     }
     if (announce && context.mounted) {
-      ui.showAppSuccess(context, success ?? context.l10n.completed2);
+      appui.showAppSuccess(context, success ?? context.l10n.completed2);
     }
     return true;
   } on TaskCancelled {
     if (context.mounted) {
-      ui.showAppFeedback(context, context.l10n.operationCancelled);
+      appui.showAppFeedback(context, context.l10n.operationCancelled);
     }
   } catch (error) {
     if (context.mounted && (showErrorFeedback?.call() ?? true)) {
-      ui.showAppError(context, error);
+      appui.showAppError(context, error);
     }
   }
   return false;
@@ -172,17 +177,17 @@ class CloudFilesSheet extends StatefulWidget {
 class _CloudFilesSheetState extends State<CloudFilesSheet> {
   late Future<List<CloudFileInfo>> _files = widget.load();
   String _query = '';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (v) => setState(() => _query = v.toLowerCase()),
   );
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: widget.title,
     searchState: _search,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         onPressed: () => setState(() => _files = widget.load()),
       ),
     ],
@@ -200,13 +205,14 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
                 ? context.l10n.failed
                 : context.l10n.cloudNoFiles,
             description: snapshot.hasError ? '${snapshot.error}' : null,
+            illustration: flapp.AppIllustration.data,
           ),
-          child: ui.CommonScrollBar(
+          child: ui.Scrollbar(
             controller: null,
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -220,12 +226,12 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
                     ? null
                     : () => ui.showModalSideSheet<void>(
                         context: context,
-                        builder: (_) => ui.SideSheetScaffold(
+                        builder: (_) => flapp.SideSheetScaffold(
                           title: files[i].path,
                           body: ListView(
                             padding: const EdgeInsets.fromLTRB(
                               16,
-                              ui.SideSheetScaffold.headerHeight + 16,
+                              flapp.SideSheetScaffold.headerHeight + 16,
                               16,
                               16,
                             ),

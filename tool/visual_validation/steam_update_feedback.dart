@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline production Steam update controls with held file commits.
 import 'dart:async';
 import 'dart:convert';
@@ -11,13 +17,12 @@ import 'package:fl_steam_lua/core/resource_coordinator.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 const _checkKey = 'disable-steam-update-check';
 const _forcedKey = 'disable-steam-forced-update';
@@ -140,10 +145,9 @@ Element _keyed(String key) =>
 
 Element _switchElement(String key) =>
     _elements(_keyed(key))
-        .singleWhere((element) => element.widget is ui.CommonSwitch);
+        .singleWhere((element) => element.widget is ui.Switch);
 
-ui.CommonSwitch _switch(String key) =>
-    _switchElement(key).widget as ui.CommonSwitch;
+ui.Switch _switch(String key) => _switchElement(key).widget as ui.Switch;
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -203,13 +207,11 @@ Future<void> _capture(String name) async {
   }
 }
 
-Widget _app(_FixtureServices services) => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app(_FixtureServices services) => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (_, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -217,16 +219,16 @@ Widget _app(_FixtureServices services) => MaterialApp(
     builder: (context, scale, child) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(scale)),
-      child: ui.StatusManager(
-        topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+      child: flapp.StatusManager(
+        topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
         child: child!,
       ),
     ),
   ),
-  home: Scaffold(
-    body: Column(
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(child: SteamFilesPage(services: services)),
       ],
     ),
@@ -288,14 +290,14 @@ Future<void> _switchIntermediate(String key, Rect before, bool value) async {
 void _checkNoPageLoading(String phase) {
   final scaffold = _elements()
       .map((element) => element.widget)
-      .whereType<ui.CommonScaffold>()
+      .whereType<flapp.AppScaffold>()
       .single;
   _require(!scaffold.isLoading, '$phase-does-not-start-page-loading');
   _require(
     !_elements().any(
       (element) =>
-          element.widget is ui.CommonProgressBar ||
-          element.widget is ui.CommonCircleLoading,
+          element.widget is ui.LinearProgressIndicator ||
+          element.widget is ui.ActivityIndicator,
     ),
     '$phase-has-no-extra-loading-indicators',
   );

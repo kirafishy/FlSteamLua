@@ -1,7 +1,12 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,8 +14,8 @@ import '../../platform/desktop/folder_launcher.dart';
 import '../../platform/desktop/store_integration.dart';
 import '../../platform/desktop/store_extension_installer.dart';
 import 'steam_extension_guide_sheet.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class SteamStoreIntegrationPage extends StatefulWidget {
   const SteamStoreIntegrationPage({
@@ -99,7 +104,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
     try {
       await action();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -122,7 +127,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
   Future<void> _copyAddress() => _run(() async {
     await Clipboard.setData(const ClipboardData(text: 'chrome://extensions/'));
     if (mounted) {
-      ui.showAppSuccess(context, context.l10n.storeIntegrationAddressCopied);
+      appui.showAppSuccess(context, context.l10n.storeIntegrationAddressCopied);
     }
   });
 
@@ -137,7 +142,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
       await _extensions.installSteam();
       await _readState();
       if (mounted) {
-        ui.showAppSuccess(
+        appui.showAppSuccess(
           context,
           context.l10n.storeIntegrationSteamRegistered,
         );
@@ -156,7 +161,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
   Future<void> _testNativeHost() => _run(() async {
     await _extensions.testNativeHost();
     if (mounted) {
-      ui.showAppSuccess(context, context.l10n.storeIntegrationTestPassed);
+      appui.showAppSuccess(context, context.l10n.storeIntegrationTestPassed);
     }
   });
 
@@ -168,20 +173,23 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
     );
     await _openBrowserManager();
     if (mounted) {
-      ui.showAppSuccess(context, context.l10n.storeIntegrationBrowserPrepared);
+      appui.showAppSuccess(
+        context,
+        context.l10n.storeIntegrationBrowserPrepared,
+      );
     }
   });
 
-  Widget _info(String message) => ui.CommonTooltip(
+  Widget _info(String message) => ui.Tooltip(
     message: message,
     child: const Padding(
       padding: EdgeInsets.all(10),
-      child: ui.GlyphIcon(ui.AppGlyphs.info, size: 18),
+      child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
     ),
   );
 
   Future<void> _uninstallSteam() async {
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.storeIntegrationUninstallSteam,
       message: context.l10n.storeIntegrationUninstallSteamHint,
@@ -195,7 +203,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
   }
 
   Future<void> _removeBrowserFiles() async {
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.storeIntegrationRemoveBrowserFiles,
       message: context.l10n.storeIntegrationRemoveBrowserFilesHint,
@@ -211,19 +219,19 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.steamStoreIntegration,
       isLoading: _busy,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('open-steam-extension-guide'),
-          glyph: ui.AppGlyphs.info,
+          glyph: flapp.AppGlyphs.info,
           tooltip: texts.storeIntegrationGuide,
           onPressed: () => showSteamExtensionGuide(context),
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('refresh-store-integration'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: texts.refresh,
           onPressed: _busy ? null : () => _run(_readState),
         ),
@@ -233,24 +241,25 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
         isEmpty: !_loaded && !_busy,
         nullStatus: ui.NullStatus(
           label: texts.operationFailed,
-          illustration: ui.NullStatusIllustration.error,
+          illustration: flapp.AppIllustration.error,
           action: ui.TonalButton(
             label: texts.retry,
             onPressed: () => _run(_readState),
           ),
         ),
         child: ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            top: ui.pageContentTopInset,
-            bottom: 20 + MediaQuery.paddingOf(context).bottom,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            flapp.pageContentTopInset,
+            16,
+            20 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             ui.generateSection(
               items: [
-                ui.ListItem<bool>.toggle(
+                flapp.ListItem<bool>.toggle(
                   key: const ValueKey('integration-enabled'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
                   title: Text(texts.storeIntegrationEnable),
                   subtitle: Text(texts.storeIntegrationEnableDescription),
                   value: _enabled,
@@ -258,7 +267,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('store-extension-files'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                   title: Text(texts.storeIntegrationExtensionFiles),
                   trailing: ui.MetaChip(
                     label: _hasExtension
@@ -274,7 +283,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('install-steam-extension'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                   title: Text(
                     _steamRegistered
                         ? texts.storeIntegrationUpdateSteam
@@ -296,28 +305,28 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('open-store-test'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                   title: Text(texts.storeIntegrationOpenSteam),
                   subtitle: Text(texts.storeIntegrationNewTabSummary),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _info(texts.storeIntegrationNewTabHint),
-                      const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                      const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                     ],
                   ),
                   onPressed: _busy ? null : () => _launch('steam://store'),
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('copy-extensions-url'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.copy),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.copy),
                   title: Text(texts.storeIntegrationCopyAddress),
                   subtitle: Text(texts.storeIntegrationAddressSummary),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _info(texts.storeIntegrationAddressHint),
-                      const ui.GlyphIcon(ui.AppGlyphs.copy),
+                      const ui.GlyphIcon(flapp.AppGlyphs.copy),
                     ],
                   ),
                   onPressed: _busy ? null : _copyAddress,
@@ -327,7 +336,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
             ui.generateSection(
               title: texts.storeIntegrationBrowserSetup,
               items: [
-                ui.ListItem<StoreBrowser>.options(
+                flapp.ListItem<StoreBrowser>.options(
                   title: Text(texts.storeIntegrationBrowser),
                   options: StoreBrowser.values,
                   value: _browser,
@@ -344,7 +353,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('install-browser-extension'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                   title: Text(texts.storeIntegrationInstallBrowser),
                   subtitle: Text(texts.storeIntegrationBrowserInstallSummary),
                   trailing: Row(
@@ -362,13 +371,13 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('open-extension-folder'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.layers),
                   title: Text(texts.storeIntegrationOpenFolder),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _info(texts.storeIntegrationRefreshHint),
-                      const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                      const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                     ],
                   ),
                   onPressed: _busy || !_browserPrepared ? null : _openExtension,
@@ -380,7 +389,7 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('uninstall-steam-extension'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                   title: Text(texts.storeIntegrationUninstallSteam),
                   trailing: _info(texts.storeIntegrationUninstallSteamHint),
                   onPressed:
@@ -393,14 +402,14 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('uninstall-browser-extension'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                   title: Text(texts.storeIntegrationUninstallBrowser),
                   trailing: _info(texts.storeIntegrationUninstallBrowserHint),
                   onPressed: _busy ? null : () => _run(_openBrowserManager),
                 ),
                 ui.DecorationListItem(
                   key: const ValueKey('remove-browser-extension-files'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                   title: Text(texts.storeIntegrationRemoveBrowserFiles),
                   trailing: _info(texts.storeIntegrationRemoveBrowserFilesHint),
                   onPressed: _busy || !_browserPrepared
@@ -413,14 +422,14 @@ class _SteamStoreIntegrationPageState extends State<SteamStoreIntegrationPage> {
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('test-store-activation'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.connections),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.connections),
                   title: Text(texts.storeIntegrationTest),
                   subtitle: Text(texts.storeIntegrationTestHint),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _info(texts.storeIntegrationTestDetail),
-                      const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                      const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                     ],
                   ),
                   onPressed: _busy || !_hasSteamPackage

@@ -1,11 +1,13 @@
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/image.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/image.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory temporary;
@@ -16,7 +18,7 @@ void main() {
     final canvas = Canvas(recorder);
     canvas.drawRect(
       Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
-      Paint()..color = Colors.blue,
+      Paint()..color = const Color(0xff0000ff),
     );
     final picture = recorder.endRecording();
     final image = await picture.toImage(width, height);
@@ -39,8 +41,8 @@ void main() {
     await temporary.delete(recursive: true);
   });
 
-  Widget frame(Widget child, {double ratio = 1}) => MaterialApp(
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+  Widget frame(Widget child, {double ratio = 1}) => TestApp(
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: MediaQuery(
       data: MediaQueryData(devicePixelRatio: ratio),

@@ -27,7 +27,9 @@ import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
 import '../../platform/windows/dedicated_steam_launcher.dart';
 import '../../platform/windows/registry_editor.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../kernel/kernel_install_paths.dart';
 import '../kernel/kernel_models.dart';
 import 'kv1.dart';

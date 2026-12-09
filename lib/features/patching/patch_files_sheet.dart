@@ -1,9 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'patching_service.dart';
 
 Future<void> showPatchFilesSheet(
@@ -42,7 +48,7 @@ class _PatchFilesSheet extends StatefulWidget {
 
 class _PatchFilesSheetState extends State<_PatchFilesSheet> {
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   PatchFilesSnapshot? _snapshot;
@@ -100,15 +106,15 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
       }, action);
       if (!mounted) return;
       if (plan.paths.isEmpty) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           texts.patchRestoreIncomplete,
-          level: ui.MessageLevel.warning,
+          level: flapp.MessageLevel.warning,
         );
         await _refresh();
         return;
       }
-      final accepted = await ui.AppDialogs.confirm(
+      final accepted = await appui.AppDialogs.confirm(
         context,
         title: title,
         message: restore
@@ -127,17 +133,17 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
       }, appId: widget.target.appId);
       if (mounted) {
         if (plan.preservedFiles.isNotEmpty) {
-          ui.showAppFeedback(
+          appui.showAppFeedback(
             context,
             texts.patchRestoreIncomplete,
-            level: ui.MessageLevel.warning,
+            level: flapp.MessageLevel.warning,
           );
         } else {
-          ui.showAppSuccess(context, texts.patchFileChanged);
+          appui.showAppSuccess(context, texts.patchFileChanged);
         }
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) {
         if (attempted) await _refresh();
@@ -161,12 +167,12 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
         position: ui.ItemPosition.get(index, length),
         child: ui.DecorationListItem(
           leading: ui.GlyphIcon(switch (file.state) {
-            PatchManagedFileState.patched => ui.AppGlyphs.verified,
-            PatchManagedFileState.original => ui.AppGlyphs.undo,
+            PatchManagedFileState.patched => flapp.AppGlyphs.verified,
+            PatchManagedFileState.original => flapp.AppGlyphs.undo,
             PatchManagedFileState.modified ||
-            PatchManagedFileState.missing => ui.AppGlyphs.warning,
-            PatchManagedFileState.preserved => ui.AppGlyphs.info,
-            PatchManagedFileState.overridden => ui.AppGlyphs.layers,
+            PatchManagedFileState.missing => flapp.AppGlyphs.warning,
+            PatchManagedFileState.preserved => flapp.AppGlyphs.info,
+            PatchManagedFileState.overridden => flapp.AppGlyphs.layers,
           }, size: 20),
           title: Tooltip(
             message: file.path,
@@ -186,7 +192,7 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
                 onPressed: !_busy && file.canRestore
                     ? () => _change(file, PatchFileAction.restore)
                     : null,
-                icon: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.undo),
               ),
               IconButton(
                 key: ValueKey('patch-reapply-${file.path}'),
@@ -194,7 +200,7 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
                 onPressed: !_busy && file.canReapply
                     ? () => _change(file, PatchFileAction.reapply)
                     : null,
-                icon: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.layers),
               ),
             ],
           ),
@@ -212,15 +218,15 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
               _stateLabel(file.state).toLowerCase().contains(_query),
         )
         .toList();
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.patchManageFiles,
       searchState: _search,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('patch-files-refresh'),
           tooltip: texts.refresh,
           onPressed: _busy ? null : _refresh,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         ),
       ],
       body: ui.NullStatusSwitcher(
@@ -229,7 +235,7 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
         isSearching: _error == null && _query.isNotEmpty,
         searchStatus: ui.NullStatus(
           label: texts.noSearchResults,
-          illustration: ui.NullStatusIllustration.search,
+          illustration: flapp.AppIllustration.search,
         ),
         nullStatus: ui.NullStatus(
           label: _error == null
@@ -237,8 +243,8 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
               : texts.patchFilesInspectFailed,
           description: _error?.toString(),
           illustration: _error == null
-              ? ui.NullStatusIllustration.data
-              : ui.NullStatusIllustration.error,
+              ? flapp.AppIllustration.data
+              : flapp.AppIllustration.error,
           action: _error == null
               ? null
               : ui.TonalButton(
@@ -246,13 +252,13 @@ class _PatchFilesSheetState extends State<_PatchFilesSheet> {
                   onPressed: _busy ? null : _refresh,
                 ),
         ),
-        child: ui.CommonScrollBar(
+        child: ui.Scrollbar(
           controller: _scroll,
           child: ListView.builder(
             controller: _scroll,
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24,
             ),

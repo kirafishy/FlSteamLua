@@ -1,9 +1,10 @@
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/scaffold.dart';
-import 'package:fl_steam_lua/ui/side_sheet.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   Future<void> pumpHost(WidgetTester tester, Widget page) async {
@@ -12,10 +13,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         theme: ThemeData(platform: TargetPlatform.windows),
         home: page,
       ),
@@ -28,7 +29,7 @@ void main() {
   testWidgets('common page content keeps the full layout width', (
     tester,
   ) async {
-    await pumpHost(tester, CommonScaffold(title: 'Test', body: body));
+    await pumpHost(tester, flapp.AppScaffold(title: 'Test', body: body));
 
     final scrollable = tester.getRect(find.byType(ListView));
     expect(scrollable.left, 0);
@@ -36,7 +37,7 @@ void main() {
   });
 
   testWidgets('side sheet content keeps the full layout width', (tester) async {
-    await pumpHost(tester, SideSheetScaffold(title: 'Test', body: body));
+    await pumpHost(tester, flapp.SideSheetScaffold(title: 'Test', body: body));
 
     final scrollable = tester.getRect(find.byType(ListView));
     expect(scrollable.left, 0);

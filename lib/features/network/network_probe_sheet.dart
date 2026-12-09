@@ -1,10 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:prism_ui/context.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'network_preferences.dart';
 
 enum NetworkProbeKind { covers, mirrors }
@@ -104,8 +109,8 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
   };
 
   ui.Glyph get _glyph => switch (widget.kind) {
-    NetworkProbeKind.covers => ui.AppGlyphs.photos,
-    NetworkProbeKind.mirrors => ui.AppGlyphs.cloudDownload,
+    NetworkProbeKind.covers => flapp.AppGlyphs.photos,
+    NetworkProbeKind.mirrors => flapp.AppGlyphs.cloudDownload,
   };
 
   Future<void> _testAll() async {
@@ -131,10 +136,10 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
       }
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, context.l10n.testCancelled);
+        appui.showAppFeedback(context, context.l10n.testCancelled);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(_probing.clear);
     }
@@ -160,10 +165,10 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
       if (mounted) setState(() => _results[target.id] = result);
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, context.l10n.testCancelled);
+        appui.showAppFeedback(context, context.l10n.testCancelled);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _probing.remove(target.id));
     }
@@ -172,24 +177,24 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
   @override
   Widget build(BuildContext context) {
     final targets = _targets;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: _title,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: _title,
           onPressed: _probing.isEmpty ? _testAll : null,
           icon: _probing.length == targets.length
               ? const SizedBox.square(
                   dimension: 18,
-                  child: ui.CommonCircleLoading(size: 18),
+                  child: ui.ActivityIndicator(size: 18),
                 )
-              : const ui.GlyphIcon(ui.AppGlyphs.speed, size: 24),
+              : const ui.GlyphIcon(flapp.AppGlyphs.speed, size: 24),
         ),
       ],
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           20 + MediaQuery.paddingOf(context).bottom,
         ),
@@ -221,7 +226,7 @@ class _NetworkProbeSheetState extends State<NetworkProbeSheet> {
     if (_probing.contains(sourceId)) {
       return const SizedBox.square(
         dimension: 16,
-        child: ui.CommonCircleLoading(size: 16),
+        child: ui.ActivityIndicator(size: 16),
       );
     }
     final result = _results[sourceId];

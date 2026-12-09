@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of the production family-sharing loading state.
 import 'dart:async';
 import 'dart:convert';
@@ -9,14 +15,13 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/family_sharing/family_sharing_controller.dart';
 import 'package:fl_steam_lua/features/family_sharing/family_sharing_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _textScale = ValueNotifier<double>(1);
@@ -139,13 +144,11 @@ Future<void> _capture(String name) async {
   }
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -153,13 +156,13 @@ Widget _app() => MaterialApp(
     builder: (context, scale, child) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(scale)),
-      child: ui.StatusManager(child: child!),
+      child: flapp.StatusManager(child: child!),
     ),
   ),
-  home: Scaffold(
-    body: Column(
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(
           child: FamilySharingPage(
             kernel: _kernel,
@@ -174,7 +177,7 @@ Widget _app() => MaterialApp(
 );
 
 void _checkLoading(String name) {
-  final loading = _ofType<ui.CommonCircleLoading>();
+  final loading = _ofType<ui.ActivityIndicator>();
   final bounds = _rect(loading);
   late Element column;
   loading.visitAncestorElements((element) {
@@ -188,18 +191,20 @@ void _checkLoading(String name) {
   for (final (key, rect) in [('loading', bounds), ('content', content)]) {
     _geometry['$name-$key'] = [rect.left, rect.top, rect.width, rect.height];
   }
+  final dimension = MediaQuery.sizeOf(loading).height < 560 ? 96.0 : 128.0;
   _require(
-    (bounds.width - 48).abs() < .5 && (bounds.height - 48).abs() < .5,
-    '$name-loading-circle-is-48-by-48',
+    (bounds.width - dimension).abs() < .5 &&
+        (bounds.height - dimension).abs() < .5,
+    '$name-page-loading-uses-responsive-relay-size',
   );
   _require(
     (bounds.center - content.center).distance < .5,
-    '$name-loading-circle-is-centered-in-content',
+    '$name-page-loading-is-centered-in-content',
   );
   _require(
     bounds.top >=
-        _rect(_ofType<FamilySharingPage>()).top + ui.pageContentTopInset,
-    '$name-loading-circle-clears-toolbar',
+        _rect(_ofType<FamilySharingPage>()).top + flapp.pageContentTopInset,
+    '$name-page-loading-clears-toolbar',
   );
   _require(
     !_kernel.pendingRead.isCompleted &&
@@ -215,8 +220,8 @@ Future<void> _resolve(String name) async {
   _kernel.pendingRead.complete(_kernel.value);
   await _settle();
   _require(
-    !_elements().any((element) => element.widget is ui.CommonCircleLoading),
-    '$name-loading-circle-disappears-after-settings-arrive',
+    !_elements().any((element) => element.widget is ui.ActivityIndicator),
+    '$name-page-loading-disappears-after-settings-arrive',
   );
   for (final key in ['family-share-current', 'family-share-candidates']) {
     final bounds = _rect(_keyed(key));
@@ -225,8 +230,7 @@ Future<void> _resolve(String name) async {
   _require(_errors.isEmpty, '$name-has-no-render-errors');
 }
 
-ui.CommonSwitch _switch() =>
-    _keyed('family-share-enabled').widget as ui.CommonSwitch;
+ui.Switch _switch() => _keyed('family-share-enabled').widget as ui.Switch;
 
 Future<void> _saveSwitch({required bool fails}) async {
   final gate = Completer<void>();
@@ -250,8 +254,8 @@ Future<void> _saveSwitch({required bool fails}) async {
   _require(
     !_elements().any(
       (element) =>
-          element.widget is ui.CommonProgressBar ||
-          element.widget is ui.CommonCircleLoading,
+          element.widget is ui.LinearProgressIndicator ||
+          element.widget is ui.ActivityIndicator,
     ),
     '$name-does-not-add-a-page-loading-indicator',
   );
@@ -293,7 +297,7 @@ Future<void> _runScenario() async {
   await windowManager.setSize(const Size(760, 560));
   await _settle();
   _kernel.pendingRead = Completer<KernelFamilyShareSettings>();
-  (_keyed('family-share-refresh').widget as ui.DashboardIconButton)
+  (_keyed('family-share-refresh').widget as flapp.DashboardIconButton)
       .onPressed!();
   await _settle(120);
   _checkLoading('large-text-760');

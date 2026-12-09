@@ -79,9 +79,10 @@ stack, leaving the global task entry available.
 
 App themes are cached by appearance inputs, matching FlClash's theme manager.
 Saving unrelated settings such as sidebar expansion does not recreate ThemeData
-or trigger ThemeCrossFade's full-window snapshot. MaterialApp theme interpolation
-is disabled because ThemeCrossFade already owns the theme transition. Sidebar
-avatar lookup is prepared outside animation frame builders.
+or trigger a full-window theme snapshot. Prism keeps `ThemeCrossFade` as its
+default; the application supplies Flapp's lifecycle-aware, reduced-motion
+transition through `PrismApp.themeTransitionBuilder`. Sidebar avatar lookup is
+prepared outside animation frame builders.
 
 On first entry, `quickStartDismissed=false` routes to `QuickStartWindow` before
 the application shell. Its nested navigator holds the guide and existing setup

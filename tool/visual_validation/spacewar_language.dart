@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of the production Spacewar language controls.
 import 'dart:async';
 import 'dart:convert';
@@ -9,13 +16,13 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -50,7 +57,7 @@ List<Element> _elements([Element? root]) {
 
 Element get _languageRow => _elements().singleWhere(
   (element) =>
-      element.widget is ui.ListItem<String> &&
+      element.widget is flapp.ListItem<String> &&
       element.widget.key == const ValueKey('spacewar-language'),
 );
 
@@ -88,13 +95,11 @@ bool _contains(Rect outer, Rect inner) =>
     inner.right <= outer.right + .5 &&
     inner.bottom <= outer.bottom + .5;
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme(),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme(),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -108,8 +113,8 @@ Widget _app() => MaterialApp(
         quality: ui.LiquidGlassQuality.ultra,
         child: ui.LiquidGlassHost(
           enabled: true,
-          child: ui.StatusManager(
-            topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+          child: flapp.StatusManager(
+            topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
             child: child!,
           ),
         ),
@@ -118,17 +123,17 @@ Widget _app() => MaterialApp(
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
-            child: ui.CommonScaffold(
+            child: flapp.AppScaffold(
               title: context.l10n.steamGames,
               body: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   24,
-                  ui.pageContentTopInset,
+                  flapp.pageContentTopInset,
                   24,
                   24,
                 ),
@@ -136,7 +141,9 @@ Widget _app() => MaterialApp(
                   ui.generateSection(
                     items: [
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.connections),
+                        leading: const ui.GlyphIcon(
+                          flapp.AppGlyphs.connections,
+                        ),
                         title: Text(context.l10n.spacewar480),
                         onPressed: () =>
                             showSpacewarSetupSheet(context, library: _library),
@@ -158,14 +165,13 @@ Future<void> _checkLanguageRow(String prefix) async {
   await Scrollable.ensureVisible(row, alignment: .5);
   await _settle(150);
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
   final viewport = _captureKey.currentContext!.findRenderObject()! as RenderBox;
   final rowRect = _rect(row);
   final sheetRect = _rect(sheet);
-  final button = _elements(
-    row,
-  ).singleWhere((element) => element.widget is TextButton);
+  final button = _elements(row)
+      .singleWhere((element) => element.widget is TextButton);
   _require(
     (sheetRect.right - viewport.size.width).abs() < 1 && sheetRect.width <= 560,
     '$prefix-shared-right-side-sheet',
@@ -175,7 +181,7 @@ Future<void> _checkLanguageRow(String prefix) async {
     '$prefix-language-row-and-selector-fit',
   );
   _require(
-    rowRect.top >= sheetRect.top + ui.SideSheetScaffold.headerHeight,
+    rowRect.top >= sheetRect.top + flapp.SideSheetScaffold.headerHeight,
     '$prefix-language-row-clears-floating-header',
   );
   _require(_errors.isEmpty, '$prefix-no-rendering-errors');
@@ -201,9 +207,10 @@ Future<void> _runScenario() async {
   final install = _elements().firstWhere(
     (element) => element.widget.key == const ValueKey('spacewar-install'),
   );
-  final installRow = _elements(
-    install,
-  ).map((element) => element.widget).whereType<ui.DecorationListItem>().single;
+  final installRow = _elements(install)
+      .map((element) => element.widget)
+      .whereType<ui.DecorationListItem>()
+      .single;
   _require(installRow.onPressed != null, 'spacewar-install-action-enabled');
   final manifestBeforeInstall = await _manifest.readAsString();
   installRow.onPressed!();
@@ -218,16 +225,17 @@ Future<void> _runScenario() async {
     'spacewar-install-preserves-language-manifest',
   );
 
-  final button = _elements(
-    _languageRow,
-  ).map((element) => element.widget).whereType<TextButton>().single;
+  final button = _elements(_languageRow)
+      .map((element) => element.widget)
+      .whereType<TextButton>()
+      .single;
   _require(button.onPressed != null, 'installed-language-selector-enabled');
   button.onPressed!();
   await _settle();
   final menu = _elements().singleWhere(
-    (element) => element.widget is ui.CommonPopupMenu,
+    (element) => element.widget is ui.PopupMenu,
   );
-  final items = (menu.widget as ui.CommonPopupMenu).items;
+  final items = (menu.widget as ui.PopupMenu).items;
   final texts = _hostKey.currentContext!.l10n;
   _require(
     [
@@ -278,11 +286,10 @@ Future<void> _runScenario() async {
   await windowManager.setSize(const Size(760, 560));
   await _settle();
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
-  final list = _elements(
-    sheet,
-  ).singleWhere((element) => element.widget is ListView);
+  final list = _elements(sheet)
+      .singleWhere((element) => element.widget is ListView);
   // The first scrollable belongs to ListView; SelectableText has nested ones.
   final scrollable = _elements(list)
       .whereType<StatefulElement>()
@@ -336,9 +343,8 @@ Future<void> main() async {
         },
       }),
     );
-    await Directory(
-      p.join(steam, 'steamapps', 'common', 'Spacewar'),
-    ).create(recursive: true);
+    await Directory(p.join(steam, 'steamapps', 'common', 'Spacewar'))
+        .create(recursive: true);
     library = LibraryService(
       paths: paths,
       settings: settings,

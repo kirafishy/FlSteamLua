@@ -1,0 +1,13 @@
+{
+  "captures": [
+    "01-controls-wide.png",
+    "02-switch-and-loading-entry.png",
+    "03-scrolling-hint.png",
+    "04-loading-exit.png",
+    "05-controls-large-text.png",
+    "06-menu-detail-and-selection.png",
+    "07-page-loading-entry.png",
+    "08-page-loading-exit.png"
+  ],
+  "timeout_seconds": 35
+}

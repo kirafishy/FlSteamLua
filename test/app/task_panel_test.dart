@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/app/task_panel.dart';
@@ -5,11 +9,11 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_info_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_session.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final interrupted in [TaskStatus.failed, TaskStatus.cancelled]) {
@@ -42,11 +46,11 @@ void main() {
       );
       final original = tasks.tasks.single;
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
           home: TaskPanel(tasks: tasks, onTaskPressed: (_) => opened++),
         ),
       );
@@ -77,10 +81,10 @@ void main() {
     final task = tasks.begin('Ordinary fixture');
     tasks.fail(task, StateError('Fixture failed'));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: TaskPanel(tasks: tasks),
       ),
     );
@@ -102,11 +106,11 @@ void main() {
       task.report('Update complete', 1);
     });
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(seedColor: Colors.blue),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
         home: TaskPanel(tasks: tasks),
       ),
     );
@@ -136,14 +140,14 @@ void main() {
         },
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
+            builder: (context) => TestPage(
+              child: TextButton(
                 onPressed: () => ui.showModalSideSheet<void>(
                   context: context,
                   builder: (_) => TaskPanel(tasks: tasks),
@@ -220,14 +224,14 @@ void main() {
     tasks.begin('Transfer fixture', actionId: 'session-1');
     TaskProgress? opened;
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(seedColor: Colors.blue),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
         home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
+          builder: (context) => TestPage(
+            child: Center(
               child: TextButton(
                 onPressed: () => ui.showModalSideSheet<void>(
                   context: context,
@@ -262,14 +266,14 @@ void main() {
       tasks.complete(context);
       TaskProgress? opened;
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
           home: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
+            builder: (context) => TestPage(
+              child: Center(
                 child: TextButton(
                   onPressed: () => ui.showModalSideSheet<void>(
                     context: context,
@@ -288,7 +292,7 @@ void main() {
       await tester.tap(find.text('open tasks'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      final progress = tester.widget<ui.CommonProgressBar>(
+      final progress = tester.widget<ui.LinearProgressIndicator>(
         find.byKey(ValueKey('task-progress-${context.task.id}')),
       );
       expect(progress.value, 1);

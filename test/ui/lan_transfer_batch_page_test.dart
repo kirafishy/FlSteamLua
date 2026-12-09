@@ -1,3 +1,7 @@
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
@@ -6,11 +10,11 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_widgets.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final paused in [false, true]) {
@@ -19,7 +23,7 @@ void main() {
       (tester) async {
         final fixture = await _mountRefreshingBatch(tester, paused: paused);
         final controls = find.byWidgetPredicate(
-          (widget) => widget is ui.DashboardIconButton,
+          (widget) => widget is flapp.DashboardIconButton,
         );
         expect(find.byType(LanTransferBatchPage), findsOneWidget);
         expect(find.byType(TransferPauseButton), findsNWidgets(3));
@@ -70,7 +74,7 @@ void main() {
           find.descendant(
             of: controls.at(index),
             matching: find.byWidgetPredicate(
-              (widget) => widget is ui.DashboardIconButton,
+              (widget) => widget is flapp.DashboardIconButton,
             ),
           ),
         ),
@@ -85,7 +89,7 @@ void main() {
         final button = find.descendant(
           of: controls.at(index),
           matching: find.byWidgetPredicate(
-            (widget) => widget is ui.DashboardIconButton,
+            (widget) => widget is flapp.DashboardIconButton,
           ),
         );
         _expectSettledIcon(tester, button);
@@ -376,11 +380,11 @@ Future<_Fixture> _mountRefreshingBatch(
   return fixture;
 }
 
-Widget _app(Widget home) => MaterialApp(
+Widget _app(Widget home) => TestApp(
   locale: const Locale('en'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  theme: ui.buildAppTheme(seedColor: Colors.blue),
+  localizationsDelegates: appLocalizationsDelegates,
+  theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
   home: home,
 );
 

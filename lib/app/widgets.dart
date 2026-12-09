@@ -1,8 +1,8 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../ui/feedback.dart';
-import '../ui/localization.dart';
+import 'package:fl_steam_lua/app/feedback.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 String formatGamePlaytime(AppLocalizations l10n, int? minutes) {
   if (minutes == null) return l10n.notRecorded;
@@ -18,7 +18,7 @@ Future<void> showAction(
   try {
     await action();
     if (success != null && context.mounted) {
-      context.showFeedback(success, level: MessageLevel.success);
+      showAppSuccess(context, success);
     }
   } catch (error) {
     if (context.mounted) {
@@ -45,9 +45,9 @@ class SectionHeading extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: AppTextStyle.largeTitle
+                    .of(context)
+                    .copyWith(fontWeight: FontWeight.w700),
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 8),
@@ -92,9 +92,8 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.secondaryContainer.withValues(alpha: .5),
+                color: Theme.of(context).colorScheme.secondaryContainer
+                    .withValues(alpha: .5),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -107,7 +106,7 @@ class EmptyState extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: AppTextStyle.title3.of(context),
             ),
             const SizedBox(height: 10),
             Text(

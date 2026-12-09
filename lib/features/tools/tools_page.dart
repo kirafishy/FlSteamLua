@@ -1,12 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:flutter/widgets.dart';
 
 import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../lan_transfer/lan_transfer_page.dart';
 import '../lan_transfer/lan_transfer_service.dart';
 import '../achievements/achievement_service.dart';
@@ -186,7 +190,7 @@ class _ToolsPageState extends State<ToolsPage> {
   }
 
   void _push(Widget page) => Navigator.of(context).push(
-    ui.buildAppPageRoute<void>(
+    appui.buildAppPageRoute<void>(
       builder: (_) => page,
       reduceMotion: MediaQuery.disableAnimationsOf(context),
     ),
@@ -197,7 +201,7 @@ class _ToolsPageState extends State<ToolsPage> {
     return switch (group) {
       _ToolGroup.files => [
         _ToolEntry(
-          glyph: ui.AppGlyphs.swap,
+          glyph: flapp.AppGlyphs.swap,
           title: context.l10n.luaVdfConversion,
           subtitle:
               context.l10n.convertLuaVdfAndAcfFilesToASeparateOutputFolder,
@@ -210,7 +214,7 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.key,
+          glyph: flapp.AppGlyphs.key,
           title: context.l10n.ksLuaConversion,
           subtitle: context.l10n.ksLuaConversionDescription,
           onPressed: () => _push(
@@ -221,7 +225,7 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.cloudDownload,
+          glyph: flapp.AppGlyphs.cloudDownload,
           title: context.l10n.manifestMonitoring,
           subtitle: context.l10n.fetchMissingManifestsRequestedBySteam,
           onPressed: () => _push(
@@ -235,7 +239,7 @@ class _ToolsPageState extends State<ToolsPage> {
         ),
         if (widget.lanTransfer case final transfer?)
           _ToolEntry(
-            glyph: ui.AppGlyphs.devices,
+            glyph: flapp.AppGlyphs.devices,
             title: context.l10n.lanTransfer,
             subtitle: context.l10n.lanTransferDescription,
             onPressed: () => _push(
@@ -249,7 +253,7 @@ class _ToolsPageState extends State<ToolsPage> {
       ],
       _ToolGroup.authorization => [
         _ToolEntry(
-          glyph: ui.AppGlyphs.key,
+          glyph: flapp.AppGlyphs.key,
           title: context.l10n.denuvoAuthorization,
           subtitle: context.l10n.authorizationTicketDescription,
           onPressed: () => _push(
@@ -265,7 +269,7 @@ class _ToolsPageState extends State<ToolsPage> {
         ),
         if (widget.achievements case final achievements?)
           _ToolEntry(
-            glyph: ui.AppGlyphs.export,
+            glyph: flapp.AppGlyphs.export,
             title: context.l10n.denuvoTicketExtraction,
             subtitle: context.l10n.denuvoTicketExtractionDescription,
             onPressed: () => _push(
@@ -284,7 +288,7 @@ class _ToolsPageState extends State<ToolsPage> {
       _ToolGroup.game => [
         if (widget.steam case final steam?)
           _ToolEntry(
-            glyph: ui.AppGlyphs.status,
+            glyph: flapp.AppGlyphs.status,
             title: context.l10n.customStatusTitle,
             subtitle: context.l10n.customStatusDescription,
             onPressed: () => showCustomStatusSheet(
@@ -295,7 +299,7 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         if (widget.steam != null) ...[
           _ToolEntry(
-            glyph: ui.AppGlyphs.export,
+            glyph: flapp.AppGlyphs.export,
             title: context.l10n.luaExtraction,
             subtitle: context.l10n.luaExtractionDescription,
             onPressed: () => _push(
@@ -311,7 +315,7 @@ class _ToolsPageState extends State<ToolsPage> {
         ],
         if (game?.hasLua == true)
           _ToolEntry(
-            glyph: ui.AppGlyphs.pin,
+            glyph: flapp.AppGlyphs.pin,
             title: context.l10n.manifestVersionPins,
             subtitle:
                 context.l10n.installedManifestsLatestPublicManifestsOrUnpin,
@@ -325,7 +329,7 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         if (game != null)
           _ToolEntry(
-            glyph: ui.AppGlyphs.photos,
+            glyph: flapp.AppGlyphs.photos,
             title: context.l10n.downloadCover,
             subtitle: context.l10n.saveToTheApplicationCoverCache,
             onPressed: () => _push(
@@ -340,13 +344,13 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         if (widget.onOpenPatches != null)
           _ToolEntry(
-            glyph: ui.AppGlyphs.puzzle,
+            glyph: flapp.AppGlyphs.puzzle,
             title: context.l10n.gamePatches,
             subtitle: context.l10n.downloadedPatchesDescription,
             onPressed: () => widget.onOpenPatches!(game),
           ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.sliders,
+          glyph: flapp.AppGlyphs.sliders,
           title: context.l10n.trainers,
           subtitle: context.l10n.searchDownloadAndBindTrainers,
           onPressed: () => _push(
@@ -370,14 +374,14 @@ class _ToolsPageState extends State<ToolsPage> {
       _ToolGroup.maintenance => [
         if (_controller.iconRepair case final icons?)
           _ToolEntry(
-            glyph: ui.AppGlyphs.photos,
+            glyph: flapp.AppGlyphs.photos,
             title: context.l10n.shortcutIconTitle,
             subtitle: context.l10n.shortcutIconDescription,
             onPressed: () =>
                 _push(ShortcutIconPage(service: icons, tasks: widget.tasks)),
           ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.layers,
+          glyph: flapp.AppGlyphs.layers,
           title: context.l10n.steamVersionTitle,
           subtitle: context.l10n.steamVersionDescription,
           onPressed: () => _push(
@@ -388,14 +392,14 @@ class _ToolsPageState extends State<ToolsPage> {
           ),
         ),
         _ToolEntry(
-          glyph: ui.AppGlyphs.verified,
+          glyph: flapp.AppGlyphs.verified,
           title: context.l10n.diagnostics,
           subtitle: context.l10n.steamPathClientAndDataDirectories,
           onPressed: () => _push(DiagnosticsPage(service: _controller.service)),
         ),
         if (widget.logs case final logs?)
           _ToolEntry(
-            glyph: ui.AppGlyphs.logs,
+            glyph: flapp.AppGlyphs.logs,
             title: context.l10n.logsTitle,
             subtitle: context.l10n.logsDescription,
             onPressed: () =>
@@ -412,14 +416,14 @@ class _ToolsPageState extends State<ToolsPage> {
     final game = _entries(_ToolGroup.game);
     final maintenance = _entries(_ToolGroup.maintenance);
     final selectedGame = widget.selectedGame;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.tools,
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
@@ -438,7 +442,10 @@ class _ToolsPageState extends State<ToolsPage> {
             items: [
               if (selectedGame != null)
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.profiles,
+                    size: 20,
+                  ),
                   title: Text(
                     selectedGame.name,
                     maxLines: 1,
@@ -453,10 +460,10 @@ class _ToolsPageState extends State<ToolsPage> {
               if (widget.onChooseGame != null)
                 ui.DecorationListItem(
                   key: const ValueKey('tools-choose-game'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
                   title: Text(context.l10n.chooseAGame),
                   onPressed: widget.onChooseGame,
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                 ),
               for (final entry in game) _ToolRow(entry: entry),
             ],
@@ -490,7 +497,7 @@ class _ToolRow extends StatelessWidget {
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+      trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
       onPressed: entry.onPressed,
     );
   }

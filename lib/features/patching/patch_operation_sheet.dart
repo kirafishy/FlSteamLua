@@ -1,10 +1,14 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'patching_service.dart';
 import 'v38_config.dart';
 
@@ -76,7 +80,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
         });
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -96,7 +100,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
     final selectable = !_updating && widget.onSelectExecutables != null;
     return ui.DecorationListItem(
       key: ValueKey('patch-executable-${file.path}'),
-      leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+      leading: const ui.GlyphIcon(flapp.AppGlyphs.code, size: 20),
       title: Text(file.path),
       subtitle: Text(
         [
@@ -112,7 +116,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
       onPressed: selectable
           ? () => _selectExecutable(file, file.preserved)
           : null,
-      trailing: ui.CommonCheckBox(
+      trailing: ui.Checkbox(
         key: ValueKey('patch-executable-select-${file.path}'),
         value: !file.preserved,
         onChanged: selectable
@@ -126,16 +130,32 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
     final texts = context.l10n;
     final preview = _plan.preview;
     final sections = [
-      (texts.patchWillReplaceFiles, preview.replacedFiles, ui.AppGlyphs.swap),
-      (texts.patchWillAddFiles, preview.addedFiles, ui.AppGlyphs.add),
-      (texts.patchWillRestoreFiles, preview.restoredFiles, ui.AppGlyphs.undo),
+      (
+        texts.patchWillReplaceFiles,
+        preview.replacedFiles,
+        flapp.AppGlyphs.swap,
+      ),
+      (texts.patchWillAddFiles, preview.addedFiles, flapp.AppGlyphs.add),
+      (
+        texts.patchWillRestoreFiles,
+        preview.restoredFiles,
+        flapp.AppGlyphs.undo,
+      ),
       (
         texts.patchWillReapplyFiles,
         preview.reappliedFiles,
-        ui.AppGlyphs.layers,
+        flapp.AppGlyphs.layers,
       ),
-      (texts.patchWillRemoveFiles, preview.removedFiles, ui.AppGlyphs.delete),
-      (texts.patchWillPreserveFiles, preview.preservedFiles, ui.AppGlyphs.info),
+      (
+        texts.patchWillRemoveFiles,
+        preview.removedFiles,
+        flapp.AppGlyphs.delete,
+      ),
+      (
+        texts.patchWillPreserveFiles,
+        preview.preservedFiles,
+        flapp.AppGlyphs.info,
+      ),
     ];
     return ui.generateSection(
       title: texts.patchOtherFilesSummary,
@@ -159,10 +179,10 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
     final identity = widget.steamIdentity;
     final canWriteAccount =
         !_updating && identity != null && plan.canWriteV38Identity;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: widget.title ?? texts.installPatch,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('confirm-patch-install'),
           tooltip: texts.install,
           onPressed: _updating
@@ -175,14 +195,14 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
                   ),
                 ),
           icon: _updating
-              ? const ui.CommonCircleLoading(size: 22)
-              : const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
+              ? const ui.ActivityIndicator(size: 22)
+              : const ui.GlyphIcon(flapp.AppGlyphs.checkCircle, size: 22),
         ),
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -203,7 +223,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
                   onPressed: canWriteAccount
                       ? () => setState(() => _writeAccount = !_writeAccount)
                       : null,
-                  trailing: ui.CommonCheckBox(
+                  trailing: ui.Checkbox(
                     key: const ValueKey('patch-write-steam-account'),
                     value: _writeAccount,
                     onChanged: canWriteAccount
@@ -219,7 +239,7 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
             title: texts.patchPackage,
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.puzzle, size: 20),
                 title: Text(plan.label ?? plan.kind),
                 subtitle: Text(
                   texts.patchFileCount('${plan.preview.fileCount}'),
@@ -242,7 +262,10 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
               ),
               if (plan.isNoOp)
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.verified, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.verified,
+                    size: 20,
+                  ),
                   title: Text(texts.patchAlreadyInstalled),
                 ),
             ],
@@ -253,7 +276,10 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
               items: [
                 for (final installation in plan.preview.affectedInstallations)
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                    leading: const ui.GlyphIcon(
+                      flapp.AppGlyphs.warning,
+                      size: 20,
+                    ),
                     title: Text(installation.label ?? installation.kind),
                     subtitle: Text(
                       texts.gameBuildVersion(installation.gameVersion),
@@ -272,7 +298,10 @@ class _PatchInstallSheetState extends State<_PatchInstallSheet> {
               title: texts.patchConflictTitle,
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.warning,
+                    size: 20,
+                  ),
                   title: Text(
                     texts.patchConflictWarning(
                       '${plan.preview.conflictFiles.length}',
@@ -297,19 +326,19 @@ Future<bool?> showPatchUninstallSheet(
   context: context,
   builder: (context) {
     final texts = context.l10n;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: title ?? texts.uninstallPatch,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: texts.uninstall,
           onPressed: () => Navigator.pop(context, true),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.undo, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.undo, size: 22),
         ),
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -330,7 +359,10 @@ Future<bool?> showPatchUninstallSheet(
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.warning,
+                    size: 20,
+                  ),
                   title: Text(texts.patchRestoreIncomplete),
                 ),
               ],
@@ -338,22 +370,22 @@ Future<bool?> showPatchUninstallSheet(
           _fileSection(
             title: texts.patchWillRestoreFiles,
             paths: plan.restoredFiles,
-            glyph: ui.AppGlyphs.undo,
+            glyph: flapp.AppGlyphs.undo,
           ),
           _fileSection(
             title: texts.patchWillRemoveFiles,
             paths: plan.removedFiles,
-            glyph: ui.AppGlyphs.delete,
+            glyph: flapp.AppGlyphs.delete,
           ),
           _fileSection(
             title: texts.patchWillReapplyFiles,
             paths: plan.reappliedFiles,
-            glyph: ui.AppGlyphs.layers,
+            glyph: flapp.AppGlyphs.layers,
           ),
           _fileSection(
             title: texts.patchWillPreserveFiles,
             paths: plan.preservedFiles,
-            glyph: ui.AppGlyphs.info,
+            glyph: flapp.AppGlyphs.info,
           ),
         ],
       ),
@@ -367,7 +399,7 @@ Widget _targetSection({required PatchTarget target, String? gameName}) =>
         title: context.l10n.game,
         items: [
           ui.DecorationListItem(
-            leading: const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 20),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles, size: 20),
             title: Text(
               gameName == null
                   ? 'AppID ${target.appId}'

@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of the production Lua library and game cards.
 import 'dart:async';
 import 'dart:convert';
@@ -12,13 +18,13 @@ import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _textScale = ValueNotifier<double>(1);
@@ -215,13 +221,11 @@ Future<void> _seedCover(AppPaths paths, GameEntry game, int index) async {
   picture.dispose();
 }
 
-Widget _fixtureApp(_FixtureServices services) => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
+Widget _fixtureApp(_FixtureServices services) => TestApp(
   locale: const Locale('zh'),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => AnimatedBuilder(
     animation: Listenable.merge([_textScale, _disableAnimations]),
@@ -236,8 +240,8 @@ Widget _fixtureApp(_FixtureServices services) => MaterialApp(
         quality: ui.LiquidGlassQuality.ultra,
         child: ui.LiquidGlassHost(
           enabled: true,
-          child: ui.StatusManager(
-            topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+          child: flapp.StatusManager(
+            topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
             child: child!,
           ),
         ),
@@ -245,10 +249,10 @@ Widget _fixtureApp(_FixtureServices services) => MaterialApp(
     ),
   ),
   home: Builder(
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
             child: Row(
               children: [
@@ -257,28 +261,23 @@ Widget _fixtureApp(_FixtureServices services) => MaterialApp(
                   builder: (context, expanded, _) => ui.NavigationSidebar(
                     destinations: [
                       ui.SidebarDestination(
-                        icon: Icons.space_dashboard_outlined,
-                        glyph: ui.AppGlyphs.dashboard,
+                        glyph: flapp.AppGlyphs.dashboard,
                         label: context.l10n.dashboard,
                       ),
                       ui.SidebarDestination(
-                        icon: Icons.grid_view_outlined,
-                        glyph: ui.AppGlyphs.profiles,
+                        glyph: flapp.AppGlyphs.profiles,
                         label: context.l10n.library,
                       ),
                       ui.SidebarDestination(
-                        icon: Icons.storefront_outlined,
-                        glyph: ui.AppGlyphs.resources,
+                        glyph: flapp.AppGlyphs.resources,
                         label: context.l10n.store,
                       ),
                       ui.SidebarDestination(
-                        icon: Icons.emoji_events_outlined,
-                        glyph: ui.AppGlyphs.star,
+                        glyph: flapp.AppGlyphs.star,
                         label: context.l10n.achievements,
                       ),
                       ui.SidebarDestination(
-                        icon: Icons.cloud_outlined,
-                        glyph: ui.AppGlyphs.cloudSync,
+                        glyph: flapp.AppGlyphs.cloudSync,
                         label: context.l10n.cloudSaves,
                       ),
                     ],
@@ -371,9 +370,7 @@ void _checkCards(String prefix, {int? columns}) {
           (element.widget as IconButton).tooltip ==
               card.l10n.manage2(game.name),
     );
-    final toggle = scope.singleWhere(
-      (element) => element.widget is ui.CommonSwitch,
-    );
+    final toggle = scope.singleWhere((element) => element.widget is ui.Switch);
     for (final action in [('edit', edit), ('menu', menu), ('switch', toggle)]) {
       _require(
         _contains(cardRect, _rect(action.$2)),
@@ -383,8 +380,8 @@ void _checkCards(String prefix, {int? columns}) {
     _require(
       scope.any(
             (element) =>
-                element.widget is ui.AppImage &&
-                (element.widget as ui.AppImage).file != null,
+                element.widget is flapp.AppImage &&
+                (element.widget as flapp.AppImage).file != null,
           ) &&
           scope.any(
             (element) =>
@@ -403,12 +400,11 @@ Element _luaSwitch(int appId) {
         element.widget is GameCard &&
         (element.widget as GameCard).game.appId == appId,
   );
-  return _elements(card)
-      .singleWhere((element) => element.widget is ui.CommonSwitch);
+  return _elements(card).singleWhere((element) => element.widget is ui.Switch);
 }
 
 ({Rect track, Rect thumb}) _switchParts(int appId) {
-  // CommonSwitch paints the track and thumb as the first two stack children.
+  // Switch paints the track and thumb as the first two stack children.
   final stack =
       _elements(_luaSwitch(appId))
               .firstWhere((element) => element.widget is Stack)
@@ -468,7 +464,7 @@ void _checkPendingToggle(
   bool value,
   String name,
 ) {
-  final toggle = _luaSwitch(appId).widget as ui.CommonSwitch;
+  final toggle = _luaSwitch(appId).widget as ui.Switch;
   _require(!library.toggleGate.isCompleted, '$name-write-is-still-pending');
   _require(toggle.value == value, '$name-switch-reflects-requested-value');
   _require(toggle.onChanged != null, '$name-switch-remains-interactive');
@@ -478,7 +474,7 @@ void _checkPendingToggle(
     '$name-fixture-waits-before-updating-persisted-value',
   );
   _require(
-    !_elements().any((element) => element.widget is ui.CommonProgressBar),
+    !_elements().any((element) => element.widget is ui.LinearProgressIndicator),
     '$name-does-not-show-page-progress',
   );
 }
@@ -486,7 +482,7 @@ void _checkPendingToggle(
 Future<void> _runLuaToggle(_FixtureLibrary library, int appId) async {
   _disableAnimations.value = false;
   await _nextFrame();
-  final toggle = _luaSwitch(appId).widget as ui.CommonSwitch;
+  final toggle = _luaSwitch(appId).widget as ui.Switch;
   _require(
     toggle.value && toggle.onChanged != null,
     'lua-toggle-starts-enabled',
@@ -499,7 +495,7 @@ Future<void> _runLuaToggle(_FixtureLibrary library, int appId) async {
   for (final (value, name) in [(false, 'lua-disable'), (true, 'lua-enable')]) {
     library.toggleGate = Completer<void>();
     final before = _switchParts(appId).thumb;
-    (_luaSwitch(appId).widget as ui.CommonSwitch).onChanged!(value);
+    (_luaSwitch(appId).widget as ui.Switch).onChanged!(value);
     await _nextFrame();
     _checkPendingToggle(library, appId, value, '$name-pending');
     _require(
@@ -534,7 +530,7 @@ Future<void> _runLuaToggle(_FixtureLibrary library, int appId) async {
     _require(
       library.games.singleWhere((game) => game.appId == appId).luaEnabled ==
               value &&
-          (_luaSwitch(appId).widget as ui.CommonSwitch).value == value,
+          (_luaSwitch(appId).widget as ui.Switch).value == value,
       '$name-completion-keeps-the-requested-value',
     );
   }

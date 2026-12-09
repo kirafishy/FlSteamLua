@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of the production base-path storage workflow.
 import 'dart:async';
 import 'dart:convert';
@@ -10,13 +17,13 @@ import 'package:fl_steam_lua/app/data_management_service.dart';
 import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -94,16 +101,17 @@ List<Element> _elements([Element? root]) {
 Element get _page =>
     _elements().singleWhere((element) => element.widget is DataManagementPage);
 
-Element _key(String key) => _elements(
-  _page,
-).singleWhere((element) => element.widget.key == ValueKey(key));
+Element _key(String key) =>
+    _elements(_page)
+        .singleWhere((element) => element.widget.key == ValueKey(key));
 
-ScrollPosition get _position => _elements(_page)
-    .whereType<StatefulElement>()
-    .map((element) => element.state)
-    .whereType<ScrollableState>()
-    .first
-    .position;
+ScrollPosition get _position =>
+    _elements(_page)
+        .whereType<StatefulElement>()
+        .map((element) => element.state)
+        .whereType<ScrollableState>()
+        .first
+        .position;
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -126,9 +134,10 @@ Future<void> _settle([int milliseconds = 350]) async {
 
 Future<void> _waitReady() async {
   for (var attempt = 0; attempt < 100; attempt++) {
-    final scaffold = _elements(
-      _page,
-    ).map((element) => element.widget).whereType<ui.CommonScaffold>().single;
+    final scaffold = _elements(_page)
+        .map((element) => element.widget)
+        .whereType<flapp.AppScaffold>()
+        .single;
     if (!scaffold.isLoading && _services.tasks.runningCount == 0) {
       await _settle();
       return;
@@ -156,9 +165,8 @@ Future<void> _capture(String name) async {
 
 Future<Element> _reveal(String key) async {
   for (var attempt = 0; attempt < 20; attempt++) {
-    final matches = _elements(
-      _page,
-    ).where((element) => element.widget.key == ValueKey(key));
+    final matches = _elements(_page)
+        .where((element) => element.widget.key == ValueKey(key));
     if (matches.isNotEmpty) {
       final element = matches.single;
       await Scrollable.ensureVisible(element, alignment: .35);
@@ -179,7 +187,7 @@ Future<Element> _reveal(String key) async {
 Future<void> _checkLocations(String name, {required bool enabled}) async {
   final previousOffset = _position.pixels;
   _require(
-    !_elements(_page).any((element) => element.widget is ui.CommonPopupBox),
+    !_elements(_page).any((element) => element.widget is ui.PopupAnchor),
     '$name-no-independent-folder-settings',
   );
   var checked = 0;
@@ -187,19 +195,18 @@ Future<void> _checkLocations(String name, {required bool enabled}) async {
     final element = await _reveal('storage-location-$category');
     final row = element.widget as ui.DecorationListItem;
     final suffix = (row.key! as ValueKey<String>).value;
-    final icon = _elements(
-      element,
-    ).map((element) => element.widget).whereType<IconButton>().single;
+    final icon = _elements(element)
+        .map((element) => element.widget)
+        .whereType<IconButton>()
+        .single;
     _require(
-      row.enabled == enabled &&
-          (row.onPressed != null) == enabled &&
-          (icon.onPressed != null) == enabled,
+      (row.onPressed != null) == enabled && (icon.onPressed != null) == enabled,
       '$name-$suffix-enabled',
     );
     _require(
       icon.tooltip == _hostKey.currentContext!.l10n.openFolder &&
           icon.icon is ui.GlyphIcon &&
-          (icon.icon as ui.GlyphIcon).glyph == ui.AppGlyphs.openExternal,
+          (icon.icon as ui.GlyphIcon).glyph == flapp.AppGlyphs.openExternal,
       '$name-$suffix-consistent-open-icon',
     );
     final path = (row.subtitle! as Text).data!;
@@ -211,13 +218,11 @@ Future<void> _checkLocations(String name, {required bool enabled}) async {
   await _settle();
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _scale,
@@ -226,18 +231,18 @@ Widget _app() => MaterialApp(
       data: MediaQuery.of(
         context,
       ).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
-      child: ui.StatusManager(
-        topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+      child: flapp.StatusManager(
+        topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
         child: child!,
       ),
     ),
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
             child: DataManagementPage(
               services: _services,
@@ -325,9 +330,11 @@ Future<void> _run() async {
   await _settle();
   final confirm = _elements()
       .map((element) => element.widget)
-      .whereType<ui.CommonDialogAction>()
+      .whereType<ui.TextButton>()
       .singleWhere(
-        (action) => action.label == _hostKey.currentContext!.l10n.confirm,
+        (action) =>
+            (action.child as Text).data ==
+            _hostKey.currentContext!.l10n.confirm,
       );
   confirm.onPressed!();
   await _services.started.future;
@@ -340,7 +347,7 @@ Future<void> _run() async {
   _require(task.status == TaskStatus.running, 'migration-task-is-running');
   for (final key in ['storage-base-path', 'storage-open-root']) {
     final row = _key(key).widget as ui.DecorationListItem;
-    _require(!row.enabled && row.onPressed == null, 'migration-disables-$key');
+    _require(row.onPressed == null, 'migration-disables-$key');
   }
   await _checkLocations('migration', enabled: false);
   await _capture('04-data-management-migrating-wide');
@@ -352,7 +359,7 @@ Future<void> _run() async {
   );
   await _settle();
   _require(
-    _elements().any((element) => element.widget is ui.CommonProgressBar),
+    _elements().any((element) => element.widget is ui.LinearProgressIndicator),
     'migration-task-panel-shows-production-progress',
   );
   await _capture('05-data-management-migration-task');

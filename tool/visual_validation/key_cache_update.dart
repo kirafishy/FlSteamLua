@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of completed key-subscription task summaries.
 import 'dart:async';
 import 'dart:convert';
@@ -8,13 +14,12 @@ import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_models.dart';
 import 'package:fl_steam_lua/features/key_cache/key_cache_update_summary.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -77,13 +82,11 @@ Future<void> _capture(String name) async {
   _captures.add('$name.png');
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -92,23 +95,23 @@ Widget _app() => MaterialApp(
       data: MediaQuery.of(
         context,
       ).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
-      child: ui.StatusManager(child: child!),
+      child: flapp.StatusManager(child: child!),
     ),
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
-            child: ui.CommonScaffold(
+            child: flapp.AppScaffold(
               title: context.l10n.tasks,
               body: ui.NullStatus(
                 label: context.l10n.allClear,
                 description:
                     context.l10n.downloadsImportsAndBackupsWillAppearHere,
-                illustration: ui.NullStatusIllustration.data,
+                illustration: flapp.AppIllustration.data,
               ),
             ),
           ),
@@ -173,7 +176,7 @@ void _checkSummary(String summary, String prefix) {
   final element = _summary(summary);
   final paragraph = element.findRenderObject()! as RenderParagraph;
   final bounds = _rect(element);
-  final sheet = _rect(_ofType<ui.SideSheetScaffold>());
+  final sheet = _rect(_ofType<flapp.SideSheetScaffold>());
   _require(
     !(paragraph.didExceedMaxLines),
     '$prefix-all-summary-lines-rendered',
@@ -183,7 +186,7 @@ void _checkSummary(String summary, String prefix) {
     '$prefix-summary-fits-sheet-width',
   );
   _require(
-    bounds.top >= sheet.top + ui.SideSheetScaffold.headerHeight,
+    bounds.top >= sheet.top + flapp.SideSheetScaffold.headerHeight,
     '$prefix-summary-clears-toolbar',
   );
   final texts = localizationsFor('zh');
@@ -196,11 +199,12 @@ void _checkSummary(String summary, String prefix) {
   _require(_errors.isEmpty, '$prefix-no-render-errors');
 }
 
-ScrollableState _panelScroll() => _elements(_ofType<TaskPanel>())
-    .whereType<StatefulElement>()
-    .map((element) => element.state)
-    .whereType<ScrollableState>()
-    .first;
+ScrollableState _panelScroll() =>
+    _elements(_ofType<TaskPanel>())
+        .whereType<StatefulElement>()
+        .map((element) => element.state)
+        .whereType<ScrollableState>()
+        .first;
 
 Future<void> _runScenario() async {
   final summary = await _completeTask([
@@ -211,7 +215,7 @@ Future<void> _runScenario() async {
   _checkSummary(summary, 'wide');
   await _capture('01-key-update-completed-1280');
 
-  final logSection = _ofType<ui.CollapsibleSection>();
+  final logSection = _ofType<flapp.CollapsibleSection>();
   final toggle = _elements(logSection)
       .map((element) => element.widget)
       .whereType<GestureDetector>()
@@ -227,7 +231,7 @@ Future<void> _runScenario() async {
   await _settle();
   _require(
     _rect(warningElement).bottom <=
-        _rect(_ofType<ui.SideSheetScaffold>()).bottom,
+        _rect(_ofType<flapp.SideSheetScaffold>()).bottom,
     'wide-skipped-entry-warning-visible-in-production-task-log',
   );
   await _capture('02-key-update-skipped-log-1280');
@@ -251,7 +255,7 @@ Future<void> _runScenario() async {
   scroll.position.jumpTo(scroll.position.maxScrollExtent);
   await _settle();
   final bounds = _rect(_summary(narrowSummary));
-  final sheet = _rect(_ofType<ui.SideSheetScaffold>());
+  final sheet = _rect(_ofType<flapp.SideSheetScaffold>());
   _require(
     bounds.bottom <= sheet.bottom - 16,
     'large-text-760-last-summary-line-reachable-by-scrolling',

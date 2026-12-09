@@ -1041,8 +1041,14 @@ abstract class AppLocalizations {
   /// No description provided for @setupAllConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Install the latest OpenSteamTool core and CloudRedirect plugin, enable them, and use Steam Cloud 760 for synchronization? Existing core files are backed up before replacement.'**
+  /// **'Install the latest OpenSteamTool core and CloudRedirect plugin and enable them? Steam Cloud 760 will be selected when supported; otherwise your current storage settings will be kept. Existing core files are backed up before replacement.'**
   String get setupAllConfirm;
+
+  /// No description provided for @setupSteam760Skipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped: not supported by this plugin'**
+  String get setupSteam760Skipped;
 
   /// No description provided for @setupProgress.
   ///
@@ -6374,6 +6380,18 @@ abstract class AppLocalizations {
   /// **'Startup configuration'**
   String get startupConfiguration;
 
+  /// No description provided for @appStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting FlSteamLua…'**
+  String get appStarting;
+
+  /// No description provided for @startupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'FlSteamLua could not start'**
+  String get startupFailed;
+
   /// No description provided for @startupConfigurationIncomplete.
   ///
   /// In en, this message translates to:
@@ -8574,6 +8592,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Color'**
   String get color;
+
+  /// No description provided for @opacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get opacity;
 
   /// No description provided for @edit.
   ///
@@ -16158,6 +16182,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start unpacking'**
   String get steamlessStartUnpack;
+
+  /// No description provided for @uiCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get uiCopy;
+
+  /// No description provided for @uiCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get uiCut;
+
+  /// No description provided for @uiPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get uiPaste;
 }
 
 class _AppLocalizationsDelegate

@@ -1,9 +1,12 @@
-import 'package:fl_steam_lua/ui/json_editor.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flapp_ui/json_editor.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   final texts = localizationsFor('en');
@@ -19,13 +22,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     Object? value = initial;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: StatefulBuilder(
+        home: TestPage(
+          child: StatefulBuilder(
             builder: (context, setState) => SingleChildScrollView(
               child: CommonJsonEditor(
                 value: value,
@@ -79,10 +82,10 @@ void main() {
     }, (_) {});
 
     BorderRadius corners(String key) {
-      final card = tester.widget<ui.CommonCard>(
+      final card = tester.widget<ui.Card>(
         find.descendant(
           of: find.byKey(ValueKey(key)),
-          matching: find.byType(ui.CommonCard),
+          matching: find.byType(ui.Card),
         ),
       );
       return (card.shape! as RoundedSuperellipseBorder).borderRadius.resolve(

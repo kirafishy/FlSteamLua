@@ -10,7 +10,8 @@ import 'package:path/path.dart' as p;
 
 import '../../core/download_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class ManifestRequest {
   const ManifestRequest(this.appId, this.depotId, this.manifestId);
@@ -32,8 +33,10 @@ class ManifestRequest {
   }
 }
 
-typedef ManifestDownloader =
-    Future<void> Function(ManifestRequest request, TaskContext task);
+typedef ManifestDownloader = Future<void> Function(
+  ManifestRequest request,
+  TaskContext task,
+);
 
 class ManifestMonitor extends ChangeNotifier {
   ManifestMonitor({

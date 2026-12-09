@@ -7,8 +7,7 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/platform/desktop/desktop_integration.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

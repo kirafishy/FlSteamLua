@@ -1,8 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'kernel_service.dart';
 
 class KernelManifestSettingsPage extends StatefulWidget {
@@ -92,7 +96,7 @@ class _KernelManifestSettingsPageState
         ),
       );
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.manifestConfigurationSaved);
+        appui.showAppSuccess(context, context.l10n.manifestConfigurationSaved);
       }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -102,30 +106,30 @@ class _KernelManifestSettingsPageState
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.manifestSettings,
     isLoading: _saving,
     actions: [
       IconButton(
         tooltip: context.l10n.save,
         onPressed: _loading || _saving ? null : _save,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
       ),
     ],
     body: _loading
-        ? const Center(child: ui.CommonCircleLoading.page())
+        ? const Center(child: ui.ActivityIndicator.page())
         : ListView(
-            padding: ui.CommonScrollBar.pageContentPadding(
-              context,
-              horizontal: 16,
-              top: ui.pageContentTopInset,
-              bottom: 20 + MediaQuery.paddingOf(context).bottom,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              flapp.pageContentTopInset,
+              16,
+              20 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: ui.CommonCard(
+                  child: ui.Card(
                     isError: true,
                     inert: true,
                     padding: const EdgeInsets.all(14),
@@ -161,7 +165,7 @@ class _KernelManifestSettingsPageState
                     : context.l10n.manifestSettings,
                 items: [
                   if (_mode == KernelManifestMode.builtIn)
-                    ui.FormRowSelect<String>(
+                    flapp.FormRowSelect<String>(
                       title: context.l10n.manifestProvider,
                       value: _provider,
                       options: [
@@ -177,9 +181,9 @@ class _KernelManifestSettingsPageState
                             },
                     ),
                   if (_mode == KernelManifestMode.custom)
-                    ui.FormRow(
+                    flapp.FormRow(
                       title: context.l10n.manifestUrlTemplate,
-                      trailing: ui.FormRowTextField(
+                      trailing: flapp.FormRowTextField(
                         controller: _customUrl,
                         keyboardType: TextInputType.url,
                         hintText:
@@ -187,15 +191,15 @@ class _KernelManifestSettingsPageState
                       ),
                     ),
                   if (_mode == KernelManifestMode.custom)
-                    ui.FormRow(
+                    flapp.FormRow(
                       title: context.l10n.manifestHeader,
-                      trailing: ui.FormRowTextField(
+                      trailing: flapp.FormRowTextField(
                         controller: _customHeader,
                         hintText: 'User-Agent: example',
                       ),
                     ),
                   if (_mode == KernelManifestMode.custom)
-                    ui.FormRowSelect<KernelManifestFormat>(
+                    flapp.FormRowSelect<KernelManifestFormat>(
                       title: context.l10n.manifestFormat,
                       value: _format,
                       options: const [
@@ -213,8 +217,8 @@ class _KernelManifestSettingsPageState
                     ),
                   if (_mode == KernelManifestMode.localProxy) ...[
                     if (widget.service.manifestCodeSources.isEmpty)
-                      ui.ListItem<void>(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                      ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.info),
                         title: Text(context.l10n.noManifestCodeSources),
                         subtitle: Text(
                           context.l10n.manifestLocalProxyDescription,
@@ -222,9 +226,9 @@ class _KernelManifestSettingsPageState
                       )
                     else
                       for (final source in widget.service.manifestCodeSources)
-                        ui.ListItem<bool>.checkbox(
+                        flapp.ListItem<bool>.checkbox(
                           key: ValueKey('manifest-code-source-${source.id}'),
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                           title: Text(source.name),
                           subtitle: Text(
                             source.description.isEmpty
@@ -243,7 +247,7 @@ class _KernelManifestSettingsPageState
                                 }),
                         ),
                   ],
-                  ui.FormRowSwitch(
+                  flapp.FormRowSwitch(
                     title: context.l10n.manifestFailover,
                     value: _failover,
                     onChanged: _saving

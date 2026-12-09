@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 // Offline production service-to-sidebar update notification regression.
 import 'dart:async';
 import 'dart:convert';
@@ -16,10 +21,8 @@ import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -255,8 +258,8 @@ Element _keyed(String key) =>
 
 Element _updateElement() => _elements().singleWhere(
   (element) =>
-      element.widget is ui.SidebarFooterButton &&
-      (element.widget as ui.SidebarFooterButton).label ==
+      element.widget is flapp.SidebarFooterButton &&
+      (element.widget as flapp.SidebarFooterButton).label ==
           localizationsFor('zh').availableUpdates,
 );
 
@@ -297,7 +300,7 @@ Future<void> _capture(String name) async {
 
 void _checkCount(int count, String name) {
   final element = _updateElement();
-  final button = element.widget as ui.SidebarFooterButton;
+  final button = element.widget as flapp.SidebarFooterButton;
   _require(
     button.compactBadgeCount == count,
     '$name-service-count-binds-to-sidebar',
@@ -305,9 +308,8 @@ void _checkCount(int count, String name) {
   _require(
     _elements(element).any(
       (node) =>
-          node.widget is Badge &&
-          (node.widget as Badge).label is Text &&
-          ((node.widget as Badge).label! as Text).data == '$count',
+          node.widget is ui.TonalChip &&
+          (node.widget as ui.TonalChip).label == '$count',
     ),
     '$name-native-badge-renders-count',
   );
@@ -317,9 +319,9 @@ Future<List<String>> _openUpdateMenu({
   required bool kernel,
   required bool cloud,
 }) async {
-  (_updateElement().widget as ui.SidebarFooterButton).onTap();
+  (_updateElement().widget as flapp.SidebarFooterButton).onTap();
   await _settle();
-  final menu = _ofType<ui.CommonPopupMenu>().widget as ui.CommonPopupMenu;
+  final menu = _ofType<ui.PopupMenu>().widget as ui.PopupMenu;
   final labels = menu.items.map((item) => item.label).toList();
   final texts = localizationsFor('zh');
   _require(
@@ -334,14 +336,14 @@ Future<List<String>> _openUpdateMenu({
 }
 
 Future<void> _closeMenu() async {
-  Navigator.of(_ofType<ui.CommonPopupMenu>()).pop();
+  Navigator.of(_ofType<ui.PopupMenu>()).pop();
   await _settle();
 }
 
 void _record(String name, _FixtureServices services, {List<String>? menu}) {
   _states[name] = {
-    'sidebarCount':
-        (_updateElement().widget as ui.SidebarFooterButton).compactBadgeCount,
+    'sidebarCount': (_updateElement().widget as flapp.SidebarFooterButton)
+        .compactBadgeCount,
     'installedKernel': services.kernel.installed.version,
     'kernelHasUpdate': services.kernel.updateInfo?.hasUpdate,
     'kernelCandidate': services.kernel.updateInfo?.package.version,
@@ -389,7 +391,7 @@ Future<void> _runScenario(_FixtureServices services) async {
     'automatic-checks-off-and-passive-page-load-does-not-publish-manual-result',
   );
   final button =
-      _keyed('cloud-plugin-check-update').widget as ui.DashboardIconButton;
+      _keyed('cloud-plugin-check-update').widget as flapp.DashboardIconButton;
   _require(
     button.onPressed != null,
     'production-plugin-manual-check-button-is-enabled',
@@ -398,11 +400,13 @@ Future<void> _runScenario(_FixtureServices services) async {
   await _waitFor(
     () =>
         services.preferences.cloudPluginUpdateRelease?.tag == 'v$_newPlugin' &&
-        _elements().any((element) => element.widget is ui.UpdateReleaseSheet),
+        _elements().any(
+          (element) => element.widget is appui.UpdateReleaseSheet,
+        ),
     'manual-service-result-publishes-sidebar-candidate-with-automatic-checks-off',
   );
   _require(_cloudLookups == 2, 'manual-button-performs-a-fresh-release-query');
-  Navigator.of(_ofType<ui.UpdateReleaseSheet>()).pop(false);
+  Navigator.of(_ofType<appui.UpdateReleaseSheet>()).pop(false);
   await manualCheck;
   await _settle();
   Navigator.of(_ofType<CloudRedirectPluginPage>()).pop();

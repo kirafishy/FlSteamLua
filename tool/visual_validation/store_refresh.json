@@ -1,0 +1,9 @@
+{
+  "captures": [
+    "01-store-wide.png",
+    "02-store-refresh-pending.png",
+    "03-store-refreshed.png",
+    "04-store-narrow-large-text.png"
+  ],
+  "timeout_seconds": 40
+}

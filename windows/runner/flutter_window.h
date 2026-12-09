@@ -35,6 +35,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       store_activation_;
   std::deque<uint32_t> pending_imports_;
+  bool first_frame_ready_ = false;
+  bool activation_requested_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

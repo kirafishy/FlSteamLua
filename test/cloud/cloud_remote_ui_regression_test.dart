@@ -1,8 +1,13 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,9 +21,9 @@ import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/features/library/process_observer.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+
 import 'support/native_inventory_worker.dart';
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory directory;
@@ -34,13 +39,16 @@ void main() {
       await paths.initialize();
       settings = SettingsStore(paths);
       await settings.set('language', 'en');
+      await settings.set(
+        'cloudPluginRepository',
+        cloudPluginUpstreamRepository,
+      );
       await settings.set('steamPath', p.join(directory.path, 'steam'));
       final dll = File(p.join(settings.steamPath, 'cloud_redirect.dll'));
       await dll.parent.create(recursive: true);
       await dll.writeAsBytes([77, 90]);
-      await File(
-        p.join(settings.steamPath, 'steam.exe'),
-      ).writeAsBytes([77, 90]);
+      await File(p.join(settings.steamPath, 'steam.exe'))
+          .writeAsBytes([77, 90]);
       supported = true;
       service = CloudService(
         paths: paths,
@@ -85,13 +93,11 @@ void main() {
                 'assets': [
                   {
                     'name': 'cloud_redirect.dll',
-                    'browser_download_url':
-                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll',
+                    'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll',
                   },
                   {
                     'name': 'cloud_redirect.dll.sha256',
-                    'browser_download_url':
-                        'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll.sha256',
+                    'browser_download_url': 'https://github.com/huanyuejue/CloudRedirect/releases/download/v2.6.10/cloud_redirect.dll.sha256',
                   },
                 ],
               }),
@@ -107,16 +113,26 @@ void main() {
 
   Future<void> cleanup(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
+    var closed = false;
+    service.shutdown().then((_) => closed = true);
+    // Service work started by widgets completes in the fake async zone.
+    // Advance it while native file watchers finish on the real clock.
+    for (var i = 0; i < 200 && !closed; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(closed, isTrue, reason: 'Cloud service shutdown must finish');
     await tester.runAsync(() async {
-      await service.shutdown();
       service.dispose();
       settings.dispose();
       await directory.delete(recursive: true);
     });
   }
 
-  Widget app(Widget home) => MaterialApp(
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+  Widget app(Widget home) => TestApp(
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     locale: const Locale('en'),
     home: home,
@@ -142,10 +158,10 @@ void main() {
       await tester.pumpWidget(
         app(
           Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
+            builder: (context) => TestPage(
+              child: TextButton(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                  FadePageRoute<void>(
                     builder: (_) => CloudSteam760Page(service: service),
                   ),
                 ),
@@ -173,14 +189,14 @@ void main() {
         find.byKey(const ValueKey('cloud760-file-st/440/save.dat')).last,
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       supported = false;
       await tester.runAsync(
         () => service.refreshPluginCapabilities(force: true),
       );
       await tester.pumpAndSettle();
       expect(find.byType(CloudSteam760Page), findsOneWidget);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('st/440/save.dat'), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
@@ -220,7 +236,7 @@ void main() {
         expect(find.text('760 hidden fixture'), findsNothing);
         await tester.tap(find.byTooltip('Storage order'));
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(find.text('760 hidden fixture'), findsNothing);
         await tester.tap(find.byTooltip('Save'));
         await settleIO(tester);
@@ -243,22 +259,25 @@ void main() {
           find.byKey(const ValueKey('cloud-plugin-check-update')),
         );
         await settleIO(tester);
-        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+        expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
         expect(
           tester
-              .widget<ui.UpdateReleaseSheet>(find.byType(ui.UpdateReleaseSheet))
+              .widget<appui.UpdateReleaseSheet>(
+                find.byType(appui.UpdateReleaseSheet),
+              )
               .version,
           'v2.6.10',
         );
         expect(
           tester
-              .widget<ui.SideSheetHeaderButton>(
+              .widget<flapp.SideSheetHeaderButton>(
                 find.byKey(const ValueKey('download-update-sheet')),
               )
               .onPressed,
           isNotNull,
         );
-        Navigator.of(tester.element(find.byType(ui.UpdateReleaseSheet))).pop();
+        Navigator.of(tester.element(find.byType(appui.UpdateReleaseSheet)))
+            .pop();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('cloud-plugin-repository')));
         await tester.pumpAndSettle();
@@ -274,13 +293,13 @@ void main() {
         await settleIO(tester);
         expect(service.pluginRepository, cloudPluginCommunityRepository);
         expect(service.latestPluginRelease, isNull);
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         await tester.tap(
           find.byKey(const ValueKey('cloud-plugin-check-update')),
         );
         await settleIO(tester);
         expect(service.latestPluginRelease, isNull);
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         expect(
           find.byKey(const ValueKey('download-update-sheet')),
           findsNothing,

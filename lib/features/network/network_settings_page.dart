@@ -1,13 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
 import 'network_preferences.dart';
 import 'network_proxy.dart';
 import 'network_probe_sheet.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class NetworkSettingsPage extends StatefulWidget {
   const NetworkSettingsPage({
@@ -61,12 +64,14 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   }
 
   Future<void> _editCustomMirror() async {
-    final value = await ui.showFlDialog<String>(
+    final value = await ui.showFloatingDialog<String>(
       context: context,
-      builder: (context) => ui.InputDialog(
-        title: context.l10n.customGithubMirror,
-        value: _preferences.customMirror,
-        hintText: context.l10n.githubMirrorHint,
+      child: Builder(
+        builder: (context) => ui.InputDialog(
+          title: context.l10n.customGithubMirror,
+          value: _preferences.customMirror,
+          hintText: context.l10n.githubMirrorHint,
+        ),
       ),
     );
     if (value == null || !mounted) return;
@@ -111,12 +116,14 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
   }
 
   Future<void> _editManualProxy({bool activate = false}) async {
-    final value = await ui.showFlDialog<String>(
+    final value = await ui.showFloatingDialog<String>(
       context: context,
-      builder: (context) => ui.InputDialog(
-        title: context.l10n.proxyUrl,
-        value: _preferences.manualProxy,
-        hintText: context.l10n.proxyUrlHint,
+      child: Builder(
+        builder: (context) => ui.InputDialog(
+          title: context.l10n.proxyUrl,
+          value: _preferences.manualProxy,
+          hintText: context.l10n.proxyUrlHint,
+        ),
       ),
     );
     if (value == null || !mounted) return;
@@ -138,22 +145,22 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
     final coverSource = NetworkPreferences.coverSources.firstWhere(
       (source) => source.id == _preferences.coverSourceId,
     );
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.networkAndDownloadSources,
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 20 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
             title: context.l10n.proxySettings,
             items: [
-              ui.ListItem<String>.options(
+              flapp.ListItem<String>.options(
                 key: const ValueKey('proxy-mode-selector'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.link, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.link, size: 20),
                 title: Text(context.l10n.dartHttpProxy),
                 options: [for (final mode in DartProxyMode.values) mode.name],
                 value: _preferences.proxyMode.name,
@@ -164,20 +171,23 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                 onChanged: busy ? null : _selectProxyMode,
               ),
               if (_preferences.proxyMode == DartProxyMode.manual)
-                ui.ListItem<void>(
+                ui.DecorationListItem(
                   key: const ValueKey('manual-proxy-url'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.settings, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.settings,
+                    size: 20,
+                  ),
                   title: Text(context.l10n.proxyUrl),
                   subtitle: Text(
                     _preferences.manualProxy.isEmpty
                         ? context.l10n.notConfigured
                         : _preferences.manualProxy,
                   ),
-                  onTap: busy ? null : _editManualProxy,
+                  onPressed: busy ? null : _editManualProxy,
                   trailing: IconButton(
                     tooltip: context.l10n.edit,
                     onPressed: busy ? null : _editManualProxy,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.edit, size: 18),
                   ),
                 ),
             ],
@@ -186,9 +196,9 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           ui.generateSection(
             title: context.l10n.scrapeSource,
             items: [
-              ui.ListItem<String>.options(
+              flapp.ListItem<String>.options(
                 key: const ValueKey('cover-source-selector'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.photos, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.photos, size: 20),
                 title: Text(context.l10n.preferredSource),
                 options: [
                   for (final source in NetworkPreferences.coverSources)
@@ -203,11 +213,11 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
                     : (value) =>
                           _save(() => _preferences.setCoverSource(value)),
               ),
-              ui.ListItem<void>(
+              ui.DecorationListItem(
                 key: const ValueKey('test-cover-sources'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.speed, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.speed, size: 20),
                 title: Text(context.l10n.testCoverSources),
-                onTap: () => showCoverProbeSheet(
+                onPressed: () => showCoverProbeSheet(
                   context: context,
                   preferences: _preferences,
                   tasks: widget.tasks,
@@ -219,10 +229,10 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           ui.generateSection(
             title: context.l10n.githubDownloads,
             items: [
-              ui.ListItem<String>.options(
+              flapp.ListItem<String>.options(
                 key: const ValueKey('github-mirror-selector'),
                 leading: const ui.GlyphIcon(
-                  ui.AppGlyphs.cloudDownload,
+                  flapp.AppGlyphs.cloudDownload,
                   size: 20,
                 ),
                 title: Text(context.l10n.preferredPublicDownloadSource),
@@ -242,27 +252,27 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
               ),
               if (_preferences.mirrorSelection ==
                   NetworkPreferences.customMirrorId)
-                ui.ListItem<void>(
+                ui.DecorationListItem(
                   key: const ValueKey('custom-github-mirror'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.link, size: 20),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.link, size: 20),
                   title: Text(context.l10n.customGithubMirror),
                   subtitle: Text(
                     _preferences.customMirror.isEmpty
                         ? context.l10n.notConfigured
                         : _preferences.customMirror,
                   ),
-                  onTap: busy ? null : _editCustomMirror,
+                  onPressed: busy ? null : _editCustomMirror,
                   trailing: IconButton(
                     tooltip: context.l10n.edit,
                     onPressed: busy ? null : _editCustomMirror,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.edit, size: 18),
                   ),
                 ),
-              ui.ListItem<void>(
+              ui.DecorationListItem(
                 key: const ValueKey('test-github-mirrors'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.speed, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.speed, size: 20),
                 title: Text(context.l10n.testPublicDownloadSources),
-                onTap: () => showMirrorProbeSheet(
+                onPressed: () => showMirrorProbeSheet(
                   context: context,
                   preferences: _preferences,
                   tasks: widget.tasks,
@@ -280,7 +290,7 @@ class _NetworkSettingsPageState extends State<NetworkSettingsPage> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 12),
-            ui.CommonCard(
+            ui.Card(
               isError: true,
               inert: true,
               child: Padding(

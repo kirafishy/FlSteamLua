@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of shared side-sheet fades and production lists.
 import 'dart:async';
 import 'dart:convert';
@@ -10,13 +16,13 @@ import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
 import 'package:fl_steam_lua/features/library/local_game_picker.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 const _ratio = 1.25;
 final _captureKey = GlobalKey();
@@ -51,18 +57,19 @@ List<Element> _elements([Element? root]) {
 }
 
 Element get _sheet => _elements().singleWhere(
-  (element) => element.widget is ui.SideSheetScaffold,
+  (element) => element.widget is flapp.SideSheetScaffold,
 );
 
 Element get _list =>
     _elements(_sheet).firstWhere((element) => element.widget is ListView);
 
-ScrollPosition get _position => _elements(_list)
-    .whereType<StatefulElement>()
-    .map((element) => element.state)
-    .whereType<ScrollableState>()
-    .first
-    .position;
+ScrollPosition get _position =>
+    _elements(_list)
+        .whereType<StatefulElement>()
+        .map((element) => element.state)
+        .whereType<ScrollableState>()
+        .first
+        .position;
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -86,9 +93,8 @@ Future<void> _settle([int milliseconds = 350]) async {
 void _checkFrame(String name) {
   final sheet = _sheet;
   final frame = _rect(sheet);
-  final scroll = _elements(
-    sheet,
-  ).singleWhere((element) => element.widget is Scrollable);
+  final scroll = _elements(sheet)
+      .singleWhere((element) => element.widget is Scrollable);
   final viewport = _rect(scroll);
   _record('$name-sheet', frame);
   _record('$name-viewport', viewport);
@@ -98,18 +104,18 @@ void _checkFrame(String name) {
     '$name-full-height-scroll-viewport',
   );
   _require(
-    _elements(
-          sheet,
-        ).where((element) => element.widget is ui.FloatingHeader).length ==
+    _elements(sheet)
+            .where((element) => element.widget is ui.FloatingHeader)
+            .length ==
         1,
     '$name-framework-floating-header',
   );
   final bottom = _elements(sheet).singleWhere(
     (element) => element.widget.key == const ValueKey('side-sheet-bottom-fade'),
   );
-  final fade = bottom.widget as ui.FadeEdge;
+  final fade = bottom.widget as flapp.FadeEdge;
   _require(
-    fade.side == ui.FadeEdgeSide.bottom && fade.extent == 24,
+    fade.side == flapp.FadeEdgeSide.bottom && fade.extent == 24,
     '$name-shared-bottom-fade',
   );
 }
@@ -197,12 +203,10 @@ Widget _app() => LocalGameCatalog(
       luaPath: i.isEven ? '$i.lua' : null,
     ),
   ),
-  child: MaterialApp(
-    debugShowCheckedModeBanner: false,
-    themeAnimationStyle: AnimationStyle.noAnimation,
-    theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+  child: TestApp(
+    theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
     locale: const Locale('zh'),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     scrollBehavior: const ui.BaseScrollBehavior(),
     builder: (context, child) => ValueListenableBuilder<double>(
@@ -213,17 +217,17 @@ Widget _app() => LocalGameCatalog(
           textScaler: TextScaler.linear(scale),
           disableAnimations: true,
         ),
-        child: ui.StatusManager(child: child!),
+        child: flapp.StatusManager(child: child!),
       ),
     ),
     home: Builder(
       key: _hostKey,
-      builder: (context) => Scaffold(
-        body: Column(
+      builder: (context) => TestPage(
+        child: Column(
           children: [
-            const ui.WindowHeader(),
+            const appui.WindowHeader(),
             Expanded(
-              child: ui.CommonScaffold(
+              child: flapp.AppScaffold(
                 title: context.l10n.steamVersionTitle,
                 actions: [LocalGamePickerButton(onSelected: (_) {})],
                 body: const SizedBox.expand(),
@@ -240,9 +244,10 @@ Future<void> _openPicker() async {
   final button = _elements().singleWhere(
     (element) => element.widget is LocalGamePickerButton,
   );
-  final action = _elements(
-    button,
-  ).map((element) => element.widget).whereType<ui.DashboardIconButton>().single;
+  final action = _elements(button)
+      .map((element) => element.widget)
+      .whereType<flapp.DashboardIconButton>()
+      .single;
   action.onPressed!();
   await _settle();
 }
@@ -259,7 +264,8 @@ Future<void> _pickerSize(String size, String prefix) async {
     (element) => element.widget.key == const ValueKey('game-picker-1000'),
   );
   _require(
-    _rect(first).top >= _rect(_sheet).top + ui.SideSheetScaffold.headerHeight,
+    _rect(first).top >=
+        _rect(_sheet).top + flapp.SideSheetScaffold.headerHeight,
     '$size-first-game-clears-header-before-scroll',
   );
   await _capture('$prefix-top');
@@ -279,7 +285,7 @@ Future<void> _pickerSize(String size, String prefix) async {
         .any(
           (element) =>
               _rect(element).top <
-              _rect(_sheet).top + ui.SideSheetScaffold.headerHeight,
+              _rect(_sheet).top + flapp.SideSheetScaffold.headerHeight,
         ),
     '$size-game-rows-scroll-under-floating-header',
   );
@@ -302,15 +308,14 @@ Rect _checkConfirmation(String name) {
   final sheet = _sheet;
   final frame = _rect(sheet);
   _require(
-    !(sheet.widget as ui.SideSheetScaffold).fadeBottom,
+    !(sheet.widget as flapp.SideSheetScaffold).fadeBottom,
     '$name-frame-does-not-fade-fixed-footer',
   );
-  final fade = _elements(
-    sheet,
-  ).singleWhere((element) => element.widget is ui.FadeEdge);
-  final mask = fade.widget as ui.FadeEdge;
+  final fade = _elements(sheet)
+      .singleWhere((element) => element.widget is flapp.FadeEdge);
+  final mask = fade.widget as flapp.FadeEdge;
   _require(
-    mask.side == ui.FadeEdgeSide.bottom && mask.extent == 24,
+    mask.side == flapp.FadeEdgeSide.bottom && mask.extent == 24,
     '$name-scroll-content-uses-bottom-fade-24',
   );
   var maskInsideExpanded = false;
@@ -322,18 +327,17 @@ Rect _checkConfirmation(String name) {
     return true;
   });
   _require(maskInsideExpanded, '$name-only-expanded-content-is-faded');
-  final scroll = _elements(
-    _list,
-  ).firstWhere((element) => element.widget is Scrollable);
+  final scroll = _elements(_list)
+      .firstWhere((element) => element.widget is Scrollable);
   final viewport = _rect(scroll);
   _record('$name-viewport', viewport);
   _require(
     (viewport.top - frame.top).abs() < .5,
     '$name-list-reaches-floating-header',
   );
-  final buttons = _elements(
-    sheet,
-  ).where((element) => element.widget is ui.TonalButton).toList();
+  final buttons = _elements(sheet)
+      .where((element) => element.widget is ui.TonalButton)
+      .toList();
   _require(buttons.length == 2, '$name-two-footer-actions');
   for (var index = 0; index < buttons.length; index++) {
     final element = buttons[index];
@@ -342,7 +346,7 @@ Rect _checkConfirmation(String name) {
     _record('$name-footer-button-$index', rect);
     var masked = false;
     element.visitAncestorElements((ancestor) {
-      if (ancestor.widget is ui.FadeEdge) masked = true;
+      if (ancestor.widget is flapp.FadeEdge) masked = true;
       return true;
     });
     _require(!masked, '$name-footer-button-$index-outside-mask');
@@ -407,7 +411,7 @@ Future<void> _confirmation() async {
   _require(!await result, 'confirmation-cancel-returns-false');
   await _settle();
   _require(
-    !_elements().any((element) => element.widget is ui.SideSheetScaffold),
+    !_elements().any((element) => element.widget is flapp.SideSheetScaffold),
     'confirmation-cancel-closes-production-sheet',
   );
 }
@@ -418,7 +422,7 @@ Future<void> _run() async {
   final frame = _rect(_sheet);
   final search = _elements(_sheet)
       .map((element) => element.widget)
-      .whereType<ui.SideSheetHeaderButton>()
+      .whereType<flapp.SideSheetHeaderButton>()
       .singleWhere(
         (button) => button.tooltip == _hostKey.currentContext!.l10n.search,
       );
@@ -433,7 +437,7 @@ Future<void> _run() async {
   await _capture('02-picker-wide-search');
   final cancel = _elements(_sheet)
       .map((element) => element.widget)
-      .whereType<ui.SideSheetHeaderButton>()
+      .whereType<flapp.SideSheetHeaderButton>()
       .singleWhere(
         (button) => button.tooltip == _hostKey.currentContext!.l10n.cancel,
       );

@@ -1,0 +1,11 @@
+{
+  "captures": [
+    "01-library-cold-opening.png", "01-library-cold-open.png",
+    "02-library-repeat-opening.png", "02-library-repeat-open.png",
+    "03-sources-first-opening.png", "03-sources-first-open.png",
+    "04-sources-repeat-opening.png", "04-sources-repeat-open.png",
+    "05-kernel-management-open.png",
+    "06-standard-menu-open.png"
+  ],
+  "timeout_seconds": 45
+}

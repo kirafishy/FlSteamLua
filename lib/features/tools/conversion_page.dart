@@ -1,16 +1,21 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/local_game_picker.dart';
 import 'conversion_inputs.dart';
 import 'ks_lua_converter.dart';
@@ -209,7 +214,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
     try {
       await widget.service.openPath(_output!);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -283,7 +288,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: _title,
     actions: [
       IconButton(
@@ -297,17 +302,17 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                 _deletedSources.clear();
                 _error = null;
               }),
-        icon: const ui.GlyphIcon(ui.AppGlyphs.clearAll),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.clearAll),
       ),
       IconButton(
         tooltip: context.l10n.conversionOpenOutput,
         onPressed: _output == null ? null : _openOutput,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.resources),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.resources),
       ),
     ],
     body: Padding(
       padding: EdgeInsets.only(
-        top: ui.pageContentTopInset,
+        top: flapp.pageContentTopInset,
         bottom: 16 + context.bottomInset,
       ),
       child: LayoutBuilder(
@@ -319,7 +324,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
             if (_error case final error?)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: ui.CommonCard(
+                child: ui.Card(
                   inert: true,
                   isError: true,
                   padding: const EdgeInsets.symmetric(
@@ -328,13 +333,16 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   ),
                   child: Row(
                     children: [
-                      const ui.GlyphIcon(ui.AppGlyphs.error, size: 20),
+                      const ui.GlyphIcon(flapp.AppGlyphs.error, size: 20),
                       const SizedBox(width: 12),
                       Expanded(child: SelectableText(error, maxLines: 3)),
                       IconButton(
                         tooltip: context.l10n.close,
                         onPressed: () => setState(() => _error = null),
-                        icon: const ui.GlyphIcon(ui.AppGlyphs.close, size: 18),
+                        icon: const ui.GlyphIcon(
+                          flapp.AppGlyphs.close,
+                          size: 18,
+                        ),
                       ),
                     ],
                   ),
@@ -348,10 +356,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
           // remains independently scrollable and keeps a useful minimum height.
           if (constraints.maxHeight < (compact ? 560 : 420)) {
             return SingleChildScrollView(
-              padding: ui.CommonScrollBar.pageContentPadding(
-                context,
-                horizontal: 20,
-              ),
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 0),
               child: SizedBox(
                 height: compact ? 660 : 540,
                 child: Column(
@@ -381,7 +386,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
     child: Stack(
       fit: StackFit.expand,
       children: [
-        ui.CommonCard(
+        ui.Card(
           inert: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -398,7 +403,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                       _visibleInputs.isEmpty
                           ? context.l10n.conversionInput
                           : context.l10n.fileCount('${_visibleInputs.length}'),
-                      style: Theme.of(context).textTheme.titleSmall,
+                      style: AppTextStyle.subheadline.of(context),
                     ),
                     Wrap(
                       spacing: 8,
@@ -406,13 +411,13 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                       children: [
                         ui.TonalButton(
                           key: const ValueKey('conversion-pick-files'),
-                          glyph: ui.AppGlyphs.importFile,
+                          glyph: flapp.AppGlyphs.importFile,
                           label: context.l10n.conversionAddFiles,
                           onPressed: _busy ? null : _pickFiles,
                         ),
                         ui.TonalButton(
                           key: const ValueKey('conversion-pick-folder'),
-                          glyph: ui.AppGlyphs.resources,
+                          glyph: flapp.AppGlyphs.resources,
                           label: context.l10n.conversionAddFolder,
                           onPressed: _busy ? null : () => _pickFolder(),
                         ),
@@ -421,26 +426,28 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   ],
                 ),
               ),
-              Divider(
+              SizedBox(
                 height: 1,
-                color: context.colorScheme.outlineVariant.withValues(
-                  alpha: .45,
+                child: ColoredBox(
+                  color: context.colorScheme.outlineVariant.withValues(
+                    alpha: .45,
+                  ),
                 ),
               ),
               Expanded(
                 child: _scanning && _visibleInputs.isEmpty
-                    ? const Center(child: ui.CommonCircleLoading.page())
+                    ? const Center(child: ui.ActivityIndicator.page())
                     : _visibleInputs.isEmpty
                     ? ui.NullStatus(
                         illustration: _ks
-                            ? ui.NullStatusIllustration.lua
-                            : ui.NullStatusIllustration.data,
+                            ? flapp.AppIllustration.lua
+                            : flapp.AppIllustration.data,
                         label: context.l10n.conversionDropFiles,
                         description: _ks
                             ? context.l10n.conversionKsHint
                             : context.l10n.conversionLuaVdfHint,
                       )
-                    : ui.CommonScrollBar(
+                    : ui.Scrollbar(
                         controller: _scroll,
                         child: ui.KeyedAnimatedList<ConversionInput>(
                           controller: _scroll,
@@ -461,7 +468,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                 child: _scanning || _task != null
                     ? ListenableBuilder(
                         listenable: widget.tasks,
-                        builder: (context, _) => ui.CommonProgressBar(
+                        builder: (context, _) => ui.LinearProgressIndicator(
                           value: _scanning ? null : _task?.task.progress,
                         ),
                       )
@@ -489,16 +496,18 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ui.GlyphIcon(
-                      ui.AppGlyphs.importFile,
+                      flapp.AppGlyphs.importFile,
                       size: 48,
                       color: context.colorScheme.onPrimaryContainer,
                     ),
                     const SizedBox(height: 12),
                     Text(
                       context.l10n.conversionDropFiles,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: context.colorScheme.onPrimaryContainer,
-                      ),
+                      style: AppTextStyle.headline
+                          .of(context)
+                          .copyWith(
+                            color: context.colorScheme.onPrimaryContainer,
+                          ),
                     ),
                   ],
                 ),
@@ -536,10 +545,10 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
         children: [
           ui.GlyphIcon(
             result == null
-                ? ui.AppGlyphs.profiles
+                ? flapp.AppGlyphs.profiles
                 : result.succeeded
-                ? ui.AppGlyphs.checkCircle
-                : ui.AppGlyphs.error,
+                ? flapp.AppGlyphs.checkCircle
+                : flapp.AppGlyphs.error,
             size: 24,
             color: stateColor,
           ),
@@ -554,7 +563,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                     input.relativePath,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge,
+                    style: AppTextStyle.body.of(context),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -570,9 +579,9 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                         : _resultError(result),
                     maxLines: compact ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: stateColor),
+                    style: AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: stateColor),
                   ),
                 ),
               ],
@@ -590,14 +599,14 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                     _results.remove(input.path);
                     _deletedSources.remove(input.path);
                   }),
-            icon: const ui.GlyphIcon(ui.AppGlyphs.close, size: 18),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.close, size: 18),
           ),
         ],
       ),
     );
   }
 
-  Widget _configuration(bool compact) => ui.CommonCard(
+  Widget _configuration(bool compact) => ui.Card(
     inert: true,
     padding: const EdgeInsets.all(16),
     child: Column(
@@ -605,7 +614,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
       children: [
         Row(
           children: [
-            const ui.GlyphIcon(ui.AppGlyphs.resources, size: 22),
+            const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 22),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -613,14 +622,14 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                 children: [
                   Text(
                     context.l10n.destinationLabel,
-                    style: Theme.of(context).textTheme.labelMedium,
+                    style: AppTextStyle.caption1.of(context),
                   ),
                   const SizedBox(height: 3),
                   Tooltip(
                     message: _output ?? context.l10n.chooseOutputFolder,
                     child: Text(
                       _output ?? context.l10n.chooseOutputFolder,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: AppTextStyle.subheadline.of(context),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -644,7 +653,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                 children: [
                   Text(
                     context.l10n.appidOptional,
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: AppTextStyle.footnote.of(context),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -666,11 +675,11 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   Expanded(
                     child: Text(
                       context.l10n.conversionKeepManifests,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: AppTextStyle.subheadline.of(context),
                     ),
                   ),
                   const SizedBox(width: 12),
-                  ui.CommonSwitch(
+                  ui.Switch(
                     value: _pins,
                     onChanged: _busy
                         ? null
@@ -694,9 +703,11 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
           ),
         ],
         const SizedBox(height: 14),
-        Divider(
+        SizedBox(
           height: 1,
-          color: context.colorScheme.outlineVariant.withValues(alpha: .45),
+          child: ColoredBox(
+            color: context.colorScheme.outlineVariant.withValues(alpha: .45),
+          ),
         ),
         const SizedBox(height: 12),
         Row(
@@ -733,9 +744,11 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                             ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.colorScheme.onSurfaceVariant,
-                      ),
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
                     ),
             ),
             const SizedBox(width: 16),
@@ -751,7 +764,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   : ui.TonalButton(
                       key: const ValueKey('conversion-convert'),
                       size: ui.TonalButtonSize.bar,
-                      glyph: ui.AppGlyphs.swap,
+                      glyph: flapp.AppGlyphs.swap,
                       label: context.l10n.convert,
                       onPressed: _busy || _output == null || _pending.isEmpty
                           ? null
@@ -773,9 +786,9 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                   '${_results.values.where((r) => r.succeeded).length}',
                   '${_results.values.where((r) => !r.succeeded).length}',
                 ),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.colorScheme.onSurfaceVariant,
-                ),
+                style: AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: context.colorScheme.onSurfaceVariant),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -794,13 +807,9 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        Text(label, style: AppTextStyle.subheadline.of(context)),
         const SizedBox(width: 12),
-        ui.CommonSwitch(
-          key: key,
-          value: value,
-          onChanged: _busy ? null : onChanged,
-        ),
+        ui.Switch(key: key, value: value, onChanged: _busy ? null : onChanged),
       ],
     ),
   );

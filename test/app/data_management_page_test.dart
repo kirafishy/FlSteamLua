@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,12 +13,12 @@ import 'package:fl_steam_lua/app/data_management_service.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _StorageLanService extends LanTransferService {
   _StorageLanService({
@@ -117,11 +123,11 @@ void main() {
     });
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: DataManagementPage(services: services),
         ),
       );
@@ -158,10 +164,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: backupRow,
-          matching: find.byType(ui.CommonPopupBox),
-        ),
+        find.descendant(of: backupRow, matching: find.byType(ui.PopupAnchor)),
         findsNothing,
       );
       expect(
@@ -182,11 +185,9 @@ void main() {
       void expectStorageLayout() {
         final overview = find.ancestor(
           of: find.text('Storage usage'),
-          matching: find.byType(ui.CommonCard),
+          matching: find.byType(ui.Card),
         );
-        final content = find.byWidget(
-          tester.widget<ui.CommonCard>(overview).child,
-        );
+        final content = find.byWidget(tester.widget<ui.Card>(overview).child);
         final bar = find.byKey(const ValueKey('storage-usage-bar'));
         double valueRight(String name, String value) => tester
             .getTopRight(
@@ -286,11 +287,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: DataManagementPage(services: services),
         ),
       );
@@ -373,7 +374,7 @@ void main() {
         find.descendant(of: base, matching: find.text(fixture.source)),
         findsOneWidget,
       );
-      expect(find.byType(ui.CommonPopupBox), findsNothing);
+      expect(find.byType(ui.PopupAnchor), findsNothing);
       expect(find.byTooltip('Manage'), findsNothing);
 
       final root = find.byKey(const ValueKey('storage-open-root'));
@@ -393,7 +394,7 @@ void main() {
         );
         expect(open, findsOneWidget);
         final icon = tester.widget<IconButton>(open);
-        expect((icon.icon as ui.GlyphIcon).glyph, ui.AppGlyphs.openExternal);
+        expect((icon.icon as ui.GlyphIcon).glyph, flapp.AppGlyphs.openExternal);
         expect(icon.onPressed, isNotNull);
         await openTarget(open);
         expect(
@@ -401,7 +402,10 @@ void main() {
           fixture.services.dataManagement.storageLocation(category),
         );
         await openTarget(
-          find.descendant(of: row, matching: find.byType(ListTile)),
+          find.descendant(
+            of: row,
+            matching: find.byType(ui.DecorationListItem),
+          ),
         );
         expect(
           opened.last,
@@ -432,7 +436,7 @@ void main() {
         );
         await _tapBasePath(tester);
         if (!cancelPicker) {
-          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.byType(ui.AlertDialog), findsOneWidget);
           await tester.tap(find.text('Cancel'));
           await tester.pumpAndSettle();
         }
@@ -492,7 +496,7 @@ void main() {
         await tester.ensureVisible(finder);
         await tester.pump();
         final row = tester.widget<ui.DecorationListItem>(finder);
-        expect(row.enabled, isFalse);
+        expect(row.onPressed, isNull);
         expect(row.onPressed, isNull);
         for (final icon in tester.widgetList<IconButton>(
           find.descendant(of: finder, matching: find.byType(IconButton)),
@@ -510,9 +514,9 @@ void main() {
       expect(await tester.runAsync(fixture.sample.exists), isFalse);
       expect(
         await tester.runAsync(
-          () => File(
-            p.join(fixture.destination, 'custom', 'keep.txt'),
-          ).readAsString(),
+          () =>
+              File(p.join(fixture.destination, 'custom', 'keep.txt'))
+                  .readAsString(),
         ),
         'fixture outside counted categories',
       );
@@ -520,7 +524,7 @@ void main() {
         final row = find.byKey(ValueKey('storage-location-$category'));
         await tester.scrollUntilVisible(row, 300, scrollable: _pageScroll);
         final widget = tester.widget<ui.DecorationListItem>(row);
-        expect(widget.enabled, isTrue);
+        expect(widget.onPressed, isNotNull);
         expect(
           (widget.subtitle as Text).data,
           contains(services.dataManagement.storageLocation(category)),
@@ -582,10 +586,10 @@ Future<void> _waitPageReady(WidgetTester tester, AppServices services) async {
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pump();
-    final scaffold = tester.widget<ui.CommonScaffold>(
+    final scaffold = tester.widget<flapp.AppScaffold>(
       find.descendant(
         of: find.byType(DataManagementPage),
-        matching: find.byType(ui.CommonScaffold),
+        matching: find.byType(flapp.AppScaffold),
       ),
     );
     if (services.tasks.runningCount == 0 && !scaffold.isLoading) {
@@ -622,9 +626,8 @@ class _DataPageFixture {
       await services.paths.initialize();
       await services.settings.set('language', 'en');
       for (final category in appStorageDirectories) {
-        await File(
-          services.paths.file(p.join(category, 'sample.bin')),
-        ).writeAsBytes(List.filled(1024, 1));
+        await File(services.paths.file(p.join(category, 'sample.bin')))
+            .writeAsBytes(List.filled(1024, 1));
       }
       final sample = File(services.paths.file('custom/keep.txt'));
       await sample.parent.create(recursive: true);
@@ -667,12 +670,12 @@ class _DataPageFixture {
     Future<String?> Function(String)? pickBasePath,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: ui.StatusManager(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: flapp.StatusManager(
           child: DataManagementPage(
             services: services,
             folderOpener: folderOpener ?? (_) async => true,

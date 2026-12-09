@@ -1,8 +1,13 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/library_service.dart';
 import 'steam_avatar.dart';
 
@@ -23,9 +28,9 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
     setState(() => _busy = true);
     try {
       await action();
-      if (mounted) ui.showAppSuccess(context, title);
+      if (mounted) appui.showAppSuccess(context, title);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -33,7 +38,7 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
 
   Future<void> _switch(SteamLocalAccount account) async {
     final texts = context.l10n;
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: texts.switchSteamAccount,
       message: texts.steamWillRestartToSwitchAccount,
@@ -47,7 +52,7 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
 
   Future<void> _add() async {
     final texts = context.l10n;
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: texts.addSteamAccount,
       message: texts.steamWillOpenItsOwnLogin,
@@ -67,27 +72,27 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
       listenable: widget.library,
       builder: (context, _) {
         final accounts = widget.library.accounts;
-        return ui.CommonScaffold(
+        return flapp.AppScaffold(
           title: texts.accountManagement,
           isLoading: _busy,
           actions: [
             IconButton(
               tooltip: texts.refresh,
               onPressed: _busy ? null : _refresh,
-              icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
             ),
             IconButton(
               tooltip: texts.addSteamAccount,
               onPressed: _busy ? null : _add,
-              icon: const ui.GlyphIcon(ui.AppGlyphs.add),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.add),
             ),
           ],
           body: ListView(
-            padding: ui.CommonScrollBar.pageContentPadding(
-              context,
-              horizontal: 16,
-              top: ui.pageContentTopInset,
-              bottom: 28 + MediaQuery.paddingOf(context).bottom,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              flapp.pageContentTopInset,
+              16,
+              28 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
               if (accounts.isEmpty)
@@ -97,9 +102,9 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
                     scrollable: false,
                     label: texts.noSteamAccounts,
                     description: texts.noSteamAccountsDescription,
-                    illustration: ui.NullStatusIllustration.steam,
+                    illustration: flapp.AppIllustration.steam,
                     action: ui.TonalButton(
-                      glyph: ui.AppGlyphs.add,
+                      glyph: flapp.AppGlyphs.add,
                       label: texts.addSteamAccount,
                       onPressed: _busy ? null : _add,
                     ),
@@ -142,7 +147,7 @@ class _SteamAccountManagerPageState extends State<SteamAccountManagerPage> {
               ui.generateSection(
                 items: [
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.add, size: 20),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.add, size: 20),
                     title: Text(texts.addSteamAccount),
                     subtitle: Text(texts.addSteamAccountDescription),
                     onPressed: _busy ? null : _add,

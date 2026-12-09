@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,12 +12,12 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/online_fix_config_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patch_language_row.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory temporary;
@@ -104,16 +109,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late BuildContext host;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: locale,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ui.StatusManager(
+        home: flapp.StatusManager(
           child: Builder(
             builder: (context) {
               host = context;
-              return const Scaffold(body: SizedBox.expand());
+              return const TestPage(child: SizedBox.expand());
             },
           ),
         ),
@@ -143,7 +148,7 @@ void main() {
 
   Future<void> selectFile(WidgetTester tester, String path) async {
     tester
-        .widget<ui.FormRowSelect<String>>(
+        .widget<flapp.FormRowSelect<String>>(
           find.byKey(const ValueKey('online-fix-file')),
         )
         .onChanged!(path);
@@ -185,12 +190,9 @@ void main() {
     await tester.ensureVisible(picker);
     await tester.tap(picker);
     await tester.pumpAndSettle();
-    final menu = find.byType(ui.CommonPopupMenu);
+    final menu = find.byType(ui.PopupMenu);
     expect(
-      tester
-          .widget<ui.CommonPopupMenu>(menu)
-          .items
-          .map((item) => item.subtitle),
+      tester.widget<ui.PopupMenu>(menu).items.map((item) => item.subtitle),
       isNot(contains(null)),
     );
     await tester.tap(find.descendant(of: menu, matching: find.text(value)));
@@ -261,7 +263,9 @@ void main() {
         await tester.pumpAndSettle();
         await selectFile(tester, first);
         expect(
-          tester.widget<ui.SideSheetHeaderButton>(translationButton()).selected,
+          tester
+              .widget<flapp.SideSheetHeaderButton>(translationButton())
+              .selected,
           isFalse,
         );
         expect(
@@ -284,7 +288,9 @@ void main() {
         }
         await toggleTranslation(tester);
         expect(
-          tester.widget<ui.SideSheetHeaderButton>(translationButton()).selected,
+          tester
+              .widget<flapp.SideSheetHeaderButton>(translationButton())
+              .selected,
           isTrue,
         );
         for (final label in labels) {
@@ -294,15 +300,13 @@ void main() {
         expect(find.text('FutureOption'), findsOneWidget);
         expect(
           tester
-              .widget<ui.FormRowTextField>(field(first, 'Main', 'Language'))
+              .widget<flapp.FormRowTextField>(field(first, 'Main', 'Language'))
               .controller!
               .text,
           'english',
         );
         expect(
-          tester
-              .widget<ui.CommonSwitch>(field(first, 'Interfaces', 'Apps'))
-              .value,
+          tester.widget<ui.Switch>(field(first, 'Interfaces', 'Apps')).value,
           isTrue,
         );
         await toggleTranslation(tester);
@@ -377,23 +381,19 @@ void main() {
       ]) {
         expect(
           tester
-              .widget<ui.FormRowTextField>(field(first, 'Main', key))
+              .widget<flapp.FormRowTextField>(field(first, 'Main', key))
               .controller!
               .text,
           value,
         );
       }
-      expect(tester.widget<ui.CommonSwitch>(languageSwitch()).value, isFalse);
+      expect(tester.widget<ui.Switch>(languageSwitch()).value, isFalse);
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Main', 'UnlockAllDLC'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Main', 'UnlockAllDLC')).value,
         isTrue,
       );
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Interfaces', 'Apps'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Interfaces', 'Apps')).value,
         isFalse,
       );
       expect(
@@ -467,7 +467,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      final selector = tester.widget<ui.FormRowSelect<String>>(
+      final selector = tester.widget<flapp.FormRowSelect<String>>(
         find.byKey(const ValueKey('online-fix-file')),
       );
       expect(
@@ -476,27 +476,29 @@ void main() {
       );
       await edit(tester, first, 'Main', 'Language', 'custom_draft');
       await toggleLanguage(tester);
-      expect(tester.widget<ui.CommonSwitch>(languageSwitch()).value, isFalse);
+      expect(tester.widget<ui.Switch>(languageSwitch()).value, isFalse);
       await selectFile(tester, second);
       expect(languageSwitch(), findsNothing);
       expect(
         tester
-            .widget<ui.FormRowTextField>(field(second, 'Network', 'language'))
+            .widget<flapp.FormRowTextField>(
+              field(second, 'Network', 'language'),
+            )
             .controller!
             .text,
         'custom_original',
       );
       await selectFile(tester, first);
-      expect(tester.widget<ui.CommonSwitch>(languageSwitch()).value, isFalse);
+      expect(tester.widget<ui.Switch>(languageSwitch()).value, isFalse);
       expect(
         tester
-            .widget<ui.FormRowTextField>(field(first, 'Main', 'Language'))
+            .widget<flapp.FormRowTextField>(field(first, 'Main', 'Language'))
             .enabled,
         isFalse,
       );
       expect(
         tester
-            .widget<ui.FormRowTextField>(field(first, 'Main', 'Language'))
+            .widget<flapp.FormRowTextField>(field(first, 'Main', 'Language'))
             .controller!
             .text,
         'custom_draft',
@@ -604,15 +606,15 @@ void main() {
       await tester.pumpAndSettle();
       await selectFile(tester, first);
       if (preset != null) {
-        if (!tester.widget<ui.CommonSwitch>(languageSwitch()).value) {
+        if (!tester.widget<ui.Switch>(languageSwitch()).value) {
           await toggleLanguage(tester);
         }
         await chooseLanguage(tester, preset);
       }
-      if (tester.widget<ui.CommonSwitch>(languageSwitch()).value != enabled) {
+      if (tester.widget<ui.Switch>(languageSwitch()).value != enabled) {
         await toggleLanguage(tester);
       }
-      final language = tester.widget<ui.FormRowTextField>(
+      final language = tester.widget<flapp.FormRowTextField>(
         field(first, 'Main', 'Language'),
       );
       expect(language.controller!.text, expectedValue);
@@ -674,15 +676,11 @@ void main() {
       await tester.pumpAndSettle();
       await selectFile(tester, first);
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Main', 'UnlockAllDLC'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Main', 'UnlockAllDLC')).value,
         isFalse,
       );
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Interfaces', 'Apps'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Interfaces', 'Apps')).value,
         isTrue,
       );
       for (final (section, key, value) in [
@@ -692,7 +690,7 @@ void main() {
       ]) {
         expect(
           tester
-              .widget<ui.FormRowTextField>(field(first, section, key))
+              .widget<flapp.FormRowTextField>(field(first, section, key))
               .controller!
               .text,
           value,
@@ -703,15 +701,11 @@ void main() {
       await selectFile(tester, second);
       await selectFile(tester, first);
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Main', 'UnlockAllDLC'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Main', 'UnlockAllDLC')).value,
         isTrue,
       );
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Interfaces', 'Apps'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Interfaces', 'Apps')).value,
         isFalse,
       );
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
@@ -786,15 +780,11 @@ void main() {
       await tester.pumpAndSettle();
       await selectFile(tester, first);
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Main', 'UnlockAllDLC'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Main', 'UnlockAllDLC')).value,
         isTrue,
       );
       expect(
-        tester
-            .widget<ui.CommonSwitch>(field(first, 'Interfaces', 'Apps'))
-            .value,
+        tester.widget<ui.Switch>(field(first, 'Interfaces', 'Apps')).value,
         isFalse,
       );
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
@@ -830,11 +820,11 @@ void main() {
       await selectFile(tester, first);
       final language = field(first, 'Main', 'Language');
       expect(
-        tester.widget<ui.FormRowTextField>(language).controller!.text,
+        tester.widget<flapp.FormRowTextField>(language).controller!.text,
         'english',
       );
-      expect(tester.widget<ui.CommonSwitch>(languageSwitch()).value, isFalse);
-      expect(tester.widget<ui.FormRowTextField>(language).enabled, isFalse);
+      expect(tester.widget<ui.Switch>(languageSwitch()).value, isFalse);
+      expect(tester.widget<flapp.FormRowTextField>(language).enabled, isFalse);
       expect(
         tester
             .widget<IconButton>(

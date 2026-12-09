@@ -22,7 +22,9 @@ import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
 import '../../platform/desktop/update_service.dart' show compareVersions;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/process_observer.dart';
 import 'remote/folder_store.dart';
 import 'remote/cloud_http_requests.dart';

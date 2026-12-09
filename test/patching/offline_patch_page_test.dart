@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -11,12 +17,12 @@ import 'package:fl_steam_lua/features/patching/offline_patch_page.dart';
 import 'package:fl_steam_lua/features/patching/offline_patch_service.dart';
 import 'package:fl_steam_lua/features/patching/steamless_config_sheet.dart';
 import 'package:fl_steam_lua/features/patching/steamless_options.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _Settings extends SettingsStore {
   _Settings(super.paths, this.steamDirectory);
@@ -80,9 +86,8 @@ class _Service extends OfflinePatchService {
         locations ?? [p.join(directory, 'steam_settings')];
     for (final location in settingsLocations) {
       Directory(location).createSync(recursive: true);
-      File(
-        p.join(location, 'configs.main.ini'),
-      ).writeAsStringSync('[main::general]\nsteam_deck=0\n');
+      File(p.join(location, 'configs.main.ini'))
+          .writeAsStringSync('[main::general]\nsteam_deck=0\n');
     }
     backups.add(directory);
     return installations[directory] = OfflineGameInstallation(
@@ -229,13 +234,13 @@ Widget _app(
   List<GameEntry> games = const [],
   Future<List<SteamLocalAccount>> Function()? loadSteamAccounts,
   Future<String?> Function(GameEntry game)? loadGameSteamLanguage,
-}) => MaterialApp(
-  theme: ui.buildAppTheme(),
+}) => TestApp(
+  theme: appui.buildAppTheme(),
   locale: const Locale('en'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  builder: (_, child) => ui.StatusManager(
-    topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+  localizationsDelegates: appLocalizationsDelegates,
+  builder: (_, child) => flapp.StatusManager(
+    topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
     child: child!,
   ),
   home: OfflinePatchPage(
@@ -376,7 +381,9 @@ void main() {
         ),
       );
       expect(
-        tester.widget<ui.FormRowSelect<String>>(_key('offline-language')).value,
+        tester
+            .widget<flapp.FormRowSelect<String>>(_key('offline-language'))
+            .value,
         'schinese',
       );
       expect(
@@ -428,7 +435,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ui.CommonPopupMenu>(find.byType(ui.CommonPopupMenu))
+            .widget<ui.PopupMenu>(find.byType(ui.PopupMenu))
             .items
             .where((item) => item.subtitle == p.join('bin', 'client.exe')),
         hasLength(1),
@@ -444,7 +451,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final modes = tester
-          .widget<ui.CommonPopupMenu>(find.byType(ui.CommonPopupMenu))
+          .widget<ui.PopupMenu>(find.byType(ui.PopupMenu))
           .items;
       expect(modes, hasLength(3));
       expect(modes[0].checked, isTrue);
@@ -459,7 +466,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: _key('offline-use-steam-save-path'),
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         ),
       );
       await tester.pump();
@@ -526,7 +533,7 @@ void main() {
 
       Finder option(String name) => find.descendant(
         of: _key('steamless-config-$name'),
-        matching: find.byType(ui.CommonSwitch),
+        matching: find.byType(ui.Switch),
       );
 
       Future<void> openConfiguration() async {
@@ -535,7 +542,7 @@ void main() {
         // The shared menu opens the form after its 500 ms return animation.
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
-        await _waitFor(tester, find.byType(ui.FormSideSheet));
+        await _waitFor(tester, find.byType(flapp.FormSideSheet));
         expect(find.byType(SteamlessConfigSheet), findsOneWidget);
       }
 
@@ -546,11 +553,8 @@ void main() {
             .options,
         same(previousOptions),
       );
-      expect(
-        tester.widget<ui.CommonSwitch>(option('keep-bind')).value,
-        isFalse,
-      );
-      expect(tester.widget<ui.CommonSwitch>(option('keep-stub')).value, isTrue);
+      expect(tester.widget<ui.Switch>(option('keep-bind')).value, isFalse);
+      expect(tester.widget<ui.Switch>(option('keep-stub')).value, isTrue);
       expect(
         find.descendant(
           of: find.byType(SteamlessConfigSheet),
@@ -567,11 +571,8 @@ void main() {
       await tester.tap(option('keep-bind'));
       await tester.tap(option('keep-stub'));
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonSwitch>(option('keep-bind')).value, isTrue);
-      expect(
-        tester.widget<ui.CommonSwitch>(option('keep-stub')).value,
-        isFalse,
-      );
+      expect(tester.widget<ui.Switch>(option('keep-bind')).value, isTrue);
+      expect(tester.widget<ui.Switch>(option('keep-stub')).value, isFalse);
       await tester.tap(_key('form-side-sheet-cancel'));
       await tester.pumpAndSettle();
       expect(find.byType(SteamlessConfigSheet), findsNothing);
@@ -590,22 +591,19 @@ void main() {
       );
 
       await openConfiguration();
-      expect(
-        tester.widget<ui.CommonSwitch>(option('keep-bind')).value,
-        isFalse,
-      );
-      expect(tester.widget<ui.CommonSwitch>(option('keep-stub')).value, isTrue);
+      expect(tester.widget<ui.Switch>(option('keep-bind')).value, isFalse);
+      expect(tester.widget<ui.Switch>(option('keep-stub')).value, isTrue);
       await tester.tap(option('realign'));
       await tester.tap(option('checksum'));
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonSwitch>(option('realign')).value, isTrue);
-      expect(tester.widget<ui.CommonSwitch>(option('checksum')).value, isTrue);
+      expect(tester.widget<ui.Switch>(option('realign')).value, isTrue);
+      expect(tester.widget<ui.Switch>(option('checksum')).value, isTrue);
       expect(service.unpacks, isEmpty);
       expect(service.steamlessOptions, same(previousOptions));
       expect(service.steamlessOptionsSaves, 0);
       expect(
         tester
-            .widget<ui.SideSheetHeaderButton>(_key('form-side-sheet-save'))
+            .widget<flapp.SideSheetHeaderButton>(_key('form-side-sheet-save'))
             .tooltip,
         'Start unpacking',
       );
@@ -615,7 +613,7 @@ void main() {
         () =>
             service.unpacks.isNotEmpty &&
             !tester
-                .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+                .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
                 .isLoading,
       );
       await _waitFor(tester, _key('side-sheet-close'));
@@ -654,7 +652,7 @@ void main() {
         () =>
             service.restores.isNotEmpty &&
             !tester
-                .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+                .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
                 .isLoading,
       );
       await _waitFor(tester, _key('side-sheet-close'));
@@ -694,7 +692,7 @@ void main() {
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final controller = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       const draft = '[main::general]\nsteam_deck=1\n';
       controller.text = draft;
@@ -725,7 +723,9 @@ void main() {
       expect(find.byType(GoldbergGameSettingsPage), findsNothing);
       expect(
         tester
-            .widget<ui.FormRowSelect<OfflinePatchBuild>>(_key('offline-build'))
+            .widget<flapp.FormRowSelect<OfflinePatchBuild>>(
+              _key('offline-build'),
+            )
             .value,
         OfflinePatchBuild.regular,
       );
@@ -782,7 +782,9 @@ void main() {
       expect(_text(tester, 'offline-target-directory'), secondDirectory.path);
       expect(_text(tester, 'offline-target-app-id'), '570');
       expect(
-        tester.widget<ui.FormRowSelect<String>>(_key('offline-language')).value,
+        tester
+            .widget<flapp.FormRowSelect<String>>(_key('offline-language'))
+            .value,
         'japanese',
       );
       expect(languages, [440, 570]);

@@ -1,8 +1,8 @@
 import 'dart:ui' as ui;
 
-import 'package:fl_steam_lua/ui/edge_fade.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/edge_fade.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 

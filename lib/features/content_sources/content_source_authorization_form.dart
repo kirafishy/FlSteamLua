@@ -1,13 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'content_source_authorization.dart';
 
 class ContentSourceAuthorizationForm extends StatefulWidget {
@@ -58,7 +63,7 @@ class _ContentSourceAuthorizationFormState
       final verification = await widget.authorization.fetchVerification();
       if (mounted) setState(() => _verification = verification);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -71,7 +76,7 @@ class _ContentSourceAuthorizationFormState
       return;
     }
     if (_code.text.trim().isEmpty) {
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         verification?.inputType == 'apiKey'
             ? context.l10n.sourceApiKeyHint
@@ -84,10 +89,10 @@ class _ContentSourceAuthorizationFormState
       await widget.authorization.authorize(_code.text);
       if (!mounted) return;
       _code.clear();
-      ui.showAppSuccess(context, context.l10n.sourceAuthorizationSucceeded);
+      appui.showAppSuccess(context, context.l10n.sourceAuthorizationSucceeded);
       Navigator.pop(context);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _authorizing = false);
     }
@@ -107,7 +112,7 @@ class _ContentSourceAuthorizationFormState
         cancelled: cancellation.future,
       );
       if (!mounted || cancellation.isCompleted) return;
-      ui.showAppSuccess(context, context.l10n.sourceAuthorizationSucceeded);
+      appui.showAppSuccess(context, context.l10n.sourceAuthorizationSucceeded);
       Navigator.pop(context);
     } on TaskCancelled {
       // Closing browser authorization leaves the source unchanged.
@@ -122,10 +127,16 @@ class _ContentSourceAuthorizationFormState
           ContentSourceBrowserAuthFailure.timedOut =>
             texts.sourceBrowserAuthorizationTimedOut,
         };
-        ui.showAppFeedback(context, message, level: ui.MessageLevel.error);
+        appui.showAppFeedback(
+          context,
+          message,
+          level: flapp.MessageLevel.error,
+        );
       }
     } catch (error) {
-      if (mounted && !cancellation.isCompleted) ui.showAppError(context, error);
+      if (mounted && !cancellation.isCompleted) {
+        appui.showAppError(context, error);
+      }
     } finally {
       _browserAuthorization = null;
       if (mounted) setState(() => _authorizing = false);
@@ -151,7 +162,7 @@ class _ContentSourceAuthorizationFormState
         throw StateError(failure);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -159,7 +170,7 @@ class _ContentSourceAuthorizationFormState
     try {
       await widget.authorization.signOut();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -172,7 +183,7 @@ class _ContentSourceAuthorizationFormState
     final browser = verification?.browser != null;
     final apiKey = verification?.inputType == 'apiKey';
     final busy = _authorizing || _loading;
-    final form = ui.FormPage(
+    final form = flapp.FormPage(
       title: widget.name,
       saveLabel: browser ? texts.sourceBrowserAuthorize : texts.authorize,
       onSave: _authorize,
@@ -183,8 +194,8 @@ class _ContentSourceAuthorizationFormState
           verification != null &&
           (browser || _code.text.trim().isNotEmpty),
       actions: [
-        ui.FormPageAction(
-          glyph: ui.AppGlyphs.refresh,
+        flapp.FormPageAction(
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: browser || apiKey
               ? texts.refresh
               : texts.sourceRefreshVerification,
@@ -197,7 +208,7 @@ class _ContentSourceAuthorizationFormState
             ui.DecorationListItem(
               key: const ValueKey('source-auth-state'),
               leading: ui.GlyphIcon(
-                authorized ? ui.AppGlyphs.checkCircle : ui.AppGlyphs.key,
+                authorized ? flapp.AppGlyphs.checkCircle : flapp.AppGlyphs.key,
               ),
               title: Text(
                 authorized
@@ -208,9 +219,8 @@ class _ContentSourceAuthorizationFormState
                   ? null
                   : Text(
                       texts.sourceAuthorizationExpiresAt(
-                        DateFormat(
-                          'yyyy-MM-dd HH:mm',
-                        ).format(expiresAt.toLocal()),
+                        DateFormat('yyyy-MM-dd HH:mm')
+                            .format(expiresAt.toLocal()),
                       ),
                     ),
               trailing: authorized
@@ -225,7 +235,7 @@ class _ContentSourceAuthorizationFormState
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: ui.CommonCircleLoading()),
+            child: Center(child: ui.ActivityIndicator()),
           )
         else if (verification != null && browser) ...[
           ui.ListFooter(
@@ -238,7 +248,7 @@ class _ContentSourceAuthorizationFormState
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('source-browser-authorization-waiting'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                   title: Text(texts.sourceBrowserAuthorizationWaiting),
                 ),
               ],
@@ -248,7 +258,7 @@ class _ContentSourceAuthorizationFormState
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Center(
-                child: ui.QrCodeView(
+                child: flapp.QrCodeView(
                   key: const ValueKey('source-verification-qr'),
                   data: verification.link.toString(),
                   size: 208,
@@ -265,7 +275,7 @@ class _ContentSourceAuthorizationFormState
           ui.generateSection(
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                 title: Text(
                   apiKey
                       ? texts.sourceOpenAuthorizationWebsite
@@ -277,12 +287,12 @@ class _ContentSourceAuthorizationFormState
           ),
           ui.generateSection(
             items: [
-              ui.FormRow(
+              flapp.FormRow(
                 title: apiKey
                     ? texts.sourceApiKey
                     : texts.sourceVerificationCode,
                 trailing: apiKey
-                    ? ui.FormRowSecretTextField(
+                    ? flapp.FormRowSecretTextField(
                         key: const ValueKey('source-authorization-api-key'),
                         controller: _code,
                         hintText: texts.sourceApiKeyHint,
@@ -292,7 +302,7 @@ class _ContentSourceAuthorizationFormState
                           if (!busy) _authorize();
                         },
                       )
-                    : ui.FormRowTextField(
+                    : flapp.FormRowTextField(
                         key: const ValueKey('source-verification-code'),
                         controller: _code,
                         hintText: texts.sourceVerificationCodeHint,
@@ -312,11 +322,12 @@ class _ContentSourceAuthorizationFormState
             label: texts.sourceVerificationUnavailable,
             scrollable: false,
             action: ui.TonalButton(onPressed: _load, label: texts.retry),
+            illustration: flapp.AppIllustration.data,
           ),
       ],
     );
     return browser
-        ? ui.CommonPopScope(
+        ? ui.PopGuard(
             onPop: (_) {
               _cancelBrowserAuthorization();
               return true;

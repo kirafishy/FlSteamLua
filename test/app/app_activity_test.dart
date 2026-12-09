@@ -1,3 +1,5 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,12 +9,13 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _ActivityTimer implements Timer {
   bool _active = true;
@@ -81,8 +84,8 @@ class _RetainedRouteState extends State<_RetainedRoute> {
   int count = 0;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
+  Widget build(BuildContext context) => TestPage(
+    child: Center(
       child: TextButton(
         onPressed: () => setState(() => count++),
         child: Text('Retained count: $count'),
@@ -148,7 +151,7 @@ void main() {
       await mount(tester);
       final routeKey = GlobalKey<_RetainedRouteState>();
       Navigator.of(tester.element(find.byType(DashboardPage))).push(
-        MaterialPageRoute<void>(builder: (_) => _RetainedRoute(key: routeKey)),
+        FadePageRoute<void>(builder: (_) => _RetainedRoute(key: routeKey)),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

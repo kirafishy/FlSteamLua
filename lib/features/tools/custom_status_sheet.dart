@@ -1,9 +1,14 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/settings_store.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/local_game_picker.dart';
 import '../steam_protocol/steam_protocol_service.dart';
 
@@ -87,11 +92,11 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
           'playingElsewhere' => context.l10n.customStatusPlayingElsewhere,
           'invalidAppId' => context.l10n.customStatusInvalidApp,
           'emptyText' => context.l10n.customStatusTextRequired,
-          _ => ui.appErrorText(context, error),
+          _ => appui.appErrorText(context, error),
         },
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,7 +115,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
       await widget.settings.set('customStatusAppId', appId);
       await widget.settings.set('customStatusText', _text.text.trim());
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.customStatusDraftSaved);
+        appui.showAppSuccess(context, context.l10n.customStatusDraftSaved);
       }
     });
   }
@@ -123,13 +128,17 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
         appId: appId,
         text: _text.text.trim(),
       );
-      if (mounted) ui.showAppSuccess(context, context.l10n.customStatusStarted);
+      if (mounted) {
+        appui.showAppSuccess(context, context.l10n.customStatusStarted);
+      }
     });
   }
 
   Future<void> _stop() => _run(() async {
     await widget.service.stopCustomStatus();
-    if (mounted) ui.showAppSuccess(context, context.l10n.customStatusStopped);
+    if (mounted) {
+      appui.showAppSuccess(context, context.l10n.customStatusStopped);
+    }
   });
 
   @override
@@ -141,7 +150,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
       final active = service.customStatus;
       final connected =
           service.isLoggedOn && service.currentAccountName != null;
-      return ui.FormPage(
+      return flapp.FormPage(
         title: texts.customStatusTitle,
         error: _error,
         saving: _busy,
@@ -151,14 +160,14 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
             : texts.customStatusUpdate,
         onSave: _start,
         actions: [
-          ui.FormPageAction(
-            glyph: ui.AppGlyphs.export,
+          flapp.FormPageAction(
+            glyph: flapp.AppGlyphs.export,
             tooltip: texts.customStatusSaveDraft,
             onPressed: _busy ? null : _draft,
           ),
           if (active != null)
-            ui.FormPageAction(
-              glyph: ui.AppGlyphs.block,
+            flapp.FormPageAction(
+              glyph: flapp.AppGlyphs.block,
               tooltip: texts.customStatusStop,
               onPressed: _busy ? null : _stop,
             ),
@@ -170,7 +179,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('custom-status-account'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
                 title: Text(texts.steamAccount),
                 subtitle: Text(
                   service.currentAccountName ?? texts.customStatusConnectFirst,
@@ -181,7 +190,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
                     : IconButton(
                         key: const ValueKey('custom-status-connect'),
                         tooltip: texts.customStatusConnect,
-                        icon: const ui.GlyphIcon(ui.AppGlyphs.connections),
+                        icon: const ui.GlyphIcon(flapp.AppGlyphs.connections),
                         onPressed: _busy ? null : _connect,
                       ),
               ),
@@ -202,7 +211,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
           ),
           ui.generateSection(
             items: [
-              ui.FormRowSelect<bool>(
+              flapp.FormRowSelect<bool>(
                 key: const ValueKey('custom-status-mode'),
                 title: texts.customStatusMode,
                 value: _ownedApp,
@@ -215,7 +224,7 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
                     : (value) => setState(() => _ownedApp = value!),
               ),
               if (_ownedApp)
-                ui.FormRow(
+                flapp.FormRow(
                   title: 'AppID',
                   trailing: AppIdPickerField(
                     key: const ValueKey('custom-status-app-id'),
@@ -224,9 +233,9 @@ class _CustomStatusSheetState extends State<CustomStatusSheet> {
                     keyboardType: TextInputType.number,
                   ),
                 ),
-              ui.FormRow(
+              flapp.FormRow(
                 title: texts.customStatusDisplayText,
-                trailing: ui.FormRowTextField(
+                trailing: flapp.FormRowTextField(
                   key: const ValueKey('custom-status-text'),
                   controller: _text,
                   enabled: !_busy,

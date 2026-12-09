@@ -1,11 +1,13 @@
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/features/content_sources/direct_content_entry_dialog.dart';
 import 'package:fl_steam_lua/features/library/local_game_picker.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('direct entry extracts AppID from a Steam store link', (
@@ -13,13 +15,13 @@ void main() {
   ) async {
     DirectContentEntryResult? result;
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: Scaffold(
-          body: Builder(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: TestPage(
+          child: Builder(
             builder: (context) => TextButton(
               key: const ValueKey('open-direct-entry'),
               onPressed: () async {
@@ -56,13 +58,13 @@ void main() {
     await tester.pumpWidget(
       LocalGameCatalog(
         games: const [game],
-        child: MaterialApp(
+        child: TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
-          home: Scaffold(
-            body: Builder(
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
+          home: TestPage(
+            child: Builder(
               builder: (context) => TextButton(
                 key: const ValueKey('open-direct-entry'),
                 onPressed: () async {

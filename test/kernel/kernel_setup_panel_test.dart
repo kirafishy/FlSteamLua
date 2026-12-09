@@ -1,19 +1,22 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_panel.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_service.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Backend implements KernelSetupBackend {
   final completed = <KernelSetupStep>{};
   final calls = <KernelSetupStep>[];
   bool fail = false;
+  bool supports760 = true;
   Completer<void>? pending;
   TaskContext? activeContext;
 
@@ -24,7 +27,8 @@ class _Backend implements KernelSetupBackend {
     cloudInstalled: completed.contains(KernelSetupStep.cloudInstall),
     cloudEnabled: completed.contains(KernelSetupStep.cloudEnable),
     steam760Selected: completed.contains(KernelSetupStep.steam760),
-    supportsSteam760: completed.contains(KernelSetupStep.cloudInstall),
+    supportsSteam760:
+        supports760 && completed.contains(KernelSetupStep.cloudInstall),
   );
 
   @override
@@ -61,12 +65,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await service.refresh();
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: SingleChildScrollView(
+        home: TestPage(
+          child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -133,6 +137,40 @@ void main() {
         isNull,
       );
       expect(find.text(texts.setupProgress(1, 5)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'unsupported 760 is skipped without an action or unfinished progress',
+    (tester) async {
+      backend.supports760 = false;
+      backend.completed.addAll([
+        KernelSetupStep.kernelInstall,
+        KernelSetupStep.kernelEnable,
+        KernelSetupStep.cloudInstall,
+        KernelSetupStep.cloudEnable,
+      ]);
+      await show(tester);
+
+      expect(find.text(texts.setupProgress(4, 4)), findsOneWidget);
+      expect(find.text(texts.setupSteam760Skipped), findsOneWidget);
+      expect(button(KernelSetupStep.steam760), findsNothing);
+      expect(
+        find.descendant(
+          of: row(KernelSetupStep.steam760),
+          matching: find.byType(ui.SelectionCheck),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<ui.LinearProgressIndicator>(
+              find.byType(ui.LinearProgressIndicator),
+            )
+            .value,
+        1,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -276,10 +314,10 @@ void main() {
     expect(find.text(texts.selectYourSteamFolderInSettingsFirst), findsNothing);
     final hint = find.ancestor(
       of: find.byKey(const ValueKey('kernel-setup-all')),
-      matching: find.byType(ui.CommonTooltip),
+      matching: find.byType(ui.Tooltip),
     );
     expect(
-      tester.widget<ui.CommonTooltip>(hint).message,
+      tester.widget<ui.Tooltip>(hint).message,
       texts.selectYourSteamFolderInSettingsFirst,
     );
   });
@@ -307,11 +345,8 @@ void main() {
         findsNothing,
       );
       final all = find.byKey(const ValueKey('kernel-setup-all'));
-      final hint = find.ancestor(
-        of: all,
-        matching: find.byType(ui.CommonTooltip),
-      );
-      expect(tester.widget<ui.CommonTooltip>(hint).message, isEmpty);
+      final hint = find.ancestor(of: all, matching: find.byType(ui.Tooltip));
+      expect(tester.widget<ui.Tooltip>(hint).message, isEmpty);
       expect(tester.widget<ui.TonalButton>(all).onPressed, isNotNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

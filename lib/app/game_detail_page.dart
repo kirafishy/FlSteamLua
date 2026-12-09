@@ -1,7 +1,11 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart' as ui;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/game_entry.dart';
@@ -11,10 +15,10 @@ import '../features/network/network_cover_image.dart';
 import '../features/steam_protocol/steam_dlc_catalog.dart';
 import '../features/store/store_screenshot.dart';
 import '../features/store/store_service.dart';
-import '../ui/ui.dart' as ui;
 import 'app_services.dart';
 import 'widgets.dart';
-import '../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class GameDetailPage extends StatefulWidget {
   const GameDetailPage({
@@ -190,10 +194,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
     if (details.isDlc) {
       final parent = details.parentGame;
       if (parent == null) {
-        ui.showAppError(context, context.l10n.baseGameUnavailable);
+        appui.showAppError(context, context.l10n.baseGameUnavailable);
         return;
       }
-      ui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
+      appui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
       widget.onOpenGame(context, parent.toGameEntry());
       return;
     }
@@ -217,25 +221,27 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Future<void> _deleteLua() async {
     final current = game;
-    final accepted = await ui.showFlDialog<bool>(
+    final accepted = await ui.showFloatingDialog<bool>(
       context: context,
-      builder: (context) => ui.CommonDialog(
-        title: context.l10n.deleteLuaRecord,
-        destructive: true,
-        actions: [
-          ui.CommonDialogAction(
-            label: context.l10n.cancel,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          ui.CommonDialogAction(
-            label: context.l10n.delete,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-        child: SizedBox(
-          width: 440,
-          child: Text(
-            '${context.l10n.onlyThisLuaFileWillBeDeletedTheGameStaysInstalled}\n\n${current.luaPath}',
+      child: Builder(
+        builder: (context) => ui.AlertDialog(
+          title: context.l10n.deleteLuaRecord,
+          destructive: true,
+          actions: [
+            ui.TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            ui.TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.delete),
+            ),
+          ],
+          child: SizedBox(
+            width: 440,
+            child: Text(
+              '${context.l10n.onlyThisLuaFileWillBeDeletedTheGameStaysInstalled}\n\n${current.luaPath}',
+            ),
           ),
         ),
       ),
@@ -258,11 +264,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
     ]),
     builder: (context, _) {
       final current = game;
-      final colors = Theme.of(context).colorScheme;
-      return ui.CommonScaffold(
+      final colors = ui.Theme.of(context).colorScheme;
+      return flapp.AppScaffold(
         title: current.name,
         actions: [
-          IconButton(
+          ui.IconButton(
             onPressed: !_inLibrary
                 ? null
                 : () => showAction(
@@ -275,17 +281,18 @@ class _GameDetailPageState extends State<GameDetailPage> {
             tooltip: (current.isFavorite
                 ? context.l10n.unfavorite
                 : context.l10n.favorite),
-            icon: Icon(
-              current.isFavorite ? Icons.favorite : Icons.favorite_border,
+            icon: ui.GlyphIcon(
+              flapp.AppGlyphs.star,
+              fill: current.isFavorite ? 1 : 0,
             ),
           ),
-          ui.CommonPopupBox(
-            targetBuilder: (open) => IconButton(
+          ui.PopupAnchor(
+            targetBuilder: (open) => ui.IconButton(
               tooltip: context.l10n.manage,
               onPressed: open,
-              icon: const Icon(Icons.more_vert),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.more),
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 for (final action in [
                   ('cloud', context.l10n.manageSaves),
@@ -299,7 +306,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   ('lua_extraction', context.l10n.luaExtraction),
                   ('denuvo_extraction', context.l10n.denuvoTicketExtraction),
                 ])
-                  ui.CommonPopupMenuItem(
+                  ui.PopupMenuItem(
                     label: action.$2,
                     onPressed: () => widget.onDestination(action.$1, current),
                   ),
@@ -308,15 +315,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
           ),
         ],
         body: ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 28,
-            top: ui.pageContentTopInset,
-            bottom: 32,
-          ),
+          padding: EdgeInsets.fromLTRB(28, flapp.pageContentTopInset, 28, 32),
           children: [
-            ui.CommonCard(
-              radius: 28,
+            ui.Card(
+              radius: ui.AppCorner.xxl,
               inert: true,
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -340,8 +342,8 @@ class _GameDetailPageState extends State<GameDetailPage> {
                             ],
                           ),
                         ),
-                        child: Icon(
-                          Icons.sports_esports_outlined,
+                        child: ui.GlyphIcon(
+                          flapp.AppGlyphs.appsList,
                           size: 60,
                           color: colors.primary.withValues(alpha: .4),
                         ),
@@ -355,31 +357,37 @@ class _GameDetailPageState extends State<GameDetailPage> {
                       children: [
                         Text(
                           current.name,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: ui.AppTextStyle.title1.of(
+                            context,
+                            emphasized: true,
+                          ),
                         ),
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
                           runSpacing: 6,
                           children: [
-                            ui.DashboardChip(label: 'AppID ${current.appId}'),
+                            flapp.DashboardChip(
+                              label: 'AppID ${current.appId}',
+                            ),
                             if (current.isRunning)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: context.l10n.running,
-                                tone: ui.DashboardChipTone.ok,
+                                tone: flapp.DashboardChipTone.ok,
                                 dot: true,
                               ),
                             if (current.isInstalled)
-                              ui.DashboardChip(label: context.l10n.installed),
+                              flapp.DashboardChip(
+                                label: context.l10n.installed,
+                              ),
                             if (current.hasLua)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: current.luaEnabled
                                     ? context.l10n.luaConfigured
                                     : context.l10n.luaDisabled,
                                 tone: current.luaEnabled
-                                    ? ui.DashboardChipTone.ok
-                                    : ui.DashboardChipTone.idle,
+                                    ? flapp.DashboardChipTone.ok
+                                    : flapp.DashboardChipTone.idle,
                               ),
                           ],
                         ),
@@ -389,16 +397,16 @@ class _GameDetailPageState extends State<GameDetailPage> {
                           runSpacing: 10,
                           children: [
                             if (current.isInstalled)
-                              FilledButton.icon(
+                              ui.FilledButton.icon(
                                 onPressed: _busy
                                     ? null
                                     : current.isRunning
                                     ? _stop
                                     : _launch,
-                                icon: Icon(
+                                icon: ui.GlyphIcon(
                                   current.isRunning
-                                      ? Icons.stop_rounded
-                                      : Icons.play_arrow_rounded,
+                                      ? flapp.AppGlyphs.close
+                                      : flapp.AppGlyphs.playPause(0),
                                 ),
                                 label: Text(
                                   (current.isRunning
@@ -407,7 +415,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                 ),
                               )
                             else
-                              FilledButton.icon(
+                              ui.FilledButton.icon(
                                 onPressed: _busy
                                     ? null
                                     : () => _run(
@@ -416,16 +424,18 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                           current.appId,
                                         ),
                                       ),
-                                icon: const Icon(Icons.download_outlined),
+                                icon: const ui.GlyphIcon(
+                                  flapp.AppGlyphs.cloudDownload,
+                                ),
                                 label: Text(context.l10n.installWithSteam),
                               ),
-                            OutlinedButton.icon(
+                            ui.OutlinedButton.icon(
                               key: const ValueKey('game-detail-add-to-library'),
                               onPressed:
                                   _busy || _loadingDetails || _details == null
                                   ? null
                                   : _download,
-                              icon: const Icon(Icons.add),
+                              icon: const ui.GlyphIcon(flapp.AppGlyphs.add),
                               label: Text(
                                 (current.hasLua
                                     ? context.l10n.getLuaManifests
@@ -443,11 +453,11 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                         context,
                                         _details!.parentGame!.toGameEntry(),
                                       ),
-                                glyph: ui.AppGlyphs.appsList,
+                                glyph: flapp.AppGlyphs.appsList,
                                 label: context.l10n.viewBaseGame,
                               ),
                             if (current.installPath != null)
-                              IconButton.outlined(
+                              ui.IconButton(
                                 onPressed: () => _run(
                                   context.l10n.openGameFolder,
                                   (_) => services.library.openDirectory(
@@ -455,7 +465,9 @@ class _GameDetailPageState extends State<GameDetailPage> {
                                   ),
                                 ),
                                 tooltip: context.l10n.openGameFolder,
-                                icon: const Icon(Icons.folder_open_outlined),
+                                icon: const ui.GlyphIcon(
+                                  flapp.AppGlyphs.resources,
+                                ),
                               ),
                           ],
                         ),
@@ -483,13 +495,13 @@ class _GameDetailPageState extends State<GameDetailPage> {
               children: [
                 _metric(
                   context,
-                  Icons.schedule,
+                  flapp.AppGlyphs.clock,
                   context.l10n.playtime,
                   formatGamePlaytime(context.l10n, current.playtimeMinutes),
                 ),
                 _metric(
                   context,
-                  Icons.history,
+                  flapp.AppGlyphs.undo,
                   context.l10n.lastPlayed,
                   current.lastPlayed == null
                       ? context.l10n.notRecorded
@@ -498,7 +510,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 if (current.sizeOnDisk > 0)
                   _metric(
                     context,
-                    Icons.storage_outlined,
+                    flapp.AppGlyphs.dataUsage,
                     context.l10n.diskSpace,
                     '${(current.sizeOnDisk / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB',
                   ),
@@ -506,7 +518,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     _details?.priceText.isNotEmpty == true)
                   _metric(
                     context,
-                    Icons.local_offer_outlined,
+                    flapp.AppGlyphs.verified,
                     context.l10n.storePrice,
                     _details!.isFree ? context.l10n.free : _details!.priceText,
                   ),
@@ -525,7 +537,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     _destination(
                       context,
                       width,
-                      Icons.emoji_events_outlined,
+                      flapp.AppGlyphs.star,
                       context.l10n.achievements,
                       context.l10n.viewAndManageGameAchievements,
                       'achievements',
@@ -533,7 +545,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     _destination(
                       context,
                       width,
-                      Icons.cloud_outlined,
+                      flapp.AppGlyphs.cloudSync,
                       context.l10n.cloudSaves,
                       context.l10n.backUpSyncAndRestoreProgress,
                       'cloud',
@@ -541,7 +553,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     _destination(
                       context,
                       width,
-                      Icons.build_outlined,
+                      flapp.AppGlyphs.wrench,
                       context.l10n.gameManagement,
                       context.l10n.trainersMultiplayerAndMore,
                       'tools',
@@ -556,7 +568,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 title: context.l10n.luaRecord,
                 items: [
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                     title: Text(context.l10n.luaRecord),
                     subtitle: Text(
                       current.luaEnabled
@@ -570,7 +582,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                         !services.library.luaEnabledState(current.appId).value,
                       ),
                     ),
-                    trailing: ui.CommonSwitch(
+                    trailing: ui.Switch(
                       value: services.library
                           .luaEnabledState(current.appId)
                           .value,
@@ -581,12 +593,12 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     ),
                   ),
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                     title: Text(context.l10n.delete),
-                    subtitle: SelectableText(current.luaPath!),
+                    subtitle: ui.SelectableText(current.luaPath!),
                     onPressed: _deleteLua,
                     trailing: const ui.GlyphIcon(
-                      ui.AppGlyphs.chevronForward,
+                      flapp.AppGlyphs.chevronForward,
                       size: 18,
                     ),
                   ),
@@ -599,10 +611,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
                 Expanded(
                   child: Text(
                     context.l10n.aboutThisGame,
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: ui.AppTextStyle.title3.of(context),
                   ),
                 ),
-                TextButton.icon(
+                ui.TextButton.icon(
                   onPressed: () => showAction(context, () async {
                     if (!await launchUrl(
                       Uri.https(
@@ -614,7 +626,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
                       throw StateError('Could not open Steam store');
                     }
                   }),
-                  icon: const Icon(Icons.open_in_new, size: 16),
+                  icon: const ui.GlyphIcon(
+                    flapp.AppGlyphs.openExternal,
+                    size: 16,
+                  ),
                   label: Text(context.l10n.steamStore),
                 ),
               ],
@@ -630,17 +645,17 @@ class _GameDetailPageState extends State<GameDetailPage> {
                   description: context
                       .l10n
                       .storeDetailsAreUnavailableLocalGameActionsRemainAvailable,
-                  illustration: ui.NullStatusIllustration.error,
+                  illustration: flapp.AppIllustration.error,
                   scrollable: false,
                   action: ui.TonalButton(
-                    glyph: ui.AppGlyphs.refresh,
+                    glyph: flapp.AppGlyphs.refresh,
                     label: context.l10n.retry,
                     onPressed: _loadDetails,
                   ),
                 ),
               )
             else if (_details != null) ...[
-              ui.CommonCard(
+              ui.Card(
                 padding: EdgeInsets.zero,
                 inert: true,
                 child: Padding(
@@ -649,7 +664,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (_details!.description.isNotEmpty)
-                        SelectableText(
+                        ui.SelectableText(
                           _details!.description,
                           style: const TextStyle(height: 1.8),
                         ),
@@ -659,7 +674,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                         runSpacing: 8,
                         children: [
                           for (final genre in _details!.genres)
-                            ui.DashboardChip(label: genre),
+                            flapp.DashboardChip(label: genre),
                         ],
                       ),
                       if (_details!.developers.isNotEmpty)
@@ -704,7 +719,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
             ],
             if (_dlcCatalog?.dlcIds.isNotEmpty == true) ...[
               const SizedBox(height: 24),
-              ui.CollapsibleSection(
+              flapp.CollapsibleSection(
                 key: const ValueKey('game-dlc-section'),
                 label: 'DLC',
                 itemCount: _dlcCatalog!.dlcIds.length,
@@ -719,7 +734,7 @@ class _GameDetailPageState extends State<GameDetailPage> {
                     Localizations.localeOf(context).languageCode,
                   );
                   return ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.dataUsage),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.dataUsage),
                     title: Text(
                       name.isEmpty
                           ? context.l10n.contentImportAppIdLabel(id)
@@ -742,10 +757,10 @@ class _GameDetailPageState extends State<GameDetailPage> {
 
   Widget _metric(
     BuildContext context,
-    IconData icon,
+    ui.Glyph glyph,
     String label,
     String value,
-  ) => ui.CommonCard(
+  ) => ui.Card(
     padding: EdgeInsets.zero,
     inert: true,
     child: Padding(
@@ -753,14 +768,18 @@ class _GameDetailPageState extends State<GameDetailPage> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+          ui.GlyphIcon(
+            glyph,
+            size: 20,
+            color: ui.Theme.of(context).colorScheme.primary,
+          ),
           const SizedBox(width: 12),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              Text(label, style: ui.AppTextStyle.footnote.of(context)),
               const SizedBox(height: 4),
-              Text(value, style: Theme.of(context).textTheme.titleSmall),
+              Text(value, style: ui.AppTextStyle.subheadline.of(context)),
             ],
           ),
         ],
@@ -771,41 +790,31 @@ class _GameDetailPageState extends State<GameDetailPage> {
   Widget _destination(
     BuildContext context,
     double width,
-    IconData icon,
+    ui.Glyph glyph,
     String title,
     String description,
     String destination,
   ) => SizedBox(
     width: width,
-    child: ui.CommonCard(
-      padding: EdgeInsets.zero,
-      inert: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => widget.onDestination(destination, game),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Icon(icon, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 5),
-                    Text(
-                      description,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, size: 18),
-            ],
+    child: ui.Card(
+      padding: const EdgeInsets.all(20),
+      onPressed: () => widget.onDestination(destination, game),
+      child: Row(
+        children: [
+          ui.GlyphIcon(glyph, color: ui.Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: ui.AppTextStyle.subheadline.of(context)),
+                const SizedBox(height: 5),
+                Text(description, style: ui.AppTextStyle.footnote.of(context)),
+              ],
+            ),
           ),
-        ),
+          const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
+        ],
       ),
     ),
   );
@@ -818,7 +827,7 @@ class _StoreDetailsLoading extends StatelessWidget {
   const _StoreDetailsLoading();
 
   @override
-  Widget build(BuildContext context) => ui.CommonCard(
+  Widget build(BuildContext context) => ui.Card(
     key: const ValueKey('store-details-loading'),
     padding: EdgeInsets.zero,
     inert: true,

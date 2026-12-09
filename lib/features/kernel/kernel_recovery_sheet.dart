@@ -1,10 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
 
@@ -64,7 +69,7 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
         );
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -84,12 +89,12 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
       if (backup.targetRoot == null) {
         target = await ui.showModalSideSheet<String>(
           context: context,
-          builder: (sheet) => ui.SideSheetScaffold(
+          builder: (sheet) => flapp.SideSheetScaffold(
             title: sheet.l10n.kernelRecoveryChooseTarget,
             body: ListView(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -105,7 +110,9 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
                           ? null
                           : () =>
                                 Navigator.pop(sheet, widget.service.steamRoot),
-                      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                      trailing: const ui.GlyphIcon(
+                        flapp.AppGlyphs.chevronForward,
+                      ),
                     ),
                   ],
                 ),
@@ -122,22 +129,22 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
       if (!mounted) return;
       final accepted = await ui.showModalSideSheet<bool>(
         context: context,
-        builder: (sheet) => ui.SideSheetScaffold(
+        builder: (sheet) => flapp.SideSheetScaffold(
           title: sheet.l10n.kernelRecoveryRestore,
           actions: [
-            ui.SideSheetHeaderButton(
+            flapp.SideSheetHeaderButton(
               key: const ValueKey('kernel-recovery-confirm'),
               tooltip: sheet.l10n.confirm,
-              icon: const ui.GlyphIcon(ui.AppGlyphs.undo),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.undo),
               onPressed: () => Navigator.pop(sheet, true),
             ),
           ],
-          body: ui.CommonScrollBar(
+          body: ui.Scrollbar(
             controller: null,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -172,44 +179,46 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
         (task) => widget.service.restoreRecovery(preview, context: task),
       );
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.operationCompleted);
+        appui.showAppSuccess(context, context.l10n.operationCompleted);
         await _load();
       }
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.kernelRecoveryHistory,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         onPressed: _busy || _loading ? null : _load,
       ),
     ],
-    body: ui.CommonScrollBar(
+    body: ui.Scrollbar(
       controller: null,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
         children: [
-          if (_loading) const Center(child: ui.CommonCircleLoading()),
+          if (_loading) const Center(child: ui.ActivityIndicator()),
           if (!_loading && _backups.isEmpty)
             ui.NullStatus(
               scrollable: false,
               label: context.l10n.kernelRecoveryHistory,
-              illustration: ui.NullStatusIllustration.data,
+              illustration: flapp.AppIllustration.data,
             ),
           if (_backups.isNotEmpty)
             ui.generateSection(
@@ -217,13 +226,15 @@ class _KernelRecoverySheetState extends State<_KernelRecoverySheet> {
                 for (final backup in _backups)
                   ui.DecorationListItem(
                     key: ValueKey('kernel-recovery-${backup.path}'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                     title: Text(_title(backup)),
                     subtitle: Text(
                       '${backup.createdAt.toLocal().toString().split('.').first}\n${backup.targetRoot ?? context.l10n.kernelRecoveryChooseTarget}',
                     ),
                     onPressed: _busy ? null : () => _restore(backup),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                   ),
               ],
             ),

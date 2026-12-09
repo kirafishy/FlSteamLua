@@ -107,71 +107,89 @@ class _Cloud extends CloudService {
 }
 
 void main() {
-  test(
-    'one-click setup executes sequentially and selects 760 before enabling cloud',
-    () async {
-      final backend = _SetupBackend();
-      final service = KernelSetupService.withBackend(backend);
-      addTearDown(service.dispose);
-      final completed = <int>[];
-      service.addListener(() => completed.add(service.completedCount));
+  test('one-click setup executes sequentially and selects 760 before enabling cloud', () async {
+    final backend = _SetupBackend();
+    final service = KernelSetupService.withBackend(backend);
+    addTearDown(service.dispose);
+    final completed = <int>[];
+    service.addListener(() => completed.add(service.completedCount));
 
-      await service.runAll();
+    await service.runAll();
 
-      expect(backend.calls, KernelSetupStep.values);
-      expect(service.complete, isTrue);
-      expect(completed, containsAll([1, 2, 3, 4, 5]));
-      expect(service.activeStep, isNull);
-      expect(service.busy, isFalse);
-    },
-  );
+    expect(backend.calls, KernelSetupStep.values);
+    expect(service.complete, isTrue);
+    expect(completed, containsAll([1, 2, 3, 4, 5]));
+    expect(service.activeStep, isNull);
+    expect(service.busy, isFalse);
+  });
 
   test(
-    'installed setup still checks both latest releases and skips completed configuration',
+    'one-click setup completes with a plugin that does not support 760',
     () async {
-      final backend = _SetupBackend()..completed.addAll(KernelSetupStep.values);
+      final backend = _SetupBackend()..supports760 = false;
       final service = KernelSetupService.withBackend(backend);
       addTearDown(service.dispose);
 
-      await service.refresh();
-      expect(service.complete, isTrue);
       await service.runAll();
 
       expect(backend.calls, [
         KernelSetupStep.kernelInstall,
+        KernelSetupStep.kernelEnable,
         KernelSetupStep.cloudInstall,
+        KernelSetupStep.cloudEnable,
       ]);
-    },
-  );
-
-  test(
-    'failed steps stop setup and can be retried without erasing earlier completion',
-    () async {
-      final backend = _SetupBackend()..failAt = KernelSetupStep.cloudInstall;
-      final service = KernelSetupService.withBackend(backend);
-      addTearDown(service.dispose);
-
-      await expectLater(service.runAll(), throwsStateError);
+      expect(service.complete, isTrue);
+      expect(service.completedCount, 4);
+      expect(service.stepCount, 4);
       expect(
-        service.statusOf(KernelSetupStep.kernelEnable),
-        KernelSetupStepStatus.complete,
-      );
-      expect(
-        service.statusOf(KernelSetupStep.cloudInstall),
-        KernelSetupStepStatus.failed,
-      );
-      expect(backend.calls, isNot(contains(KernelSetupStep.steam760)));
-      expect(service.error, isA<StateError>());
-      backend.failAt = null;
-
-      await service.runStep(KernelSetupStep.cloudInstall);
-      expect(
-        service.statusOf(KernelSetupStep.cloudInstall),
-        KernelSetupStepStatus.complete,
+        service.statusOf(KernelSetupStep.steam760),
+        KernelSetupStepStatus.skipped,
       );
       expect(service.error, isNull);
+      expect(service.snapshot.steam760Selected, isFalse);
     },
   );
+
+  test('installed setup still checks both latest releases and skips completed configuration', () async {
+    final backend = _SetupBackend()..completed.addAll(KernelSetupStep.values);
+    final service = KernelSetupService.withBackend(backend);
+    addTearDown(service.dispose);
+
+    await service.refresh();
+    expect(service.complete, isTrue);
+    await service.runAll();
+
+    expect(backend.calls, [
+      KernelSetupStep.kernelInstall,
+      KernelSetupStep.cloudInstall,
+    ]);
+  });
+
+  test('failed steps stop setup and can be retried without erasing earlier completion', () async {
+    final backend = _SetupBackend()..failAt = KernelSetupStep.cloudInstall;
+    final service = KernelSetupService.withBackend(backend);
+    addTearDown(service.dispose);
+
+    await expectLater(service.runAll(), throwsStateError);
+    expect(
+      service.statusOf(KernelSetupStep.kernelEnable),
+      KernelSetupStepStatus.complete,
+    );
+    expect(
+      service.statusOf(KernelSetupStep.cloudInstall),
+      KernelSetupStepStatus.failed,
+    );
+    expect(backend.calls, isNot(contains(KernelSetupStep.steam760)));
+    expect(service.error, isA<StateError>());
+    backend.failAt = null;
+
+    await service.runStep(KernelSetupStep.cloudInstall);
+    expect(
+      service.statusOf(KernelSetupStep.cloudInstall),
+      KernelSetupStepStatus.complete,
+    );
+    expect(service.error, isNull);
+  });
 
   test(
     'an operation returning without installation cannot earn a checkmark',
@@ -233,12 +251,42 @@ void main() {
       );
       expect(
         service.statusOf(KernelSetupStep.steam760),
-        KernelSetupStepStatus.pending,
+        KernelSetupStepStatus.skipped,
       );
       expect(service.completedCount, 4);
+      expect(service.complete, isTrue);
       expect(service.canRun(KernelSetupStep.steam760), isFalse);
       expect(service.canRun(KernelSetupStep.cloudEnable), isTrue);
       expect(backend.calls, isEmpty);
+    },
+  );
+
+  test(
+    'a newly supported 760 provider becomes configurable after refreshing',
+    () async {
+      final backend = _SetupBackend()
+        ..supports760 = false
+        ..completed.addAll([
+          KernelSetupStep.kernelInstall,
+          KernelSetupStep.kernelEnable,
+          KernelSetupStep.cloudInstall,
+          KernelSetupStep.cloudEnable,
+        ]);
+      final service = KernelSetupService.withBackend(backend);
+      addTearDown(service.dispose);
+      await service.refresh();
+      expect(service.complete, isTrue);
+
+      backend.supports760 = true;
+      await service.refresh();
+
+      expect(service.stepCount, 5);
+      expect(service.complete, isFalse);
+      expect(service.canRun(KernelSetupStep.steam760), isTrue);
+      expect(
+        service.statusOf(KernelSetupStep.steam760),
+        KernelSetupStepStatus.pending,
+      );
     },
   );
 
@@ -331,36 +379,30 @@ void main() {
       await directory.delete(recursive: true);
     });
 
-    test(
-      'latest lookup temporarily uses repository mode and restores the local preference',
-      () async {
-        await kernel.setSourceMode(KernelSourceMode.local);
-        await setup.runStep(KernelSetupStep.kernelInstall);
-        expect(kernel.lookupMode, KernelSourceMode.repository);
-        expect(kernel.sourceMode, KernelSourceMode.local);
-        expect(
-          setup.statusOf(KernelSetupStep.kernelInstall),
-          KernelSetupStepStatus.complete,
-        );
-      },
-    );
+    test('latest lookup temporarily uses repository mode and restores the local preference', () async {
+      await kernel.setSourceMode(KernelSourceMode.local);
+      await setup.runStep(KernelSetupStep.kernelInstall);
+      expect(kernel.lookupMode, KernelSourceMode.repository);
+      expect(kernel.sourceMode, KernelSourceMode.local);
+      expect(
+        setup.statusOf(KernelSetupStep.kernelInstall),
+        KernelSetupStepStatus.complete,
+      );
+    });
 
-    test(
-      'failed latest lookup restores local preference without claiming completion',
-      () async {
-        await kernel.setSourceMode(KernelSourceMode.local);
-        kernel.failLookup = true;
-        await expectLater(
-          setup.runStep(KernelSetupStep.kernelInstall),
-          throwsStateError,
-        );
-        expect(kernel.sourceMode, KernelSourceMode.local);
-        expect(
-          setup.statusOf(KernelSetupStep.kernelInstall),
-          KernelSetupStepStatus.failed,
-        );
-      },
-    );
+    test('failed latest lookup restores local preference without claiming completion', () async {
+      await kernel.setSourceMode(KernelSourceMode.local);
+      kernel.failLookup = true;
+      await expectLater(
+        setup.runStep(KernelSetupStep.kernelInstall),
+        throwsStateError,
+      );
+      expect(kernel.sourceMode, KernelSourceMode.local);
+      expect(
+        setup.statusOf(KernelSetupStep.kernelInstall),
+        KernelSetupStepStatus.failed,
+      );
+    });
 
     test('a failed kernel switch result stops the setup', () async {
       kernel.failSwitch = true;
@@ -389,165 +431,145 @@ void main() {
       },
     );
 
-    test(
-      'running Steam is reported to the UI without stopping it or looking up releases',
-      () async {
-        running = true;
-        await expectLater(
-          setup.runStep(KernelSetupStep.kernelInstall),
-          throwsA(isA<SteamRunningException>()),
-        );
-        expect(stopCalls, 0);
-        expect(kernel.lookups, 0);
-      },
-    );
+    test('running Steam is reported to the UI without stopping it or looking up releases', () async {
+      running = true;
+      await expectLater(
+        setup.runStep(KernelSetupStep.kernelInstall),
+        throwsA(isA<SteamRunningException>()),
+      );
+      expect(stopCalls, 0);
+      expect(kernel.lookups, 0);
+    });
 
-    test(
-      '760 configuration reuses the saved target without opening a Steam session',
-      () async {
-        setup.dispose();
-        cloud.dispose();
-        final steamRoot = await Directory(
-          p.join(directory.path, 'Steam'),
-        ).create();
-        await settings.set('steamPath', steamRoot.path);
-        await File(
-          p.join(steamRoot.path, 'cloud_redirect.dll'),
-        ).writeAsBytes([77, 90]);
-        cloud = CloudService(
-          paths: kernel.paths,
-          settings: settings,
-          configDirectory: p.join(directory.path, 'cloud-config'),
-          processReader: () async => [],
-          capabilityProbe: (_) async =>
-              const CloudPluginCapabilities(steam760: true),
-          client: MockClient(
-            (_) async => throw StateError('Setup must not connect'),
-          ),
-        );
-        await cloud.refreshStatus();
-        final target = await cloud.saveStorage(
-          name: 'My 760',
-          kind: 'steam760',
-          values: {},
-        );
-        setup = KernelSetupService(
-          kernel: kernel,
-          cloud: cloud,
-          steam: SteamProcessActions(
-            isRunning: () async => false,
-            start: () async {},
-            stop: () async {},
-            restart: () async {},
-          ),
-        );
+    test('760 configuration reuses the saved target without opening a Steam session', () async {
+      setup.dispose();
+      cloud.dispose();
+      final steamRoot = await Directory(p.join(directory.path, 'Steam'))
+          .create();
+      await settings.set('steamPath', steamRoot.path);
+      await File(p.join(steamRoot.path, 'cloud_redirect.dll'))
+          .writeAsBytes([77, 90]);
+      cloud = CloudService(
+        paths: kernel.paths,
+        settings: settings,
+        configDirectory: p.join(directory.path, 'cloud-config'),
+        processReader: () async => [],
+        capabilityProbe: (_) async =>
+            const CloudPluginCapabilities(steam760: true),
+        client: MockClient(
+          (_) async => throw StateError('Setup must not connect'),
+        ),
+      );
+      await cloud.refreshStatus();
+      final target = await cloud.saveStorage(
+        name: 'My 760',
+        kind: 'steam760',
+        values: {},
+      );
+      setup = KernelSetupService(
+        kernel: kernel,
+        cloud: cloud,
+        steam: SteamProcessActions(
+          isRunning: () async => false,
+          start: () async {},
+          stop: () async {},
+          restart: () async {},
+        ),
+      );
 
-        await setup.runStep(KernelSetupStep.steam760);
-        await setup.runStep(KernelSetupStep.steam760);
+      await setup.runStep(KernelSetupStep.steam760);
+      await setup.runStep(KernelSetupStep.steam760);
 
-        expect(cloud.activeStorageId, target.id);
-        expect(
-          cloud.savedStorageProfiles.where(
-            (profile) => profile.provider == 'steam760',
-          ),
-          hasLength(1),
-        );
-        expect(cloud.storage(target.id).name, 'My 760');
-        expect(
-          setup.statusOf(KernelSetupStep.steam760),
-          KernelSetupStepStatus.complete,
-        );
-      },
-    );
+      expect(cloud.activeStorageId, target.id);
+      expect(
+        cloud.savedStorageProfiles.where(
+          (profile) => profile.provider == 'steam760',
+        ),
+        hasLength(1),
+      );
+      expect(cloud.storage(target.id).name, 'My 760');
+      expect(
+        setup.statusOf(KernelSetupStep.steam760),
+        KernelSetupStepStatus.complete,
+      );
+    });
 
-    test(
-      'setup rejects an incompatible cloud candidate before replacing the plugin',
-      () async {
-        setup.dispose();
-        cloud.dispose();
-        final steamRoot = await Directory(
-          p.join(directory.path, 'Steam'),
-        ).create();
-        await settings.set('steamPath', steamRoot.path);
-        await File(p.join(steamRoot.path, 'steam.exe')).writeAsBytes([77, 90]);
-        final plugin = File(p.join(steamRoot.path, 'cloud_redirect.dll'));
-        const previous = [77, 90, 1];
-        const candidate = [77, 90, 2];
-        await plugin.writeAsBytes(previous);
-        var compatible = false;
-        cloud = CloudService(
-          paths: kernel.paths,
-          settings: settings,
-          configDirectory: p.join(directory.path, 'cloud-config'),
-          processReader: () async => [],
-          capabilityProbe: (library) async => CloudPluginCapabilities(
-            steam760:
-                (await File(library).readAsBytes()).last == 1 || compatible,
-          ),
-          client: MockClient((request) async {
-            if (request.url.host == 'api.github.com') {
-              return http.Response(
-                jsonEncode({
-                  'tag_name': 'v9.0.0',
-                  'assets': [
-                    for (final name in [
-                      'cloud_redirect.dll',
-                      'cloud_redirect.dll.sha256',
-                    ])
-                      {
-                        'name': name,
-                        'browser_download_url':
-                            'https://github.com/$cloudPluginDefaultRepository/releases/download/v9.0.0/$name',
-                      },
-                  ],
-                }),
-                200,
-              );
-            }
-            if (request.url.path.endsWith('.sha256')) {
-              return http.Response(
-                '${sha256.convert(candidate)}  cloud_redirect.dll',
-                200,
-              );
-            }
-            return http.Response.bytes(candidate, 200);
-          }),
-        );
-        kernel.installation = const KernelInstallation(
-          installed: true,
-          enabled: true,
-        );
-        setup = KernelSetupService(
-          kernel: kernel,
-          cloud: cloud,
-          steam: SteamProcessActions(
-            isRunning: () async => false,
-            start: () async {},
-            stop: () async {},
-            restart: () async {},
-          ),
-        );
+    test('setup accepts a non-760 cloud release without reinstalling it on retry', () async {
+      setup.dispose();
+      cloud.dispose();
+      final steamRoot = await Directory(p.join(directory.path, 'Steam'))
+          .create();
+      await settings.set('steamPath', steamRoot.path);
+      await settings.set('cloudPluginRepository', 'huanyuejue/CloudRedirect');
+      await File(p.join(steamRoot.path, 'steam.exe')).writeAsBytes([77, 90]);
+      final plugin = File(p.join(steamRoot.path, 'cloud_redirect.dll'));
+      const previous = [77, 90, 1];
+      const candidate = [77, 90, 2];
+      await plugin.writeAsBytes(previous);
+      var downloads = 0;
+      cloud = CloudService(
+        paths: kernel.paths,
+        settings: settings,
+        configDirectory: p.join(directory.path, 'cloud-config'),
+        processReader: () async => [],
+        capabilityProbe: (library) async => CloudPluginCapabilities(
+          steam760: (await File(library).readAsBytes()).last == 1,
+        ),
+        client: MockClient((request) async {
+          if (request.url.host == 'api.github.com') {
+            return http.Response(
+              jsonEncode({
+                'tag_name': 'v9.0.0',
+                'assets': [
+                  for (final name in [
+                    'cloud_redirect.dll',
+                    'cloud_redirect.dll.sha256',
+                  ])
+                    {
+                      'name': name,
+                      'browser_download_url':
+                          'https://github.com/huanyuejue/CloudRedirect/releases/download/v9.0.0/$name',
+                    },
+                ],
+              }),
+              200,
+            );
+          }
+          if (request.url.path.endsWith('.sha256')) {
+            return http.Response(
+              '${sha256.convert(candidate)}  cloud_redirect.dll',
+              200,
+            );
+          }
+          downloads++;
+          return http.Response.bytes(candidate, 200);
+        }),
+      );
+      kernel.installation = const KernelInstallation(
+        installed: true,
+        enabled: true,
+      );
+      setup = KernelSetupService(
+        kernel: kernel,
+        cloud: cloud,
+        steam: SteamProcessActions(
+          isRunning: () async => false,
+          start: () async {},
+          stop: () async {},
+          restart: () async {},
+        ),
+      );
 
-        await expectLater(
-          setup.runStep(KernelSetupStep.cloudInstall),
-          throwsStateError,
-        );
-        expect(await plugin.readAsBytes(), previous);
-        expect(await cloud.installedPluginMetadata(), isNull);
-        expect(
-          setup.statusOf(KernelSetupStep.cloudInstall),
-          KernelSetupStepStatus.failed,
-        );
-        compatible = true;
-        await setup.runStep(KernelSetupStep.cloudInstall);
-        expect(await plugin.readAsBytes(), candidate);
-        expect(cloud.supportsSteam760, isTrue);
-        expect(setup.snapshot.cloudVersion, 'v9.0.0');
-        expect(
-          setup.statusOf(KernelSetupStep.cloudInstall),
-          KernelSetupStepStatus.complete,
-        );
-      },
-    );
+      await setup.runStep(KernelSetupStep.cloudInstall);
+      expect(await plugin.readAsBytes(), candidate);
+      expect(cloud.supportsSteam760, isFalse);
+      expect(setup.snapshot.cloudVersion, 'v9.0.0');
+      expect(
+        setup.statusOf(KernelSetupStep.cloudInstall),
+        KernelSetupStepStatus.complete,
+      );
+      await setup.runStep(KernelSetupStep.cloudInstall);
+      expect(downloads, 1);
+    });
   });
 }

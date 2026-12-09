@@ -1,16 +1,21 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
 import '../features/cloud/cloud_redirect_plugin_page.dart';
 import '../features/cloud/cloud_storage_page.dart';
 import '../features/kernel/kernel_settings_page.dart';
 import '../features/kernel/kernel_setup_panel.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'app_services.dart';
 import 'settings_page.dart' show SteamFilesPage;
 
@@ -55,7 +60,7 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
       await services.kernelSetup.refresh();
       if (mounted) setState(() => _steamAvailable = available);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -72,27 +77,27 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: services.kernelSetup,
-    builder: (context, _) => ui.SideSheetScaffold(
+    builder: (context, _) => flapp.SideSheetScaffold(
       key: const ValueKey('kernel-setup-sheet'),
       title: context.l10n.setupTitle,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           icon: _loading
-              ? const ui.CommonCircleLoading(size: 22)
-              : const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 22),
+              ? const ui.ActivityIndicator(size: 22)
+              : const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 22),
           tooltip: context.l10n.refresh,
           onPressed: services.kernelSetup.busy || _loading ? null : _refresh,
         ),
       ],
-      body: ui.CommonScrollBar(
+      body: ui.Scrollbar(
         controller: _scroll,
         child: ListView(
           controller: _scroll,
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: ui.SideSheetScaffold.headerHeight + 16,
-            bottom: 24,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            flapp.SideSheetScaffold.headerHeight + 16,
+            16,
+            24,
           ),
           children: [
             Center(
@@ -112,13 +117,13 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
                         _link(
                           context.l10n.steamInstallationFolder,
                           services.settings.steamPath,
-                          ui.AppGlyphs.resources,
+                          flapp.AppGlyphs.resources,
                           () => _open(SteamFilesPage(services: services)),
                         ),
                         _link(
                           context.l10n.setupAdvanced,
                           null,
-                          ui.AppGlyphs.wrench,
+                          flapp.AppGlyphs.wrench,
                           () => _open(
                             KernelSettingsPage(
                               service: services.kernel,
@@ -131,7 +136,7 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
                         _link(
                           context.l10n.cloudRedirectPlugin,
                           null,
-                          ui.AppGlyphs.cloudSync,
+                          flapp.AppGlyphs.cloudSync,
                           () => _open(
                             CloudRedirectPluginPage(
                               service: services.cloud,
@@ -143,7 +148,7 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
                         _link(
                           context.l10n.cloudStorages,
                           null,
-                          ui.AppGlyphs.cloudDownload,
+                          flapp.AppGlyphs.cloudDownload,
                           () => _open(
                             CloudStoragePage(
                               service: services.cloud,
@@ -176,6 +181,6 @@ class _KernelSetupSheetState extends State<KernelSetupSheet> {
         ? null
         : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
     onPressed: services.kernelSetup.busy ? null : onPressed,
-    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+    trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
   );
 }

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -6,12 +11,11 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/patching/patch_operation_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory temporary;
@@ -57,16 +61,16 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late BuildContext host;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        builder: (context, child) => ui.StatusManager(child: child!),
+        localizationsDelegates: appLocalizationsDelegates,
+        builder: (context, child) => flapp.StatusManager(child: child!),
         home: Builder(
           builder: (context) {
             host = context;
-            return const Scaffold(body: SizedBox.expand());
+            return const TestPage(child: SizedBox.expand());
           },
         ),
       ),
@@ -96,7 +100,7 @@ void main() {
     expect(find.textContaining('Current: 3 B'), findsOneWidget);
     expect(find.textContaining('Patch: 4 B'), findsOneWidget);
     expect(find.textContaining(texts.patchExecutableMissing), findsOneWidget);
-    expect(tester.widget<ui.CommonCheckBox>(select('game.exe')).value, isTrue);
+    expect(tester.widget<ui.Checkbox>(select('game.exe')).value, isTrue);
     expect(find.text('data-0.dll'), findsNothing);
     expect(find.text('data-249.dll'), findsNothing);
     expect(find.text(texts.patchFileCount('250')), findsOneWidget);
@@ -145,27 +149,21 @@ void main() {
       ]);
       expect(
         tester
-            .widget<ui.SideSheetHeaderButton>(
+            .widget<flapp.SideSheetHeaderButton>(
               find.byKey(const ValueKey('confirm-patch-install')),
             )
             .onPressed,
         isNull,
       );
       expect(
-        tester.widget<ui.CommonCheckBox>(select('helper.exe')).onChanged,
+        tester.widget<ui.Checkbox>(select('helper.exe')).onChanged,
         isNull,
       );
-      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
       response.complete(updated);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<ui.CommonCheckBox>(select('game.exe')).value,
-        isFalse,
-      );
-      expect(
-        tester.widget<ui.CommonCheckBox>(select('helper.exe')).value,
-        isTrue,
-      );
+      expect(tester.widget<ui.Checkbox>(select('game.exe')).value, isFalse);
+      expect(tester.widget<ui.Checkbox>(select('helper.exe')).value, isTrue);
       final texts = lookupAppLocalizations(const Locale('en'));
       expect(
         find.textContaining(texts.patchExecutablePreserved),
@@ -198,12 +196,9 @@ void main() {
       await tester.tap(select('game.exe'));
       await tester.pumpAndSettle();
 
+      expect(tester.widget<ui.Checkbox>(select('game.exe')).value, isTrue);
       expect(
-        tester.widget<ui.CommonCheckBox>(select('game.exe')).value,
-        isTrue,
-      );
-      expect(
-        tester.widget<ui.CommonCheckBox>(select('game.exe')).onChanged,
+        tester.widget<ui.Checkbox>(select('game.exe')).onChanged,
         isNotNull,
       );
       expect(

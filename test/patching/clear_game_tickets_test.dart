@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,15 +14,14 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/patching/clear_game_tickets.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'ticket_transaction_test.dart'
     show FixtureTicketRegistry, base64EncodeString, base64DecodeString;
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library({
@@ -51,21 +55,21 @@ class _Library extends LibraryService {
   }
 }
 
-class _Feedback extends ui.StatusManager {
+class _Feedback extends flapp.StatusManager {
   const _Feedback({required super.child, required this.onAction});
 
-  final ValueChanged<ui.MessageActionState?> onAction;
+  final ValueChanged<flapp.MessageActionState?> onAction;
 
   @override
-  ui.StatusManagerState createState() => _FeedbackState();
+  flapp.StatusManagerState createState() => _FeedbackState();
 }
 
-class _FeedbackState extends ui.StatusManagerState {
+class _FeedbackState extends flapp.StatusManagerState {
   @override
   void message(
     String text, {
-    ui.MessageLevel level = ui.MessageLevel.info,
-    ui.MessageActionState? actionState,
+    flapp.MessageLevel level = flapp.MessageLevel.info,
+    flapp.MessageActionState? actionState,
   }) {
     (widget as _Feedback).onAction(actionState);
   }
@@ -81,7 +85,7 @@ void main() {
   late TaskCenter tasks;
   Future<void>? operation;
   Object? failure;
-  ui.MessageActionState? recovery;
+  flapp.MessageActionState? recovery;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('clear-game-tickets-');
@@ -119,15 +123,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         builder: (context, child) =>
             _Feedback(onAction: (action) => recovery = action, child: child!),
-        home: Scaffold(
-          body: Builder(
+        home: TestPage(
+          child: Builder(
             builder: (context) => TextButton(
               key: const ValueKey('clear-game'),
               onPressed: () {
@@ -190,7 +194,7 @@ void main() {
     await mount(tester);
     await open(tester);
     expect(find.textContaining('setETicket(480'), findsOneWidget);
-    Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pumpAndSettle();
     await tester.runAsync(() => operation!);
     expect(registry.writes, isEmpty);
@@ -303,15 +307,13 @@ void main() {
     expect(find.byType(TicketPage), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('ticket-tools-menu')));
     await tester.pumpAndSettle();
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     final restore = menu.items.singleWhere(
       (item) => item.label == texts.restorePreApplyCredentials,
     );
     expect(restore.subItems, hasLength(1));
     expect(restore.subItems.single.label, 'Fixture game');
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
     // The popup normally defers its picked action until its route closes.
     // Start the real restore callback in the IO zone after closing the popup.

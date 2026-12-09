@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,14 +10,13 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_recovery_sheet.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final confirm in [false, true]) {
@@ -69,14 +73,14 @@ void main() {
 
         try {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              theme: ui.buildAppTheme(),
-              builder: (_, child) => ui.StatusManager(child: child!),
-              home: Scaffold(
-                body: Builder(
+              localizationsDelegates: appLocalizationsDelegates,
+              theme: appui.buildAppTheme(),
+              builder: (_, child) => flapp.StatusManager(child: child!),
+              home: TestPage(
+                child: Builder(
                   builder: (context) => ui.TonalButton(
                     label: 'Recovery fixture',
                     onPressed: () => showKernelRecoverySheet(

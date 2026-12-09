@@ -1,13 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'lan_transfer_models.dart';
 import 'lan_transfer_service.dart';
 import 'lan_transfer_widgets.dart';
@@ -44,7 +51,7 @@ Future<void> openLanTransferSessionPage(
   required TransferSession session,
   bool singleDevice = false,
 }) => Navigator.of(context).push(
-  ui.buildAppPageRoute<void>(
+  appui.buildAppPageRoute<void>(
     builder: (_) => LanTransferSessionPage(
       service: service,
       settings: settings,
@@ -96,12 +103,12 @@ class LanTransferSessionPage extends StatelessWidget {
           live.status == TransferSessionStatus.waitingForApproval ||
           live.status == TransferSessionStatus.verifying ||
           live.status == TransferSessionStatus.waitingForSteamExit;
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: live.gameName,
         actions: [
           if (singleDevice && batch != null && batch.deviceCount > 1)
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.devices,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.devices,
               tooltip: context.l10n.lanBatchDetails,
               onPressed: () => openLanTransferSessionPage(
                 context,
@@ -122,18 +129,18 @@ class LanTransferSessionPage extends StatelessWidget {
               onResume: () => service.resume(live.id),
             ),
           if (running)
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.close,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.close,
               tooltip: context.l10n.lanCancelTransfer,
               onPressed: () => service.cancel(live.id),
             ),
         ],
         body: ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: ui.pageContentTopInset,
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            flapp.pageContentTopInset,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             TransferHero(
@@ -152,7 +159,10 @@ class LanTransferSessionPage extends StatelessWidget {
               title: context.l10n.lanTransfer,
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.devices,
+                    size: 20,
+                  ),
                   title: Text(
                     live.direction == TransferDirection.send
                         ? context.l10n.lanSendToLan
@@ -165,14 +175,14 @@ class LanTransferSessionPage extends StatelessWidget {
                 if (live.targetLibraryRoot case final target?)
                   ui.DecorationListItem(
                     leading: const ui.GlyphIcon(
-                      ui.AppGlyphs.resources,
+                      flapp.AppGlyphs.resources,
                       size: 20,
                     ),
                     title: Text(context.l10n.lanDestinationLibrary),
                     subtitle: SelectableText(target),
                   ),
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.speed, size: 20),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.speed, size: 20),
                   title: Text(context.l10n.lanNetworkSpeed),
                   subtitle: Text(
                     '${formatTransferSpeed(live.speed)} · ${context.l10n.lanPeakSpeed} ${formatTransferSpeed(live.peakSpeed)}',
@@ -180,7 +190,10 @@ class LanTransferSessionPage extends StatelessWidget {
                 ),
                 if (live.totalChunks > 0)
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.layers, size: 20),
+                    leading: const ui.GlyphIcon(
+                      flapp.AppGlyphs.layers,
+                      size: 20,
+                    ),
                     title: Text(context.l10n.lanChunkProgress),
                     subtitle: Text(
                       '${live.completedChunks}/${live.totalChunks} · ${context.l10n.lanCachedChunks} ${live.cachedChunks}',
@@ -201,7 +214,7 @@ class LanTransferSessionPage extends StatelessWidget {
                   for (final file in live.patchFiles)
                     ui.DecorationListItem(
                       leading: const ui.GlyphIcon(
-                        ui.AppGlyphs.warning,
+                        flapp.AppGlyphs.warning,
                         size: 20,
                       ),
                       title: Text(file.relativePath),
@@ -237,8 +250,8 @@ class LanTransferBatchPage extends StatefulWidget {
 }
 
 class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
-  static final _pauseGlyph = ui.AppGlyphs.playPause(1);
-  static final _resumeGlyph = ui.AppGlyphs.playPause(0);
+  static final _pauseGlyph = flapp.AppGlyphs.playPause(1);
+  static final _resumeGlyph = flapp.AppGlyphs.playPause(0);
   bool _busy = false;
 
   Future<void> _control(Future<BatchActionResult> Function() action) async {
@@ -250,7 +263,7 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
         for (final session in widget.service.batchSessions(widget.batchId))
           session.id: session.peer.alias,
       };
-      ui.showAppError(
+      appui.showAppError(
         context,
         result.errors
             .map(
@@ -262,7 +275,7 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
             .join('\n'),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -274,23 +287,26 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
     builder: (context, _) {
       final batch = widget.service.batch(widget.batchId);
       if (batch == null) {
-        return ui.CommonScaffold(
+        return flapp.AppScaffold(
           title: context.l10n.lanTransfer,
-          body: ui.NullStatus(label: context.l10n.lanHistoryEmpty),
+          body: ui.NullStatus(
+            label: context.l10n.lanHistoryEmpty,
+            illustration: flapp.AppIllustration.data,
+          ),
         );
       }
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: context.l10n.lanBatchTitle(batch.gameName, batch.deviceCount),
         actions: [
           if (!batch.isFinished) ...[
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               glyph: _pauseGlyph,
               tooltip: context.l10n.lanPauseBatch,
               onPressed: !_busy && batch.canPause
                   ? () => _control(() => widget.service.pauseBatch(batch.id))
                   : null,
             ),
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               glyph: _resumeGlyph,
               tooltip: context.l10n.lanResumeBatch,
               onPressed: !_busy && batch.canResume
@@ -299,8 +315,8 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
             ),
           ],
           if (batch.failedCount > 0 || batch.rejectedCount > 0)
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.refresh,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.refresh,
               tooltip: context.l10n.lanRetryFailedDevices,
               onPressed: _busy
                   ? null
@@ -309,8 +325,8 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
                     ),
             ),
           if (!batch.isFinished)
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.close,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.close,
               tooltip: context.l10n.lanCancelBatch,
               onPressed: _busy
                   ? null
@@ -318,22 +334,25 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
             ),
         ],
         body: ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: ui.pageContentTopInset,
-            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          padding: EdgeInsets.fromLTRB(
+            16,
+            flapp.pageContentTopInset,
+            16,
+            24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.wifi, size: 20),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.wifi, size: 20),
                   title: Text(context.l10n.lanBatchTotalSpeed),
                   trailing: Text(formatTransferSpeed(batch.speed)),
                 ),
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.devices,
+                    size: 20,
+                  ),
                   title: Text(
                     context.l10n.lanBatchSummary(
                       batch.completedCount,
@@ -345,9 +364,9 @@ class _LanTransferBatchPageState extends State<LanTransferBatchPage> {
                   ),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: ui.CommonProgressBar(
+                    child: ui.LinearProgressIndicator(
                       value: batch.progress,
-                      height: 5,
+                      minHeight: 5,
                     ),
                   ),
                 ),
@@ -405,7 +424,7 @@ class _BatchDeviceRow extends StatelessWidget {
     );
     return ui.DecorationListItem(
       key: ValueKey('lan-batch-device-${session.id}'),
-      leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+      leading: const ui.GlyphIcon(flapp.AppGlyphs.devices, size: 20),
       title: Text(session.peer.alias),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,21 +447,21 @@ class _BatchDeviceRow extends StatelessWidget {
               onResume: enabled ? () => service.resume(session.id) : null,
             ),
           if (!session.isTerminal)
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.close,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.close,
               tooltip: context.l10n.lanCancelTransfer,
               onPressed: enabled
                   ? () async {
                       try {
                         await service.cancel(session.id);
                       } catch (error) {
-                        if (context.mounted) ui.showAppError(context, error);
+                        if (context.mounted) appui.showAppError(context, error);
                       }
                     }
                   : null,
             ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.chevronForward,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.chevronForward,
             tooltip: context.l10n.lanDeviceDetails,
             onPressed: open,
           ),
@@ -482,7 +501,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
     service.addListener(_changed);
     unawaited(
       service.ensureStarted().catchError((Object error) {
-        if (mounted) ui.showAppError(context, error);
+        if (mounted) appui.showAppError(context, error);
       }),
     );
   }
@@ -513,7 +532,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
     try {
       await service.setReceiveEnabled(enabled);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _changingReceive = false);
     }
@@ -524,7 +543,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
     try {
       await service.clearHistory(sessionIds: sessionIds);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _clearingHistory = false);
     }
@@ -536,7 +555,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
       builder: (_) => _AddDeviceSheet(service: service),
     );
     if (peer != null && mounted) {
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         '${context.l10n.lanConnectDevice} · ${peer.alias}',
       );
@@ -585,7 +604,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
   Future<void> _forgetPeer(LanPeer peer) async {
     await service.forgetPeer(peer.fingerprint);
     if (mounted) {
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         '${context.l10n.lanForgetDevice} · ${peer.alias}',
       );
@@ -616,36 +635,36 @@ class _LanTransferPageState extends State<LanTransferPage> {
         )
         .take(8)
         .toList();
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.lanTransfer,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('lan-clear-history'),
-          glyph: ui.AppGlyphs.broom,
+          glyph: flapp.AppGlyphs.broom,
           tooltip: context.l10n.lanClearHistory,
           onPressed: service.hasClearableHistory && !_clearingHistory
               ? _clearHistory
               : null,
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.refresh,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: context.l10n.lanRefreshDevices,
           onPressed: () {
             unawaited(service.ensureStarted());
           },
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.add,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.add,
           tooltip: context.l10n.lanAddDevice,
           onPressed: _addDevice,
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
@@ -655,8 +674,8 @@ class _LanTransferPageState extends State<LanTransferPage> {
                 key: const ValueKey('lan-receive-switch'),
                 leading: ui.GlyphIcon(
                   service.receiveEnabled
-                      ? ui.AppGlyphs.wifi
-                      : ui.AppGlyphs.wifiOff,
+                      ? flapp.AppGlyphs.wifi
+                      : flapp.AppGlyphs.wifiOff,
                   size: 20,
                 ),
                 title: Text(context.l10n.allowLanTransfers),
@@ -668,7 +687,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
                 onPressed: _changingReceive
                     ? null
                     : () => _setReceive(!service.receiveEnabled),
-                trailing: ui.CommonSwitch(
+                trailing: ui.Switch(
                   value: service.receiveEnabled,
                   semanticLabel: context.l10n.allowLanTransfers,
                   onChanged: _changingReceive ? null : _setReceive,
@@ -676,7 +695,10 @@ class _LanTransferPageState extends State<LanTransferPage> {
               ),
               if (service.networkError case final error?)
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.warning,
+                    size: 20,
+                  ),
                   title: Text(context.l10n.lanNearbyDevices),
                   subtitle: SelectableText(error),
                 ),
@@ -728,7 +750,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
                 for (final offer in pending)
                   ui.DecorationListItem(
                     leading: const ui.GlyphIcon(
-                      ui.AppGlyphs.cloudDownload,
+                      flapp.AppGlyphs.cloudDownload,
                       size: 20,
                     ),
                     title: Text(offer.gameName),
@@ -739,7 +761,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
                     trailing: ui.TonalButton(
                       size: ui.TonalButtonSize.compact,
                       label: context.l10n.lanAccept,
-                      glyph: ui.AppGlyphs.check,
+                      glyph: flapp.AppGlyphs.check,
                       onPressed: () => _openOffer(offer),
                     ),
                   ),
@@ -786,10 +808,10 @@ class _LanTransferPageState extends State<LanTransferPage> {
       ? ui.NullStatus(
           label: context.l10n.lanNoDevices,
           description: context.l10n.lanNoDevicesDescription,
-          illustration: ui.NullStatusIllustration.data,
+          illustration: flapp.AppIllustration.data,
           action: ui.TonalButton(
             label: context.l10n.lanAddDevice,
-            glyph: ui.AppGlyphs.add,
+            glyph: flapp.AppGlyphs.add,
             onPressed: _addDevice,
           ),
         )
@@ -802,8 +824,8 @@ class _LanTransferPageState extends State<LanTransferPage> {
                   ui.DecorationListItem(
                     leading: ui.GlyphIcon(
                       peer.trusted
-                          ? ui.AppGlyphs.verified
-                          : ui.AppGlyphs.devices,
+                          ? flapp.AppGlyphs.verified
+                          : flapp.AppGlyphs.devices,
                       size: 20,
                     ),
                     title: Text(peer.alias),
@@ -811,23 +833,26 @@ class _LanTransferPageState extends State<LanTransferPage> {
                       '${peer.address}:${peer.port} · ${peer.trusted ? context.l10n.lanTrusted : context.l10n.lanUntrusted}',
                     ),
                     onPressed: () => _chooseGame(peer),
-                    trailing: ui.CommonPopupBox(
+                    trailing: ui.PopupAnchor(
                       targetBuilder: (open) => IconButton(
                         tooltip: context.l10n.manage2(peer.alias),
                         onPressed: open,
-                        icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+                        icon: const ui.GlyphIcon(
+                          flapp.AppGlyphs.more,
+                          size: 20,
+                        ),
                       ),
-                      popupBuilder: (_) => ui.CommonPopupMenu(
+                      popupBuilder: (_) => ui.PopupMenu(
                         items: [
-                          ui.CommonPopupMenuItem(
+                          ui.PopupMenuItem(
                             label: context.l10n.lanSendGame,
-                            glyph: ui.AppGlyphs.send,
+                            glyph: flapp.AppGlyphs.send,
                             onPressed: () => _chooseGame(peer),
                           ),
                           if (peer.trusted)
-                            ui.CommonPopupMenuItem(
+                            ui.PopupMenuItem(
                               label: context.l10n.lanForgetDevice,
-                              glyph: ui.AppGlyphs.delete,
+                              glyph: flapp.AppGlyphs.delete,
                               danger: true,
                               onPressed: () => _forgetPeer(peer),
                             ),
@@ -852,7 +877,7 @@ class _LanTransferPageState extends State<LanTransferPage> {
           if (recent.isEmpty && batches.isEmpty)
             ui.DecorationListItem(
               key: const ValueKey('lan-history-empty'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.clock, size: 20),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.clock, size: 20),
               title: Text(context.l10n.lanHistoryEmpty),
             ),
           for (final batch in batches)
@@ -872,8 +897,8 @@ class _LanTransferPageState extends State<LanTransferPage> {
               key: ValueKey('lan-history-row-${session.id}'),
               leading: ui.GlyphIcon(
                 session.direction == TransferDirection.send
-                    ? ui.AppGlyphs.upload
-                    : ui.AppGlyphs.cloudDownload,
+                    ? flapp.AppGlyphs.upload
+                    : flapp.AppGlyphs.cloudDownload,
                 size: 20,
               ),
               title: Text(session.gameName),
@@ -883,9 +908,9 @@ class _LanTransferPageState extends State<LanTransferPage> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ui.DashboardIconButton(
+                  flapp.DashboardIconButton(
                     key: ValueKey('lan-clear-history-${session.id}'),
-                    glyph: ui.AppGlyphs.delete,
+                    glyph: flapp.AppGlyphs.delete,
                     tooltip: context.l10n.lanRemoveHistoryRecord,
                     onPressed:
                         service.canClearHistory(session) && !_clearingHistory
@@ -936,7 +961,7 @@ class _BatchSummaryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ui.DecorationListItem(
-    leading: const ui.GlyphIcon(ui.AppGlyphs.devices, size: 20),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.devices, size: 20),
     title: Text(context.l10n.lanBatchTitle(batch.gameName, batch.deviceCount)),
     subtitle: Text(
       context.l10n.lanBatchSummary(
@@ -951,9 +976,9 @@ class _BatchSummaryRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (batch.isFinished) ...[
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: ValueKey('lan-clear-history-batch-${batch.id}'),
-            glyph: ui.AppGlyphs.delete,
+            glyph: flapp.AppGlyphs.delete,
             tooltip: context.l10n.lanRemoveHistoryRecord,
             onPressed: onClearHistory,
           ),
@@ -981,7 +1006,7 @@ class _GamePickerSheet extends StatefulWidget {
 }
 
 class _GamePickerSheetState extends State<_GamePickerSheet> {
-  late final ui.AppBarSearchState _search = ui.AppBarSearchState(
+  late final flapp.AppBarSearchState _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value),
   );
   String _query = '';
@@ -996,7 +1021,7 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
               game.name.toLowerCase().contains(_query.toLowerCase()),
         )
         .toList();
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: context.l10n.lanSendGame,
       searchState: _search,
       body: ui.NullStatusSwitcher(
@@ -1008,12 +1033,12 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
           description: _query.isEmpty
               ? context.l10n.installGameBeforeTransfer
               : null,
-          illustration: ui.NullStatusIllustration.steam,
+          illustration: flapp.AppIllustration.steam,
         ),
         child: ListView.separated(
           padding: EdgeInsets.fromLTRB(
             16,
-            ui.SideSheetScaffold.headerHeight + 16,
+            flapp.SideSheetScaffold.headerHeight + 16,
             16,
             24 + MediaQuery.paddingOf(context).bottom,
           ),
@@ -1021,12 +1046,12 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final game = games[index];
-            return ui.CommonCard(
+            return ui.Card(
               padding: const EdgeInsets.all(14),
               onPressed: () => Navigator.pop(context, game),
               child: Row(
                 children: [
-                  const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 22),
+                  const ui.GlyphIcon(flapp.AppGlyphs.profiles, size: 22),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1045,7 +1070,7 @@ class _GamePickerSheetState extends State<_GamePickerSheet> {
                       ],
                     ),
                   ),
-                  const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+                  const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
                 ],
               ),
             );
@@ -1161,7 +1186,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
       _sent = true;
       if (mounted) Navigator.pop(context, session);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -1181,13 +1206,13 @@ class _SendGameSheetState extends State<_SendGameSheet> {
         .toList();
     final extraEntries =
         plan?.optionalFiles ?? const <LanTransferOptionalFile>[];
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: context.l10n.lanSendGame,
       body: _error != null
           ? ui.NullStatus(
               label: context.l10n.lanFailed,
               description: '$_error',
-              illustration: ui.NullStatusIllustration.error,
+              illustration: flapp.AppIllustration.error,
             )
           : plan == null
           ? Center(
@@ -1197,7 +1222,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const ui.CommonCircleLoading.page(),
+                    const ui.ActivityIndicator.page(),
                     const SizedBox(height: 18),
                     Text(
                       task?.message.isNotEmpty == true
@@ -1207,7 +1232,10 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                       style: ui.AppTextStyle.subheadline.of(context),
                     ),
                     const SizedBox(height: 12),
-                    ui.CommonProgressBar(value: task?.progress, height: 5),
+                    ui.LinearProgressIndicator(
+                      value: task?.progress,
+                      minHeight: 5,
+                    ),
                   ],
                 ),
               ),
@@ -1215,7 +1243,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
           : ListView(
               padding: EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24 + MediaQuery.paddingOf(context).bottom,
               ),
@@ -1227,7 +1255,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                       ui.DecorationListItem(
                         key: ValueKey('lan-peer-${peer.fingerprint}'),
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.devices,
+                          flapp.AppGlyphs.devices,
                           size: 20,
                         ),
                         title: Text(peer.alias),
@@ -1250,7 +1278,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                     if (peers.isEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.wifiOff,
+                          flapp.AppGlyphs.wifiOff,
                           size: 20,
                         ),
                         title: Text(context.l10n.lanNoDevices),
@@ -1267,12 +1295,12 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                   items: [
                     ui.DecorationListItem(
                       leading: const ui.GlyphIcon(
-                        ui.AppGlyphs.layers,
+                        flapp.AppGlyphs.layers,
                         size: 20,
                       ),
                       title: Text(context.l10n.lanCompressionEnabled),
                       subtitle: Text(context.l10n.lanCompressionDescription),
-                      trailing: ui.CommonSwitch(
+                      trailing: ui.Switch(
                         value: _compressionEnabled,
                         semanticLabel: context.l10n.lanCompressionEnabled,
                         onChanged: _sending
@@ -1284,7 +1312,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                     if (plan.patchedFiles.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.warning,
+                          flapp.AppGlyphs.warning,
                           size: 20,
                         ),
                         title: Text(context.l10n.lanPatchedFiles),
@@ -1295,14 +1323,14 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                         onPressed: () => _showPatchedFiles(plan.patchedFiles),
                       ),
                     _ComponentRow(
-                      glyph: ui.AppGlyphs.verified,
+                      glyph: flapp.AppGlyphs.verified,
                       title: context.l10n.lanOfficialFiles,
                       count: plan.officialFiles,
                       bytes: plan.officialBytes,
                       required: true,
                     ),
                     _ComponentRow(
-                      glyph: ui.AppGlyphs.code,
+                      glyph: flapp.AppGlyphs.code,
                       title: context.l10n.lanLuaAndManifests,
                       count: plan.manifestFiles + (plan.luaAvailable ? 1 : 0),
                       bytes: plan.manifestBytes,
@@ -1323,7 +1351,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                     items: [
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.importFile,
+                          flapp.AppGlyphs.importFile,
                           size: 20,
                         ),
                         title: Text(context.l10n.lanExtraFiles),
@@ -1331,7 +1359,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                           context.l10n.fileCount('${_extraIds.length}'),
                         ),
                         trailing: const ui.GlyphIcon(
-                          ui.AppGlyphs.chevronForward,
+                          flapp.AppGlyphs.chevronForward,
                           size: 18,
                         ),
                         onPressed: () => _chooseExtras(extraEntries),
@@ -1343,12 +1371,12 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                 if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
                   const SizedBox(height: 18),
                 if (!plan.manifestAvailable || plan.warnings.isNotEmpty)
-                  ui.CommonCard(
+                  ui.Card(
                     padding: const EdgeInsets.all(16),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                        const ui.GlyphIcon(flapp.AppGlyphs.warning, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
@@ -1363,7 +1391,7 @@ class _SendGameSheetState extends State<_SendGameSheet> {
                 const SizedBox(height: 18),
                 ui.TonalButton(
                   size: ui.TonalButtonSize.section,
-                  glyph: ui.AppGlyphs.send,
+                  glyph: flapp.AppGlyphs.send,
                   label: _sending
                       ? context.l10n.lanPreparing
                       : context.l10n.lanSendGame,
@@ -1402,12 +1430,12 @@ class _PatchedFilesSheet extends StatelessWidget {
   final List<LanTransferPatchedFile> files;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.lanPatchedFiles,
     body: ListView(
       padding: EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
@@ -1417,7 +1445,7 @@ class _PatchedFilesSheet extends StatelessWidget {
           items: [
             for (final file in files)
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.warning, size: 20),
                 title: Text(file.relativePath),
                 subtitle: Text(
                   '${formatTransferBytes(file.actualSize)} · ${file.reason == 'size' ? context.l10n.lanFileSizeDiffers : context.l10n.lanContentDiffers}',
@@ -1444,7 +1472,7 @@ class _OptionalFilesSheet extends StatefulWidget {
 
 class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
   late final Set<String> _selected = Set.of(widget.selectedIds);
-  late final ui.AppBarSearchState _search = ui.AppBarSearchState(
+  late final flapp.AppBarSearchState _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.toLowerCase()),
   );
   final _scroll = ScrollController();
@@ -1465,12 +1493,12 @@ class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
                 (entry) => entry.relativePath.toLowerCase().contains(_query),
               )
               .toList();
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: context.l10n.lanExtraFiles,
       searchState: _search,
       actions: [
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.check,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.check,
           tooltip: context.l10n.confirm,
           onPressed: () => Navigator.pop(context, _selected),
         ),
@@ -1481,15 +1509,15 @@ class _OptionalFilesSheetState extends State<_OptionalFilesSheet> {
           label: _query.isEmpty
               ? context.l10n.noAdditionalFiles
               : context.l10n.noSearchResults,
-          illustration: ui.NullStatusIllustration.data,
+          illustration: flapp.AppIllustration.data,
         ),
-        child: ui.CommonScrollBar(
+        child: ui.Scrollbar(
           controller: _scroll,
           child: ListView.builder(
             controller: _scroll,
             padding: EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24 + MediaQuery.paddingOf(context).bottom,
             ),
@@ -1540,14 +1568,14 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
     builder: (context, snapshot) {
       final targets = snapshot.data ?? const <String>[];
       _target ??= targets.firstOrNull;
-      return ui.SideSheetScaffold(
+      return flapp.SideSheetScaffold(
         title: context.l10n.lanIncomingTransferTitle(widget.offer.gameName),
         body: snapshot.connectionState != ConnectionState.done
-            ? const Center(child: ui.CommonCircleLoading.page())
+            ? const Center(child: ui.ActivityIndicator.page())
             : ListView(
                 padding: EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24 + MediaQuery.paddingOf(context).bottom,
                 ),
@@ -1557,7 +1585,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                     items: [
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.devices,
+                          flapp.AppGlyphs.devices,
                           size: 20,
                         ),
                         title: Text(widget.offer.peer.alias),
@@ -1569,7 +1597,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                       ),
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.importFile,
+                          flapp.AppGlyphs.importFile,
                           size: 20,
                         ),
                         title: Text(context.l10n.lanGameFiles),
@@ -1587,7 +1615,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                         ui.DecorationListItem(
                           key: ValueKey('lan-target-$target'),
                           leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.resources,
+                            flapp.AppGlyphs.resources,
                             size: 20,
                           ),
                           title: Text(target),
@@ -1601,13 +1629,13 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                         ),
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.lock,
+                          flapp.AppGlyphs.lock,
                           size: 20,
                         ),
                         title: Text(context.l10n.lanRememberDevice),
                         subtitle: Text(context.l10n.lanRememberDeviceHint),
                         onPressed: () => setState(() => _remember = !_remember),
-                        trailing: ui.CommonSwitch(
+                        trailing: ui.Switch(
                           value: _remember,
                           onChanged: (value) =>
                               setState(() => _remember = value),
@@ -1616,7 +1644,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                       if (targets.isEmpty)
                         ui.DecorationListItem(
                           leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.warning,
+                            flapp.AppGlyphs.warning,
                             size: 20,
                           ),
                           title: Text(context.l10n.lanNoLibrary),
@@ -1626,7 +1654,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                   ),
                   if (widget.offer.warnings.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    ui.CommonCard(
+                    ui.Card(
                       padding: const EdgeInsets.all(16),
                       child: Text(widget.offer.warnings.join('\n')),
                     ),
@@ -1649,7 +1677,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
                       ),
                       const SizedBox(width: 12),
                       ui.TonalButton(
-                        glyph: ui.AppGlyphs.check,
+                        glyph: flapp.AppGlyphs.check,
                         label: _remember
                             ? context.l10n.lanAcceptAndRemember
                             : context.l10n.lanAccept,
@@ -1701,7 +1729,7 @@ class _ReceiveOfferSheetState extends State<_ReceiveOfferSheet> {
           );
       if (mounted) Navigator.pop(context, session);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _accepting = false);
     }
@@ -1727,7 +1755,7 @@ class _ComponentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ui.FormRow(
+    return flapp.FormRow(
       title: title,
       leading: ui.GlyphIcon(glyph, size: 20),
       trailing: Text(
@@ -1750,10 +1778,10 @@ class _OptionalFileRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => ui.ListItem<bool>.toggle(
+  Widget build(BuildContext context) => flapp.ListItem<bool>.toggle(
     title: Text(entry.relativePath),
     subtitle: Text(formatTransferBytes(entry.size)),
-    leading: const ui.GlyphIcon(ui.AppGlyphs.importFile, size: 20),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.importFile, size: 20),
     value: selected,
     onChanged: onChanged,
   );
@@ -1811,7 +1839,7 @@ class _AddDeviceSheetState extends State<_AddDeviceSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.lanAddDevice,
     onSave: _save,
     saving: _saving,
@@ -1831,13 +1859,16 @@ class _AddDeviceSheetState extends State<_AddDeviceSheet> {
               controller: _controller,
               autofocus: true,
               height: 48,
-              glyph: ui.AppGlyphs.devices,
+              glyph: flapp.AppGlyphs.devices,
               hintText: context.l10n.lanDeviceAddressHint,
               onSubmitted: _save,
               trailing: IconButton(
                 tooltip: context.l10n.lanConnectDevice,
                 onPressed: _saving ? null : _save,
-                icon: const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 20),
+                icon: const ui.GlyphIcon(
+                  flapp.AppGlyphs.chevronForward,
+                  size: 20,
+                ),
               ),
             ),
           ],
@@ -1866,7 +1897,7 @@ class _ChunkCacheRowState extends State<_ChunkCacheRow> {
     builder: (context, snapshot) {
       final stats = snapshot.data;
       return ui.DecorationListItem(
-        leading: const ui.GlyphIcon(ui.AppGlyphs.layers, size: 20),
+        leading: const ui.GlyphIcon(flapp.AppGlyphs.layers, size: 20),
         title: Text(context.l10n.lanChunkCache),
         subtitle: Text(
           stats == null
@@ -1877,7 +1908,7 @@ class _ChunkCacheRowState extends State<_ChunkCacheRow> {
             ? null
             : () async {
                 final confirmed =
-                    await ui.AppDialogs.confirm(
+                    await appui.AppDialogs.confirm(
                       context,
                       title: context.l10n.lanClearChunkCache,
                       message: context.l10n.lanClearChunkCacheConfirmation,
@@ -1888,7 +1919,7 @@ class _ChunkCacheRowState extends State<_ChunkCacheRow> {
                 try {
                   await widget.service.clearChunkCache();
                   if (context.mounted) {
-                    ui.showAppSuccess(
+                    appui.showAppSuccess(
                       context,
                       context.l10n.lanChunkCacheCleared,
                     );
@@ -1897,10 +1928,10 @@ class _ChunkCacheRowState extends State<_ChunkCacheRow> {
                     });
                   }
                 } catch (error) {
-                  if (context.mounted) ui.showAppError(context, error);
+                  if (context.mounted) appui.showAppError(context, error);
                 }
               },
-        trailing: const ui.GlyphIcon(ui.AppGlyphs.clearAll, size: 18),
+        trailing: const ui.GlyphIcon(flapp.AppGlyphs.clearAll, size: 18),
       );
     },
   );

@@ -1,122 +1,124 @@
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/prism_test_app.dart';
+
 void main() {
-  testWidgets(
-    'sidebar list shares selection and moving indicator behavior',
-    (tester) async {
-      var selected = 0;
-      var reduceMotion = false;
-      late StateSetter update;
-      final changes = <int>[];
-      const indicator = ValueKey('sidebar-navigation-indicator');
-      const items = [
-        ui.SidebarNavigationItem(
-          key: ValueKey('navigation-main'),
-          value: 0,
-          label: 'Main',
-          glyph: ui.AppGlyphs.sliders,
-        ),
-        ui.SidebarNavigationItem(
-          key: ValueKey('navigation-user'),
-          value: 1,
-          label: 'User',
-          glyph: ui.AppGlyphs.account,
-        ),
-        ui.SidebarNavigationItem(
-          key: ValueKey('navigation-files'),
-          value: 2,
-          label: 'Files and metadata',
-          glyph: ui.AppGlyphs.resources,
-        ),
-      ];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 240,
-                child: StatefulBuilder(
-                  builder: (context, setState) {
-                    update = setState;
-                    return ui.SidebarNavigationList<int>(
-                      items: items,
-                      value: selected,
-                      reduceMotion: reduceMotion,
-                      onChanged: (value) {
-                        changes.add(value);
-                        setState(() => selected = value);
-                      },
-                    );
-                  },
-                ),
+  testWidgets('sidebar list shares selection and moving indicator behavior', (
+    tester,
+  ) async {
+    var selected = 0;
+    var reduceMotion = false;
+    late StateSetter update;
+    final changes = <int>[];
+    const indicator = ValueKey('sidebar-navigation-indicator');
+    const items = [
+      flapp.SidebarNavigationItem(
+        key: ValueKey('navigation-main'),
+        value: 0,
+        label: 'Main',
+        glyph: flapp.AppGlyphs.sliders,
+      ),
+      flapp.SidebarNavigationItem(
+        key: ValueKey('navigation-user'),
+        value: 1,
+        label: 'User',
+        glyph: flapp.AppGlyphs.account,
+      ),
+      flapp.SidebarNavigationItem(
+        key: ValueKey('navigation-files'),
+        value: 2,
+        label: 'Files and metadata',
+        glyph: flapp.AppGlyphs.resources,
+      ),
+    ];
+    await tester.pumpWidget(
+      TestApp(
+        theme: appui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: TestPage(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 240,
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  update = setState;
+                  return flapp.SidebarNavigationList<int>(
+                    items: items,
+                    value: selected,
+                    reduceMotion: reduceMotion,
+                    onChanged: (value) {
+                      changes.add(value);
+                      setState(() => selected = value);
+                    },
+                  );
+                },
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
 
-      Material surface(String key) => tester.widget<Material>(
-        find.descendant(
-          of: find.byKey(ValueKey(key)),
-          matching: find.byType(Material),
-        ),
-      );
+    ui.PressRegion surface(String key) => tester.widget<ui.PressRegion>(
+      find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(ui.PressRegion),
+      ),
+    );
 
-      final scheme = Theme.of(
-        tester.element(find.byKey(const ValueKey('navigation-main'))),
-      ).colorScheme;
-      final selectedFill = scheme.onSurface.withValues(alpha: .08);
-      expect(surface('navigation-main').color, selectedFill);
-      expect(surface('navigation-files').color, Colors.transparent);
-      final initial = tester.getRect(find.byKey(indicator));
+    final scheme = Theme.of(
+      tester.element(find.byKey(const ValueKey('navigation-main'))),
+    ).colorScheme;
+    final selectedFill = scheme.onSurface.withValues(alpha: .08);
+    expect(surface('navigation-main').fill, selectedFill);
+    expect(surface('navigation-files').fill, Colors.transparent);
+    final initial = tester.getRect(find.byKey(indicator));
 
-      await tester.tap(find.byKey(const ValueKey('navigation-files')));
-      await tester.pump();
-      expect(changes, [2]);
-      expect(surface('navigation-main').color, Colors.transparent);
-      expect(surface('navigation-files').color, selectedFill);
-      await tester.pump(const Duration(milliseconds: 100));
-      final during = tester.getRect(find.byKey(indicator));
-      final destination = tester.getCenter(
-        find.byKey(const ValueKey('navigation-files')),
-      );
-      expect(during.center.dy, greaterThan(initial.center.dy));
-      expect(during.center.dy, lessThan(destination.dy));
-      expect(during.height, greaterThan(initial.height));
-      await tester.pumpAndSettle();
-      final settled = tester.getRect(find.byKey(indicator));
-      expect(settled.center.dy, closeTo(destination.dy, .01));
-      expect(settled.height, closeTo(initial.height, .01));
+    await tester.tap(find.byKey(const ValueKey('navigation-files')));
+    await tester.pump();
+    expect(changes, [2]);
+    expect(surface('navigation-main').fill, Colors.transparent);
+    expect(surface('navigation-files').fill, selectedFill);
+    await tester.pump(const Duration(milliseconds: 100));
+    final during = tester.getRect(find.byKey(indicator));
+    final destination = tester.getCenter(
+      find.byKey(const ValueKey('navigation-files')),
+    );
+    expect(during.center.dy, greaterThan(initial.center.dy));
+    expect(during.center.dy, lessThan(destination.dy));
+    expect(during.height, greaterThan(initial.height));
+    await tester.pumpAndSettle();
+    final settled = tester.getRect(find.byKey(indicator));
+    expect(settled.center.dy, closeTo(destination.dy, .01));
+    expect(settled.height, closeTo(initial.height, .01));
 
-      update(() => reduceMotion = true);
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('navigation-user')));
-      await tester.pump();
-      final reduced = tester.getRect(find.byKey(indicator));
-      expect(changes, [2, 1]);
-      expect(
-        reduced.center.dy,
-        closeTo(
-          tester.getCenter(find.byKey(const ValueKey('navigation-user'))).dy,
-          .01,
-        ),
-      );
-      expect(reduced.height, closeTo(initial.height, .01));
-      expect(surface('navigation-user').color, selectedFill);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    update(() => reduceMotion = true);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('navigation-user')));
+    await tester.pump();
+    final reduced = tester.getRect(find.byKey(indicator));
+    expect(changes, [2, 1]);
+    expect(
+      reduced.center.dy,
+      closeTo(
+        tester.getCenter(find.byKey(const ValueKey('navigation-user'))).dy,
+        .01,
+      ),
+    );
+    expect(reduced.height, closeTo(initial.height, .01));
+    expect(surface('navigation-user').fill, selectedFill);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'sidebar handles hover and keyboard input while skipping disabled items',
@@ -127,45 +129,47 @@ void main() {
       const disabled = ValueKey('navigation-disabled');
       const user = ValueKey('navigation-user');
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        TestApp(
+          theme: appui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Align(
+          home: TestPage(
+            child: Align(
               alignment: Alignment.topLeft,
               child: SizedBox(
                 width: 240,
                 child: StatefulBuilder(
-                  builder: (context, setState) => ui.SidebarNavigationList<int>(
-                    items: const [
-                      ui.SidebarNavigationItem(
-                        key: main,
-                        value: 0,
-                        label: 'Main',
-                        glyph: ui.AppGlyphs.sliders,
+                  builder: (context, setState) =>
+                      flapp.SidebarNavigationList<int>(
+                        items: const [
+                          flapp.SidebarNavigationItem(
+                            key: main,
+                            value: 0,
+                            label: 'Main',
+                            glyph: flapp.AppGlyphs.sliders,
+                          ),
+                          flapp.SidebarNavigationItem(
+                            key: disabled,
+                            value: 2,
+                            label: 'Unavailable',
+                            glyph: flapp.AppGlyphs.layers,
+                            enabled: false,
+                            disabledTooltip:
+                                'Unavailable in single-player mode',
+                          ),
+                          flapp.SidebarNavigationItem(
+                            key: user,
+                            value: 1,
+                            label: 'User',
+                            glyph: flapp.AppGlyphs.account,
+                          ),
+                        ],
+                        value: selected,
+                        onChanged: (value) {
+                          changes.add(value);
+                          setState(() => selected = value);
+                        },
                       ),
-                      ui.SidebarNavigationItem(
-                        key: disabled,
-                        value: 2,
-                        label: 'Unavailable',
-                        glyph: ui.AppGlyphs.layers,
-                        enabled: false,
-                        disabledTooltip: 'Unavailable in single-player mode',
-                      ),
-                      ui.SidebarNavigationItem(
-                        key: user,
-                        value: 1,
-                        label: 'User',
-                        glyph: ui.AppGlyphs.account,
-                      ),
-                    ],
-                    value: selected,
-                    onChanged: (value) {
-                      changes.add(value);
-                      setState(() => selected = value);
-                    },
-                  ),
                 ),
               ),
             ),
@@ -174,16 +178,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      RenderBox inkSurface(Key key) =>
-          Material.of(
-                tester.element(
-                  find.descendant(
-                    of: find.byKey(key),
-                    matching: find.byType(InkWell),
-                  ),
-                ),
-              )
-              as RenderBox;
+      RenderBox inkSurface(Key key) => tester.renderObject<RenderBox>(
+        find
+            .descendant(of: find.byKey(key), matching: find.byType(CustomPaint))
+            .first,
+      );
 
       BorderSide focusSide(Key key) {
         final ring = find.descendant(
@@ -208,15 +207,15 @@ void main() {
       final scheme = Theme.of(tester.element(find.byKey(user))).colorScheme;
       final hoverFill = scheme.onSurface.withValues(alpha: .04);
       final ink = inkSurface(user);
-      expect(ink, isNot(paints..rect(color: hoverFill)));
+      expect(ink, isNot(paints..rsuperellipse(color: hoverFill)));
       expect(focusSide(main), BorderSide.none);
       expect(focusSide(disabled), BorderSide.none);
       expect(focusSide(user), BorderSide.none);
 
-      final disabledInk = tester.widget<InkWell>(
+      final disabledInk = tester.widget<ui.PressRegion>(
         find.descendant(
           of: find.byKey(disabled),
-          matching: find.byType(InkWell),
+          matching: find.byType(ui.PressRegion),
         ),
       );
       expect(disabledInk.onTap, isNull);
@@ -229,20 +228,20 @@ void main() {
       expect(find.text('Unavailable in single-player mode'), findsOneWidget);
       expect(changes, isEmpty);
       expect(focusSide(disabled), BorderSide.none);
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pumpAndSettle();
 
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(300, 200));
       await mouse.moveTo(tester.getCenter(find.byKey(user)));
       await tester.pumpAndSettle();
-      expect(ink, paints..rect(color: hoverFill));
+      expect(ink, paints..rsuperellipse(color: hoverFill));
       expect(changes, isEmpty);
       expect(focusSide(user), BorderSide.none);
 
       await mouse.moveTo(const Offset(300, 200));
       await tester.pumpAndSettle();
-      expect(ink, isNot(paints..rect(color: hoverFill)));
+      expect(ink, isNot(paints..rsuperellipse(color: hoverFill)));
       await mouse.removePointer();
 
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -263,10 +262,13 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       expect(changes, [1]);
-      final selectedSurface = tester.widget<Material>(
-        find.descendant(of: find.byKey(user), matching: find.byType(Material)),
+      final selectedSurface = tester.widget<ui.PressRegion>(
+        find.descendant(
+          of: find.byKey(user),
+          matching: find.byType(ui.PressRegion),
+        ),
       );
-      expect(selectedSurface.color, scheme.onSurface.withValues(alpha: .08));
+      expect(selectedSurface.fill, scheme.onSurface.withValues(alpha: .08));
       expect(
         tester
             .getRect(find.byKey(const ValueKey('sidebar-navigation-indicator')))

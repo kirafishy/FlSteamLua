@@ -1,12 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/features/store/steam_store_integration_page.dart';
 import 'package:fl_steam_lua/platform/desktop/store_integration.dart';
 import 'package:fl_steam_lua/platform/desktop/store_extension_installer.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Integration extends StoreIntegration {
   _Integration() : super(executable: r'C:\Fixture\FlSteamLua.exe');
@@ -105,15 +108,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+        theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
         scrollBehavior: const ui.BaseScrollBehavior(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
-          child: ui.StatusManager(child: child!),
+          child: flapp.StatusManager(child: child!),
         ),
         home: SteamStoreIntegrationPage(
           integration: integration,
@@ -124,10 +127,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  ui.CommonSwitch toggle(WidgetTester tester) => tester.widget<ui.CommonSwitch>(
+  ui.Switch toggle(WidgetTester tester) => tester.widget<ui.Switch>(
     find.descendant(
       of: find.byKey(const ValueKey('integration-enabled')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     ),
   );
 
@@ -274,9 +277,8 @@ void main() {
       expect(image, findsOneWidget);
     }
 
-    final updateTip = localizationsFor(
-      'zh',
-    ).storeIntegrationUpdateDoesNotNeedReenable;
+    final updateTip = localizationsFor('zh')
+        .storeIntegrationUpdateDoesNotNeedReenable;
     await tester.ensureVisible(find.text(updateTip));
     expect(find.text(updateTip), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -293,7 +295,7 @@ void main() {
       expect(extensions.installs, 1);
       expect(integration.enabled, isFalse);
       expect(integration.writes, isEmpty);
-      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(find.byType(ui.AlertDialog), findsNothing);
       expect(
         find.text(localizationsFor('zh').storeIntegrationSteamRegistered),
         findsWidgets,
@@ -343,7 +345,9 @@ void main() {
     expect(
       find.descendant(
         of: install,
-        matching: find.text(localizationsFor('zh').storeIntegrationBrowserPrepared),
+        matching: find.text(
+          localizationsFor('zh').storeIntegrationBrowserPrepared,
+        ),
       ),
       findsOneWidget,
     );

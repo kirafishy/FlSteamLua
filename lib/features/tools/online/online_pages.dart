@@ -1,13 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../ui/context.dart';
-import '../../../ui/localization.dart';
-import '../../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../../patching/patching_service.dart';
 import 'online_services.dart';
 import 'online_fix_list_view.dart';
@@ -16,12 +21,11 @@ import 'online_widgets.dart';
 export 'trainer_page.dart';
 export 'spacewar_setup_sheet.dart';
 
-typedef OnlineFixDownload =
-    Future<void> Function(
-      OnlineFixDetail detail,
-      OnlineFixFile file,
-      String referer,
-    );
+typedef OnlineFixDownload = Future<void> Function(
+  OnlineFixDetail detail,
+  OnlineFixFile file,
+  String referer,
+);
 
 /// Online-Fix.me source adapter for the shared patch list.
 class OnlineFixView extends StatelessWidget {
@@ -169,7 +173,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
     unawaited(widget.onInstall!(detail, file, referer));
   }
 
-  Future<void> _showErrorDetails(Object error) => ui.AppDialogs.alert(
+  Future<void> _showErrorDetails(Object error) => appui.AppDialogs.alert(
     context,
     title: context.l10n.operationFailed,
     message: '$error',
@@ -179,12 +183,12 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
     size: ui.TonalButtonSize.compact,
     children: [
       ui.TonalButton(
-        glyph: ui.AppGlyphs.refresh,
+        glyph: flapp.AppGlyphs.refresh,
         label: context.l10n.retry,
         onPressed: retry,
       ),
       ui.TonalButton(
-        glyph: ui.AppGlyphs.info,
+        glyph: flapp.AppGlyphs.info,
         label: context.l10n.details,
         onPressed: () => _showErrorDetails(error),
       ),
@@ -197,26 +201,26 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
     final downloadable = _files
         .where((file) => !file.isDirectory)
         .toList(growable: false);
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: detail?.entry.title ?? widget.entry.title,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.sourcePage,
           onPressed: () => launchUrl(
             Uri.parse(widget.entry.url),
             mode: LaunchMode.externalApplication,
           ),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.openExternal, size: 22),
         ),
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.downloadOnly,
           onPressed: detail == null || downloadable.length != 1 || _loadingFiles
               ? null
               : () => _download(detail, downloadable.single),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload, size: 22),
         ),
         if (widget.onInstall != null)
-          ui.SideSheetHeaderButton(
+          flapp.SideSheetHeaderButton(
             tooltip: context.l10n.patchDownloadAndInstall,
             onPressed:
                 detail != null &&
@@ -228,24 +232,24 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     )
                 ? () => _install(detail, downloadable.single)
                 : null,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle, size: 22),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle, size: 22),
           ),
       ],
       body: _error != null
           ? ui.NullStatus(
               label: context.l10n.operationFailed,
-              illustration: ui.NullStatusIllustration.error,
+              illustration: flapp.AppIllustration.error,
               action: _errorActions(_error!, () {
                 setState(() => _error = null);
                 unawaited(_load());
               }),
             )
           : detail == null
-          ? const Center(child: ui.CommonCircleLoading.page())
+          ? const Center(child: ui.ActivityIndicator.page())
           : ListView(
               padding: EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 20 + MediaQuery.paddingOf(context).bottom,
               ),
@@ -255,11 +259,11 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     items: [
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.warning,
+                          flapp.AppGlyphs.warning,
                           size: 20,
                         ),
                         title: Text(context.l10n.operationFailed),
-                        subtitle: Text(ui.appErrorText(context, error)),
+                        subtitle: Text(appui.appErrorText(context, error)),
                         trailing: _errorActions(error, () {
                           setState(() => _directoryError = null);
                           final name = _directoryErrorName;
@@ -288,7 +292,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     if (detail.entry.version.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.code,
+                          flapp.AppGlyphs.code,
                           size: 20,
                         ),
                         title: Text(context.l10n.versionLabel),
@@ -301,7 +305,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     if (detail.entry.tablet.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.appsList,
+                          flapp.AppGlyphs.appsList,
                           size: 20,
                         ),
                         title: Text(context.l10n.platformLabel),
@@ -310,22 +314,28 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     if (detail.entry.updated.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.clock,
+                          flapp.AppGlyphs.clock,
                           size: 20,
                         ),
                         title: Text(context.l10n.updatedLabel),
                         trailing: Text(detail.entry.updated),
                       ),
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.lock, size: 20),
+                      leading: const ui.GlyphIcon(
+                        flapp.AppGlyphs.lock,
+                        size: 20,
+                      ),
                       title: Text(context.l10n.archivePasswordOnlineFixMe),
-                      trailing: ui.CommonMinIconButtonTheme(
+                      trailing: ui.MinIconButtonTheme(
                         child: IconButton(
                           tooltip: context.l10n.copyPassword,
                           onPressed: () => Clipboard.setData(
                             const ClipboardData(text: 'online-fix.me'),
                           ),
-                          icon: const ui.GlyphIcon(ui.AppGlyphs.copy, size: 18),
+                          icon: const ui.GlyphIcon(
+                            flapp.AppGlyphs.copy,
+                            size: 18,
+                          ),
                         ),
                       ),
                     ),
@@ -333,7 +343,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                 ),
                 if (detail.instructions.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  ui.ExpandableTextCard(
+                  flapp.ExpandableTextCard(
                     title: context.l10n.instructionsOriginalText,
                     text: detail.instructions,
                     expandLabel: context.l10n.showMore,
@@ -376,7 +386,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                       items: [
                         ui.DecorationListItem(
                           leading: const ui.GlyphIcon(
-                            ui.AppGlyphs.undo,
+                            flapp.AppGlyphs.undo,
                             size: 20,
                           ),
                           title: Text(context.l10n.parentFolder),
@@ -397,7 +407,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  ui.CollapsibleSection(
+                  flapp.CollapsibleSection(
                     label: context.l10n.fixFiles,
                     itemCount: _files.length,
                     loading: _loadingFiles,
@@ -408,8 +418,8 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                         key: ValueKey('online-fix-file-${file.url}'),
                         leading: ui.GlyphIcon(
                           file.isDirectory
-                              ? ui.AppGlyphs.resources
-                              : ui.AppGlyphs.importFile,
+                              ? flapp.AppGlyphs.resources
+                              : flapp.AppGlyphs.importFile,
                           size: 20,
                         ),
                         title: Text(
@@ -469,7 +479,7 @@ class _OnlineFixDetailSheetState extends State<_OnlineFixDetailSheet> {
                             : null,
                         trailing: file.isDirectory
                             ? const ui.GlyphIcon(
-                                ui.AppGlyphs.chevronForward,
+                                flapp.AppGlyphs.chevronForward,
                                 size: 18,
                               )
                             : null,

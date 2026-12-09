@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/license_page.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -13,6 +20,7 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
+import 'package:fl_steam_lua/features/cloud/cloud_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
@@ -20,15 +28,15 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/features/store/steam_store_integration_page.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _UpdateServices extends AppServices {
   _UpdateServices(
@@ -148,18 +156,17 @@ void main() {
     await tester.pumpWidget(
       ListenableBuilder(
         listenable: services.settings,
-        builder: (_, _) => MaterialApp(
+        builder: (_, _) => TestApp(
           locale: resolveAppLocale(services.settings.language),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (context) => SettingsPage(
               services: services,
               onOpenPage: (page) {
                 opened.add(page);
-                Navigator.of(
-                  context,
-                ).push(MaterialPageRoute<void>(builder: (_) => page));
+                Navigator.of(context)
+                    .push(FadePageRoute<void>(builder: (_) => page));
               },
             ),
           ),
@@ -176,9 +183,9 @@ void main() {
     await tester.pumpWidget(
       ListenableBuilder(
         listenable: services.settings,
-        builder: (_, _) => MaterialApp(
+        builder: (_, _) => TestApp(
           locale: resolveAppLocale(services.settings.language),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: ThemeSettingsPage(settings: services.settings),
         ),
@@ -202,11 +209,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        builder: (_, child) => ui.StatusManager(child: child!),
+        builder: (_, child) => flapp.StatusManager(child: child!),
         home: AboutPage(services: services),
       ),
     );
@@ -223,10 +230,10 @@ void main() {
 
       preferences.addListener(updateStateChanged);
       try {
-        final row = tester.widget<ui.ListItem<void>>(
+        final row = tester.widget<ui.DecorationListItem>(
           find.byKey(const ValueKey('check-update')),
         );
-        row.onTap!();
+        row.onPressed!();
         expect(preferences.isCheckingUpdate, isTrue);
         await completed.future.timeout(const Duration(seconds: 10));
       } finally {
@@ -254,13 +261,30 @@ void main() {
 
   Future<void> press(WidgetTester tester, Finder finder) async {
     final widget = tester.widget(finder);
-    if (widget is ButtonStyleButton) {
+    if (widget is ui.IconButton ||
+        widget is ui.TextButton ||
+        widget is ui.FilledButton ||
+        widget is ui.OutlinedButton) {
+      final callback = switch (widget) {
+        ui.IconButton(:final onPressed) => onPressed,
+        ui.TextButton(:final onPressed) => onPressed,
+        ui.FilledButton(:final onPressed) => onPressed,
+        ui.OutlinedButton(:final onPressed) => onPressed,
+        _ => null,
+      };
       await tester.runAsync(() async {
-        await (widget.onPressed as dynamic)();
+        callback?.call();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
       });
-    } else if (widget is ui.ListItem) {
+    } else if (widget is flapp.ListItem) {
+      final row = tester.widget<ui.DecorationListItem>(
+        find.descendant(
+          of: finder,
+          matching: find.byType(ui.DecorationListItem),
+        ),
+      );
       await tester.runAsync(() async {
-        widget.onTap?.call();
+        row.onPressed?.call();
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
     } else if (widget is ui.DecorationListItem) {
@@ -446,10 +470,10 @@ void main() {
         find.byKey(const ValueKey('lua-directories-settings')),
         findsNothing,
       );
-      final sidebar = tester.widget<ui.CommonSwitch>(
+      final sidebar = tester.widget<ui.Switch>(
         find.descendant(
           of: find.byKey(const ValueKey('sidebar-switch')),
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         ),
       );
       expect(sidebar.value, isTrue);
@@ -458,10 +482,10 @@ void main() {
       );
       await tester.pump();
       expect(services.settings.sidebarExpanded, isFalse);
-      final tray = tester.widget<ui.CommonSwitch>(
+      final tray = tester.widget<ui.Switch>(
         find.descendant(
           of: find.byKey(const ValueKey('tray-switch')),
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         ),
       );
       expect(tray.value, isTrue);
@@ -577,8 +601,8 @@ void main() {
     );
     await tester.tap(library);
     await tester.pumpAndSettle();
-    final interactiveScreen = tester.widget<ui.MiniScreen>(
-      find.descendant(of: desktop, matching: find.byType(ui.MiniScreen)),
+    final interactiveScreen = tester.widget<flapp.MiniScreen>(
+      find.descendant(of: desktop, matching: find.byType(flapp.MiniScreen)),
     );
     expect(interactiveScreen.selected, 1);
     expect(interactiveScreen.previous, isNull);
@@ -591,6 +615,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('theme glass choices persist and remember their selection', (
+    tester,
+  ) async {
+    await tester.runAsync(() => services.settings.set('liquidGlass', 'ultra'));
+    await renderTheme(tester);
+    final standard = find.byKey(const ValueKey('liquid-glass-standard'));
+    final ultra = find.byKey(const ValueKey('liquid-glass-ultra'));
+    final none = find.byKey(const ValueKey('liquid-glass-none'));
+    await reveal(tester, none);
+    expect(standard, findsOneWidget);
+    expect(ultra, findsOneWidget);
+    expect(services.settings.liquidGlass, 'ultra');
+
+    await tester.runAsync(() async {
+      tester.widget<ui.DecorationListItem>(standard).onPressed!();
+      await services.settingsController.flush();
+    });
+    await tester.pumpAndSettle();
+    expect(services.settings.liquidGlass, 'standard');
+    expect(tester.widget<ui.DecorationListItem>(standard).isSelected, isTrue);
+    final saved = SettingsStore(services.paths);
+    await tester.runAsync(saved.load);
+    expect(saved.liquidGlass, 'standard');
+    saved.dispose();
+
+    await tester.runAsync(() async {
+      tester.widget<ui.DecorationListItem>(none).onPressed!();
+      await services.settingsController.flush();
+    });
+    await tester.pumpAndSettle();
+    expect(services.settings.liquidGlass, 'none');
+    expect(tester.widget<ui.DecorationListItem>(none).isSelected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('theme editors use FlClash sheets instead of native dialogs', (
     tester,
   ) async {
@@ -599,9 +658,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('theme-color-add')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ui.Palette), findsOneWidget);
+    expect(find.byType(flapp.Palette), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
-    Navigator.of(tester.element(find.byType(ui.Palette))).pop();
+    Navigator.of(tester.element(find.byType(flapp.Palette))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -626,7 +685,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       final close = find.byKey(const ValueKey('side-sheet-close'));
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(close, findsOneWidget);
       expect(find.byType(TextField), findsNothing);
 
@@ -656,13 +715,13 @@ void main() {
       final cancel = iconButtonWithTooltip('取消');
       expect(cancel, findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
-      final sheetBefore = find.byType(ui.SideSheetScaffold);
+      final sheetBefore = find.byType(flapp.SideSheetScaffold);
       final cancelButton = tester.widget<IconButton>(cancel);
       cancelButton.onPressed!();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
       expect(find.byType(TextField), findsNothing);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(sheetBefore.evaluate().isNotEmpty, isTrue);
     },
   );
@@ -674,9 +733,9 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1000, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: SettingsPage(
           services: services,
@@ -719,6 +778,42 @@ void main() {
     await popFrom(tester, find.byType(CloudRedirectPluginPage));
   });
 
+  testWidgets('settings updates core and plugin rows after startup reads', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final steam = Directory(p.join(directory.path, 'steam'));
+      await steam.create();
+      await services.settings.set('steamPath', steam.path);
+      await File(p.join(steam.path, 'OpenSteamTool.dll'))
+          .writeAsString('fixture');
+      await File(p.join(steam.path, 'dwmapi.dll')).writeAsString('fixture');
+    });
+    await render(tester);
+    await reveal(tester, find.text('OpenSteamTool 内核'));
+    expect(find.text('未安装'), findsOneWidget);
+
+    await tester.runAsync(services.kernel.refreshInstallation);
+    await tester.pump();
+    expect(find.text(localizationsFor('zh').unknownVersion), findsOneWidget);
+    expect(find.text('未安装'), findsNothing);
+
+    await reveal(tester, find.text('CloudRedirect 云存档插件'));
+    expect(find.text('已禁用'), findsOneWidget);
+    services.cloud.status = const CloudStatus(
+      enabled: true,
+      pluginInstalled: true,
+      configured: true,
+      syncPath: '',
+      provider: 'folder',
+    );
+    services.cloud.notifyListeners();
+    await tester.pump();
+    expect(find.text('folder'), findsOneWidget);
+    expect(find.text('已禁用'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('About keeps a fixed repository with a selectable update host', (
     tester,
   ) async {
@@ -748,7 +843,7 @@ void main() {
     await tester.runAsync(() => rootBundle.loadString('CHANGELOG.md'));
     await tester.pump();
     final history = find.byKey(const ValueKey('view-changelog-history'));
-    expect(tester.widget<ui.ListItem<void>>(history).onTap, isNotNull);
+    expect(tester.widget<ui.DecorationListItem>(history).onPressed, isNotNull);
     await tester.tap(history);
     await tester.pumpAndSettle();
     expect(find.byType(ChangelogHistorySheet), findsOneWidget);
@@ -763,7 +858,7 @@ void main() {
 
         expect((services as _UpdateServices).requests, 1);
         expect(find.byType(ReleaseSheet), findsNothing);
-        expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         expect(
           find.text(
             localizationsFor('zh').youAreUsingTheLatestPublishedVersion,
@@ -787,18 +882,18 @@ void main() {
 
     expect((services as _UpdateServices).requests, 1);
     expect(find.byType(ReleaseSheet), findsOneWidget);
-    expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+    expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
     expect(find.text('Application release notes'), findsOneWidget);
     final download = find.byKey(const ValueKey('download-update-sheet'));
     expect(download, findsOneWidget);
     expect(
-      tester.widget<ui.SideSheetHeaderButton>(download).onPressed,
+      tester.widget<flapp.SideSheetHeaderButton>(download).onPressed,
       isNotNull,
     );
     expect(find.byKey(const ValueKey('view-available-update')), findsNothing);
 
     await popFrom(tester, find.byType(ReleaseSheet));
-    expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+    expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
     expect(find.byKey(const ValueKey('check-update')), findsOneWidget);
     expect(find.byKey(const ValueKey('view-available-update')), findsNothing);
     expect((services as _UpdateServices).requests, 1);
@@ -833,21 +928,21 @@ void main() {
       addTearDown(aboutVisible.dispose);
       final root = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           navigatorKey: root,
           locale: const Locale('zh'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (_, child) => ui.StatusManager(child: child!),
+          builder: (_, child) => flapp.StatusManager(child: child!),
           home: ValueListenableBuilder<bool>(
             valueListenable: aboutVisible,
             builder: (_, visible, _) => visible
                 ? Navigator(
-                    onGenerateRoute: (_) => MaterialPageRoute<void>(
+                    onGenerateRoute: (_) => FadePageRoute<void>(
                       builder: (_) => AboutPage(services: services),
                     ),
                   )
-                : const Scaffold(),
+                : const TestPage(child: SizedBox.expand()),
           ),
         ),
       );
@@ -883,14 +978,14 @@ void main() {
       final package = File(p.join(directory.path, release.windowsAsset!.name));
       download.complete(package);
       await tester.pumpAndSettle();
-      final prompt = tester.element(find.byType(ui.CommonDialog));
+      final prompt = tester.element(find.byType(ui.AlertDialog));
       expect(ModalRoute.of(prompt)!.navigator, same(root.currentState));
       expect(ModalRoute.of(prompt)!.isCurrent, isTrue);
       expect(find.text(texts.installUpdateNow).hitTestable(), findsOneWidget);
       await tester.tap(find.text(texts.later));
       await tester.pumpAndSettle();
       await flow;
-      expect(find.byType(ui.CommonDialog), findsNothing);
+      expect(find.byType(ui.AlertDialog), findsNothing);
       expect(
         ModalRoute.of(tester.element(find.byType(TaskPanel)))!.isCurrent,
         isTrue,
@@ -919,12 +1014,12 @@ void main() {
     );
     final error = find.textContaining('Release check failed: HTTP 403');
     expect(error, findsOneWidget);
-    final card = find.ancestor(of: error, matching: find.byType(ui.CommonCard));
+    final card = find.ancestor(of: error, matching: find.byType(ui.Card));
     expect(
       tester.getTopLeft(card).dy - tester.getBottomLeft(row).dy,
       greaterThanOrEqualTo(12),
     );
-    expect(tester.widget<ui.CommonCard>(card).inert, isTrue);
+    expect(tester.widget<ui.Card>(card).inert, isTrue);
   });
 
   testWidgets('open-source licenses are reachable from About', (tester) async {
@@ -937,9 +1032,9 @@ void main() {
     await reveal(tester, button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(find.byType(ui.AppLicensePage), findsOneWidget);
+    expect(find.byType(appui.AppLicensePage), findsOneWidget);
     expect(find.text('开源许可'), findsOneWidget);
-    await popFrom(tester, find.byType(ui.AppLicensePage));
+    await popFrom(tester, find.byType(appui.AppLicensePage));
     expect(
       find.byWidgetPredicate(
         (widget) =>

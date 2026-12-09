@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -6,15 +11,13 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/remote/folder_store.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/cached_covers.dart';
 import 'support/page_cloud_service.dart';
+import '../helpers/prism_test_app.dart';
 
 Future<void> _flush(WidgetTester tester, PageCloudService service) async {
   for (var attempt = 0; attempt < 100; attempt++) {
@@ -93,11 +96,11 @@ void main() {
       });
       try {
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: ui.buildAppTheme(),
+            theme: appui.buildAppTheme(),
             home: CloudPage(
               service: service,
               games: const [
@@ -136,7 +139,8 @@ void main() {
           repositoryMenu.map((item) => item.label),
           isNot(contains('Export')),
         );
-        Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+        Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold)))
+            .pop();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('cloud-maintenance')));
         await tester.pumpAndSettle();
@@ -148,7 +152,7 @@ void main() {
         );
         expect(
           find.descendant(
-            of: find.byType(ui.SideSheetScaffold),
+            of: find.byType(flapp.SideSheetScaffold),
             matching: find.text('Sync target · Current core configuration'),
           ),
           findsOneWidget,

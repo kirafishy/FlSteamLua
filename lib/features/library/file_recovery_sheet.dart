@@ -1,11 +1,17 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'file_recovery.dart';
 import 'library_service.dart';
@@ -81,12 +87,12 @@ class _FileRecoverySheetState extends State<_FileRecoverySheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.fileRecoveryTitle,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 20),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
         onPressed: () => setState(() {
           _records = _load();
         }),
@@ -98,21 +104,22 @@ class _FileRecoverySheetState extends State<_FileRecoverySheet> {
         final records = snapshot.data ?? const [];
         return Padding(
           padding: const EdgeInsets.only(
-            top: ui.SideSheetScaffold.headerHeight + 16,
+            top: flapp.SideSheetScaffold.headerHeight + 16,
           ),
           child: snapshot.connectionState != ConnectionState.done
-              ? const Center(child: ui.CommonCircleLoading.page())
+              ? const Center(child: ui.ActivityIndicator.page())
               : snapshot.hasError
               ? ui.NullStatus(
                   label: context.l10n.operationFailedDetails,
                   description: '${snapshot.error}',
+                  illustration: flapp.AppIllustration.data,
                 )
               : records.isEmpty
               ? ui.NullStatus(
                   label: context.l10n.fileRecoveryEmpty,
-                  illustration: ui.NullStatusIllustration.data,
+                  illustration: flapp.AppIllustration.data,
                 )
-              : ui.CommonScrollBar(
+              : ui.Scrollbar(
                   controller: null,
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -122,14 +129,14 @@ class _FileRecoverySheetState extends State<_FileRecoverySheet> {
                           for (final backup in records)
                             ui.DecorationListItem(
                               key: ValueKey('file-recovery-${backup.path}'),
-                              leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                              leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                               title: Text(backup.fileName),
                               subtitle: Text(
                                 '${backup.createdAt.toLocal().toString().split('.').first}\n${_operation(context, backup.operation)} · ${formatStorageBytes(backup.bytes)}',
                               ),
                               onPressed: () => _open(backup),
                               trailing: const ui.GlyphIcon(
-                                ui.AppGlyphs.chevronForward,
+                                flapp.AppGlyphs.chevronForward,
                                 size: 18,
                               ),
                             ),
@@ -210,12 +217,12 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
     };
     final selected = await ui.showModalSideSheet<String>(
       context: context,
-      builder: (sheet) => ui.SideSheetScaffold(
+      builder: (sheet) => flapp.SideSheetScaffold(
         title: context.l10n.fileRecoveryChooseTarget,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(
             16,
-            ui.SideSheetScaffold.headerHeight + 16,
+            flapp.SideSheetScaffold.headerHeight + 16,
             16,
             24,
           ),
@@ -228,7 +235,7 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
                     subtitle: Text(target),
                     onPressed: () => Navigator.pop(sheet, target),
                     trailing: const ui.GlyphIcon(
-                      ui.AppGlyphs.chevronForward,
+                      flapp.AppGlyphs.chevronForward,
                       size: 18,
                     ),
                   ),
@@ -249,7 +256,7 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
 
   Future<void> _restore() async {
     final preview = _preview!;
-    final accepted = await ui.AppDialogs.confirm(
+    final accepted = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.fileRecoveryRestore,
       message:
@@ -274,25 +281,27 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
         );
       }
       if (!mounted) return;
-      ui.showAppSuccess(context, context.l10n.fileRecoveryRestored);
+      appui.showAppSuccess(context, context.l10n.fileRecoveryRestored);
       Navigator.pop(context, true);
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: widget.backup.fileName,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         key: const ValueKey('restore-content-backup'),
         tooltip: context.l10n.fileRecoveryRestore,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.undo, size: 20),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.undo, size: 20),
         selected: true,
         onPressed: _busy || _preview == null ? null : _restore,
       ),
@@ -300,7 +309,7 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
     body: ListView(
       padding: const EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24,
       ),
@@ -316,14 +325,14 @@ class _FileRecoveryDetailState extends State<_FileRecoveryDetail> {
               title: Text(context.l10n.fileRecoveryTarget),
               subtitle: Text(_target ?? context.l10n.fileRecoveryMissingTarget),
               onPressed: _busy || _roots.isEmpty ? null : _chooseTarget,
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 18),
+              trailing: const ui.GlyphIcon(flapp.AppGlyphs.edit, size: 18),
             ),
           ],
         ),
         if (_busy)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Center(child: ui.CommonCircleLoading()),
+            child: Center(child: ui.ActivityIndicator()),
           ),
         if (_error != null) ui.ListFooter(text: '$_error'),
         ui.ListFooter(text: context.l10n.fileRecoveryRestoreConfirmation),

@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,12 +9,11 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_recovery_sheet.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
@@ -58,11 +61,11 @@ void main() {
         final texts = localizationsFor('en');
         try {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              theme: ui.buildAppTheme(),
+              localizationsDelegates: appLocalizationsDelegates,
+              theme: appui.buildAppTheme(),
               home: Builder(
                 builder: (context) => ui.TonalButton(
                   label: 'History',

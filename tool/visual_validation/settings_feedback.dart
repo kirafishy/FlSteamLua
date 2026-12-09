@@ -1,3 +1,6 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
 // Offline Windows rendering of shared setting intents and production appearance.
 import 'dart:async';
 import 'dart:convert';
@@ -13,10 +16,9 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_page.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -136,10 +138,9 @@ Element _keyed(String key) =>
 
 Element _switchElement(String key) =>
     _elements(_keyed(key))
-        .singleWhere((element) => element.widget is ui.CommonSwitch);
+        .singleWhere((element) => element.widget is ui.Switch);
 
-ui.CommonSwitch _switch(String key) =>
-    _switchElement(key).widget as ui.CommonSwitch;
+ui.Switch _switch(String key) => _switchElement(key).widget as ui.Switch;
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -250,7 +251,7 @@ void _checkPreferenceTargets(_FixtureServices services) {
   );
   final scaffold = _elements(_ofType<PreferencesPage>())
       .map((element) => element.widget)
-      .whereType<ui.CommonScaffold>()
+      .whereType<flapp.AppScaffold>()
       .single;
   _require(!scaffold.isLoading, 'preference-save-does-not-start-page-loading');
 }
@@ -324,11 +325,31 @@ Future<void> _preferencesScenario(_FixtureServices services) async {
   await _viewport(services, const Size(1280, 960), 1);
 }
 
-ui.MiniScreen _livePreview() =>
+flapp.MiniScreen _livePreview() =>
     _elements(_keyed('theme-preview'))
         .map((element) => element.widget)
-        .whereType<ui.MiniScreen>()
+        .whereType<flapp.MiniScreen>()
         .single;
+
+Future<void> _revealGlassChoices() async {
+  final page = _ofType<ThemeSettingsPage>();
+  final scroll = _elements(page).firstWhere(
+    (element) => element is StatefulElement && element.state is ScrollableState,
+  ) as StatefulElement;
+  final position = (scroll.state as ScrollableState).position;
+  while (!_elements(page).any(
+    (element) => element.widget.key == const ValueKey('liquid-glass-none'),
+  )) {
+    _require(
+      position.pixels < position.maxScrollExtent,
+      'glass-choices-reachable',
+    );
+    position.jumpTo((position.pixels + 400).clamp(0, position.maxScrollExtent));
+    await _settle(50);
+  }
+  await Scrollable.ensureVisible(_keyed('liquid-glass-none'), alignment: .15);
+  await _settle();
+}
 
 Future<void> _appearanceScenario(_FixtureServices services) async {
   final settingsPage = _ofType<SettingsPage>().widget as SettingsPage;
@@ -366,7 +387,7 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
       continue;
     }
     _require(
-      preview.tabAnimation == ui.MiniTabAnimation.slide &&
+      preview.tabAnimation == flapp.MiniTabAnimation.slide &&
           !services.settings.gate!.isCompleted &&
           appearance.tabAnimation.confirmed == 'fade' &&
           services.settings.tabAnimation == 'fade',
@@ -405,6 +426,56 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
     'confirmed-appearance-remains-visible-in-narrow-large-text-window',
   );
   await _capture('06-theme-confirmed-large-text-760.png');
+
+  await _viewport(services, const Size(1280, 960), 1);
+  await _revealGlassChoices();
+  final standardBefore = _rect(_keyed('liquid-glass-standard'));
+  services.settings.gate = Completer<void>();
+  (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+      .onPressed!();
+  await _settle();
+  _require(
+    appearance.liquidGlass.value == 'standard' &&
+        appearance.liquidGlass.confirmed == 'none' &&
+        services.settings.liquidGlass == 'none' &&
+        !services.settings.gate!.isCompleted,
+    'standard-selection-shows-before-persistence',
+  );
+  _require(
+    ui.LiquidGlassScope.of(_ofType<ThemeSettingsPage>()) &&
+        ui.LiquidGlassScope.qualityOf(_ofType<ThemeSettingsPage>()) ==
+            ui.LiquidGlassQuality.standard &&
+        (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+                .isSelected ==
+            true,
+    'production-root-uses-standard-quality',
+  );
+  _require(
+    _rect(_keyed('liquid-glass-standard')) == standardBefore,
+    'standard-selection-retains-row-geometry',
+  );
+  await _capture('07-standard-glass-pending-1280.png');
+  services.settings.release();
+  await appearance.flush();
+  final saved = SettingsStore(services.paths);
+  await saved.load();
+  _require(
+    saved.liquidGlass == 'standard' &&
+        appearance.liquidGlass.confirmed == 'standard',
+    'standard-selection-persists-and-reloads',
+  );
+  saved.dispose();
+  await _viewport(services, const Size(760, 700), 1.5);
+  await _revealGlassChoices();
+  _require(
+    ui.LiquidGlassScope.qualityOf(_ofType<ThemeSettingsPage>()) ==
+            ui.LiquidGlassQuality.standard &&
+        (_keyed('liquid-glass-standard').widget as ui.DecorationListItem)
+                .isSelected ==
+            true,
+    'standard-selection-remains-in-narrow-large-text-window',
+  );
+  await _capture('08-standard-glass-confirmed-large-text-760.png');
 }
 
 Future<void> main() async {

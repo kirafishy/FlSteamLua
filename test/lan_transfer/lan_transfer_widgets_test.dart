@@ -1,8 +1,11 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:ui' as dart_ui;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,8 +14,8 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_widgets.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -120,17 +123,17 @@ void main() {
     var paused = false;
     var cancelled = false;
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(
-          seedColor: Colors.blue,
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(
+          seedColor: const Color(0xff0000ff),
           brightness: Brightness.dark,
           fontFamily: fontFamily,
         ),
-        home: Scaffold(
-          body: Align(
+        home: TestPage(
+          child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
               key: capture,
@@ -165,13 +168,19 @@ void main() {
     expect(find.text('6.00 MB/s'), findsOneWidget);
     expect(find.text('18%'), findsOneWidget);
     final progress = tester
-        .widgetList<ui.CommonProgressBar>(find.byType(ui.CommonProgressBar))
+        .widgetList<ui.LinearProgressIndicator>(
+          find.byType(ui.LinearProgressIndicator),
+        )
         .toList();
     expect(progress.map((bar) => bar.value), [.48, .18]);
-    final chart = tester.widget<ui.LineChart>(find.byType(ui.LineChart));
-    expect(chart.barValues, transfer.speedSamples);
-    expect(chart.values, transfer.diskSpeedSamples);
-    expect(chart.revision, 18);
+    final charts = tester
+        .widgetList<ui.LineChart>(find.byType(ui.LineChart))
+        .toList();
+    expect(charts, hasLength(2));
+    expect(charts.first.values, transfer.speedSamples);
+    expect(charts.last.values, transfer.diskSpeedSamples);
+    expect(charts.map((chart) => chart.revision), everyElement(18));
+    expect(charts.first.minScale, charts.last.minScale);
     expect(tester.getSize(find.byType(TransferHero)).height, 270);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('Pause transfer'));
@@ -195,16 +204,16 @@ void main() {
       final capture = GlobalKey();
       var resumed = false;
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(
-            seedColor: Colors.teal,
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(
+            seedColor: const Color(0xff008080),
             fontFamily: fontFamily,
           ),
-          home: Scaffold(
-            body: Align(
+          home: TestPage(
+            child: Align(
               alignment: Alignment.topLeft,
               child: RepaintBoundary(
                 key: capture,
@@ -260,19 +269,19 @@ void main() {
         ..addAll(List.generate(72, (index) => disk[index % disk.length]));
       transfer.sampleRevision = 72;
       final capture = GlobalKey();
-      final theme = ui.buildAppTheme(
-        seedColor: Colors.blue,
+      final theme = appui.buildAppTheme(
+        seedColor: const Color(0xff0000ff),
         brightness: brightness,
         fontFamily: chineseFontFamily ?? fontFamily,
       );
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           theme: theme,
-          home: Scaffold(
-            body: Align(
+          home: TestPage(
+            child: Align(
               alignment: Alignment.topLeft,
               child: RepaintBoundary(
                 key: capture,
@@ -302,9 +311,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('磁盘写入'), findsOneWidget);
       expect(find.text('正在写入文件'), findsOneWidget);
-      final chart = tester.widget<ui.LineChart>(find.byType(ui.LineChart));
-      expect(chart.color, theme.colorScheme.tertiary);
-      expect(chart.barColor, theme.colorScheme.primary.withValues(alpha: .8));
+      final charts = tester
+          .widgetList<ui.LineChart>(find.byType(ui.LineChart))
+          .toList();
+      expect(charts.last.color, theme.colorScheme.tertiary);
+      expect(
+        charts.first.color,
+        theme.colorScheme.primary.withValues(alpha: .8),
+      );
       expect(tester.takeException(), isNull);
       await _capture(
         tester,

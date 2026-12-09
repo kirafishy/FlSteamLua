@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -9,12 +14,11 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 Finder _key(String value) => find.byKey(ValueKey(value));
 Finder _row(String id) => find.byWidgetPredicate(
@@ -53,9 +57,8 @@ class _Fixture {
       final root = await Directory.systemTemp.createTemp('lan-history-page-');
       final paths = AppPaths(root.path);
       await paths.initialize();
-      final steam = await Directory(
-        p.join(root.path, 'Steam', 'steamapps'),
-      ).create(recursive: true);
+      final steam = await Directory(p.join(root.path, 'Steam', 'steamapps'))
+          .create(recursive: true);
       final settings = SettingsStore(paths);
       await settings.set('steamPath', steam.parent.path);
       final tasks = TaskCenter();
@@ -105,12 +108,12 @@ class _Fixture {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(seedColor: Colors.blue),
-        builder: (_, child) => ui.StatusManager(child: child!),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
+        builder: (_, child) => flapp.StatusManager(child: child!),
         home: LanTransferPage(
           service: service,
           settings: settings,
@@ -213,7 +216,7 @@ void main() {
     expect(trustedPeer.trusted, isTrue);
     expect(_remove('paused'), findsNothing);
     expect(
-      tester.widget<ui.DashboardIconButton>(_clearAll).onPressed,
+      tester.widget<flapp.DashboardIconButton>(_clearAll).onPressed,
       isNotNull,
     );
     await tester.tap(_clearAll);
@@ -225,7 +228,10 @@ void main() {
     expect(_row('complete'), findsNothing);
     expect(_row('failed'), findsNothing);
     expect(_row('cancelled'), findsNothing);
-    expect(tester.widget<ui.DashboardIconButton>(_clearAll).onPressed, isNull);
+    expect(
+      tester.widget<flapp.DashboardIconButton>(_clearAll).onPressed,
+      isNull,
+    );
     expect(fixture.tasks.runningCount, 1);
     expect(fixture.engine.stagingBytes, 4096);
     expect(
@@ -252,7 +258,7 @@ void main() {
     expect(fixture.service.sessions, hasLength(3));
     expect(find.text(texts.operationFailedDetails), findsOneWidget);
     expect(
-      tester.widget<ui.DashboardIconButton>(_remove('complete')).onPressed,
+      tester.widget<flapp.DashboardIconButton>(_remove('complete')).onPressed,
       isNotNull,
     );
     expect(tester.takeException(), isNull);
@@ -279,7 +285,7 @@ void main() {
       });
       expect(fixture.service.sendBatches.single.isFinished, isFalse);
       expect(
-        tester.widget<ui.DashboardIconButton>(_clearAll).onPressed,
+        tester.widget<flapp.DashboardIconButton>(_clearAll).onPressed,
         isNull,
       );
       final request = fixture.engine.requests.singleWhere(
@@ -300,7 +306,10 @@ void main() {
     final fixture = await _Fixture.create(tester, empty: true);
     await fixture.mount(tester);
     expect(find.text('Completed transfers will appear here.'), findsOneWidget);
-    expect(tester.widget<ui.DashboardIconButton>(_clearAll).onPressed, isNull);
+    expect(
+      tester.widget<flapp.DashboardIconButton>(_clearAll).onPressed,
+      isNull,
+    );
     expect(
       fixture.engine.requests.where((entry) => entry.$1 == 'history.clear'),
       isEmpty,

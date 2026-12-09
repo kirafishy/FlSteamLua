@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -14,11 +19,11 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library(AppPaths paths, SettingsStore settings)
@@ -314,10 +319,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (context) {
@@ -331,12 +336,12 @@ void main() {
               service: service,
             );
             return pushed
-                ? Scaffold(
-                    body: ui.TonalButton(
+                ? TestPage(
+                    child: ui.TonalButton(
                       label: 'Open DLC',
-                      onPressed: () => Navigator.of(
-                        context,
-                      ).push(MaterialPageRoute<void>(builder: (_) => page)),
+                      onPressed: () =>
+                          Navigator.of(context)
+                              .push(FadePageRoute<void>(builder: (_) => page)),
                     ),
                   )
                 : page;
@@ -354,8 +359,8 @@ void main() {
   Finder candidate(int appId) =>
       find.byKey(ValueKey('lua-dlc-candidate-$appId'));
 
-  ui.DashboardIconButton candidateAction(WidgetTester tester, int appId) =>
-      tester.widget<ui.DashboardIconButton>(
+  flapp.DashboardIconButton candidateAction(WidgetTester tester, int appId) =>
+      tester.widget<flapp.DashboardIconButton>(
         find.byKey(ValueKey('lua-dlc-add-$appId')),
       );
 
@@ -449,7 +454,7 @@ void main() {
 
       expect(supplementButton, findsOneWidget);
       expect(
-        tester.widget<ui.DashboardIconButton>(supplementButton).tooltip,
+        tester.widget<flapp.DashboardIconButton>(supplementButton).tooltip,
         'Find DLC keys',
       );
       expect(service.supplementCalls, 0);
@@ -468,12 +473,12 @@ void main() {
       expect(candidate(201), findsOneWidget);
       expect(find.text('Fixture DLC B'), findsOneWidget);
       expect(
-        tester.widget<ui.DashboardIconButton>(supplementButton).onPressed,
+        tester.widget<flapp.DashboardIconButton>(supplementButton).onPressed,
         isNull,
       );
       expect(
         tester
-            .widget<ui.DashboardIconButton>(
+            .widget<flapp.DashboardIconButton>(
               find.byKey(const ValueKey('lua-dlc-refresh')),
             )
             .onPressed,
@@ -513,7 +518,7 @@ void main() {
         contains(201),
       );
       expect(
-        tester.widget<ui.DashboardIconButton>(supplementButton).onPressed,
+        tester.widget<flapp.DashboardIconButton>(supplementButton).onPressed,
         isNotNull,
       );
       expect(store.detailRequests, initialDetails);
@@ -586,7 +591,7 @@ void main() {
     expectCandidateOrder(tester, [200, 202, 201, 203]);
     for (final appId in [201, 203]) {
       final button = candidateAction(tester, appId);
-      expect(button.glyph, ui.AppGlyphs.check);
+      expect(button.glyph, flapp.AppGlyphs.check);
       expect(button.selected, isTrue);
       expect(button.onPressed, isNotNull);
       expect(button.tooltip, 'Already in Lua. Apply this source again');
@@ -600,7 +605,7 @@ void main() {
     }
     for (final appId in [200, 202]) {
       final button = candidateAction(tester, appId);
-      expect(button.glyph, ui.AppGlyphs.add);
+      expect(button.glyph, flapp.AppGlyphs.add);
       expect(button.selected, isFalse);
     }
     expect(find.text('Already in Lua'), findsNothing);
@@ -627,7 +632,7 @@ void main() {
       tester.getSize(candidate(200)).height,
       closeTo(heightBeforeAdding, .01),
     );
-    expect(candidateAction(tester, 200).glyph, ui.AppGlyphs.check);
+    expect(candidateAction(tester, 200).glyph, flapp.AppGlyphs.check);
     expect(candidateAction(tester, 200).selected, isTrue);
     final keyStatus = find.descendant(
       of: candidate(200),
@@ -665,7 +670,7 @@ void main() {
     );
     expect(library.saved, isEmpty);
     expect(find.byKey(const ValueKey('lua-dlc-current-201')), findsNothing);
-    expect(candidateAction(tester, 201).glyph, ui.AppGlyphs.add);
+    expect(candidateAction(tester, 201).glyph, flapp.AppGlyphs.add);
     expect(candidateAction(tester, 201).selected, isFalse);
     expect(
       tester
@@ -1007,7 +1012,7 @@ void main() {
       );
       expect(
         tester
-            .widget<ui.DashboardIconButton>(
+            .widget<flapp.DashboardIconButton>(
               find.byKey(const ValueKey('lua-dlc-remove-200')),
             )
             .onPressed,
@@ -1042,7 +1047,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     tester
-        .widget<ui.DashboardIconButton>(
+        .widget<flapp.DashboardIconButton>(
           find.byKey(const ValueKey('lua-dlc-remove-200')),
         )
         .onPressed!();
@@ -1071,7 +1076,7 @@ void main() {
       expect(library.saved, isEmpty);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      expect(find.byType(ui.AlertDialog), findsOneWidget);
       expect(find.text('Save DLC changes?'), findsOneWidget);
       await tester.tap(find.byKey(ValueKey('lua-dlc-$decision')));
       await tester.pumpAndSettle();
@@ -1219,10 +1224,10 @@ void main() {
       );
 
       for (final pane in ['current', 'source']) {
-        final fade = tester.widget<ui.FadeEdge>(
+        final fade = tester.widget<flapp.FadeEdge>(
           find.byKey(ValueKey('lua-dlc-$pane-fade')),
         );
-        expect(fade.side, ui.FadeEdgeSide.both);
+        expect(fade.side, flapp.FadeEdgeSide.both);
         expect(fade.extent, 24);
         final scrollBarRect = tester.getRect(
           find.byKey(ValueKey('lua-dlc-$pane-scrollbar')),
@@ -1235,14 +1240,11 @@ void main() {
           ),
         );
         expect(
-          scrollBarRect.right - firstCard.right,
+          scrollBarRect.right,
           closeTo(
-            ui.CommonScrollBar.gutterOf(
-              tester.element(find.byKey(ValueKey('lua-dlc-$pane-scrollbar'))),
-            ),
+            pane == 'current' ? currentViewport.right : sourceViewport.right,
             .01,
           ),
-          reason: 'The shared scrollbar reserves the gutter exactly once.',
         );
         if (pane == 'current') {
           expect(firstCard.top - currentViewport.top, closeTo(24, .01));

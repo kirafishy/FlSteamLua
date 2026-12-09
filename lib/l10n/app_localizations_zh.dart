@@ -505,7 +505,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get setupAllConfirm =>
-      '安装最新的 OpenSteamTool 内核与 CloudRedirect 插件，启用组件，并将 Steam Cloud 760 设为同步目标？替换内核前会备份现有文件。';
+      '安装最新的 OpenSteamTool 内核与 CloudRedirect 插件并启用组件？插件支持时会将 Steam Cloud 760 设为同步目标，否则保留现有存储设置。替换内核前会备份现有文件。';
+
+  @override
+  String get setupSteam760Skipped => '插件不支持，已跳过';
 
   @override
   String setupProgress(int completed, int total) {
@@ -3424,6 +3427,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get startupConfiguration => '启动配置';
 
   @override
+  String get appStarting => '正在启动 FlSteamLua…';
+
+  @override
+  String get startupFailed => 'FlSteamLua 启动失败';
+
+  @override
   String startupConfigurationIncomplete(String count) {
     return '启动时有 $count 项配置未能完成，可查看详情。';
   }
@@ -4599,6 +4608,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get color => '颜色';
+
+  @override
+  String get opacity => '不透明度';
 
   @override
   String get edit => '编辑';
@@ -9091,4 +9103,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get steamlessStartUnpack => '开始脱壳';
+
+  @override
+  String get uiCopy => '复制';
+
+  @override
+  String get uiCut => '剪切';
+
+  @override
+  String get uiPaste => '粘贴';
 }

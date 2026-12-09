@@ -1,10 +1,13 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../dlc_management/lua_dlc_document.dart';
 import '../dlc_management/lua_dlc_status.dart';
 import '../steam_protocol/steam_dlc_catalog.dart';
@@ -84,7 +87,7 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
         if (mounted) setState(() => _catalog = catalog);
       }
     } catch (error) {
-      if (mounted && refresh) ui.showAppError(context, error);
+      if (mounted && refresh) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -148,7 +151,7 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
       return ui.DecorationListItem(
         key: ValueKey('lua-structure-$role-$appId'),
         leading: role == 'dlc' || missing
-            ? ui.AppImage(
+            ? flapp.AppImage(
                 url: info?.imageUrl ?? '',
                 width: 56,
                 height: 34,
@@ -209,7 +212,7 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
     ]);
     section(l10n.contentImportManifestPins, [
       for (final pin in summary.manifestPins)
-        ui.FormRow(
+        flapp.FormRow(
           title: l10n.contentImportManifestIdentity(pin.appId, pin.value!),
           trailing: pin.buildId == null
               ? null
@@ -230,32 +233,32 @@ class _LuaStructurePageState extends State<LuaStructurePage> {
         ),
       );
     }
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: l10n.contentImportLuaStructure,
       actions: [
         if (widget.catalogService != null)
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-structure-refresh'),
-            glyph: ui.AppGlyphs.refresh,
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: l10n.refresh,
             onPressed: _loading ? null : () => _loadMetadata(refresh: true),
           ),
       ],
-      body: ui.CommonScrollBar(
+      body: ui.Scrollbar(
         controller: _scroll,
         child: SingleChildScrollView(
           key: const ValueKey('lua-structure-scroll'),
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(
             16,
-            ui.pageContentTopInset + 8,
+            flapp.pageContentTopInset + 8,
             16,
             24,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_loading) const ui.CommonCircleLoading(),
+              if (_loading) const ui.ActivityIndicator(),
               ...sections,
               if (catalog == null && !_loading)
                 ui.ListFooter(text: l10n.contentImportSteamCmdDlcUnavailable),

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -7,12 +12,11 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/file_recovery.dart';
 import 'package:fl_steam_lua/features/library/file_recovery_sheet.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library({required super.paths, required super.settings, required this.lua});
@@ -56,9 +60,8 @@ void main() {
           final lua = await Directory(p.join(temp.path, 'lua')).create();
           settings = SettingsStore(paths);
           library = _Library(paths: paths, settings: settings, lua: lua.path);
-          target = await File(
-            p.join(lua.path, '440.lua'),
-          ).writeAsString('original');
+          target = await File(p.join(lua.path, '440.lua'))
+              .writeAsString('original');
           if (legacy) {
             final backup = File(paths.file('backups/lua/440.lua.123.bak'));
             await backup.parent.create(recursive: true);
@@ -89,14 +92,14 @@ void main() {
 
         try {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              theme: ui.buildAppTheme(),
-              builder: (_, child) => ui.StatusManager(child: child!),
-              home: Scaffold(
-                body: Builder(
+              localizationsDelegates: appLocalizationsDelegates,
+              theme: appui.buildAppTheme(),
+              builder: (_, child) => flapp.StatusManager(child: child!),
+              home: TestPage(
+                child: Builder(
                   builder: (context) => ui.TonalButton(
                     label: 'History',
                     onPressed: () => showFileRecoverySheet(
@@ -124,7 +127,7 @@ void main() {
           });
           if (legacy) {
             expect(
-              tester.widget<ui.SideSheetHeaderButton>(restore).onPressed,
+              tester.widget<flapp.SideSheetHeaderButton>(restore).onPressed,
               isNull,
             );
             await tester.tap(
@@ -134,17 +137,19 @@ void main() {
             await tester.tap(find.text(target.path).last);
             await waitFor(
               () =>
-                  tester.widget<ui.SideSheetHeaderButton>(restore).onPressed !=
+                  tester
+                      .widget<flapp.SideSheetHeaderButton>(restore)
+                      .onPressed !=
                   null,
             );
           }
           expect(
-            tester.widget<ui.SideSheetHeaderButton>(restore).onPressed,
+            tester.widget<flapp.SideSheetHeaderButton>(restore).onPressed,
             isNotNull,
           );
           await tester.tap(restore);
           await tester.pumpAndSettle();
-          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.byType(ui.AlertDialog), findsOneWidget);
           expect(await tester.runAsync(target.readAsString), 'current');
           await tester.tap(find.text(texts.cancel));
           await tester.pumpAndSettle();

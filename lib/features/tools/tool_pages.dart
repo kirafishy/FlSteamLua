@@ -1,13 +1,18 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../content_sources/content_models.dart';
 import '../content_sources/content_sources_page.dart';
 import '../network/network_cover_image.dart';
@@ -37,14 +42,14 @@ class ManifestMonitorPage extends StatefulWidget {
 
 class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
   final _scrollController = ScrollController();
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
   String _query = '';
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _searchState = ui.AppBarSearchState(
+    _searchState = flapp.AppBarSearchState(
       onSearch: (value) => setState(() => _query = value),
     );
   }
@@ -57,7 +62,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
 
   Future<void> _toggle() async {
     if (!widget.monitor.isRunning && widget.steamPath.isEmpty) {
-      ui.showAppError(
+      appui.showAppError(
         context,
         FormatException(context.l10n.selectTheSteamFolderFirst),
       );
@@ -71,7 +76,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
         await widget.monitor.start(widget.steamPath);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -82,7 +87,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
     try {
       await widget.downloads.selectSource(id);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -95,7 +100,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
 
   void _configureSource(ContentSourceDefinition source) =>
       Navigator.of(context).push(
-        ui.buildAppPageRoute<void>(
+        appui.buildAppPageRoute<void>(
           builder: (_) => ContentSourcesPage(
             registry: widget.downloads.registry,
             tasks: widget.tasks,
@@ -115,11 +120,11 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
         : source == null
         ? context.l10n.manifestMonitorSourceUnavailable
         : _sourceLabel(source);
-    return ui.CommonPopupBox(
+    return ui.PopupAnchor(
       targetBuilder: (open) => compact
-          ? ui.DashboardIconButton(
+          ? flapp.DashboardIconButton(
               key: const ValueKey('manifest-monitor-interface'),
-              glyph: ui.AppGlyphs.chevronDown,
+              glyph: flapp.AppGlyphs.chevronDown,
               tooltip:
                   '${context.l10n.manifestMonitorDownloadInterface}: $label',
               onPressed: running || _busy ? null : open,
@@ -128,29 +133,29 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
               message: context.l10n.manifestMonitorDownloadInterface,
               child: ui.TonalButton(
                 key: const ValueKey('manifest-monitor-interface'),
-                glyph: ui.AppGlyphs.chevronDown,
+                glyph: flapp.AppGlyphs.chevronDown,
                 label: label,
                 onPressed: running || _busy ? null : open,
               ),
             ),
-      popupBuilder: (_) => ui.CommonPopupMenu(
+      popupBuilder: (_) => ui.PopupMenu(
         items: [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.manifestMonitorDefaultInterface,
             checked: downloads.sourceId == null,
             onPressed: () => _selectSource(null),
           ),
           for (final option in downloads.sources)
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: _sourceLabel(option),
               checked: option.id == downloads.sourceId,
               onPressed: () => _selectSource(option.id),
             ),
           if (compact && source != null)
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.configureContentSources,
-              glyph: ui.AppGlyphs.settings,
-              section: const ui.CommonPopupMenuSection(),
+              glyph: flapp.AppGlyphs.settings,
+              section: const ui.PopupMenuSection(),
               onPressed: () => _configureSource(source),
             ),
         ],
@@ -176,7 +181,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
       final logs = widget.monitor.logs
           .where((log) => query.isEmpty || log.toLowerCase().contains(query))
           .toList();
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: context.l10n.manifestMonitoring,
         searchState: _searchState,
         searchHint: context.l10n.search,
@@ -190,7 +195,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
                 ? _toggle
                 : null,
             icon: ui.GlyphIcon(
-              running ? ui.AppGlyphs.block : ui.AppGlyphs.bolt,
+              running ? flapp.AppGlyphs.block : flapp.AppGlyphs.bolt,
               fill: 1,
             ),
           ),
@@ -198,7 +203,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
         body: Padding(
           padding: EdgeInsets.fromLTRB(
             16,
-            ui.pageContentTopInset,
+            flapp.pageContentTopInset,
             16,
             24 + MediaQuery.paddingOf(context).bottom,
           ),
@@ -211,7 +216,9 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
                       MediaQuery.textScalerOf(context).scale(15) / 15;
                   final compact = constraints.maxWidth < 720 * textScale;
                   return _StatusCard(
-                    glyph: running ? ui.AppGlyphs.sync : ui.AppGlyphs.clock,
+                    glyph: running
+                        ? flapp.AppGlyphs.sync
+                        : flapp.AppGlyphs.clock,
                     title: running
                         ? context.l10n.monitorRunning
                         : context.l10n.monitorStopped,
@@ -242,11 +249,11 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
                           ),
                         ),
                         if (!compact && source != null)
-                          ui.DashboardIconButton(
+                          flapp.DashboardIconButton(
                             key: const ValueKey(
                               'manifest-monitor-configure-source',
                             ),
-                            glyph: ui.AppGlyphs.settings,
+                            glyph: flapp.AppGlyphs.settings,
                             tooltip: context.l10n.configureContentSources,
                             onPressed: running || _busy
                                 ? null
@@ -259,7 +266,7 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
               ),
               const SizedBox(height: 12),
               Expanded(
-                child: ui.CommonCard(
+                child: ui.Card(
                   key: const ValueKey('manifest-monitor-activity'),
                   inert: true,
                   padding: EdgeInsets.zero,
@@ -296,26 +303,28 @@ class _ManifestMonitorPageState extends State<ManifestMonitorPage> {
                                   ? null
                                   : widget.monitor.clearLogs,
                               icon: const ui.GlyphIcon(
-                                ui.AppGlyphs.clearAll,
+                                flapp.AppGlyphs.clearAll,
                                 size: 18,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      Divider(
+                      SizedBox(
                         height: 1,
-                        color: context.colorScheme.outlineVariant.withValues(
-                          alpha: .45,
+                        child: ColoredBox(
+                          color: context.colorScheme.outlineVariant.withValues(
+                            alpha: .45,
+                          ),
                         ),
                       ),
                       Expanded(
                         child: logs.isEmpty
                             ? ui.NullStatus(
                                 label: context.l10n.noLogEntriesYet,
-                                illustration: ui.NullStatusIllustration.search,
+                                illustration: flapp.AppIllustration.search,
                               )
-                            : ui.CommonScrollBar(
+                            : ui.Scrollbar(
                                 controller: _scrollController,
                                 child: ListView.builder(
                                   controller: _scrollController,
@@ -402,7 +411,7 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
     try {
       await widget.tasks.run(title, action, appId: widget.game.appId);
       if (!mounted) return;
-      ui.showAppSuccess(context, title);
+      appui.showAppSuccess(context, title);
       await _load();
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -449,26 +458,26 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
       });
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.manifestVersionPins,
     isLoading: _loading,
     actions: [
       IconButton(
         tooltip: context.l10n.refresh,
         onPressed: _loading || _busy ? null : _load,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
       ),
     ],
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
-        context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        flapp.pageContentTopInset,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         _StatusCard(
-          glyph: ui.AppGlyphs.pin,
+          glyph: flapp.AppGlyphs.pin,
           title: widget.game.name,
           subtitle:
               'AppID ${widget.game.appId} · ${context.l10n.depotEntryCount('${_depots.length}')}',
@@ -478,19 +487,19 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
           title: context.l10n.actionsLabel,
           items: [
             _ToolActionCard(
-              glyph: ui.AppGlyphs.pin,
+              glyph: flapp.AppGlyphs.pin,
               title: context.l10n.pinCurrentlyInstalledManifests,
               subtitle: context.l10n.pinInstalledDescription,
               onPressed: _busy ? null : _pinInstalled,
             ),
             _ToolActionCard(
-              glyph: ui.AppGlyphs.cloudDownload,
+              glyph: flapp.AppGlyphs.cloudDownload,
               title: context.l10n.pinLatestPublicManifests,
               subtitle: context.l10n.latestPublicDescription,
               onPressed: _busy ? null : _pinLatest,
             ),
             _ToolActionCard(
-              glyph: ui.AppGlyphs.undo,
+              glyph: flapp.AppGlyphs.undo,
               title: context.l10n.unpinKeepCommentedRecords,
               subtitle: context.l10n.unpinDescription,
               onPressed: _busy ? null : _unpin,
@@ -499,7 +508,7 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
         ),
         if (_error case final error?) ...[
           const SizedBox(height: 12),
-          ui.CommonCard(
+          ui.Card(
             isError: true,
             inert: true,
             padding: const EdgeInsets.all(16),
@@ -511,7 +520,7 @@ class _ManifestPinsPageState extends State<ManifestPinsPage> {
           items: [
             for (final depot in _depots)
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.layers, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.layers, size: 20),
                 title: Text('Depot ${depot.id}'),
                 subtitle: Text(
                   'Manifest ${depot.manifestId ?? context.l10n.notConfigured}'
@@ -571,28 +580,28 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
   @override
   Widget build(BuildContext context) {
     final passed = _items.where((item) => item.ok).length;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.environmentDiagnostics,
       isLoading: _loading,
       actions: [
         IconButton(
           tooltip: context.l10n.refresh,
           onPressed: _loading ? null : _load,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           _StatusCard(
             glyph: passed == _items.length
-                ? ui.AppGlyphs.verified
-                : ui.AppGlyphs.warning,
+                ? flapp.AppGlyphs.verified
+                : flapp.AppGlyphs.warning,
             title: context.l10n.diagnosticsSummary(
               '$passed',
               '${_items.length}',
@@ -605,7 +614,7 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
           if (_error case final error?)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: ui.CommonCard(
+              child: ui.Card(
                 isError: true,
                 inert: true,
                 padding: const EdgeInsets.all(16),
@@ -618,7 +627,9 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
               for (final item in _items)
                 ui.DecorationListItem(
                   leading: ui.GlyphIcon(
-                    item.ok ? ui.AppGlyphs.checkCircle : ui.AppGlyphs.error,
+                    item.ok
+                        ? flapp.AppGlyphs.checkCircle
+                        : flapp.AppGlyphs.error,
                     size: 20,
                     color: item.ok
                         ? context.colorScheme.primary
@@ -686,7 +697,7 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
       if (!mounted) return;
       setState(() => _savedPath = file.path);
       widget.onChanged?.call();
-      ui.showAppSuccess(context, context.l10n.downloadCover);
+      appui.showAppSuccess(context, context.l10n.downloadCover);
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -695,15 +706,15 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.downloadCover,
     isLoading: _busy,
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
-        context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
-        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        flapp.pageContentTopInset,
+        16,
+        24 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         ClipRRect(
@@ -719,7 +730,7 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
                 color: context.colorScheme.surfaceContainerHighest,
                 child: Center(
                   child: ui.GlyphIcon(
-                    ui.AppGlyphs.photos,
+                    flapp.AppGlyphs.photos,
                     size: 48,
                     color: context.colorScheme.onSurfaceVariant,
                   ),
@@ -730,14 +741,14 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
         ),
         const SizedBox(height: 16),
         _StatusCard(
-          glyph: ui.AppGlyphs.photos,
+          glyph: flapp.AppGlyphs.photos,
           title: widget.game.name,
           subtitle: context.l10n.saveToTheApplicationCoverCache,
           tone: context.colorScheme.primary,
         ),
         if (_savedPath case final savedPath?) ...[
           const SizedBox(height: 12),
-          ui.CommonCard(
+          ui.Card(
             inert: true,
             padding: const EdgeInsets.all(16),
             child: SelectableText(savedPath),
@@ -745,7 +756,7 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
         ],
         if (_error case final error?) ...[
           const SizedBox(height: 12),
-          ui.CommonCard(
+          ui.Card(
             isError: true,
             inert: true,
             padding: const EdgeInsets.all(16),
@@ -756,7 +767,7 @@ class _CoverDownloadPageState extends State<CoverDownloadPage> {
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: ui.TonalButton(
-            glyph: ui.AppGlyphs.cloudDownload,
+            glyph: flapp.AppGlyphs.cloudDownload,
             label: context.l10n.downloadCover,
             onPressed: _busy ? null : _download,
           ),
@@ -785,7 +796,7 @@ class _ToolActionCard extends StatelessWidget {
     title: Text(title),
     subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
     onPressed: onPressed,
-    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+    trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
   );
 }
 
@@ -805,7 +816,7 @@ class _StatusCard extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => ui.CommonCard(
+  Widget build(BuildContext context) => ui.Card(
     inert: true,
     padding: const EdgeInsets.all(18),
     child: Row(

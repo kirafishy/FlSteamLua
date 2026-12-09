@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -18,12 +23,12 @@ import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/lua_directories_page.dart';
 import 'package:fl_steam_lua/features/manifests/manifest_source_service.dart';
 import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _Scripts extends ManifestSourceService {
   _Scripts({required super.paths});
@@ -205,12 +210,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: ui.StatusManager(child: page),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: flapp.StatusManager(child: page),
       ),
     );
     await tester.pumpAndSettle();
@@ -223,7 +228,10 @@ void main() {
       final region = tester.widget<ui.ContextMenuRegion>(
         find.byType(ui.ContextMenuRegion).first,
       );
-      region.menuItems!.firstWhere((item) => item.label == 'Test').onPressed!();
+      region
+          .menuBuilder!(tester.element(find.byType(ui.ContextMenuRegion).first))
+          .firstWhere((item) => item.label == 'Test')
+          .onPressed!();
       await tester.pumpAndSettle();
       expect(tasks.tasks.single.status, TaskStatus.failed);
       expect(find.text('Fixture source passed the test.'), findsNothing);
@@ -238,8 +246,8 @@ void main() {
       final importer = _Importer(library: library);
       await mount(
         tester,
-        Scaffold(
-          body: ContentImportDialog(
+        TestPage(
+          child: ContentImportDialog(
             registry: registry,
             resolver: _Resolver(registry),
             importer: importer,
@@ -251,13 +259,13 @@ void main() {
       );
       expect(
         tester
-            .widget<ui.FormRowSelect<String>>(
+            .widget<flapp.FormRowSelect<String>>(
               find.byKey(const ValueKey('content-import-lua-source')),
             )
             .value,
         'script:fixture',
       );
-      tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+      tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('content-import-files')));
       await tester.pumpAndSettle();
@@ -265,19 +273,22 @@ void main() {
         find.text('File exists; confirm backup and replacement'),
         findsOneWidget,
       );
-      tester.widget<ui.FormPage>(find.byType(ui.FormPage).last).onBack?.call();
+      tester
+          .widget<flapp.FormPage>(find.byType(flapp.FormPage).last)
+          .onBack
+          ?.call();
       await tester.pumpAndSettle();
       expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).canSave,
         isFalse,
       );
-      final replacement = tester.widget<ui.FormRowSwitch>(
+      final replacement = tester.widget<flapp.FormRowSwitch>(
         find.byKey(const ValueKey('content-import-replace')),
       );
       replacement.onChanged!(true);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).canSave,
         isTrue,
       );
       await tester.tap(find.byKey(const ValueKey('content-import-files')));
@@ -331,8 +342,8 @@ void main() {
       await tester.tap(find.text('Open form'));
       await tester.pumpAndSettle();
       tester
-          .widget<ui.FormRowSelect<String>>(
-            find.byType(ui.FormRowSelect<String>).first,
+          .widget<flapp.FormRowSelect<String>>(
+            find.byType(flapp.FormRowSelect<String>).first,
           )
           .onChanged!('webdav');
       await tester.pumpAndSettle();
@@ -341,7 +352,7 @@ void main() {
         findsNothing,
       );
       await tester.runAsync(() async {
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
@@ -359,8 +370,8 @@ void main() {
 
       await fill('url', 'https://fixture.test/dav/');
       final auth = tester
-          .widgetList<ui.FormRowSelect<String>>(
-            find.byType(ui.FormRowSelect<String>),
+          .widgetList<flapp.FormRowSelect<String>>(
+            find.byType(flapp.FormRowSelect<String>),
           )
           .firstWhere((field) => field.value == 'basic');
       auth.onChanged!('bearer');
@@ -368,21 +379,21 @@ void main() {
       expect(find.byKey(const ValueKey('cloud-field-username')), findsNothing);
       await fill('bearer_token', 'fixture-token');
       await tester.runAsync(() async {
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
       expect(writes, 1);
-      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(find.byType(flapp.FormPage), findsOneWidget);
       expect(find.text('https://fixture.test/dav/'), findsOneWidget);
       expect(find.textContaining('Check folder permissions'), findsWidgets);
       reject = false;
       await tester.runAsync(() async {
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await tester.pumpAndSettle();
-      expect(find.byType(ui.FormPage), findsNothing);
+      expect(find.byType(flapp.FormPage), findsNothing);
       final stored = await tester.runAsync(
         () => cloud.storageValues(cloud.savedStorageProfiles.single.id),
       );
@@ -423,13 +434,13 @@ void main() {
         b,
       );
       await tester.runAsync(() async {
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).onSave();
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).onSave();
         await Future<void>.delayed(const Duration(milliseconds: 150));
       });
       await tester.pumpAndSettle();
       expect(LuaDirectories(steam).customPaths(), [b]);
       expect(refreshes, 1);
-      expect(find.byType(ui.FormPage), findsNothing);
+      expect(find.byType(flapp.FormPage), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

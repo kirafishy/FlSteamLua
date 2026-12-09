@@ -1,11 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/features/patching/steamless_config_sheet.dart';
 import 'package:fl_steam_lua/features/patching/steamless_options.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 const _executable = r'D:\Games\Fixture game\Game.exe';
 
@@ -13,7 +17,7 @@ Finder _key(String name) => find.byKey(ValueKey(name));
 
 Finder _option(String name) => find.descendant(
   of: _key('steamless-config-$name'),
-  matching: find.byType(ui.CommonSwitch),
+  matching: find.byType(ui.Switch),
 );
 
 void main() {
@@ -30,19 +34,18 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        home: Scaffold(
-          body: Center(
+        home: TestPage(
+          child: Center(
             child: TextButton(
               key: const ValueKey('open-steamless-config'),
               onPressed: () async => onClosed(
@@ -77,10 +80,10 @@ void main() {
         },
       );
 
-      expect(find.byType(ui.FormSideSheet), findsOneWidget);
-      expect(find.byType(ui.CommonSwitch), findsNWidgets(5));
+      expect(find.byType(flapp.FormSideSheet), findsOneWidget);
+      expect(find.byType(ui.Switch), findsNWidgets(5));
       expect(find.text(_executable), findsOneWidget);
-      final sheet = tester.getRect(find.byType(ui.SideSheetScaffold));
+      final sheet = tester.getRect(find.byType(flapp.SideSheetScaffold));
       final confirm = _key('form-side-sheet-save');
       final cancel = _key('form-side-sheet-cancel');
       for (final action in [confirm, cancel]) {
@@ -88,12 +91,12 @@ void main() {
         expect(bounds.top, greaterThanOrEqualTo(sheet.top));
         expect(
           bounds.bottom,
-          lessThanOrEqualTo(sheet.top + ui.SideSheetScaffold.headerHeight),
+          lessThanOrEqualTo(sheet.top + flapp.SideSheetScaffold.headerHeight),
         );
       }
       final texts = tester.element(confirm).l10n;
       expect(
-        tester.widget<ui.SideSheetHeaderButton>(confirm).tooltip,
+        tester.widget<flapp.SideSheetHeaderButton>(confirm).tooltip,
         texts.steamlessStartUnpack,
       );
       for (final (name, value) in [
@@ -103,11 +106,11 @@ void main() {
         ('checksum', false),
         ('experimental', false),
       ]) {
-        expect(tester.widget<ui.CommonSwitch>(_option(name)).value, value);
+        expect(tester.widget<ui.Switch>(_option(name)).value, value);
         await tester.ensureVisible(_key('steamless-config-$name'));
         await tester.tap(_option(name));
         await tester.pumpAndSettle();
-        expect(tester.widget<ui.CommonSwitch>(_option(name)).value, !value);
+        expect(tester.widget<ui.Switch>(_option(name)).value, !value);
       }
       expect(closed, isFalse);
       expect(original.keepBind, isTrue);
@@ -145,11 +148,8 @@ void main() {
           result = value;
         },
       );
-      expect(
-        tester.widget<ui.CommonSwitch>(_option('keep-stub')).value,
-        isTrue,
-      );
-      expect(tester.widget<ui.CommonSwitch>(_option('realign')).value, isTrue);
+      expect(tester.widget<ui.Switch>(_option('keep-stub')).value, isTrue);
+      expect(tester.widget<ui.Switch>(_option('realign')).value, isTrue);
       await tester.tap(_option('realign'));
       await tester.pumpAndSettle();
       await tester.tap(_key('form-side-sheet-cancel'));
@@ -175,12 +175,11 @@ void main() {
         textScale: 1.5,
         locale: const Locale('zh'),
       );
-      final sheet = tester.getRect(find.byType(ui.SideSheetScaffold));
+      final sheet = tester.getRect(find.byType(flapp.SideSheetScaffold));
       expect(sheet.width, 360);
       expect(
-        MediaQuery.textScalerOf(
-          tester.element(_key('steamless-config-sheet')),
-        ).scale(10),
+        MediaQuery.textScalerOf(tester.element(_key('steamless-config-sheet')))
+            .scale(10),
         15,
       );
       final texts = tester.element(_key('steamless-config-sheet')).l10n;
@@ -229,10 +228,10 @@ void main() {
         expect(titleBounds.right, lessThanOrEqualTo(switchBounds.left));
         expect(titleBounds.top, greaterThanOrEqualTo(rowBounds.top));
         expect(titleBounds.bottom, lessThanOrEqualTo(rowBounds.bottom));
-        final value = tester.widget<ui.CommonSwitch>(_option(name)).value;
+        final value = tester.widget<ui.Switch>(_option(name)).value;
         await tester.tap(_option(name));
         await tester.pumpAndSettle();
-        expect(tester.widget<ui.CommonSwitch>(_option(name)).value, !value);
+        expect(tester.widget<ui.Switch>(_option(name)).value, !value);
         expect(tester.takeException(), isNull);
       }
       await tester.tap(_key('form-side-sheet-cancel'));
@@ -253,25 +252,19 @@ void main() {
       );
       final row = _key('steamless-config-keep-bind');
       final texts = tester.element(row).l10n;
-      final info = find.descendant(
-        of: row,
-        matching: find.byType(ui.InfoTooltip),
-      );
+      final info = find.descendant(of: row, matching: find.byType(ui.Tooltip));
       expect(info, findsOneWidget);
       expect(
-        tester.widget<ui.InfoTooltip>(info).message,
+        tester.widget<ui.Tooltip>(info).message,
         texts.steamlessKeepBindHelp,
       );
       expect(find.text(texts.steamlessKeepBindHelp), findsNothing);
       await tester.tap(info);
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text(texts.steamlessKeepBindHelp), findsOneWidget);
-      expect(
-        tester.widget<ui.CommonSwitch>(_option('keep-bind')).value,
-        isTrue,
-      );
+      expect(tester.widget<ui.Switch>(_option('keep-bind')).value, isTrue);
       expect(closed, isFalse);
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pumpAndSettle();
       await tester.tap(_key('form-side-sheet-cancel'));
       await tester.pumpAndSettle();

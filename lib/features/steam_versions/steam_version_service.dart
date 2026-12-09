@@ -3,18 +3,22 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
+
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
+
 import '../../core/app_paths.dart';
 import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../core/steam_process_actions.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/library_service.dart';
 import '../library/process_observer.dart';
 import '../network/network_preferences.dart';
@@ -67,9 +71,9 @@ class SteamVersionService extends ChangeNotifier {
   static const defaultWaybackBase = 'https://web.archive.org';
   String get waybackBase =>
       settings.get<String>('steamVersionsWaybackBase', defaultWaybackBase);
-  Uri _archiveUrl(String path, [Map<String, String>? query]) => Uri.parse(
-    '${normalizeWaybackBase(waybackBase)}/$path',
-  ).replace(queryParameters: query);
+  Uri _archiveUrl(String path, [Map<String, String>? query]) =>
+      Uri.parse('${normalizeWaybackBase(waybackBase)}/$path')
+          .replace(queryParameters: query);
   Future<({String body, Uri url})> _archiveText(
     String path,
     Map<String, String>? query,
@@ -765,9 +769,9 @@ Future<SteamClientInstallation> inspectInstallation(String root) async {
     );
     if (!await manifest.exists()) continue;
     final text = await manifest.readAsString();
-    final value = RegExp(
-      r'"version"\s+"(\d{9,10})"',
-    ).firstMatch(text)?.group(1);
+    final value = RegExp(r'"version"\s+"(\d{9,10})"')
+        .firstMatch(text)
+        ?.group(1);
     if (value != null) {
       return SteamClientInstallation(
         root: root,

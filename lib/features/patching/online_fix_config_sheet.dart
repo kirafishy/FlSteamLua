@@ -1,9 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'online_fix_config.dart';
 import 'online_fix_labels.dart';
 import 'patch_ini.dart';
@@ -39,9 +42,9 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
     for (final file in widget.configuration.files.entries) {
       _languageEnabled[file.key] =
           readOnlineFixLanguage(file.value)?.enabled ?? false;
-      _fields[file.key] = readOnlineFixEntries(
-        file.value,
-      ).map(_ConfigField.new).toList();
+      _fields[file.key] = readOnlineFixEntries(file.value)
+          .map(_ConfigField.new)
+          .toList();
     }
     _selected = _fields.keys.firstOrNull;
   }
@@ -94,10 +97,10 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
       );
       if (cleanupPending) await widget.patching.recover(configuration.target);
       if (!mounted) return;
-      ui.showAppSuccess(context, context.l10n.onlineFixConfigurationSaved);
+      appui.showAppSuccess(context, context.l10n.onlineFixConfigurationSaved);
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -113,10 +116,10 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
     String fieldTitle(_ConfigField field) => _translatedFields
         ? onlineFixFieldLabel(texts, field.original.section, field.original.key)
         : field.original.key;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.onlineFixConfiguration,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('online-fix-translate-fields'),
           tooltip: _translatedFields
               ? texts.onlineFixShowRawFields
@@ -125,39 +128,40 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
           onPressed: _saving
               ? null
               : () => setState(() => _translatedFields = !_translatedFields),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.language),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.language),
         ),
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('online-fix-save'),
           tooltip: texts.save,
           onPressed: _saving || selected == null ? null : _save,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.check),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.check),
         ),
       ],
       body: selected == null
           ? Padding(
               padding: const EdgeInsets.only(
-                top: ui.SideSheetScaffold.headerHeight,
+                top: flapp.SideSheetScaffold.headerHeight,
               ),
               child: ui.NullStatus(
                 label: texts.onlineFixNoConfiguration,
                 description: texts.onlineFixNoConfigurationHint,
+                illustration: flapp.AppIllustration.data,
               ),
             )
-          : ui.CommonScrollBar(
+          : ui.Scrollbar(
               controller: _scroll,
               child: ListView(
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
                 children: [
                   ui.generateSection(
                     items: [
-                      ui.FormRowSelect<String>(
+                      flapp.FormRowSelect<String>(
                         key: const ValueKey('online-fix-file'),
                         title: texts.v38ConfigurationFile,
                         value: selected,
@@ -193,9 +197,9 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
                           (field) => field.original.section == section,
                         )) ...[
                           if (field.isLanguageOverride)
-                            ui.FormRow(
+                            flapp.FormRow(
                               title: texts.onlineFixLanguageOverride,
-                              trailing: ui.CommonSwitch(
+                              trailing: ui.Switch(
                                 key: const ValueKey(
                                   'online-fix-language-enabled',
                                 ),
@@ -221,9 +225,9 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
                                       _languageEnabled[selected]!),
                             )
                           else if (field.originalBoolean != null)
-                            ui.FormRow(
+                            flapp.FormRow(
                               title: fieldTitle(field),
-                              trailing: ui.CommonSwitch(
+                              trailing: ui.Switch(
                                 key: ValueKey(
                                   'online-fix-field-$selected-$section-${field.original.key}',
                                 ),
@@ -242,9 +246,9 @@ class _OnlineFixConfigSheetState extends State<OnlineFixConfigSheet> {
                               ),
                             )
                           else
-                            ui.FormRow(
+                            flapp.FormRow(
                               title: fieldTitle(field),
-                              trailing: ui.FormRowTextField(
+                              trailing: flapp.FormRowTextField(
                                 key: ValueKey(
                                   'online-fix-field-$selected-$section-${field.original.key}',
                                 ),

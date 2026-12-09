@@ -1,12 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_service.dart';
 import 'cloud_workflows.dart';
 
@@ -96,7 +102,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
       return false;
     }
     if (!_dirty) return true;
-    return await ui.AppDialogs.confirm(
+    return await appui.AppDialogs.confirm(
           context,
           title: context.l10n.cloudDiscardDraft,
           message: context.l10n.cloudDiscardDraft,
@@ -131,7 +137,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
       // Cancelling login leaves the draft unchanged.
     } catch (error) {
       if (mounted && !authorization.isCompleted) {
-        setState(() => _error = ui.appErrorText(context, error));
+        setState(() => _error = appui.appErrorText(context, error));
       }
     } finally {
       _authorization = null;
@@ -198,7 +204,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
         _error = null;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted) setState(() => _error = appui.appErrorText(context, error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -268,7 +274,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
       'secret_access_key',
     }.contains(field);
     final fieldWidget = secret
-        ? ui.FormRowSecretTextField(
+        ? flapp.FormRowSecretTextField(
             controller: controller,
             hintText: _required.contains(field)
                 ? context.l10n.requiredField
@@ -280,7 +286,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
               _error = null;
             }),
           )
-        : ui.FormRowTextField(
+        : flapp.FormRowTextField(
             controller: controller,
             hintText: _required.contains(field)
                 ? context.l10n.requiredField
@@ -298,7 +304,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                 : TextInputType.text,
             maxLines: field == 'extra_headers' ? 3 : 1,
           );
-    return ui.FormRow(
+    return flapp.FormRow(
       key: ValueKey('cloud-field-$field'),
       invalid: _invalid.contains(field),
       title: _fieldLabel(context, field),
@@ -392,8 +398,8 @@ class CloudStorageFormState extends State<CloudStorageForm> {
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
-        ui.showAppError(context, error);
+        setState(() => _error = appui.appErrorText(context, error));
+        appui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -405,9 +411,9 @@ class CloudStorageFormState extends State<CloudStorageForm> {
     final connectionFields = _connectionFields[_provider] ?? const <String>[];
     final credentialFields = _credentials;
     final advancedFields = _advancedFields[_provider] ?? const <String>[];
-    return ui.CommonPopScope(
+    return ui.PopGuard(
       onPop: _canClose,
-      child: ui.FormPage(
+      child: flapp.FormPage(
         title: context.l10n.configureStorage,
         onSave: _save,
         onCancel: _cancel,
@@ -418,16 +424,16 @@ class CloudStorageFormState extends State<CloudStorageForm> {
           ui.generateSection(
             title: context.l10n.basicInfo,
             items: [
-              ui.FormRow(
+              flapp.FormRow(
                 title: context.l10n.cloudStorageName,
-                trailing: ui.FormRowTextField(
+                trailing: flapp.FormRowTextField(
                   key: const ValueKey('cloud-storage-name'),
                   controller: _name,
                   enabled: !_saving,
                   onChanged: (_) => setState(_edited),
                 ),
               ),
-              ui.FormRowSelect<String>(
+              flapp.FormRowSelect<String>(
                 key: const ValueKey('cloud-storage-provider'),
                 title: context.l10n.provider,
                 value: _provider,
@@ -446,7 +452,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                 },
               ),
               if (_provider == 'webdav')
-                ui.FormRowSelect<String>(
+                flapp.FormRowSelect<String>(
                   title: context.l10n.authentication,
                   value: _auth,
                   enabled: !_saving,
@@ -502,7 +508,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                         context.l10n.cloudAuthorizeFirst,
                   ),
                   onPressed: _saving ? null : _authorize,
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                 ),
               ],
             ),
@@ -521,23 +527,19 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      SliderTheme(
-                        data: ui.SliderDefaultsM3(context),
-                        child: Slider(
-                          key: const ValueKey('cloud-gdrive-upload-buffer'),
-                          padding: EdgeInsets.zero,
-                          min: 24,
-                          max: 64,
-                          divisions: 8,
-                          value: _uploadBufferMiB.toDouble(),
-                          label: '$_uploadBufferMiB',
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() {
-                                  _uploadBufferMiB = value.round();
-                                  _edited();
-                                }),
-                        ),
+                      ui.Slider(
+                        key: const ValueKey('cloud-gdrive-upload-buffer'),
+                        min: 24,
+                        max: 64,
+                        divisions: 8,
+                        value: _uploadBufferMiB.toDouble(),
+                        label: '$_uploadBufferMiB',
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() {
+                                _uploadBufferMiB = value.round();
+                                _edited();
+                              }),
                       ),
                     ],
                   ),
@@ -554,7 +556,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
             _section(context.l10n.credentials, credentialFields),
           if (advancedFields.isNotEmpty ||
               ['webdav', 's3', 'r2'].contains(_provider))
-            ui.CollapsibleSection(
+            flapp.CollapsibleSection(
               label: context.l10n.advanced,
               initiallyExpanded: false,
               showCount: false,
@@ -562,7 +564,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
               itemBuilder: (_, _) => ui.generateSection(
                 items: [
                   for (final field in advancedFields) _fieldRow(field),
-                  ui.FormRowSwitch(
+                  flapp.FormRowSwitch(
                     title: context
                         .l10n
                         .allowHttpCredentialsAndSavesAreSentWithoutEncryption,
@@ -575,7 +577,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                           }),
                   ),
                   if (_provider == 'webdav')
-                    ui.FormRowSwitch(
+                    flapp.FormRowSwitch(
                       title: context
                           .l10n
                           .skipTlsCertificateValidationUnsafeTrustedSelfHostedServersOnly,
@@ -588,7 +590,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
                             }),
                     ),
                   if (['s3', 'r2'].contains(_provider))
-                    ui.FormRowSwitch(
+                    flapp.FormRowSwitch(
                       title: context.l10n.signRequestPayload,
                       value: _signPayload,
                       onChanged: _saving
@@ -606,7 +608,7 @@ class CloudStorageFormState extends State<CloudStorageForm> {
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.cloudSync),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudSync),
                   title: Text(context.l10n.cloud760Mode),
                   subtitle: Text(context.l10n.cloud760StorageDescription),
                 ),

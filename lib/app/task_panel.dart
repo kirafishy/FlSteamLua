@@ -1,12 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../core/task_center.dart';
 import '../features/patching/goldberg_generation_session.dart';
 import '../features/patching/goldberg_generation_sheet.dart';
-import '../ui/context.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class TaskPanel extends StatelessWidget {
   const TaskPanel({
@@ -23,22 +26,22 @@ class TaskPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: tasks,
-    builder: (context, _) => ui.SideSheetScaffold(
+    builder: (context, _) => flapp.SideSheetScaffold(
       title: context.l10n.tasks,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.clearCompleted,
           onPressed:
               tasks.tasks.any((task) => task.status != TaskStatus.running)
               ? tasks.clearCompleted
               : null,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.clearAll, size: 24),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.clearAll, size: 24),
         ),
       ],
       body: Padding(
         padding: tasks.tasks.isEmpty
             ? EdgeInsets.only(
-                top: ui.SideSheetScaffold.headerHeight + 16,
+                top: flapp.SideSheetScaffold.headerHeight + 16,
                 bottom: 24 + MediaQuery.paddingOf(context).bottom,
               )
             : EdgeInsets.zero,
@@ -47,12 +50,12 @@ class TaskPanel extends StatelessWidget {
           nullStatus: ui.NullStatus(
             label: context.l10n.allClear,
             description: context.l10n.downloadsImportsAndBackupsWillAppearHere,
-            illustration: ui.NullStatusIllustration.data,
+            illustration: flapp.AppIllustration.data,
           ),
           child: ListView.separated(
             padding: EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24 + MediaQuery.paddingOf(context).bottom,
             ),
@@ -96,7 +99,7 @@ class TaskPanel extends StatelessWidget {
     try {
       await tasks.retry(task.id);
     } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
+      if (context.mounted) appui.showAppError(context, error);
     }
   }
 
@@ -150,7 +153,7 @@ class _TaskCard extends StatelessWidget {
             ? task.outputPath!
             : (task.error == null
                       ? null
-                      : ui.appErrorText(context, task.error!)) ??
+                      : appui.appErrorText(context, task.error!)) ??
                   (task.cancellationRequested && running
                       ? context.l10n.cancelling
                       : task.message));
@@ -159,7 +162,7 @@ class _TaskCard extends StatelessWidget {
       TaskStatus.succeeded => context.colorScheme.primary,
       _ => context.colorScheme.onSurfaceVariant,
     };
-    return ui.CommonCard(
+    return ui.Card(
       radius: 20,
       inert: onPressed == null,
       onPressed: onPressed,
@@ -172,10 +175,10 @@ class _TaskCard extends StatelessWidget {
               children: [
                 ui.GlyphIcon(
                   switch (task.status) {
-                    TaskStatus.succeeded => ui.AppGlyphs.checkCircle,
-                    TaskStatus.failed => ui.AppGlyphs.error,
-                    TaskStatus.cancelled => ui.AppGlyphs.block,
-                    _ => ui.AppGlyphs.cloudDownload,
+                    TaskStatus.succeeded => flapp.AppGlyphs.checkCircle,
+                    TaskStatus.failed => flapp.AppGlyphs.error,
+                    TaskStatus.cancelled => flapp.AppGlyphs.block,
+                    _ => flapp.AppGlyphs.cloudDownload,
                   },
                   size: 20,
                   color: color,
@@ -205,7 +208,7 @@ class _TaskCard extends StatelessWidget {
                         ? null
                         : onCancel ?? () => tasks.cancel(task.id),
                     tooltip: context.l10n.cancel,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.close, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.close, size: 18),
                   ),
                 if (!running && onPressed != null)
                   Tooltip(
@@ -214,8 +217,8 @@ class _TaskCard extends StatelessWidget {
                         : context.l10n.downloadFolder,
                     child: ui.GlyphIcon(
                       task.details is GoldbergGenerationSession
-                          ? ui.AppGlyphs.chevronForward
-                          : ui.AppGlyphs.openExternal,
+                          ? flapp.AppGlyphs.chevronForward
+                          : flapp.AppGlyphs.openExternal,
                       size: 18,
                     ),
                   ),
@@ -225,10 +228,10 @@ class _TaskCard extends StatelessWidget {
               const SizedBox(height: 10),
               Semantics(
                 value: percent == null ? null : '$percent%',
-                child: ui.CommonProgressBar(
+                child: ui.LinearProgressIndicator(
                   key: ValueKey('task-progress-${task.id}'),
                   value: task.progress,
-                  height: 6,
+                  minHeight: 6,
                 ),
               ),
             ],
@@ -263,7 +266,7 @@ class _TaskCard extends StatelessWidget {
               ],
             ),
             if (task.logs.isNotEmpty || task.error != null)
-              ui.CollapsibleSection(
+              flapp.CollapsibleSection(
                 label: context.l10n.showLogs,
                 itemCount: 1,
                 showCount: false,

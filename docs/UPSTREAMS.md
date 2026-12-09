@@ -2,44 +2,58 @@
 
 ## UI reference
 
-FlClash: https://github.com/chen08209/FlClash
+FlClash: https://github.com/concord-net/FlClash
 
-Pinned source: `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7` (`main`),
-inspected on 2026-11-01. The upstream package reports `0.9.2+2026102401`.
+Pinned source: `deba70d80d2af509171f9c6465de9d14719f0399` (`main`),
+updated on 2026-12-08. The upstream package reports `0.9.5+2026110401`
+and requires Flutter 3.50.0 or later. Its shared components now live in the
+`plugins/prism_ui` submodule, pinned to
+`cae9a43572bddb9b20b9350ef7fde3f434a758c7` (version 0.1.3).
 Use this fixed commit when comparing changes; do not silently replace the
 reference with the current moving branch.
 
-The reference checkout is kept in `.git/references/FlClash`. The UI now ports
-actual upstream presentation implementations instead of matching timings alone.
+The reference checkout lives under Git's common directory at
+`references/FlClash`. Resolve that common directory instead of assuming `.git`
+is a directory: linked worktrees have a `.git` file.
 
-| Local presentation | Upstream source | Adaptation |
-| --- | --- | --- |
-| Sidebar | `lib/ui/sidebar.dart` | Original layout, indicators and expansion; Steam destinations and footer inputs replace application providers. |
-| Theme, shape, surfaces and typography | `lib/ui/shape.dart`, `surface.dart`, `color.dart`, `typography.dart`, `font.dart` | Original presentation composition bound to this project's Flutter SDK. |
-| Cards and grouped lists | `lib/ui/card.dart`, `list.dart`, list selection and separator parts | Original surface levels, selection and grouped row geometry. |
-| Dialogs and menus | `lib/ui/dialog.dart`, `popup.dart`, `context_menu.dart`, `elastic_press.dart` | Original spring route, press response, popup and context-menu implementations. |
-| Feedback and modal facade | `lib/manager/status_manager.dart`, `lib/common/dialog.dart`, `lib/ui/input.dart` | Original queued status messages, swipe dismissal, spring dialogs and field dialog, exposed through one application facade. |
-| Liquid glass | `lib/ui/liquid_glass.dart`, capture helpers and shader | Original rendering and shader, wired through `LiquidGlassScope` and `LiquidGlassHost`. |
-| Container and page transitions | `lib/ui/open_container.dart`, `page_transition.dart`, `drag_back.dart`, `deferred_push.dart` | Actual custom container renderer and shared page-motion implementation; local wrapper APIs preserve current callers. |
-| Theme changes | `lib/ui/theme_cross_fade.dart` | Original frame capture and cross-fade behavior with explicit reduced-motion input. |
-| Theme settings | `lib/views/theme.dart`, `lib/views/theme_preview.dart`, `lib/widgets/palette.dart`, `lib/views/font_family.dart` | Theme groups, live miniature preview, color palette, font picker and tool-style settings sections are ported to `SettingsStore`. |
+```powershell
+$referenceRoot = Join-Path (git rev-parse --path-format=absolute --git-common-dir).Trim() 'references/FlClash'
+$prismReference = Join-Path $referenceRoot 'plugins/prism_ui'
+```
 
-The project targets Flutter 3.50.2 / Dart 3.14.2. Presentation imports retain
-the SDK's Material types to match existing dependencies while preserving the
-upstream implementations; migration to upstream `material_ui` 1.5.0 is outside
-this SDK upgrade. Proxy/VPN business providers and backend code are not included.
+`packages/prism_ui` vendors the complete Prism package at the fixed revision,
+including its declared source, generated output, package resources, and source
+notices. Existing Prism capabilities are used directly from application pages.
+`packages/flapp_ui` holds only capabilities Prism lacks and real application
+presentation extensions; it may compose Prism but does not forward its barrel,
+duplicate its tokens, or retain a renamed copy of the former `lib/ui` library.
 
-SDK UI-library deprecation notices are suppressed at individual import lines.
-Generated localization files receive their suppression through the `l10n.yaml`
-header so regeneration preserves it without manual edits. Other analyzer
-diagnostics remain enabled.
+| Presentation responsibility | Source and ownership |
+| --- | --- |
+| Generic controls, theme, typography, shapes, surfaces, focus, and motion | Vendored `packages/prism_ui`, from the pinned `plugins/prism_ui` source. |
+| Existing Prism capability used by a page | Direct application import from `package:prism_ui/prism_ui.dart`. |
+| A missing capability or real application extension | `packages/flapp_ui`, with the smallest typed data, label, and callback contract. |
+| Steam features, operations, settings, and application messages | Application code and ARB; UI packages do not import application services or generated localization. |
+
+The project targets Flutter 3.50.2 / Dart 3.14.2. Application code does not
+import Material/Cupertino or obtain them through a UI-package re-export. Flapp
+may use Material privately for a capability Prism does not provide, after the
+source has been checked. Shared token definitions come from Prism alone. See
+[UI architecture](UI_ARCHITECTURE.md) for package responsibilities and
+[component provenance](UPSTREAM_COMPONENTS.md) for source adaptations.
+
+The Steam application retains its own feature workflows and navigation intent;
+FlClash proxy/VPN providers and backend code are not included. Vendored files
+retain their original source and license notices, and necessary local patches
+are recorded with their reason.
 
 `JetBrainsMono-Regular.ttf` and `Twemoji.Mozilla.ttf` are copied without
 modification. Their original licenses are retained in
 `assets/fonts/JetBrainsMono-OFL.txt` and
 `assets/fonts/Twemoji-Mozilla-LICENSE.md`, and registered in the application
-license page. The glass shader is registered as
-`assets/fonts/liquid_glass.frag`.
+license page. Prism's declared shaders remain package resources; application
+extensions use the package's rendering capabilities rather than carrying an
+independent generic glass implementation.
 
 ## Functional reference
 

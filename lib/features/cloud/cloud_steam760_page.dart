@@ -1,7 +1,12 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -9,8 +14,9 @@ import '../../core/game_entry.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../network/network_cover_image.dart';
 import 'cloud_service.dart';
 import 'cloud_workflows.dart';
@@ -46,7 +52,7 @@ class _PartialDeletion implements Exception {
 
 class _CloudSteam760PageState extends State<CloudSteam760Page> {
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   List<Cloud760File> _files = [];
@@ -115,7 +121,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
       }
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, context.l10n.operationCancelled);
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
       }
     } on _PartialDeletion {
       // Individual cloud deletion failures remain visible in the result list.
@@ -132,7 +138,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     final steam = widget.steamProcess;
     if (steam != null && !await steam.isRunning()) {
       if (mounted) {
-        ui.showAppFeedback(context, context.l10n.cloud760SteamRequired);
+        appui.showAppFeedback(context, context.l10n.cloud760SteamRequired);
       }
       return;
     }
@@ -212,14 +218,14 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
   Future<int?> _pickGame({required bool includeAll}) =>
       ui.showModalSideSheet<int>(
         context: context,
-        builder: (sheet) => ui.SideSheetScaffold(
+        builder: (sheet) => flapp.SideSheetScaffold(
           title: includeAll
               ? sheet.l10n.cloud760GameFilter
               : sheet.l10n.cloud760ClearGame,
           body: ListView(
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24,
             ),
@@ -230,7 +236,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                     ui.DecorationListItem(
                       title: Text(sheet.l10n.cloud760AllGames),
                       trailing: _game == null
-                          ? const ui.GlyphIcon(ui.AppGlyphs.checkCircle)
+                          ? const ui.GlyphIcon(flapp.AppGlyphs.checkCircle)
                           : null,
                       onPressed: () => Navigator.of(sheet).pop(0),
                     ),
@@ -241,7 +247,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                         '${sheet.l10n.cloud760Game(id)} · st/$id/',
                       ),
                       trailing: _game == id
-                          ? const ui.GlyphIcon(ui.AppGlyphs.checkCircle)
+                          ? const ui.GlyphIcon(flapp.AppGlyphs.checkCircle)
                           : null,
                       onPressed: () => Navigator.of(sheet).pop(id),
                     ),
@@ -367,21 +373,22 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     });
   }
 
-  Future<void> _copyCommand() => _run(context.l10n.cloud760CopyCommand, (
-    _,
-  ) async {
-    await Clipboard.setData(const ClipboardData(text: 'cloud_sync_up 760'));
-    if (mounted) ui.showAppSuccess(context, context.l10n.cloud760CommandCopied);
-  });
+  Future<void> _copyCommand() =>
+      _run(context.l10n.cloud760CopyCommand, (_) async {
+        await Clipboard.setData(const ClipboardData(text: 'cloud_sync_up 760'));
+        if (mounted) {
+          appui.showAppSuccess(context, context.l10n.cloud760CommandCopied);
+        }
+      });
 
   void _fileDetails(Cloud760File file) => ui.showModalSideSheet<void>(
     context: context,
-    builder: (sheet) => ui.SideSheetScaffold(
+    builder: (sheet) => flapp.SideSheetScaffold(
       title: sheet.l10n.cloud760FileDetails,
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -417,7 +424,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
           ui.generateSection(
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                 title: Text(sheet.l10n.delete),
                 onPressed: _busy
                     ? null
@@ -446,12 +453,12 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     final deletion = _deletion!;
     ui.showModalSideSheet<void>(
       context: context,
-      builder: (sheet) => ui.SideSheetScaffold(
+      builder: (sheet) => flapp.SideSheetScaffold(
         title: sheet.l10n.cloud760DeletionResults,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(
             16,
-            ui.SideSheetScaffold.headerHeight + 16,
+            flapp.SideSheetScaffold.headerHeight + 16,
             16,
             24,
           ),
@@ -477,33 +484,33 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     );
   }
 
-  List<ui.CommonPopupMenuItem> _menu() => [
-    ui.CommonPopupMenuItem(
+  List<ui.PopupMenuItem> _menu() => [
+    ui.PopupMenuItem(
       label: context.l10n.clearSelection,
-      glyph: ui.AppGlyphs.close,
+      glyph: flapp.AppGlyphs.close,
       onPressed: _busy || _selected.isEmpty
           ? null
           : () => setState(_selected.clear),
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloud760ClearGame,
-      glyph: ui.AppGlyphs.resources,
+      glyph: flapp.AppGlyphs.resources,
       onPressed: _busy || _gameIds.isEmpty ? null : _clearGame,
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloud760ClearAll,
-      glyph: ui.AppGlyphs.delete,
+      glyph: flapp.AppGlyphs.delete,
       danger: true,
       onPressed: _busy || _files.isEmpty ? null : _clearAll,
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloud760OpenConsole,
-      glyph: ui.AppGlyphs.logs,
+      glyph: flapp.AppGlyphs.logs,
       onPressed: _busy ? null : _console,
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloud760CopyCommand,
-      glyph: ui.AppGlyphs.copy,
+      glyph: flapp.AppGlyphs.copy,
       onPressed: _busy ? null : _copyCommand,
     ),
   ];
@@ -511,7 +518,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
   Widget _fileRow(Cloud760File file) => ui.DecorationListItem(
     key: ValueKey('cloud760-file-${file.name}'),
     isSelected: _selected.contains(file.name),
-    leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
     title: Text(
       file.gameAppId == null
           ? file.name
@@ -521,7 +528,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     ),
     subtitle: Text('${formatStorageBytes(file.size)} · ${_timestamp(file)}'),
     onPressed: () => _fileDetails(file),
-    trailing: ui.CommonCheckBox(
+    trailing: ui.Checkbox(
       key: ValueKey('cloud760-select-${file.name}'),
       value: _selected.contains(file.name),
       onChanged: _busy ? null : (_) => _toggleFiles([file]),
@@ -547,7 +554,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
             key: ValueKey('cloud760-game-summary-${id ?? 'other'}'),
             isSelected: selected,
             leading: game == null
-                ? const ui.GlyphIcon(ui.AppGlyphs.profiles)
+                ? const ui.GlyphIcon(flapp.AppGlyphs.profiles)
                 : ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: NetworkCoverImage(
@@ -581,11 +588,11 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                       ? context.l10n.cloudCleanupCollapse
                       : context.l10n.cloudCleanupViewFiles,
                   glyph: expanded
-                      ? ui.AppGlyphs.chevronUp
-                      : ui.AppGlyphs.chevronDown,
+                      ? flapp.AppGlyphs.chevronUp
+                      : flapp.AppGlyphs.chevronDown,
                   onPressed: expand,
                 ),
-                ui.CommonCheckBox(
+                ui.Checkbox(
                   key: ValueKey('cloud760-select-game-${id ?? 'other'}'),
                   value: selected,
                   onChanged: _busy ? null : (_) => _toggleFiles(files),
@@ -645,7 +652,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 18),
-          ui.StorageUsageBar(
+          flapp.StorageUsageBar(
             key: const ValueKey('cloud760-quota-bar'),
             segments: [
               if (used > 0) (color: scheme.primary, bytes: used),
@@ -682,7 +689,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
     final allVisibleSelected =
         visible.isNotEmpty &&
         visible.every((file) => _selected.contains(file.name));
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.cloud760Title,
       titleWidget: Column(
         mainAxisSize: MainAxisSize.min,
@@ -707,9 +714,9 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
       searchState: _search,
       searchHint: context.l10n.cloud760Search,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud760-select-all'),
-          glyph: ui.AppGlyphs.checkCircle,
+          glyph: flapp.AppGlyphs.checkCircle,
           selected: allVisibleSelected,
           tooltip: allVisibleSelected
               ? context.l10n.clearSelection
@@ -718,48 +725,43 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
               ? null
               : () => _toggleFiles(visible),
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud760-game-filter'),
-          glyph: ui.AppGlyphs.filter,
+          glyph: flapp.AppGlyphs.filter,
           selected: _game != null,
           tooltip: context.l10n.cloud760GameFilter,
           onPressed: _busy || _gameIds.isEmpty ? null : _filterGame,
         ),
         if (_selected.isNotEmpty)
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud760-delete-selected'),
-            glyph: ui.AppGlyphs.delete,
+            glyph: flapp.AppGlyphs.delete,
             tooltip: context.l10n.cloud760DeleteSelected,
             onPressed: _busy ? null : _deleteSelected,
           ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud760-refresh'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: _checkedAt == null
               ? context.l10n.cloud760Connect
               : context.l10n.refresh,
           onPressed: _busy ? null : _refresh,
         ),
-        ui.CommonPopupBox(
-          targetBuilder: (open) => ui.DashboardIconButton(
+        ui.PopupAnchor(
+          targetBuilder: (open) => flapp.DashboardIconButton(
             key: const ValueKey('cloud760-actions'),
-            glyph: ui.AppGlyphs.more,
+            glyph: flapp.AppGlyphs.more,
             tooltip: context.l10n.actions,
             onPressed: open,
           ),
-          popupBuilder: (_) => ui.CommonPopupMenu(items: _menu()),
+          popupBuilder: (_) => ui.PopupMenu(items: _menu()),
         ),
       ],
-      body: ui.CommonScrollBar(
+      body: ui.Scrollbar(
         controller: _scroll,
         child: ListView(
           controller: _scroll,
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: ui.pageContentTopInset,
-            bottom: 24,
-          ),
+          padding: EdgeInsets.fromLTRB(16, flapp.pageContentTopInset, 16, 24),
           children: [
             if (quota != null)
               ui.generateSection(
@@ -769,11 +771,11 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: ui.LogRecordCard(
+                child: flapp.LogRecordCard(
                   time: DateTime.now().toLocal().toString().split('.').first,
                   level: context.l10n.failed,
                   message: _error!,
-                  tone: ui.RecordTone.error,
+                  tone: flapp.RecordTone.error,
                 ),
               ),
             if (deletion != null)
@@ -781,7 +783,7 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                 items: [
                   ui.DecorationListItem(
                     key: const ValueKey('cloud760-deletion-results'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.logs),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.logs),
                     title: Text(
                       context.l10n.cloud760DeleteResult(
                         deletion['accepted'] as int? ?? 0,
@@ -789,7 +791,9 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                       ),
                     ),
                     subtitle: Text(context.l10n.cloud760AcceptedHint),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                     onPressed: _deletionDetails,
                   ),
                 ],
@@ -801,10 +805,10 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                   scrollable: false,
                   label: context.l10n.cloud760Connect,
                   description: context.l10n.cloud760SteamRequired,
-                  illustration: ui.NullStatusIllustration.steam,
+                  illustration: flapp.AppIllustration.steam,
                   action: ui.TonalButton(
                     label: context.l10n.cloud760Connect,
-                    glyph: ui.AppGlyphs.cloudSync,
+                    glyph: flapp.AppGlyphs.cloudSync,
                     onPressed: _refresh,
                   ),
                 ),
@@ -818,8 +822,8 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
                       ? context.l10n.noSearchResults
                       : context.l10n.cloudNoFiles,
                   illustration: _query.isNotEmpty || _game != null
-                      ? ui.NullStatusIllustration.search
-                      : ui.NullStatusIllustration.data,
+                      ? flapp.AppIllustration.search
+                      : flapp.AppIllustration.data,
                 ),
               ),
             ui.AnimatedEntries(

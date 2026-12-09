@@ -1,11 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:ui' as graphics;
 
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('side sheets share FloatingHeader and fade the body bottom', (
@@ -13,9 +17,9 @@ void main() {
   ) async {
     final captureKey = GlobalKey();
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Center(
           child: RepaintBoundary(
@@ -25,7 +29,7 @@ void main() {
               height: 420,
               child: ColoredBox(
                 color: Colors.white,
-                child: ui.SideSheetScaffold(
+                child: flapp.SideSheetScaffold(
                   title: 'Sheet fixture',
                   body: const ColoredBox(color: Colors.black),
                 ),
@@ -36,14 +40,14 @@ void main() {
       ),
     );
     final header = find.descendant(
-      of: find.byType(ui.SideSheetScaffold),
+      of: find.byType(flapp.SideSheetScaffold),
       matching: find.byType(ui.FloatingHeader),
     );
     expect(header, findsOneWidget);
     final bottom = find.byKey(const ValueKey('side-sheet-bottom-fade'));
     expect(bottom, findsOneWidget);
-    final fade = tester.widget<ui.FadeEdge>(bottom);
-    expect(fade.side, ui.FadeEdgeSide.bottom);
+    final fade = tester.widget<flapp.FadeEdge>(bottom);
+    expect(fade.side, flapp.FadeEdgeSide.bottom);
     expect(fade.extent, 24);
 
     final boundary =
@@ -69,8 +73,8 @@ void main() {
 
   testWidgets('page app bars use the same FloatingHeader', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: ui.CommonScaffold(title: 'Page fixture', body: SizedBox.expand()),
+      const TestApp(
+        home: flapp.AppScaffold(title: 'Page fixture', body: SizedBox.expand()),
       ),
     );
     expect(find.byType(ui.FloatingHeader), findsOneWidget);

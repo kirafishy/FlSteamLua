@@ -1,14 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/settings_store.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'log_entry.dart';
 import 'log_service.dart';
 
@@ -78,7 +84,7 @@ class _LogsPageState extends State<LogsPage> {
     }
     if (fingerprint.isNotEmpty && fingerprint != _lastIssue) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ui.showAppError(context, StateError(fingerprint));
+        if (mounted) appui.showAppError(context, StateError(fingerprint));
       });
     }
     _lastIssue = fingerprint;
@@ -118,10 +124,10 @@ class _LogsPageState extends State<LogsPage> {
     LogLevel.unknown => context.l10n.logsUnspecified,
   };
 
-  ui.RecordTone _tone(LogLevel level) => switch (level) {
-    LogLevel.error => ui.RecordTone.error,
-    LogLevel.warning => ui.RecordTone.warning,
-    _ => ui.RecordTone.neutral,
+  flapp.RecordTone _tone(LogLevel level) => switch (level) {
+    LogLevel.error => flapp.RecordTone.error,
+    LogLevel.warning => flapp.RecordTone.warning,
+    _ => flapp.RecordTone.neutral,
   };
 
   void _toggle<T>(Set<T> values, T value) => setState(() {
@@ -195,9 +201,9 @@ class _LogsPageState extends State<LogsPage> {
   Future<void> _copy(String text) async {
     try {
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) ui.showAppSuccess(context, context.l10n.logsCopied);
+      if (mounted) appui.showAppSuccess(context, context.l10n.logsCopied);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -224,9 +230,9 @@ class _LogsPageState extends State<LogsPage> {
     if (path == null) return;
     try {
       await File(path).writeAsString(_logText(entries), flush: true);
-      if (mounted) ui.showAppSuccess(context, texts.logsExported);
+      if (mounted) appui.showAppSuccess(context, texts.logsExported);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -243,27 +249,27 @@ class _LogsPageState extends State<LogsPage> {
       );
       if (!mounted) return;
       if (result.status == ShareResultStatus.success) {
-        ui.showAppSuccess(context, texts.logsShared);
+        appui.showAppSuccess(context, texts.logsShared);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
-  Widget _exportMenu(List<LogEntry> entries) => ui.CommonPopupBox(
-    targetBuilder: (open) => ui.DashboardIconButton(
+  Widget _exportMenu(List<LogEntry> entries) => ui.PopupAnchor(
+    targetBuilder: (open) => flapp.DashboardIconButton(
       key: const ValueKey('logs-export-share'),
-      glyph: ui.AppGlyphs.export,
+      glyph: flapp.AppGlyphs.export,
       tooltip: context.l10n.logsExportShare,
       onPressed: entries.isEmpty ? null : open,
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.logsExport,
           onPressed: () => _export(entries),
         ),
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.logsShare,
           onPressed: () => _share(entries),
         ),
@@ -273,19 +279,19 @@ class _LogsPageState extends State<LogsPage> {
 
   void _detail(LogEntry entry) => ui.showModalSideSheet<void>(
     context: context,
-    builder: (context) => ui.SideSheetScaffold(
+    builder: (context) => flapp.SideSheetScaffold(
       title: context.l10n.logsDetail,
       actions: [
-        ui.SideSheetHeaderButton(
-          tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.copy),
+        flapp.SideSheetHeaderButton(
+          tooltip: UiLocalizations.of(context).copy,
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.copy),
           onPressed: () => _copy(entry.text),
         ),
       ],
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -327,24 +333,25 @@ class _LogsPageState extends State<LogsPage> {
     ),
   );
 
-  List<ui.RecordColumn<LogEntry>> _columns(double width) {
+  List<flapp.RecordColumn<LogEntry>> _columns(double width) {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return [
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn('time', context.l10n.logsTime, width: 112 * scale),
-        cell: (_, entry) => ui.RecordCellText(_clock(entry.time), muted: true),
+        cell: (_, entry) =>
+            flapp.RecordCellText(_clock(entry.time), muted: true),
         sortKey: (entry) => entry.time,
       ),
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn('source', context.l10n.logsSource, width: 116 * scale),
-        cell: (_, entry) => ui.RecordCellText(_sourceName(entry.source)),
+        cell: (_, entry) => flapp.RecordCellText(_sourceName(entry.source)),
         sortKey: (entry) => entry.source.index,
       ),
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn('level', context.l10n.logsLevel, width: 86 * scale),
         cell: (_, entry) => Align(
           alignment: Alignment.centerLeft,
-          child: ui.RecordLabel(
+          child: flapp.RecordLabel(
             label: _levelName(entry.level),
             tone: _tone(entry.level),
             onPressed: () => _toggle(_levels, entry.level),
@@ -353,12 +360,12 @@ class _LogsPageState extends State<LogsPage> {
         sortKey: (entry) => entry.level.index,
       ),
       if (width >= 1000 * scale)
-        ui.RecordColumn(
+        flapp.RecordColumn(
           ui.TableColumn('module', context.l10n.logsModule, width: 142 * scale),
-          cell: (_, entry) => ui.RecordCellText(entry.module, muted: true),
+          cell: (_, entry) => flapp.RecordCellText(entry.module, muted: true),
           sortKey: (entry) => entry.module,
         ),
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn('message', context.l10n.logsMessage, flex: 1),
         cell: (_, entry) => Text(
           entry.message.replaceAll('\n', ' '),
@@ -373,9 +380,13 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   String _clock(String time) => time.contains('T')
-      ? DateTime.tryParse(
-              time,
-            )?.toLocal().toString().split(' ').last.split('.').first ??
+      ? DateTime.tryParse(time)
+                ?.toLocal()
+                .toString()
+                .split(' ')
+                .last
+                .split('.')
+                .first ??
             time
       : time.contains(' ')
       ? time.split(' ').last
@@ -385,8 +396,8 @@ class _LogsPageState extends State<LogsPage> {
 
   ({int sources, int levels}) _filterCounts(double width) {
     final style =
-        FilledButtonTheme.of(context).style?.textStyle?.resolve({}) ??
-        Theme.of(context).textTheme.labelLarge;
+        ButtonTheme.of(context).filled?.textStyle ??
+        AppTextStyle.subheadline.of(context);
     double buttonWidth(String label) {
       final painter = TextPainter(
         text: TextSpan(text: label, style: style),
@@ -427,7 +438,7 @@ class _LogsPageState extends State<LogsPage> {
     required VoidCallback onPressed,
   }) => SizedBox(
     height: ui.TonalButtonSize.section.button,
-    child: ui.CommonCard(
+    child: ui.Card(
       key: ValueKey(id),
       isSelected: selected,
       fillsSelection: true,
@@ -439,33 +450,33 @@ class _LogsPageState extends State<LogsPage> {
   );
 
   Widget _filterOverflow({required int sources, required int levels}) =>
-      ui.CommonPopupBox(
-        targetBuilder: (open) => ui.DashboardIconButton(
+      ui.PopupAnchor(
+        targetBuilder: (open) => flapp.DashboardIconButton(
           key: const ValueKey('log-filter-overflow'),
-          glyph: ui.AppGlyphs.more,
+          glyph: flapp.AppGlyphs.more,
           tooltip: context.l10n.logsFilter,
           selected:
               LogSource.values.skip(sources).any(_sources.contains) ||
               LogLevel.values.skip(levels).any(_levels.contains),
           onPressed: open,
         ),
-        popupBuilder: (_) => ui.CommonPopupMenu(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
             for (final source in LogSource.values.skip(sources))
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: _sourceName(source),
                 checked: _sources.contains(source),
                 section: source.index == sources
-                    ? ui.CommonPopupMenuSection(title: context.l10n.logsSource)
+                    ? ui.PopupMenuSection(title: context.l10n.logsSource)
                     : null,
                 onPressed: () => _toggle(_sources, source),
               ),
             for (final level in LogLevel.values.skip(levels))
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: _levelName(level),
                 checked: _levels.contains(level),
                 section: level.index == levels
-                    ? ui.CommonPopupMenuSection(title: context.l10n.logsLevel)
+                    ? ui.PopupMenuSection(title: context.l10n.logsLevel)
                     : null,
                 onPressed: () => _toggle(_levels, level),
               ),
@@ -484,16 +495,16 @@ class _LogsPageState extends State<LogsPage> {
         final hasOverflow =
             counts.sources < LogSource.values.length ||
             counts.levels < LogLevel.values.length;
-        return ui.CommonScaffold(
+        return flapp.AppScaffold(
           title: context.l10n.logsTitle,
-          searchState: ui.AppBarSearchState(onSearch: _search),
+          searchState: flapp.AppBarSearchState(onSearch: _search),
           searchHint: context.l10n.logsSearch,
           actions: [
             if (widget.settings case final settings?)
-              ui.DashboardIconButton(
+              flapp.DashboardIconButton(
                 glyph: settings.appLogCaptureEnabled
-                    ? ui.AppGlyphs.logs
-                    : ui.AppGlyphs.warning,
+                    ? flapp.AppGlyphs.logs
+                    : flapp.AppGlyphs.warning,
                 tooltip: context.l10n.logsCapture,
                 selected: settings.appLogCaptureEnabled,
                 onPressed: () async {
@@ -502,24 +513,24 @@ class _LogsPageState extends State<LogsPage> {
                   widget.service.application.setCaptureEnabled(enabled);
                 },
               ),
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.arrowDown,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.arrowDown,
               tooltip: _following
                   ? context.l10n.logsPause
                   : context.l10n.logsFollow,
               selected: _following,
               onPressed: () => _follow(!_following),
             ),
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.copy,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.copy,
               tooltip: context.l10n.logsCopyVisible,
               onPressed: entries.isEmpty
                   ? null
                   : () => _copy(_logText(entries)),
             ),
             _exportMenu(entries),
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.broom,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.broom,
               tooltip: context.l10n.logsClearView,
               onPressed: () {
                 widget.service.clearView();
@@ -535,7 +546,7 @@ class _LogsPageState extends State<LogsPage> {
               _filterOverflow(sources: counts.sources, levels: counts.levels),
           ],
           body: Padding(
-            padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+            padding: const EdgeInsets.only(top: flapp.pageContentTopInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -561,9 +572,9 @@ class _LogsPageState extends State<LogsPage> {
                             width: 1,
                             height: 20,
                             child: ColoredBox(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.outlineVariant,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
                             ),
                           ),
                         for (final level in LogLevel.values.take(counts.levels))
@@ -584,22 +595,23 @@ class _LogsPageState extends State<LogsPage> {
                     nullStatus: ui.NullStatus(
                       label: context.l10n.logsEmpty,
                       description: context.l10n.logsEmptyDescription,
+                      illustration: flapp.AppIllustration.data,
                     ),
                     searchStatus: ui.NullStatus(
                       label: context.l10n.logsNoMatches,
-                      illustration: ui.NullStatusIllustration.search,
+                      illustration: flapp.AppIllustration.search,
                     ),
-                    child: ui.RecordTableFrame<LogEntry>(
+                    child: flapp.RecordTableFrame<LogEntry>(
                       key: ValueKey(_tableGeneration),
                       tableId: 'runtime-logs',
                       items: entries,
-                      contentEndInset: ui.CommonScrollBar.gutterOf(context),
+                      contentEndInset: ui.ListInsets.of(context).trailing,
                       columnsOf: _columns,
                       onSortChanged: (sort) {
                         _sorted = sort != null;
                         _follow(sort == null);
                       },
-                      builder: (context, table, items) => ui.CommonScrollBar(
+                      builder: (context, table, items) => ui.Scrollbar(
                         controller: _scroll,
                         child: ui.ScrollToEndBox(
                           controller: _scroll,
@@ -616,7 +628,7 @@ class _LogsPageState extends State<LogsPage> {
                             itemBuilder: (context, index) {
                               final entry = items[index];
                               if (table != null) {
-                                return ui.RecordTableRow(
+                                return flapp.RecordTableRow(
                                   key: ValueKey(entry.id),
                                   table: table,
                                   cells: table.cellsOf(context, entry),
@@ -626,16 +638,16 @@ class _LogsPageState extends State<LogsPage> {
                               }
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: ui.RecordListItem(
+                                child: flapp.RecordListItem(
                                   key: ValueKey(entry.id),
                                   onTap: () => _detail(entry),
-                                  header: ui.RecordHeader(
+                                  header: flapp.RecordHeader(
                                     children: [
-                                      ui.RecordTimestamp(_clock(entry.time)),
-                                      ui.RecordLabel(
+                                      flapp.RecordTimestamp(_clock(entry.time)),
+                                      flapp.RecordLabel(
                                         label: _sourceName(entry.source),
                                       ),
-                                      ui.RecordLabel(
+                                      flapp.RecordLabel(
                                         label: _levelName(entry.level),
                                         tone: _tone(entry.level),
                                       ),

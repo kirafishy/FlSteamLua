@@ -1,12 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
 // Shared library game card; cloud statistics supplies its own read-only footer.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../network/network_cover_image.dart';
 
 class GameCard extends StatelessWidget {
@@ -29,9 +32,8 @@ class GameCard extends StatelessWidget {
   final bool showStatus;
   @override
   Widget build(BuildContext context) => ui.OpenContainer(
-    reduceMotion: MediaQuery.disableAnimationsOf(context),
-    openBuilder: (_) => detailBuilder(game),
-    closedBuilder: (context, open) => ui.CommonCard(
+    openBuilder: (_, _) => detailBuilder(game),
+    closedBuilder: (context, open) => ui.Card(
       radius: 26,
       enterActionsOnRight: true,
       onPressed: onTap ?? open,
@@ -74,9 +76,11 @@ class GameCard extends StatelessWidget {
                             tooltip: game.isFavorite
                                 ? context.l10n.unfavorite
                                 : context.l10n.favorite,
-                            visualDensity: VisualDensity.compact,
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                            ),
                             icon: ui.GlyphIcon(
-                              ui.AppGlyphs.star,
+                              flapp.AppGlyphs.star,
                               size: 18,
                               fill: game.isFavorite ? 1 : 0,
                               color: game.isFavorite
@@ -94,31 +98,33 @@ class GameCard extends StatelessWidget {
                           spacing: 6,
                           children: [
                             if (game.isRunning)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: context.l10n.running,
-                                tone: ui.DashboardChipTone.ok,
+                                tone: flapp.DashboardChipTone.ok,
                                 dot: true,
                               ),
                             if (game.isInstalled && !game.isRunning)
-                              ui.DashboardChip(label: context.l10n.installed),
+                              flapp.DashboardChip(
+                                label: context.l10n.installed,
+                              ),
                             if (game.hasLua)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: game.luaEnabled
                                     ? 'Lua'
                                     : context.l10n.luaDisabled,
                                 tone: game.luaEnabled
-                                    ? ui.DashboardChipTone.ok
-                                    : ui.DashboardChipTone.idle,
+                                    ? flapp.DashboardChipTone.ok
+                                    : flapp.DashboardChipTone.idle,
                               ),
                             if (game.versionPinned)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: context.l10n.versionPinned,
-                                tone: ui.DashboardChipTone.ok,
+                                tone: flapp.DashboardChipTone.ok,
                               ),
                             if (game.ownership == GameOwnership.owned)
-                              ui.DashboardChip(
+                              flapp.DashboardChip(
                                 label: context.l10n.owned,
-                                tone: ui.DashboardChipTone.ok,
+                                tone: flapp.DashboardChipTone.ok,
                               ),
                           ],
                         ),
@@ -157,11 +163,10 @@ class GameCoverImage extends StatelessWidget {
       ),
       child: Center(
         child: ui.GlyphIcon(
-          ui.AppGlyphs.photos,
+          flapp.AppGlyphs.photos,
           size: 36,
-          color: Theme.of(
-            context,
-          ).colorScheme.onPrimaryContainer.withValues(alpha: .55),
+          color: Theme.of(context).colorScheme.onPrimaryContainer
+              .withValues(alpha: .55),
         ),
       ),
     ),
@@ -171,7 +176,7 @@ class GameCoverImage extends StatelessWidget {
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             child: Center(
               child: ui.GlyphIcon(
-                ui.AppGlyphs.photos,
+                flapp.AppGlyphs.photos,
                 size: 30,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),

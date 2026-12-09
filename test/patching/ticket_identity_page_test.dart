@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,16 +13,15 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization_record.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
 import '../support/recording_library.dart';
 
 import 'ticket_transaction_test.dart'
     show FixtureTicketRegistry, base64EncodeString, base64DecodeString;
+import '../helpers/prism_test_app.dart';
 
 void main() {
   for (final identityUpdate in TicketIdentityUpdate.values) {
@@ -78,10 +81,10 @@ void main() {
 
         try {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
               supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               home: TicketPage(
                 paths: paths,
                 library: library,
@@ -112,20 +115,20 @@ void main() {
           );
           final apply = find.byKey(const ValueKey('apply-ticket'));
           expect(
-            tester.widget<ui.DashboardIconButton>(apply).onPressed,
+            tester.widget<flapp.DashboardIconButton>(apply).onPressed,
             isNotNull,
           );
           await tester.runAsync(() async {
-            tester.widget<ui.DashboardIconButton>(apply).onPressed!();
+            tester.widget<flapp.DashboardIconButton>(apply).onPressed!();
             await Future<void>.delayed(const Duration(milliseconds: 100));
           });
           await waitIo();
-          expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+          expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
           expect(find.textContaining('old-secret'), findsNothing);
-          final preserve = tester.widget<ui.CommonCheckBox>(
+          final preserve = tester.widget<ui.Checkbox>(
             find.descendant(
               of: find.byKey(const ValueKey('ticket-identity-preserve')),
-              matching: find.byType(ui.CommonCheckBox),
+              matching: find.byType(ui.Checkbox),
             ),
           );
           expect(preserve.value, isTrue);
@@ -150,7 +153,7 @@ void main() {
           });
           expect(registry.values['ETicket'], [8]);
           expect(stops, 1);
-          expect(find.byType(ui.SideSheetScaffold), findsNothing);
+          expect(find.byType(flapp.SideSheetScaffold), findsNothing);
           expect(
             find.byKey(const ValueKey('ticket-identity-warning')),
             identityUpdate == TicketIdentityUpdate.preserve
@@ -176,9 +179,7 @@ void main() {
           if (identityUpdate != TicketIdentityUpdate.preserve) {
             await tester.tap(find.byKey(const ValueKey('ticket-tools-menu')));
             await tester.pump(const Duration(milliseconds: 400));
-            final menu = tester.widget<ui.CommonPopupMenu>(
-              find.byType(ui.CommonPopupMenu),
-            );
+            final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
             final restore = menu.items.singleWhere(
               (item) => item.label == 'Restore previous credentials',
             );
@@ -188,7 +189,7 @@ void main() {
               await Future<void>.delayed(const Duration(milliseconds: 100));
             });
             await waitIo();
-            expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+            expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
             await tester.tap(
               find.byKey(const ValueKey('confirm-ticket-restore')),
             );

@@ -1,12 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
 import 'local_toml_builder.dart';
@@ -118,12 +123,16 @@ class _LocalTomlBuildSheetState extends State<_LocalTomlBuildSheet> {
         '${report.components.length}',
       );
       if (report.writtenCount == report.components.length) {
-        ui.showAppSuccess(context, message);
+        appui.showAppSuccess(context, message);
       } else {
-        ui.showAppFeedback(context, message, level: ui.MessageLevel.warning);
+        appui.showAppFeedback(
+          context,
+          message,
+          level: flapp.MessageLevel.warning,
+        );
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _building = false);
     }
@@ -194,44 +203,44 @@ class _LocalTomlBuildSheetState extends State<_LocalTomlBuildSheet> {
     return switch (event.kind) {
       LocalTomlBuildEventKind.hookMissing ||
       LocalTomlBuildEventKind.componentRejected => ui.GlyphIcon(
-        ui.AppGlyphs.error,
+        flapp.AppGlyphs.error,
         color: colors.error,
       ),
       LocalTomlBuildEventKind.componentWritten ||
       LocalTomlBuildEventKind.completed => ui.GlyphIcon(
-        ui.AppGlyphs.checkCircle,
+        flapp.AppGlyphs.checkCircle,
         color: colors.primary,
       ),
       LocalTomlBuildEventKind.patternScan => const ui.GlyphIcon(
-        ui.AppGlyphs.code,
+        flapp.AppGlyphs.code,
       ),
-      _ => const ui.GlyphIcon(ui.AppGlyphs.info),
+      _ => const ui.GlyphIcon(flapp.AppGlyphs.info),
     };
   }
 
   @override
   Widget build(BuildContext context) {
     final canBuild = !_detecting && !_building && _info != null;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: context.l10n.localBuildTitle,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: _report == null
               ? context.l10n.localBuildStart
               : context.l10n.localBuildRestart,
           onPressed: canBuild ? _build : null,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.bolt, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.bolt, size: 22),
         ),
       ],
       body: _detecting
-          ? const Center(child: ui.CommonCircleLoading.page())
+          ? const Center(child: ui.ActivityIndicator.page())
           : _error != null && _info == null
           ? ui.NullStatus(
               label: context.l10n.operationFailed,
               description: _error!,
-              illustration: ui.NullStatusIllustration.error,
+              illustration: flapp.AppIllustration.error,
               action: ui.TonalButton(
-                glyph: ui.AppGlyphs.refresh,
+                glyph: flapp.AppGlyphs.refresh,
                 label: context.l10n.refresh,
                 onPressed: _detect,
               ),
@@ -240,7 +249,7 @@ class _LocalTomlBuildSheetState extends State<_LocalTomlBuildSheet> {
               controller: _scroll,
               padding: EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 20 + MediaQuery.paddingOf(context).bottom,
               ),
@@ -249,29 +258,27 @@ class _LocalTomlBuildSheetState extends State<_LocalTomlBuildSheet> {
                   title: context.l10n.localBuildSteamDlls,
                   items: [
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                       title: const Text('steamclient64.dll'),
                       subtitle: SelectableText(
                         _info?.clientSha ?? context.l10n.unknownVersion,
                       ),
-                      trailing: ui.CommonChip(
-                        label: _size(_info?.clientSize ?? 0),
-                      ),
+                      trailing: ui.Chip(label: _size(_info?.clientSize ?? 0)),
                     ),
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                       title: const Text('SteamUI.dll'),
                       subtitle: SelectableText(
                         _info?.uiSha ?? context.l10n.unknownVersion,
                       ),
-                      trailing: ui.CommonChip(label: _size(_info?.uiSize ?? 0)),
+                      trailing: ui.Chip(label: _size(_info?.uiSize ?? 0)),
                     ),
                   ],
                 ),
                 ui.generateSection(
                   items: [
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.warning),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.warning),
                       title: Text(context.l10n.localTemporaryBuild),
                       subtitle: Text(
                         '${context.l10n.localTemporaryBuildDescription}\n'
@@ -295,7 +302,7 @@ class _LocalTomlBuildSheetState extends State<_LocalTomlBuildSheet> {
                   ui.generateSection(
                     items: [
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.info),
                         title: Text(context.l10n.localBuildIdleDescription),
                       ),
                     ],

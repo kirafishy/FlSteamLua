@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,11 +10,10 @@ import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_editor_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _EditorLibrary extends LibraryService {
   _EditorLibrary(AppPaths paths)
@@ -36,11 +40,11 @@ void main() {
         library.dispose();
       });
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
+        TestApp(
+          theme: appui.buildAppTheme(),
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: LuaEditorPage(
             library: library,
             game: const GameEntry(
@@ -52,8 +56,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final editor = find.byType(ui.CommonCodeEditor);
-      final controller = tester.widget<ui.CommonCodeEditor>(editor).controller;
+      final editor = find.byType(flapp.CommonCodeEditor);
+      final controller = tester
+          .widget<flapp.CommonCodeEditor>(editor)
+          .controller;
       controller.replaceRange(
         0,
         controller.text.length,
@@ -64,12 +70,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('lua-editor-save')));
       for (final elapsed in [0, 16, 80, 250]) {
         await tester.pump(Duration(milliseconds: elapsed));
-        expect(find.byType(ui.CommonProgressBar), findsOneWidget);
+        expect(
+          tester.widget<ui.LoadingBar>(find.byType(ui.LoadingBar)).active,
+          isTrue,
+        );
         expect(tester.getRect(editor), before);
       }
       library.saved.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonProgressBar), findsNothing);
+      expect(
+        tester.widget<ui.LoadingBar>(find.byType(ui.LoadingBar)).active,
+        isFalse,
+      );
       expect(tester.getRect(editor), before);
       await tester.pumpWidget(const SizedBox.shrink());
     },

@@ -1,14 +1,19 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../app/widgets.dart' show formatGamePlaytime;
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/game_card.dart';
 import '../library/library_service.dart';
 import '../library/steam_account_picker.dart';
@@ -38,7 +43,7 @@ class CloudStatsPage extends StatefulWidget {
 
 class _CloudStatsPageState extends State<CloudStatsPage> {
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   Map<String, SteamAccountOption> _accounts = {};
@@ -196,19 +201,20 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
           ),
           if (stat.achievements.isNotEmpty) ...[
             const SizedBox(height: 8),
-            ui.CommonProgressBar(value: unlocked / stat.achievements.length),
+            ui.LinearProgressIndicator(
+              value: unlocked / stat.achievements.length,
+            ),
           ],
         ],
       ),
     );
   }
 
-  Widget _row(CloudRemoteStats stat) => ui.CommonCard(
+  Widget _row(CloudRemoteStats stat) => ui.Card(
     key: ValueKey('cloud-stats-game-${stat.game.path}'),
-    onPressed: () =>
-        Navigator.of(context)
-            .push(ui.buildAppPageRoute<void>(builder: (_) => _details(stat))),
-    child: ui.ListItem<void>(
+    onPressed: () => Navigator.of(context)
+        .push(appui.buildAppPageRoute<void>(builder: (_) => _details(stat))),
+    child: ui.ListRow(
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: SizedBox(
@@ -228,18 +234,18 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
           stat.achievements.length,
         ),
       ),
-      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+      trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
     ),
   );
 
-  Widget _browser(List<Widget> slivers) => ui.CommonScrollBar(
+  Widget _browser(List<Widget> slivers) => ui.Scrollbar(
     controller: _scroll,
     child: CustomScrollView(
       key: const ValueKey('cloud-stats-browser'),
       controller: _scroll,
       slivers: [
         const SliverToBoxAdapter(
-          child: SizedBox(height: ui.pageContentTopInset),
+          child: SizedBox(height: flapp.pageContentTopInset),
         ),
         ...slivers,
       ],
@@ -249,7 +255,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
   Widget _body() {
     final retry = ui.TonalButton(
       label: context.l10n.retry,
-      glyph: ui.AppGlyphs.refresh,
+      glyph: flapp.AppGlyphs.refresh,
       onPressed: _refresh,
     );
     if (_error case final error?) {
@@ -260,7 +266,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
             scrollable: false,
             label: context.l10n.cloudStatsLoadFailed,
             description: error,
-            illustration: ui.NullStatusIllustration.error,
+            illustration: flapp.AppIllustration.error,
             action: retry,
           ),
         ),
@@ -276,8 +282,9 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
                   scrollable: false,
                   label: context.l10n.operationCancelled,
                   action: retry,
+                  illustration: flapp.AppIllustration.data,
                 )
-              : const Center(child: ui.CommonCircleLoading.page()),
+              : const Center(child: ui.ActivityIndicator.page()),
         ),
       ]);
     }
@@ -313,8 +320,8 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
                 : context.l10n.cloudRemoteStatsEmpty,
             description: searching ? null : context.l10n.cloudStatsEmptyHint,
             illustration: searching
-                ? ui.NullStatusIllustration.search
-                : ui.NullStatusIllustration.achievement,
+                ? flapp.AppIllustration.search
+                : flapp.AppIllustration.achievement,
             action: searching ? null : retry,
           ),
         )
@@ -322,12 +329,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
         for (final account in accounts) ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: ui.CommonScrollBar.pageContentPadding(
-                context,
-                horizontal: 16,
-                top: 12,
-                bottom: 12,
-              ),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Row(
                 children: [
                   SteamAvatar(path: _accounts[account]?.avatarPath, size: 28),
@@ -345,11 +347,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
             ),
           ),
           SliverPadding(
-            padding: ui.CommonScrollBar.pageContentPadding(
-              context,
-              horizontal: 16,
-              bottom: 12,
-            ),
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
             sliver: _grid
                 ? SliverGrid.builder(
                     gridDelegate:
@@ -375,7 +373,7 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.cloudRemoteStats,
     titleWidget: Column(
       mainAxisSize: MainAxisSize.min,
@@ -408,22 +406,22 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
         enabled: _stats != null && !_busy,
         onSelected: (id) => setState(() => _account = id),
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('cloud-stats-layout'),
-        glyph: _grid ? ui.AppGlyphs.appsList : ui.AppGlyphs.dashboard,
+        glyph: _grid ? flapp.AppGlyphs.appsList : flapp.AppGlyphs.dashboard,
         tooltip: _grid ? context.l10n.listView : context.l10n.gridView,
         onPressed: () => setState(() => _grid = !_grid),
       ),
       if (_busy)
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-stats-cancel'),
-          glyph: ui.AppGlyphs.close,
+          glyph: flapp.AppGlyphs.close,
           tooltip: context.l10n.cancel,
           onPressed: () => _task?.task.cancellationRequested = true,
         ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('cloud-stats-refresh'),
-        glyph: ui.AppGlyphs.refresh,
+        glyph: flapp.AppGlyphs.refresh,
         tooltip: context.l10n.refresh,
         onPressed: _busy ? null : _refresh,
       ),
@@ -452,7 +450,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
   final _scroll = ScrollController();
   int _segment = 0;
   String _query = '', _filter = 'all';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
 
@@ -496,7 +494,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
     final matchingValues = values
         .where((item) => '${item.id}'.contains(_query))
         .toList();
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: widget.game.name,
       searchState: _search,
       searchHint: _segment == 0
@@ -504,20 +502,20 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
           : context.l10n.searchStatisticNameOrId,
       actions: [
         if (_segment == 0)
-          ui.CommonPopupBox(
-            targetBuilder: (open) => ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.filter,
+          ui.PopupAnchor(
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.filter,
               tooltip: context.l10n.filter,
               onPressed: open,
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 for (final option in [
                   ('all', context.l10n.all),
                   ('unlocked', context.l10n.unlocked2),
                   ('locked', context.l10n.locked),
                 ])
-                  ui.CommonPopupMenuItem(
+                  ui.PopupMenuItem(
                     label: option.$2,
                     checked: option.$1 == _filter,
                     onPressed: () => setState(() => _filter = option.$1),
@@ -526,7 +524,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
             ),
           ),
       ],
-      body: ui.CommonScrollBar(
+      body: ui.Scrollbar(
         controller: _scroll,
         child: CustomScrollView(
           key: const ValueKey('cloud-stats-details-browser'),
@@ -534,13 +532,13 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: ui.CommonScrollBar.pageContentPadding(
-                  context,
-                  horizontal: 16,
-                  top: ui.pageContentTopInset,
-                  bottom: 12,
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  flapp.pageContentTopInset,
+                  16,
+                  12,
                 ),
-                child: ui.CommonCard(
+                child: ui.Card(
                   radius: 24,
                   inert: true,
                   child: Padding(
@@ -567,7 +565,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                                 widget.game.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge,
+                                style: AppTextStyle.title3.of(context),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -592,7 +590,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                               ),
                               if (stat.achievements.isNotEmpty) ...[
                                 const SizedBox(height: 8),
-                                ui.CommonProgressBar(
+                                ui.LinearProgressIndicator(
                                   value: unlocked / stat.achievements.length,
                                 ),
                               ],
@@ -607,10 +605,7 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: ui.CommonScrollBar.pageContentPadding(
-                  context,
-                  horizontal: 16,
-                ),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 0),
                 child: ui.SegmentedControl<int>(
                   segments: [
                     (
@@ -638,17 +633,12 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                     label: stat.achievements.isEmpty
                         ? context.l10n.cloudStatsNoAchievements
                         : context.l10n.noMatchingAchievements,
-                    illustration: ui.NullStatusIllustration.achievement,
+                    illustration: flapp.AppIllustration.achievement,
                   ),
                 )
               else
                 SliverPadding(
-                  padding: ui.CommonScrollBar.pageContentPadding(
-                    context,
-                    horizontal: 16,
-                    top: 24,
-                    bottom: 24,
-                  ),
+                  padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
                   sliver: SliverList.builder(
                     itemCount: achievements.length,
                     itemBuilder: (_, index) {
@@ -664,8 +654,8 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                           ),
                           leading: ui.GlyphIcon(
                             achievement.unlocked
-                                ? ui.AppGlyphs.star
-                                : ui.AppGlyphs.lock,
+                                ? flapp.AppGlyphs.star
+                                : flapp.AppGlyphs.lock,
                             size: 32,
                             color: achievement.unlocked
                                 ? context.colorScheme.primary
@@ -699,16 +689,12 @@ class _CloudStatsGamePageState extends State<_CloudStatsGamePage> {
                   label: values.isEmpty
                       ? context.l10n.cloudStatsNoValues
                       : context.l10n.noMatchingStatistics,
+                  illustration: flapp.AppIllustration.data,
                 ),
               )
             else
               SliverPadding(
-                padding: ui.CommonScrollBar.pageContentPadding(
-                  context,
-                  horizontal: 16,
-                  top: 24,
-                  bottom: 24,
-                ),
+                padding: EdgeInsets.fromLTRB(16, 24, 16, 24),
                 sliver: SliverList.builder(
                   itemCount: matchingValues.length,
                   itemBuilder: (_, index) => ui.ItemPositionProvider(

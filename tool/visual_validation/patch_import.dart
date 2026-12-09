@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of multi-file local patch drops over the library.
 import 'dart:async';
 import 'dart:convert';
@@ -16,13 +22,13 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/patching/patch_download_store.dart';
 import 'package:fl_steam_lua/features/patching/patching_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _navigatorKey = GlobalKey<NavigatorState>();
@@ -130,23 +136,21 @@ Future<void> _capture(String name) async {
   _captures.add('$name.png');
 }
 
-Widget _window(Widget page) => Scaffold(
-  body: Column(
+Widget _window(Widget page) => TestPage(
+  child: Column(
     children: [
-      const ui.WindowHeader(),
+      const appui.WindowHeader(),
       Expanded(child: page),
     ],
   ),
 );
 
-Widget _app(_FixtureServices services) => MaterialApp(
+Widget _app(_FixtureServices services) => TestApp(
   navigatorKey: _navigatorKey,
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(disableAnimations: true),
@@ -155,8 +159,8 @@ Widget _app(_FixtureServices services) => MaterialApp(
       quality: ui.LiquidGlassQuality.ultra,
       child: ui.LiquidGlassHost(
         enabled: true,
-        child: ui.StatusManager(
-          topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+        child: flapp.StatusManager(
+          topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
           child: child!,
         ),
       ),
@@ -186,9 +190,8 @@ Future<List<File>> _writeArchives() async {
       )
       ..addFile(ArchiveFile.string('example.dll', 'offline-fixture-$index'));
     files.add(
-      await File(
-        p.join(directory.path, 'local-patch-$index.zip'),
-      ).writeAsBytes(ZipEncoder().encode(archive)),
+      await File(p.join(directory.path, 'local-patch-$index.zip'))
+          .writeAsBytes(ZipEncoder().encode(archive)),
     );
   }
   return files;
@@ -208,7 +211,7 @@ Future<void> _runScenario(
   _require(_libraryDrop.enable, 'library-drop-enabled-before-navigation');
   unawaited(
     _navigatorKey.currentState!.push<void>(
-      MaterialPageRoute(
+      HomeRoute(
         builder: (_) => _window(
           PatchManagerPage(
             paths: services.paths,
@@ -244,7 +247,7 @@ Future<void> _runScenario(
   await _settle();
   final overlays = _elements()
       .map((element) => element.widget)
-      .whereType<ui.FileDropOverlay>()
+      .whereType<flapp.FileDropOverlay>()
       .toList();
   _require(
     overlays.length == 1 &&
@@ -297,13 +300,13 @@ Future<void> _runScenario(
     final box = label.findRenderObject()! as RenderBox;
     final top = box.localToGlobal(Offset.zero).dy;
     _require(
-      top >= ui.windowHeaderHeight + ui.pageToolbarHeight &&
+      top >= appui.windowHeaderHeight + ui.pageToolbarHeight &&
           top + box.size.height <= MediaQuery.sizeOf(label).height,
       'archive-${index + 1}-row-visible-below-toolbar',
     );
   }
   _require(
-    !_elements().any((element) => element.widget is ui.FileDropOverlay),
+    !_elements().any((element) => element.widget is flapp.FileDropOverlay),
     'drop-overlay-clears-after-import',
   );
   _require(!_libraryDrop.enable, 'hidden-library-drop-remains-disabled');
@@ -340,9 +343,8 @@ Future<void> main() async {
     services = _FixtureServices(paths);
     await services.settings.set('language', 'zh');
     await services.settings.set('dartProxyMode', 'direct');
-    final steam = await Directory(
-      p.join(_output.path, 'fixture', 'Steam'),
-    ).create(recursive: true);
+    final steam = await Directory(p.join(_output.path, 'fixture', 'Steam'))
+        .create(recursive: true);
     await services.settings.set('steamPath', steam.path);
     final archives = await _writeArchives();
     await windowManager.ensureInitialized();

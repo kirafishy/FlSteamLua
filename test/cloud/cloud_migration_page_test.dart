@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 import 'dart:convert';
 
@@ -9,14 +13,12 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_migration_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/migration_store.dart';
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory directory;
@@ -109,11 +111,11 @@ void main() {
     tester.view.physicalSize = const Size(1200, 1000);
     tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      TestApp(
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
-        home: ui.StatusManager(
+        home: flapp.StatusManager(
           child: CloudMigrationPage(
             service: service,
             tasks: tasks,
@@ -138,8 +140,8 @@ void main() {
         remote.failWrite = '123/440/first';
       });
       await openPage(tester);
-      expect(find.byType(ui.CommonSwitch), findsNothing);
-      expect(find.byType(ui.FormRow), findsNothing);
+      expect(find.byType(ui.Switch), findsNothing);
+      expect(find.byType(flapp.FormRow), findsNothing);
       await tester.tap(find.byKey(const ValueKey('cloud-migration-start')));
       await settleIO(tester);
       expect(
@@ -194,15 +196,15 @@ void main() {
         await openPage(tester);
         expect(find.text('Selected 3 / 3'), findsOneWidget);
         expect(find.byType(GameCoverImage), findsNWidgets(2));
-        expect(find.byType(ui.FormRow), findsNothing);
-        expect(find.byType(ui.FormPage), findsNothing);
-        expect(find.byType(ui.CommonSwitch), findsNothing);
+        expect(find.byType(flapp.FormRow), findsNothing);
+        expect(find.byType(flapp.FormPage), findsNothing);
+        expect(find.byType(ui.Switch), findsNothing);
         expect(find.byKey(const ValueKey('scaffold-title-menu')), findsNothing);
         final confirmFinder = find.byKey(
           const ValueKey('cloud-migration-start'),
         );
-        final confirm = tester.widget<ui.DashboardIconButton>(confirmFinder);
-        expect(confirm.glyph, ui.AppGlyphs.check);
+        final confirm = tester.widget<flapp.DashboardIconButton>(confirmFinder);
+        expect(confirm.glyph, flapp.AppGlyphs.check);
         expect(confirm.selected, isTrue);
         expect(confirm.onPressed, isNotNull);
         final confirmGroup = find.byKey(
@@ -210,14 +212,14 @@ void main() {
         );
         expect(
           tester
-              .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+              .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
               .trailingAction,
           same(tester.widget(confirmGroup)),
         );
         expect(
           find.ancestor(
             of: confirmFinder,
-            matching: find.byType(ui.CommonToolbarGroup),
+            matching: find.byType(ui.TonalButtonGroup),
           ),
           findsOneWidget,
         );
@@ -232,7 +234,7 @@ void main() {
         );
         expect(tester.getSize(sourceCard), tester.getSize(destinationCard));
         tester
-            .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+            .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
             .searchState!
             .onSearch('Beta');
         await tester.pumpAndSettle();
@@ -242,7 +244,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Selected 0 / 3'), findsOneWidget);
         expect(
-          tester.widget<ui.DashboardIconButton>(confirmFinder).onPressed,
+          tester.widget<flapp.DashboardIconButton>(confirmFinder).onPressed,
           isNull,
         );
         await tester.tap(
@@ -293,22 +295,19 @@ void main() {
         const ValueKey('cloud-migration-destination'),
       );
       expect(
-        find.ancestor(
-          of: destination,
-          matching: find.byType(ui.CommonPopupBox),
-        ),
+        find.ancestor(of: destination, matching: find.byType(ui.PopupAnchor)),
         findsNothing,
       );
       await tester.tap(destination);
       await tester.pumpAndSettle();
-      final sheet = find.byType(ui.SideSheetScaffold);
+      final sheet = find.byType(flapp.SideSheetScaffold);
       expect(sheet, findsOneWidget);
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.PopupMenu), findsNothing);
       expect(
         find.descendant(of: destination, matching: find.text('Destination')),
         findsOneWidget,
       );
-      expect(tester.widget<ui.CommonCard>(destination).onPressed, isNotNull);
+      expect(tester.widget<ui.Card>(destination).onPressed, isNotNull);
       final selected = find.byKey(
         ValueKey('cloud-migration-storage-$destinationId'),
       );
@@ -325,7 +324,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
       expect(
         find.descendant(of: destination, matching: find.text('Destination')),
         findsOneWidget,
@@ -337,7 +336,7 @@ void main() {
         find.byKey(ValueKey('cloud-migration-storage-$thirdId')),
       );
       await settleIO(tester);
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
       expect(tasks.tasks.length, scans);
       expect(
         find.descendant(
@@ -358,7 +357,7 @@ void main() {
         find.byKey(ValueKey('cloud-migration-storage-$thirdId')),
       );
       await settleIO(tester);
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
       expect(
         find.byKey(const ValueKey('cloud-migration-game-456/570')),
         findsOneWidget,
@@ -390,7 +389,7 @@ void main() {
       expect(tasks.tasks.first.error, isNotNull);
       expect(find.text(texts.cloudMigrationScanFailed), findsOneWidget);
       expect(find.text(texts.remoteOperationFailedHint), findsOneWidget);
-      expect(find.byType(ui.CommonNotice), findsNothing);
+      expect(find.byType(flapp.CommonNotice), findsNothing);
       expect(find.textContaining('incomplete page'), findsNothing);
       remote.failList = null;
       await tester.tap(find.widgetWithText(ui.TonalButton, texts.refresh));
@@ -440,15 +439,13 @@ void main() {
         expect(remote.files, hasLength(2));
         await tester.runAsync(() async {
           expect(
-            await File(
-              p.join(service.syncPath, '123', '440', 'first'),
-            ).readAsBytes(),
+            await File(p.join(service.syncPath, '123', '440', 'first'))
+                .readAsBytes(),
             [1],
           );
           expect(
-            await File(
-              p.join(service.syncPath, '123', '440', 'second'),
-            ).readAsBytes(),
+            await File(p.join(service.syncPath, '123', '440', 'second'))
+                .readAsBytes(),
             [1],
           );
         });

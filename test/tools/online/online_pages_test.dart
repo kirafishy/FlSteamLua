@@ -1,3 +1,5 @@
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -8,18 +10,19 @@ import 'package:fl_steam_lua/features/tools/online/online_pages.dart';
 import 'package:fl_steam_lua/features/tools/online/online_fix_666_service.dart';
 import 'package:fl_steam_lua/features/tools/online/online_fix_666_view.dart';
 import 'package:fl_steam_lua/features/tools/online/online_services.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/card.dart';
-import 'package:fl_steam_lua/ui/form_page.dart';
-import 'package:fl_steam_lua/ui/page_progress.dart';
-import 'package:fl_steam_lua/ui/text.dart';
-import 'package:fl_steam_lua/ui/scaffold.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/card.dart';
+import 'package:flapp_ui/form_page.dart';
+import 'package:flapp_ui/page_progress.dart';
+import 'package:flapp_ui/scaffold.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
+import '../../helpers/prism_test_app.dart';
 
 class _PageTrainerService extends TrainerService {
   _PageTrainerService({
@@ -133,10 +136,10 @@ void main() {
     settings.dispose();
     await temp.delete(recursive: true);
   });
-  Widget app(Widget page) => MaterialApp(
+  Widget app(Widget page) => TestApp(
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     home: page,
   );
   void largeView(WidgetTester tester) {
@@ -193,12 +196,11 @@ void main() {
       expect(
         service.catalogueLoaded.isCompleted,
         isTrue,
-        reason:
-            'The real catalogue request and parser must finish before checking the browse UI.',
+        reason: 'The real catalogue request and parser must finish before checking the browse UI.',
       );
       expect(requests.any((uri) => uri.host == 'flingtrainer.com'), isTrue);
       expect(find.text('Fixture'), findsOneWidget);
-      expect(find.byType(CommonCard), findsWidgets);
+      expect(find.byType(Card), findsWidgets);
       final grid = tester.widget<GridView>(find.byType(GridView));
       final gridDelegate =
           grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
@@ -216,7 +218,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(ExpandableTextCard), findsOneWidget);
+      expect(find.byType(flapp.ExpandableTextCard), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
       tester.view.physicalSize = const Size(700, 900);
@@ -240,73 +242,74 @@ void main() {
     },
   );
 
-  testWidgets('online fix detail uses a side sheet with navigable directories', (
-    tester,
-  ) async {
-    largeView(tester);
-    final service = OnlineFixService(
-      paths: paths,
-      requestGap: Duration.zero,
-      client: MockClient((request) async {
-        if (request.url.path == '/index.php') {
+  testWidgets(
+    'online fix detail uses a side sheet with navigable directories',
+    (tester) async {
+      largeView(tester);
+      final service = OnlineFixService(
+        paths: paths,
+        requestGap: Duration.zero,
+        client: MockClient((request) async {
+          if (request.url.path == '/index.php') {
+            return http.Response(
+              '<div class="news-search"><div><a class="big-link" href="/fixture.html"></a>'
+              '<h2 class="title">Fixture</h2></div></div>',
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/fixture.html') {
+            return http.Response(
+              '<h1 id="news-title">Fixture</h1><div class="lightedited">'
+              'Updated: 15 August 2026, 12:35. The patch follows version 1.29.163709 '
+              'and includes a long explanation that must wrap without moving the row label.'
+              '</div><div class="quote"><a href="https://online-fix.me:2053/uploads/Fixture/">Files</a></div>'
+              '<div itemprop="articleBody">Fixture instructions</div>',
+              200,
+              headers: {'content-type': 'text/html; charset=utf-8'},
+            );
+          }
           return http.Response(
-            '<div class="news-search"><div><a class="big-link" href="/fixture.html"></a>'
-            '<h2 class="title">Fixture</h2></div></div>',
+            '<pre><a href="nested/">nested/</a></pre>',
             200,
             headers: {'content-type': 'text/html; charset=utf-8'},
           );
-        }
-        if (request.url.path == '/fixture.html') {
-          return http.Response(
-            '<h1 id="news-title">Fixture</h1><div class="lightedited">'
-            'Updated: 15 August 2026, 12:35. The patch follows version 1.29.163709 '
-            'and includes a long explanation that must wrap without moving the row label.'
-            '</div><div class="quote"><a href="https://online-fix.me:2053/uploads/Fixture/">Files</a></div>'
-            '<div itemprop="articleBody">Fixture instructions</div>',
-            200,
-            headers: {'content-type': 'text/html; charset=utf-8'},
-          );
-        }
-        return http.Response(
-          '<pre><a href="nested/">nested/</a></pre>',
-          200,
-          headers: {'content-type': 'text/html; charset=utf-8'},
-        );
-      }),
-    );
-    addTearDown(service.dispose);
-    await tester.pumpWidget(
-      app(
-        CommonScaffold(
-          title: 'Game patches',
-          body: OnlineFixView(
-            service: service,
-            query: 'Fixture',
-            onDownload: (_, _, _) async {},
+        }),
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        app(
+          flapp.AppScaffold(
+            title: 'Game patches',
+            body: OnlineFixView(
+              service: service,
+              query: 'Fixture',
+              onDownload: (_, _, _) async {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(CommonScaffold), findsOneWidget);
-    final resultTitle = find.byKey(
-      const ValueKey('online-fix-title-https://online-fix.me/fixture.html'),
-    );
-    expect(resultTitle, findsOneWidget);
-    await tester.tap(resultTitle);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('side-sheet-close')), findsOneWidget);
-    expect(find.byType(ExpandableTextCard), findsOneWidget);
-    expect(find.text('nested'), findsOneWidget);
-    await tester.tap(find.text('nested'));
-    await tester.pumpAndSettle();
-    expect(find.text('Parent folder'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
-    await tester.pumpAndSettle();
-    expect(resultTitle, findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppScaffold), findsOneWidget);
+      final resultTitle = find.byKey(
+        const ValueKey('online-fix-title-https://online-fix.me/fixture.html'),
+      );
+      expect(resultTitle, findsOneWidget);
+      await tester.tap(resultTitle);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('side-sheet-close')), findsOneWidget);
+      expect(find.byType(flapp.ExpandableTextCard), findsOneWidget);
+      expect(find.text('nested'), findsOneWidget);
+      await tester.tap(find.text('nested'));
+      await tester.pumpAndSettle();
+      expect(find.text('Parent folder'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(resultTitle, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('online fix detail failure offers retry and technical details', (
     tester,
@@ -397,7 +400,7 @@ void main() {
     addTearDown(service.dispose);
     await tester.pumpWidget(
       app(
-        CommonScaffold(
+        flapp.AppScaffold(
           title: 'Game patches',
           body: OnlineFixView(service: service, onDownload: (_, _, _) async {}),
         ),
@@ -493,7 +496,7 @@ void main() {
       final service = _FixtureOnlineFix666Service();
       addTearDown(service.close);
       Widget page(String query) => app(
-        CommonScaffold(
+        flapp.AppScaffold(
           title: 'Game patches',
           body: OnlineFix666View(service: service, query: query),
         ),

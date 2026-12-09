@@ -1,4 +1,4 @@
-import '../../ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 String v38SectionLabel(AppLocalizations texts, String section) =>
     switch (section.toLowerCase()) {

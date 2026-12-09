@@ -1,6 +1,13 @@
 # FlClash Upstream Components
 
-Source: `chen08209/FlClash` commit `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`.
+Current reference: `concord-net/FlClash` commit
+`deba70d80d2af509171f9c6465de9d14719f0399`, with shared components in
+`plugins/prism_ui` at `cae9a43572bddb9b20b9350ef7fde3f434a758c7`.
+Original ports below refer to FlClash commit
+`7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`; FlClash source paths are under
+that checkout's `lib/` unless otherwise noted. Current project owners are
+`packages/prism_ui/lib/`, `packages/flapp_ui/lib/`, and application feature
+files under `lib/`.
 
 Quick start and core initialization reuse `views/tools.dart` grouped rows and
 `views/resources.dart` batch/per-item actions. The upstream has no Steam setup
@@ -14,8 +21,8 @@ Its 900 ms staggered entrance follows upstream `ui/null_status.dart` and reuses
 `FadeScaleEnterTransition`/`FadeSlideEnterTransition` from `ui/fade_box.dart`.
 After entry, the requested gentle drift continues inside the fixed art canvas;
 reduced motion renders the final pose directly. The labeled progress lines stay at the bottom;
-completed steps use the transparent `Material`/`InkWell` interaction from
-`widgets/record_table.dart` to return directly to that step.
+completed steps use Prism's press interaction, following the step navigation
+pattern in FlClash `lib/widgets/record_table.dart`, to return to that step.
 Step changes use `PageTransitionSwitcher` with `SharedXContentTransition`, a
 page-local adapter of the shared horizontal slide and fade. It omits the opaque
 route backdrop so returning to a previous step does not blank the page. Forward
@@ -44,7 +51,8 @@ toolbar shortcuts, retaining their original body actions and callbacks.
 
 Family-sharing loading follows `views/access.dart` at the pinned source:
 `Center(child: CommonCircleLoading.page())` releases the page constraints so the
-indicator remains 48 pixels. Lua and family-sharing switches keep the shared
+indicator uses the shared page loading illustration's natural size. Lua and
+family-sharing switches keep the shared
 `CommonSwitch`; their pages hold the requested value during a save and restore
 the confirmed value on failure. Family-sharing changes are written in order
 because the kernel stores the enabled flag and AppID list as one configuration.
@@ -76,43 +84,37 @@ Application visibility follows FlClash `manager/app_manager.dart`'s
 the local `window_manager` adapter owns visibility through native show/hide and
 minimize/restore events: a minimized view can still report Flutter `inactive`.
 Once the desktop adapter is active, engine lifecycle events do not overwrite
-its visibility state. Glass atlases
-and theme snapshots share the application's delayed background-idle signal,
-preserving resources during brief hides. After 15 seconds hidden they release
-without requiring a background paint and rebuild on the next foreground frame.
-Shared components without an idle signal retain direct lifecycle cleanup.
+its visibility state. Theme snapshots use the application's delayed
+background-idle signal, preserving resources during brief hides. After 15
+seconds hidden they release without requiring a background paint and rebuild
+on the next foreground frame. Glass capture resources follow Prism UI's host
+and pane disposal lifecycle.
 
-## Migrated
+## Current component ownership
 
-- `activate_box.dart`
-- `animated_entries.dart`
-- `animated_visibility.dart`
-- `builder.dart`
-- `button.dart`
-- `caret_popup.dart`
-- `chip.dart`
-- `collapsible_section.dart`
-- `disabled_mask.dart`
-- `effect.dart`
-- `foot_bar.dart`
-- `form_page.dart`
-- `form_row.dart`
-- `form_sheet.dart`
-- `keyed_animated_list.dart`
-- `line_chart.dart`
-- `loading.dart`
-- `measure.dart`
-- `pop_scope.dart`
-- `record.dart` record headers, labels and list rows adapted for application logs
-- `selection_mark.dart`
-- `setting.dart`
-- `sheet_header.dart`
-- `skeleton.dart`
-- `scroll.dart`
-- `scroll_behavior.dart`
-- `table_layout.dart`
-- `text.dart` helpers added to the existing emoji text implementation
-- `theme.dart` compact button themes added to the existing app theme builder
+The former `lib/ui` directory is removed. Generic capabilities use Prism
+directly; Flapp contains application presentation extensions and missing
+capabilities. These are current package-relative paths, not a list of files
+copied from the former directory.
+
+- Prism UI owns generic motion, controls, layout and theme components, including
+  `packages/prism_ui/lib/activate_box.dart`, `animated_entries.dart`,
+  `animated_visibility.dart`, `button.dart`, `caret_popup.dart`, `chip.dart`,
+  `disabled_mask.dart`, `effect.dart`, `foot_bar.dart`, `form_sheet.dart`,
+  `keyed_animated_list.dart`, `line_chart.dart`, `list_row.dart`, `loading.dart`,
+  `measure.dart`, `pop_scope.dart`, `scroll.dart`, `scroll_behavior.dart`,
+  `selection_mark.dart`, `sortable.dart`, `table_layout.dart`, `text.dart`,
+  `theme.dart`, and `sheet_header.dart`.
+- Flapp UI owns application extensions and adapters, including
+  `packages/flapp_ui/lib/form_page.dart`, `form_row.dart`, `list_item.dart`,
+  `record.dart`, `record_table.dart`, `scaffold.dart`, `side_sheet.dart`,
+  `sidebar.dart`, `toolbar_search.dart`, and `theme_preview.dart`.
+  Its `ShapeBadge` exposes four named silhouettes: the twelve-sided cookie
+  comes from Prism; the cookie, flower and puffy variants use Flapp's
+  `material_new_shapes` dependency because Prism does not provide them.
+- Application-only presentation and business adapters remain in
+  `lib/app/presentation/` and `lib/features/`. Existing Prism capabilities are
+  imported directly by these callers; they do not pass through Flapp wrappers.
 
 ## Integrated
 
@@ -136,18 +138,75 @@ Shared components without an idle signal retain direct lifecycle cleanup.
 - `FormRowTextField` explicitly suppresses input and parent-row focus outlines.
 - `ThemePreview` uses the shared `SelectionCheck`.
 - `FormRow` labels use `TooltipLabel`.
-- `ReleaseNotes` uses `flutter_markdown_plus` for complete GitHub-flavored
-  Markdown in bundled changelogs, application updates and kernel confirmations.
-  It shares existing typography, surfaces and dialog frames. The fixed FlClash
-  reference has no generic Markdown renderer, so this is a small data adapter.
+- `FlappMarkdown` renders the `markdown` package's GitHub-flavored syntax tree
+  through Prism typography, selection, checkboxes and surfaces. Release notes,
+  development guides and CodeForge documentation share this renderer, including
+  headings, emphasis, lists, tables, links, images and fenced source blocks.
+  Link launching and image URI policies remain with the document owner. The
+  fixed Prism reference has no Markdown renderer, so this capability belongs
+  to Flapp. CodeForge receives its surfaces, actions, semantic glyphs, Markdown
+  and alpha-capable color picker through `FlappCodeForgePresentation`.
+
+## Shared component update
+
+The current Prism UI reference supplies `ListRow`'s render layout for grouped
+rows. Long trailing values share the available width with the title instead of
+consuming its space; the title may contain a `LayoutBuilder`, while trailing
+content is measured by its intrinsic width. Directionality places the slots in
+RTL order, and dry layout and baseline measurements follow the actual row
+layout. `DecorationListItem` keeps FlSteamLua's `CommonCard`, selection,
+disabled mask, focus-ring option and separators around this layout. The adapter
+also retains the application's desktop row metrics and Prism button themes.
+
+`ListHeader` accepts a caption below its title, section-sized actions and an
+`atTop` option. Its actions center against the title and caption together, and
+the spacing accounts for their height. `generateSection` forwards those
+options while keeping the existing `trailing` and footer parameters. Actions
+use the application's existing `List<Widget>` interface and tonal controls in
+place of Prism UI's `IconButtonData` model. The shared color extension adds
+`onSuccess` and `onWarning`, and `AppTextStyle.emphasis` gives an inline span
+the emphasized weight while inheriting its surrounding size and color.
+
+Menus build region actions only when opened. Items can show a secondary detail
+after their label or keep the menu open while independent choices toggle;
+covered menu levels release focus. The existing `leading` widget and nine-row
+library menu cap remain available. Sized segmented controls use each label's
+width, or equal shares when stretched, with RTL placement and reduced-motion
+transitions. The search field keeps its clear action and submission callbacks
+while using the shared toolbar height and limiting entered queries to 256
+characters. Switches use gesture feedback without a Material ink layer, and
+scrollbar hints use the upstream pill and tabular-number styling while keeping
+the local desktop content lane.
+
+`SheetCoverSnapshot` connects the sheet-cover animation to `SnapshotWidget`
+in shared page transitions. A page beneath a moving sheet can draw from a
+snapshot when glass is disabled; with glass enabled it remains live so panes
+continue sampling the backdrop. The controller returns to live drawing when
+the sheet settles. This consumes the shared cover tracking instead of leaving
+it as an unused route API, and retains FlSteamLua's horizontal page transition
+and drag-back behavior. Paged forms keep the application's nested navigator,
+result passing and dismissal callbacks.
+
+`CommonCircleLoading` uses Prism UI's solid arc at ordinary control sizes. Its
+page constructor uses the shared relay of shapes, sized from the empty-state
+illustration, and `ActivityPresence` passes the switcher's exit animation into
+those shapes. `LoadingBar` grows below the toolbar and retracts without changing
+the body's layout. `NullStatusSwitcher` shows an arriving page's first loading
+state for at least 400 ms, waits for route motion to settle before revealing
+content, and uses the upstream surface veil for that reveal. Later refreshes
+continue to follow the caller's `isLoading` state. Custom loading content,
+Steam/Lua illustrations, search status, labels and actions stay in the existing
+business adapters.
 
 ## Game library table
 
 The library's table view composes the existing `RecordTableFrame`,
 `RecordTableRow`, `RecordCellText` and `TableColumn`, adapted from FlClash
-`lib/widgets/record_table.dart` and `lib/ui/table_layout.dart`. It follows the
+`lib/widgets/record_table.dart` and `lib/ui/table_layout.dart`. The current
+record presentation is in `packages/flapp_ui/lib/record_table.dart`; generic
+column layout is in `packages/prism_ui/lib/table_layout.dart`. It follows the
 application logs page's fixed header and `ListView.builder` pattern so only
-visible game rows are built. Selection uses `CommonCheckBox`; game actions and
+visible game rows are built. Selection uses Prism's checkbox; game actions and
 context menus retain the library's existing handlers. At the shared table's
 compact breakpoint, the existing game list rows also show the table's Lua
 status/path or Steam playtime.
@@ -155,8 +214,9 @@ status/path or Steam playtime.
 ## Not Ported
 
 - Business widgets under FlClash `lib/widgets` remain business-specific.
-- Paged, snap, nested, and standalone sheet routing remain outside this
-  project's current navigator and shell ownership.
+- Snap and standalone sheet routing remain outside this project's current
+  navigator and shell ownership. Paged forms adapt the shared routing to the
+  existing form-sheet navigator.
 - `navigation_dock.dart` and `sidebar.dart` remain represented by the
   existing FlSteamLua shell and its already-adapted elastic interaction code.
 - `qr_code.dart` is deferred because it adds a rendering dependency without a
@@ -167,9 +227,13 @@ status/path or Steam playtime.
 
 `LuaDirectoriesPage` adapts `ReorderableProfilesSheet` from FlClash
 `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7`, using `DecorationListItem`,
-`ItemPositionProvider`, `ReorderableDelayedDragStartListener` and the existing
-`commonProxyDecorator`. The shared `lib/ui/sort_handle.dart` is ported from
-upstream `lib/ui/sortable.dart`, including keyboard lift and arrow-key ordering.
+Prism's `ItemPositionProvider` and `SortHandle` from
+`packages/prism_ui/lib/sortable.dart`, Flutter's
+`ReorderableDelayedDragStartListener`, and `commonProxyDecorator` from
+`packages/prism_ui/lib/effect.dart`. The upstream source for the handle is
+FlClash `lib/ui/sortable.dart`; this project has no separate
+`lib/ui/sort_handle.dart`. Keyboard lift and arrow-key ordering remain part of
+Prism's shared sortable control.
 The page shows the fixed directory first and editable custom paths below it.
 Sorting opens `showModalSideSheet` with `SideSheetScaffold`, a close action and
 a save action; cancelling leaves the page and stored order untouched. The first
@@ -202,9 +266,9 @@ The shell now follows FlClash `pages/home.dart` (`PageView` plus retained nested
 navigators) and the original `ui/keep_scope.dart`. It no longer substitutes an
 Offstage stack that lays out every visited page during sidebar resizing.
 `_PageSizeHold` adapts `ui/keyboard_inset_hold.dart`'s inactive-page hold to desktop
-window size changes. `ui/theme.dart` uses the input-keyed cache from
-`manager/theme_manager.dart`; `main.dart` follows `application.dart` by disabling
-MaterialApp theme interpolation while retaining ThemeCrossFade.
+window size changes. Application theme construction uses the input-keyed cache
+from `manager/theme_manager.dart`; `main.dart` supplies the resolved theme to
+`PrismApp` and retains the shared theme transition.
 
 ## Storage overview and row alignment
 
@@ -464,15 +528,17 @@ The help model derives descriptions from the package examples and README; viewin
 help or example text does not modify the draft.
 
 The upstream map/list pages use Riverpod and do not provide Goldberg's JSON/TXT
-codecs. `ui/CommonJsonEditor` is a controlled tree adapter over
-`CollapsibleSection`, `FormRow`, `CommonSwitch`, and `showFormSheet`; it edits
-nested objects, arrays, strings, numbers, booleans, and null values through typed
-controls. The feature-level `GoldbergTextEditor` uses the same list and form
-components for leaderboard fields, clan fields, key/value mappings, and plain
-lines. Its codecs preserve comments and untouched entries. INI editing uses the
-package-derived field schema and a small entry form for dynamic DLC, path, cloud
-directory, or custom keys. The page owns scrolling, the shared draft, validation,
-and persistence rather than introducing a second presentation system.
+codecs. `CommonJsonEditor` in `packages/flapp_ui/lib/json_editor.dart` is a
+controlled tree adapter over Flapp's `CollapsibleSection` and `FormRow`,
+Prism's `Switch` and `showFormSheet`; it edits nested objects, arrays, strings,
+numbers, booleans, and null values through typed controls. The
+feature-level `GoldbergTextEditor` in `lib/features/patching/goldberg_text_editor.dart`
+uses the same list and form components for leaderboard fields, clan fields,
+key/value mappings, and plain lines. Its codecs preserve comments and untouched
+entries. INI editing uses the package-derived field schema and a small entry form
+for dynamic DLC, path, cloud directory, or custom keys. The page owns scrolling,
+the shared draft, validation, and persistence rather than introducing a second
+presentation system.
 Standalone add actions and setting rows use `generateGroup` to provide the
 shared first/last corner positions. JSON container actions form separate
 groups, contiguous scalar rows form complete groups, and nested containers keep
@@ -669,9 +735,9 @@ manifest-file sources. Source configuration opens the existing
 `ContentSourcesPage`; the monitor retains its runtime-output page frame.
 
 The Lua, content-source JavaScript and subscription URL script editors share
-`ui/code_editor.dart`,
-adapted from the complete `EditorView`, `_CodeEditor` and `FindPanel` in FlClash
-`lib/pages/editor.dart` at the pinned commit. The shared full-height body uses
+`packages/flapp_ui/lib/code_editor.dart`, adapted from the complete
+`EditorView`, `_CodeEditor` and `FindPanel` in FlClash `lib/pages/editor.dart`
+at the pinned commit. The shared full-height body uses
 the same CodeForge editor family, Atom One syntax palettes, line-number gutter,
 toolbar clearance, search/replace fields and tonal controls. File operations,
 Lua analysis, templates and script validation remain business adapters.
@@ -716,6 +782,16 @@ language change; the ordinary value transition is unchanged.
 Library game menus use a nine-row visibility cap through `CommonPopupMenu`.
 `ContextMenuRegion` forwards that optional cap so card buttons, right-click
 menus and list rows share the same height, within the screen's available space.
+
+`liquid_glass.dart`, `liquid_glass_capture.dart`, `goo.dart` and the bundled
+glass shader use the pinned Prism UI source directly, with only application
+imports, the shader asset path and source notices adapted. Pane shader
+requests, non-shader frost, capture management and sampling quality follow
+that source. Startup does not await a glass draw or GPU readback. The Windows
+runner shows the window after its first rasterized frame, and desktop
+initialization no longer shows it early.
+The common page toolbar also passes the active glass scope to its tonal button
+theme, matching FlClash's scaffold.
 
 `CommonScrollBar` reserves a stable desktop content lane on the trailing side:
 the existing 8px track margin, 10px maximum thumb width and a 6px content gap.

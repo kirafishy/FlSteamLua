@@ -19,6 +19,8 @@ python scripts/validate-windows-ui.py --scenario spacewar_language
 python scripts/validate-windows-ui.py --scenario patch_configuration
 python scripts/validate-windows-ui.py --scenario patch_import
 python scripts/validate-windows-ui.py --scenario offline_patch
+python scripts/validate-windows-ui.py --scenario store_refresh
+python scripts/validate-windows-ui.py --scenario editor_presentation
 ```
 
 `welcome` 场景由 `tool/visual_validation/welcome.dart` 和同名 JSON 配置组成。
@@ -31,13 +33,25 @@ Dart 入口直接使用生产页面和共享组件，以测试数据驱动操作
 场景检查 AppID 单行完整显示、编辑按钮、Lua 开关和管理菜单均位于卡片内，并记录
 所有 Flutter 渲染异常。新增库卡片布局改动可直接运行此场景。
 
+`store_refresh` 使用生产商店页、受控的离线商店服务和本地封面缓存，记录首次结果、
+刷新等待时保留的结果、刷新完成后的替换结果，以及 760×560、1.5 倍字号下的布局。
+结果文件记录工具栏操作组、搜索控件、首张卡片、分页胶囊及正文顶部间距的实际几何值；
+fixture 会拒绝意外网络请求，不连接 Steam 或操作系统输入设备。
+
+`editor_presentation` 使用生产动态订阅脚本编辑器、开发说明及 Flapp 的 CodeForge 呈现适配器，
+共五张截图：宽窗正文、本地 Markdown 说明、颜色选择的透明度确认与取消草稿，以及
+760×560、1.5 倍界面字号、18pt 编辑器字体和自动换行。场景检查首行文字像素、说明无原始
+Markdown 标记、颜色确认同时返回 RGB 与 alpha、取消保留上次确认颜色，并记录渲染异常。
+操作直接调用生产回调，不执行脚本、启动 LSP 服务器、触发真实悬浮或注入操作系统输入。
+
 场景还通过受控的保存 Future 检查 Lua 开关：保存完成前，生产开关已开始并完成
 切换动画，页面不额外显示加载条；截图分别记录关闭中间帧、关闭后仍在保存的状态
 和开启中间帧。按实际滑块位置和尺寸采样，不以固定等待时间代替动画判定。
 
 `family_sharing_loading` 检查家庭共享页在读取配置期间的加载状态。1280 宽窗及
-760×560、1.5 倍字号下，加载圈保持 48×48 并位于内容区中央；读取完成后加载圈
-消失，两个列表区域正常出现。四张截图使用隔离内核样本，不连接 Steam 或网络。
+760×560、1.5 倍字号下，页面加载使用响应尺寸（128×128；窗口内容高度小于 560
+时为 96×96）并位于内容区中央；读取完成后加载动画消失，两个列表区域正常出现。
+四张截图使用隔离内核样本，不连接 Steam 或网络。
 另四张截图覆盖宽窗保存中及确认结果、窄窗保存中及失败回退。保存挂起时开关先显示
 用户目标值，已保存值保持原样，页面没有额外加载条；失败后恢复原值并显示错误反馈。
 

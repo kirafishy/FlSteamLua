@@ -1,11 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_migration.dart';
 import 'cloud_service.dart';
 import 'cloud_workflows.dart';
@@ -17,12 +21,12 @@ Future<void> showCloudRecoverySheet(
   SteamProcessActions? steam,
 }) => ui.showModalSideSheet<void>(
   context: context,
-  builder: (context) => ui.SideSheetScaffold(
+  builder: (context) => flapp.SideSheetScaffold(
     title: context.l10n.cloudRecoveryTitle,
     body: ListView(
       padding: const EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24,
       ),
@@ -30,7 +34,7 @@ Future<void> showCloudRecoverySheet(
         ui.generateSection(
           items: [
             ui.DecorationListItem(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.cloudSync),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudSync),
               title: Text(context.l10n.cloudMigrationBackups),
               onPressed: () => showCloudMigrationBackupsSheet(
                 context,
@@ -38,10 +42,10 @@ Future<void> showCloudRecoverySheet(
                 tasks: tasks,
                 steam: steam,
               ),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+              trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
             ),
             ui.DecorationListItem(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.layers),
               title: Text(context.l10n.cloudPluginBackups),
               onPressed: () => showCloudPluginBackupsSheet(
                 context,
@@ -49,7 +53,7 @@ Future<void> showCloudRecoverySheet(
                 tasks: tasks,
                 steam: steam,
               ),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+              trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
             ),
           ],
         ),
@@ -202,19 +206,19 @@ class _RecoveryHistoryState<T> extends State<_RecoveryHistory<T>> {
     try {
       if (await widget.restore(context, item) && mounted) _reload();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: widget.title,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 20),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
         onPressed: _busy ? null : _reload,
       ),
     ],
@@ -231,15 +235,15 @@ class _RecoveryHistoryState<T> extends State<_RecoveryHistory<T>> {
                 : context.l10n.cloudRecoveryEmpty,
             description: snapshot.hasError ? snapshot.error.toString() : null,
             illustration: snapshot.hasError
-                ? ui.NullStatusIllustration.error
-                : ui.NullStatusIllustration.data,
+                ? flapp.AppIllustration.error
+                : flapp.AppIllustration.data,
           ),
-          child: ui.CommonScrollBar(
+          child: ui.Scrollbar(
             controller: null,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -248,11 +252,11 @@ class _RecoveryHistoryState<T> extends State<_RecoveryHistory<T>> {
                   items: [
                     for (final record in records)
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                         title: Text(widget.titleOf(record)),
                         subtitle: Text(widget.subtitleOf(record)),
                         trailing: const ui.GlyphIcon(
-                          ui.AppGlyphs.chevronForward,
+                          flapp.AppGlyphs.chevronForward,
                         ),
                         onPressed: _busy ? null : () => _restore(record),
                       ),

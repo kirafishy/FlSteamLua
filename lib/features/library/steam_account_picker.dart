@@ -1,8 +1,10 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam_protocol/steam_avatar.dart';
 import 'library_service.dart' show SteamLocalAccount;
 
@@ -79,8 +81,8 @@ class SteamAccountSelectorButton extends StatelessWidget {
     final selected = accounts.where((account) => account.id == id).firstOrNull;
     final hasSelection = id != null && id.isNotEmpty;
     final label = title ?? context.l10n.steamAccount;
-    return ui.DashboardIconButton(
-      glyph: ui.AppGlyphs.account,
+    return flapp.DashboardIconButton(
+      glyph: flapp.AppGlyphs.account,
       selected: hasSelection,
       iconSize: hasSelection ? 28 : 18,
       icon: hasSelection
@@ -148,7 +150,7 @@ class _SteamAccountPicker extends StatefulWidget {
 
 class _SteamAccountPickerState extends State<_SteamAccountPicker> {
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   String _query = '';
@@ -167,7 +169,7 @@ class _SteamAccountPickerState extends State<_SteamAccountPicker> {
           .contains(_query);
     }).toList();
     final showAll = widget.allowAll && _query.isEmpty;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: widget.title,
       searchState: widget.accounts.length >= 8 || _query.isNotEmpty
           ? _search
@@ -177,14 +179,15 @@ class _SteamAccountPickerState extends State<_SteamAccountPicker> {
               label: _query.isEmpty
                   ? context.l10n.noSteamAccounts
                   : context.l10n.noSearchResults,
+              illustration: flapp.AppIllustration.data,
             )
-          : ui.CommonScrollBar(
+          : ui.Scrollbar(
               controller: _scroll,
               child: ListView(
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
@@ -196,7 +199,7 @@ class _SteamAccountPickerState extends State<_SteamAccountPicker> {
                           context,
                           id: '',
                           name: context.l10n.cloudAllAccounts,
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.account),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.account),
                         ),
                       for (final account in accounts)
                         _row(

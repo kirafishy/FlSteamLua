@@ -96,7 +96,15 @@ class SettingsController extends ChangeNotifier {
   AsyncSetting<bool> get sidebarFloating => setting('sidebarFloating', false);
   AsyncSetting<bool> get sidebarBlur => setting('sidebarBlur', false);
   AsyncSetting<String> get tabAnimation => setting('tabAnimation', 'fade');
-  AsyncSetting<String> get liquidGlass => setting('liquidGlass', 'ultra');
+  AsyncSetting<String> get liquidGlass => setting(
+    'liquidGlass',
+    'ultra',
+    read: (store) => switch (store.liquidGlass) {
+      'none' => 'none',
+      'standard' => 'standard',
+      _ => 'ultra',
+    },
+  );
   AsyncSetting<String> get fontFamily => setting('fontFamily', '');
   AsyncSetting<bool> get textScaleEnabled => setting('textScaleEnabled', false);
   AsyncSetting<double> get textScale => setting('textScale', 1.0);

@@ -1,3 +1,7 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -10,14 +14,12 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/remote/remote_store.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/cached_covers.dart';
+import '../helpers/prism_test_app.dart';
 
 class _ComparisonService extends CloudService {
   _ComparisonService({
@@ -141,12 +143,12 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       try {
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            theme: ui.buildAppTheme(),
-            builder: (_, child) => ui.StatusManager(child: child!),
+            theme: appui.buildAppTheme(),
+            builder: (_, child) => flapp.StatusManager(child: child!),
             home: CloudPage(
               service: service,
               game: const GameEntry(appId: 602960, name: 'Barotrauma'),

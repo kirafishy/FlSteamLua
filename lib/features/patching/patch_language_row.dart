@@ -1,8 +1,10 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class PatchLanguageRow extends StatelessWidget {
   const PatchLanguageRow({
@@ -34,13 +36,13 @@ class PatchLanguageRow extends StatelessWidget {
       ('portuguese', texts.patchLanguagePortuguese),
       ('brazilian', texts.patchLanguageBrazilian),
     ];
-    return ui.FormRow(
+    return flapp.FormRow(
       title: title,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: ui.FormRowTextField(
+            child: flapp.FormRowTextField(
               key: fieldKey,
               controller: controller,
               enabled: enabled,
@@ -49,12 +51,12 @@ class PatchLanguageRow extends StatelessWidget {
               enableSuggestions: false,
             ),
           ),
-          ui.CommonPopupBox(
+          ui.PopupAnchor(
             key: const ValueKey('patch-language-presets'),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 for (final (code, label) in presets)
-                  ui.CommonPopupMenuItem(
+                  ui.PopupMenuItem(
                     label: label,
                     subtitle: code,
                     checked: controller.text.toLowerCase() == code,
@@ -69,12 +71,12 @@ class PatchLanguageRow extends StatelessWidget {
               key: const ValueKey('patch-language-choose'),
               tooltip: texts.patchLanguagePresets,
               onPressed: enabled ? open : null,
-              style: IconButton.styleFrom(
+              style: ButtonStyle.from(
                 minimumSize: const Size.square(40),
                 fixedSize: const Size.square(40),
                 padding: EdgeInsets.zero,
               ),
-              icon: const ui.GlyphIcon(ui.AppGlyphs.picker),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.picker),
             ),
           ),
         ],

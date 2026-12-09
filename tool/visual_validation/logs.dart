@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of the production log page with 2,000 records.
 import 'dart:async';
 import 'dart:convert';
@@ -10,14 +15,14 @@ import 'package:fl_steam_lua/features/logs/app_log_service.dart';
 import 'package:fl_steam_lua/features/logs/log_entry.dart';
 import 'package:fl_steam_lua/features/logs/log_service.dart';
 import 'package:fl_steam_lua/features/logs/logs_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _assertions = <String, bool>{};
@@ -91,23 +96,23 @@ Future<void> _capture(String name) async {
   _captures.add('$name.png');
 }
 
-ui.RecordTableFrame<LogEntry> _table() => _elements()
+flapp.RecordTableFrame<LogEntry> _table() => _elements()
     .map((element) => element.widget)
-    .whereType<ui.RecordTableFrame<LogEntry>>()
+    .whereType<flapp.RecordTableFrame<LogEntry>>()
     .single;
 
 ScrollController _scroll() =>
     (_keyed('log-entries').widget as ListView).controller!;
 
-ui.DashboardIconButton _action(String tooltip) => _elements()
+flapp.DashboardIconButton _action(String tooltip) => _elements()
     .map((element) => element.widget)
-    .whereType<ui.DashboardIconButton>()
+    .whereType<flapp.DashboardIconButton>()
     .singleWhere((button) => button.tooltip == tooltip);
 
 void _search(String query) {
   _elements()
       .map((element) => element.widget)
-      .whereType<ui.CommonScaffold>()
+      .whereType<flapp.AppScaffold>()
       .single
       .searchState!
       .onSearch(query);
@@ -119,15 +124,15 @@ void _checkLayout(String prefix, {required bool compact}) {
     _elements().singleWhere((element) => element.widget is LogsPage),
   );
   _require(
-    list.top >= page.top + ui.pageContentTopInset &&
+    list.top >= page.top + flapp.pageContentTopInset &&
         list.bottom <= page.bottom + .5,
     '$prefix-records-clear-toolbar',
   );
   final rows = _elements().where(
-    (element) => element.widget is ui.RecordTableRow,
+    (element) => element.widget is flapp.RecordTableRow,
   );
   final cards = _elements().where(
-    (element) => element.widget is ui.RecordListItem,
+    (element) => element.widget is flapp.RecordListItem,
   );
   if (compact) {
     _require(page.width < 720, '$prefix-actual-width-below-table-threshold');
@@ -154,17 +159,15 @@ void _checkLayout(String prefix, {required bool compact}) {
     _require(rows.length < 160, '$prefix-records-built-lazily');
     final visible = rows.firstWhere((element) => _rect(element).overlaps(list));
     final row = _rect(
-      _elements(
-        visible,
-      ).singleWhere((element) => element.widget is ui.TableCells),
+      _elements(visible)
+          .singleWhere((element) => element.widget is ui.TableCells),
     );
     final header = _elements().singleWhere(
       (element) => element.widget is ui.TableColumnResizer,
     );
     final headerCells = _rect(
-      _elements(
-        header,
-      ).singleWhere((element) => element.widget is ui.TableCells),
+      _elements(header)
+          .singleWhere((element) => element.widget is ui.TableCells),
     );
     _require(
       (row.left - headerCells.left).abs() < .5 &&
@@ -248,14 +251,15 @@ Future<void> main() async {
     runApp(
       RepaintBoundary(
         key: _captureKey,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
+        child: TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme().copyWith(
+            platform: TargetPlatform.windows,
+          ),
           scrollBehavior: const ui.BaseScrollBehavior(),
-          builder: (_, child) => ui.StatusManager(child: child!),
+          builder: (_, child) => flapp.StatusManager(child: child!),
           home: LogsPage(service: logs, settings: settings),
         ),
       ),
@@ -276,7 +280,7 @@ Future<void> main() async {
     await _settle();
     _search(_searchTerm);
     await _settle();
-    (_keyed('log-level-error').widget as ui.CommonCard).onPressed!();
+    (_keyed('log-level-error').widget as ui.Card).onPressed!();
     await _settle();
     final expected = logs.entries.where(
       (entry) =>
@@ -292,7 +296,7 @@ Future<void> main() async {
     );
     _checkLayout('filtered', compact: false);
     await _capture('02-logs-search-filter-1566');
-    (_keyed('log-level-error').widget as ui.CommonCard).onPressed!();
+    (_keyed('log-level-error').widget as ui.Card).onPressed!();
     _search('');
     await _settle();
     _require(

@@ -1,5 +1,11 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
+
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
@@ -14,14 +20,14 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 import 'support/cached_covers.dart';
 import 'support/page_cloud_service.dart';
+import '../helpers/prism_test_app.dart';
 
 class _AvatarLibrary extends LibraryService {
   _AvatarLibrary({
@@ -110,11 +116,11 @@ void main() {
       });
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+          TestApp(
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('en'),
-            theme: ui.buildAppTheme(),
+            theme: appui.buildAppTheme(),
             home: CloudPage(
               service: service,
               game: const GameEntry(appId: 440, name: 'Fixture Game'),
@@ -148,7 +154,7 @@ void main() {
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is ui.GlyphIcon &&
-                  widget.glyph == ui.AppGlyphs.chevronForward,
+                  widget.glyph == flapp.AppGlyphs.chevronForward,
             ),
           ),
         );
@@ -238,12 +244,12 @@ void main() {
 
       try {
         await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+          TestApp(
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             locale: resolveAppLocale(settings.language),
-            home: Scaffold(
-              body: CloudPage(
+            home: TestPage(
+              child: CloudPage(
                 service: service,
                 library: library,
                 game: const GameEntry(appId: 440, name: 'Team Fortress'),
@@ -273,7 +279,7 @@ void main() {
         final pluginEntry = find.byKey(
           const ValueKey('cloud-plugin-management'),
         );
-        expect(tester.widget(pluginEntry), isA<ui.DashboardIconButton>());
+        expect(tester.widget(pluginEntry), isA<flapp.DashboardIconButton>());
         expect(find.byTooltip('CloudRedirect save plugin'), findsOneWidget);
         expect(find.text('CloudRedirect save plugin'), findsNothing);
         final firstGame = find.byKey(const ValueKey('cloud-game-440-123')).last;
@@ -333,7 +339,7 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('cloud-game-440-123')).last);
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(find.text('Repositories'), findsOneWidget);
         expect(find.text('Folder repository'), findsNothing);
         expect(find.text('Local'), findsNothing);
@@ -362,14 +368,16 @@ void main() {
             'Preview deletion',
           ]),
         );
-        Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+        Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold)))
+            .pop();
         await tester.pumpAndSettle();
 
         await tester.tap(find.byTooltip('Save backups'));
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(find.byType(AlertDialog), findsNothing);
-        Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+        Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold)))
+            .pop();
         await tester.pump(const Duration(milliseconds: 500));
 
         await tester.runAsync(() async {
@@ -395,7 +403,7 @@ void main() {
         );
         for (
           var attempt = 0;
-          tester.widget<ui.FormRowSwitch>(parental).onChanged == null &&
+          tester.widget<flapp.FormRowSwitch>(parental).onChanged == null &&
               attempt < 200;
           attempt++
         ) {
@@ -404,7 +412,10 @@ void main() {
           );
           await tester.pump();
         }
-        expect(tester.widget<ui.FormRowSwitch>(parental).onChanged, isNotNull);
+        expect(
+          tester.widget<flapp.FormRowSwitch>(parental).onChanged,
+          isNotNull,
+        );
         await tester.pageBack();
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('cloud-configure')));
@@ -428,7 +439,7 @@ void main() {
         expect(find.text('Discard unsaved changes?'), findsWidgets);
         await tester.tap(find.text('Discard'));
         await tester.pumpAndSettle();
-        expect(find.byType(ui.FormPage), findsNothing);
+        expect(find.byType(flapp.FormPage), findsNothing);
       } finally {
         await finishRefresh();
         await waitForCloudCovers(tester);

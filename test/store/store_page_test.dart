@@ -1,16 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:ui' as painting;
 
 import 'package:fl_steam_lua/features/store/store_page.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/form_page.dart';
-import 'package:fl_steam_lua/ui/page_progress.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/form_page.dart';
+import 'package:flapp_ui/page_progress.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _PagedStoreService extends StoreService {
   final offsets = <int>[];
@@ -18,6 +22,7 @@ class _PagedStoreService extends StoreService {
   final typeRequests = <List<int>>[];
   final knownTypes = <int, String>{};
   Completer<Map<int, String>>? pendingTypeRequest;
+  Completer<StorePageResult>? pendingFirstPage;
   bool failNextMore = false;
 
   @override
@@ -31,6 +36,11 @@ class _PagedStoreService extends StoreService {
     offsets.add(offset);
     requests.add((query: query, offset: offset));
     if (offset == 0) {
+      final pending = pendingFirstPage;
+      if (pending != null) {
+        pendingFirstPage = null;
+        return pending.future;
+      }
       return const StorePageResult(
         items: [StoreGame(appId: 1, name: 'First game', headerImage: '')],
         totalCount: 60,
@@ -84,10 +94,10 @@ void main() {
     addTearDown(service.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: StorePage(service: service, onOpenGame: (_) {}),
       ),
     );
@@ -103,6 +113,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('store keeps existing results visible while refreshing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _PagedStoreService();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      TestApp(
+        locale: const Locale('en'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: appLocalizationsDelegates,
+        home: StorePage(service: service, onOpenGame: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('First game'), findsOneWidget);
+    expect(find.text('Second page 0'), findsOneWidget);
+
+    final refresh = Completer<StorePageResult>();
+    service.pendingFirstPage = refresh;
+    await tester.tap(find.byKey(const ValueKey('store-refresh')));
+    await tester.pump();
+
+    expect(find.text('First game'), findsOneWidget);
+    expect(find.text('Second page 0'), findsOneWidget);
+
+    refresh.complete(
+      const StorePageResult(
+        items: [StoreGame(appId: 2, name: 'Refreshed game', headerImage: '')],
+        totalCount: 1,
+        nextOffset: 1,
+        hasMore: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Refreshed game'), findsOneWidget);
+    expect(find.text('First game'), findsNothing);
+    expect(find.text('Second page 0'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('store appends pages automatically and exposes page jump', (
     tester,
   ) async {
@@ -115,12 +171,12 @@ void main() {
     addTearDown(service.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+      TestApp(
+        theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
         scrollBehavior: const ui.BaseScrollBehavior(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: StorePage(
           service: service,
           onOpenGame: (_) {},
@@ -182,7 +238,7 @@ void main() {
     addTearDown(service.dispose);
     final capture = GlobalKey();
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         theme: ThemeData(
           colorScheme: const ColorScheme.light(
             surfaceContainerHighest: Colors.black,
@@ -190,7 +246,7 @@ void main() {
           ),
         ),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: RepaintBoundary(
           key: capture,
           child: StorePage(service: service, onOpenGame: (_) {}),
@@ -246,10 +302,10 @@ void main() {
     addTearDown(service.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: StorePage(service: service, onOpenGame: (_) {}),
       ),
     );
@@ -275,10 +331,10 @@ void main() {
     addTearDown(service.dispose);
 
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: StorePage(service: service, onOpenGame: (_) {}),
       ),
     );

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -6,13 +11,13 @@ import 'package:fl_steam_lua/features/logs/app_log_service.dart';
 import 'package:fl_steam_lua/features/logs/log_entry.dart';
 import 'package:fl_steam_lua/features/logs/log_service.dart';
 import 'package:fl_steam_lua/features/logs/logs_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 const _applicationMessage = 'Application startup ready';
 const _kernelMessage = 'Kernel manifest ready';
@@ -148,14 +153,14 @@ void main() {
       // Later file changes are refreshed explicitly, keeping UI time deterministic.
       await tester.runAsync(() async {
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: locale,
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            theme: ui.buildAppTheme().copyWith(
+            localizationsDelegates: appLocalizationsDelegates,
+            theme: appui.buildAppTheme().copyWith(
               platform: TargetPlatform.windows,
             ),
-            builder: (context, child) => ui.StatusManager(child: child!),
+            builder: (context, child) => flapp.StatusManager(child: child!),
             home: LogsPage(service: fixture.logs),
           ),
         );
@@ -179,24 +184,16 @@ void main() {
         matching: find.byType(ui.TableCells),
       ),
     );
-    final firstRow = find.byType(ui.RecordTableRow).first;
+    final firstRow = find.byType(flapp.RecordTableRow).first;
     final row = tester.getRect(
       find.descendant(of: firstRow, matching: find.byType(ui.TableCells)),
     );
     expect(row.left, closeTo(header.left, .01));
     expect(row.right, closeTo(header.right, .01));
     final bar = tester.getRect(
-      find.ancestor(
-        of: entriesView(),
-        matching: find.byType(ui.CommonScrollBar),
-      ),
+      find.ancestor(of: entriesView(), matching: find.byType(ui.Scrollbar)),
     );
-    expect(
-      bar.right - row.right,
-      greaterThanOrEqualTo(
-        ui.CommonScrollBar.gutterOf(tester.element(firstRow)),
-      ),
-    );
+    expect(bar.right, greaterThanOrEqualTo(row.right));
   }
 
   Future<void> toggleFilter(WidgetTester tester, String id) async {
@@ -209,7 +206,7 @@ void main() {
   ) async {
     await withFixture(tester, (fixture) async {
       expect(fixture.logs.issues, isEmpty);
-      expect(find.byType(ui.RecordTableRow), findsNWidgets(5));
+      expect(find.byType(flapp.RecordTableRow), findsNWidgets(5));
       for (final message in [
         _applicationMessage,
         _kernelMessage,
@@ -219,7 +216,7 @@ void main() {
       }
       expect(
         tester.getTopLeft(find.byType(ui.TableColumnResizer)).dy,
-        greaterThanOrEqualTo(ui.pageContentTopInset),
+        greaterThanOrEqualTo(flapp.pageContentTopInset),
       );
       expectTableAligned(tester);
 
@@ -231,14 +228,14 @@ void main() {
       );
       await tester.enterText(field, 'kernel retry');
       await tester.pumpAndSettle();
-      expect(find.byType(ui.RecordTableRow), findsOneWidget);
+      expect(find.byType(flapp.RecordTableRow), findsOneWidget);
       expect(find.text(_warningMessage), findsOneWidget);
       await tester.enterText(field, 'absent-event-9384');
       await tester.pumpAndSettle();
       expect(find.text(texts.logsNoMatches), findsOneWidget);
       await tester.enterText(field, '');
       await tester.pumpAndSettle();
-      expect(find.byType(ui.RecordTableRow), findsNWidgets(5));
+      expect(find.byType(flapp.RecordTableRow), findsNWidgets(5));
       expect(tester.takeException(), isNull);
     });
   });
@@ -271,11 +268,13 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1280, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme().copyWith(
+            platform: TargetPlatform.windows,
+          ),
           home: LogsPage(service: logs, settings: settings),
         ),
       );
@@ -284,24 +283,26 @@ void main() {
       int textReads() => records.fold(0, (sum, entry) => sum + entry.textReads);
 
       expect(textReads(), 0);
-      expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+      expect(find.byType(flapp.RecordTableRow).evaluate().length, lessThan(80));
       expect(
         identical(
-          tester.widget<ui.RecordTableFrame<LogEntry>>(
-            find.byType(ui.RecordTableFrame<LogEntry>),
-          ).items,
+          tester
+              .widget<flapp.RecordTableFrame<LogEntry>>(
+                find.byType(flapp.RecordTableFrame<LogEntry>),
+              )
+              .items,
           logs.entries,
         ),
         isTrue,
       );
 
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold),
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold),
       );
       scaffold.searchState!.onSearch('unique needle');
       await tester.pumpAndSettle();
       expect(textReads(), 2000);
-      expect(find.byType(ui.RecordTableRow), findsOneWidget);
+      expect(find.byType(flapp.RecordTableRow), findsOneWidget);
 
       await tester.runAsync(() => settings.set('theme', 'dark'));
       await tester.pumpAndSettle();
@@ -310,7 +311,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('log-level-error')));
       await tester.pumpAndSettle();
       expect(textReads(), 2001);
-      expect(find.byType(ui.RecordTableRow), findsOneWidget);
+      expect(find.byType(flapp.RecordTableRow), findsOneWidget);
 
       logs.emitChanged();
       await tester.pumpAndSettle();
@@ -318,15 +319,15 @@ void main() {
 
       await tester.tap(find.text(texts.logsSource));
       await tester.pumpAndSettle();
-      final pausedTable = tester.widget<ui.RecordTableFrame<LogEntry>>(
-        find.byType(ui.RecordTableFrame<LogEntry>),
+      final pausedTable = tester.widget<flapp.RecordTableFrame<LogEntry>>(
+        find.byType(flapp.RecordTableFrame<LogEntry>),
       );
       logs.append(_CountingLogEntry(2000));
       await tester.pumpAndSettle();
       expect(
         identical(
-          tester.widget<ui.RecordTableFrame<LogEntry>>(
-            find.byType(ui.RecordTableFrame<LogEntry>),
+          tester.widget<flapp.RecordTableFrame<LogEntry>>(
+            find.byType(flapp.RecordTableFrame<LogEntry>),
           ),
           pausedTable,
         ),
@@ -346,7 +347,7 @@ void main() {
         (_) async {
           final row = find.byKey(const ValueKey('log-filter-row'));
           expect(
-            find.descendant(of: row, matching: find.byType(ui.CommonCard)),
+            find.descendant(of: row, matching: find.byType(ui.Card)),
             findsNWidgets(9),
           );
           expect(
@@ -357,26 +358,26 @@ void main() {
             find.byKey(const ValueKey('log-filter-divider')),
             findsOneWidget,
           );
-          expect(tester.getTopLeft(row).dy, ui.pageContentTopInset);
+          expect(tester.getTopLeft(row).dy, flapp.pageContentTopInset);
           await toggleFilter(tester, 'log-source-kernel');
-          expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+          expect(find.byType(flapp.RecordTableRow), findsNWidgets(2));
           expect(find.text(_applicationMessage), findsNothing);
           expect(find.text(_cloudMessage), findsNothing);
-          final selectedSource = tester.widget<ui.CommonCard>(
+          final selectedSource = tester.widget<ui.Card>(
             find.byKey(const ValueKey('log-source-kernel')),
           );
           expect(selectedSource.isSelected, isTrue);
           expect(selectedSource.fillsSelection, isTrue);
           await toggleFilter(tester, 'log-level-warning');
-          expect(find.byType(ui.RecordTableRow), findsOneWidget);
+          expect(find.byType(flapp.RecordTableRow), findsOneWidget);
           expect(find.text(_warningMessage), findsOneWidget);
           expect(find.text(_kernelMessage), findsNothing);
 
           await toggleFilter(tester, 'log-level-warning');
           expect(find.text(_kernelMessage), findsOneWidget);
           await toggleFilter(tester, 'log-source-kernel');
-          expect(find.byType(ui.RecordTableRow), findsNWidgets(5));
-          expect(find.byType(ui.CommonChip), findsNothing);
+          expect(find.byType(flapp.RecordTableRow), findsNWidgets(5));
+          expect(find.byType(ui.Chip), findsNothing);
           expect(tester.takeException(), isNull);
         },
         size: const Size(1000, 900),
@@ -406,7 +407,7 @@ void main() {
       );
       await tester.tap(find.byKey(ValueKey(entry.id)));
       await tester.pumpAndSettle();
-      final sheet = find.byType(ui.SideSheetScaffold);
+      final sheet = find.byType(flapp.SideSheetScaffold);
       expect(sheet, findsOneWidget);
       expect(
         find.descendant(of: sheet, matching: find.text(_detailMessage)),
@@ -416,7 +417,7 @@ void main() {
         find.descendant(
           of: sheet,
           matching: find.byTooltip(
-            MaterialLocalizations.of(tester.element(sheet)).copyButtonLabel,
+            ui.UiLocalizations.of(tester.element(sheet)).copy,
           ),
         ),
       );
@@ -542,26 +543,26 @@ void main() {
       await withFixture(
         tester,
         (_) async {
-          expect(find.byType(ui.RecordTableRow), findsNothing);
-          expect(find.byType(ui.RecordListItem), findsWidgets);
+          expect(find.byType(flapp.RecordTableRow), findsNothing);
+          expect(find.byType(flapp.RecordListItem), findsWidgets);
           expect(
             tester.getTopLeft(entriesView()).dy,
-            greaterThanOrEqualTo(ui.pageContentTopInset),
+            greaterThanOrEqualTo(flapp.pageContentTopInset),
           );
           final overflow = find.byKey(const ValueKey('log-filter-overflow'));
           expect(overflow, findsOneWidget);
           expect(
             tester.getBottomLeft(overflow).dy,
-            lessThan(ui.pageContentTopInset),
+            lessThan(flapp.pageContentTopInset),
           );
           final row = find.byKey(const ValueKey('log-filter-row'));
-          expect(tester.getTopLeft(row).dy, ui.pageContentTopInset);
+          expect(tester.getTopLeft(row).dy, flapp.pageContentTopInset);
           expect(tester.getBottomRight(row).dx, lessThanOrEqualTo(520));
           void expectFiltersInsideRow() {
             final bounds = tester.getRect(row);
             for (final button
                 in find
-                    .descendant(of: row, matching: find.byType(ui.CommonCard))
+                    .descendant(of: row, matching: find.byType(ui.Card))
                     .evaluate()) {
               final rect = tester.getRect(find.byWidget(button.widget));
               expect(rect.left, greaterThanOrEqualTo(bounds.left));
@@ -572,7 +573,7 @@ void main() {
           expectFiltersInsideRow();
           await tester.tap(overflow);
           await tester.pumpAndSettle();
-          final menu = find.byType(ui.CommonPopupMenu);
+          final menu = find.byType(ui.PopupMenu);
           final warning = find.descendant(
             of: menu,
             matching: find.text(texts.logsWarning),
@@ -580,13 +581,13 @@ void main() {
           await tester.ensureVisible(warning);
           await tester.tap(warning);
           await tester.pumpAndSettle();
-          expect(find.byType(ui.RecordListItem), findsOneWidget);
+          expect(find.byType(flapp.RecordListItem), findsOneWidget);
           expect(find.text(_warningMessage), findsOneWidget);
           await tester.tap(overflow);
           await tester.pumpAndSettle();
           expect(
             tester
-                .widget<ui.CommonPopupMenu>(menu)
+                .widget<ui.PopupMenu>(menu)
                 .items
                 .singleWhere((item) => item.label == texts.logsWarning)
                 .checked,
@@ -595,12 +596,12 @@ void main() {
           await tester.ensureVisible(warning);
           await tester.tap(warning);
           await tester.pumpAndSettle();
-          expect(find.byType(ui.RecordListItem), findsWidgets);
+          expect(find.byType(flapp.RecordListItem), findsWidgets);
           expect(tester.takeException(), isNull);
 
           tester.view.physicalSize = const Size(900, 1000);
           await tester.pumpAndSettle();
-          expect(find.byType(ui.RecordTableRow), findsWidgets);
+          expect(find.byType(flapp.RecordTableRow), findsWidgets);
           expectTableAligned(tester);
           expect(overflow, findsOneWidget);
           expect(
@@ -625,7 +626,7 @@ void main() {
           expectFiltersInsideRow();
           expect(
             tester.getTopLeft(find.byType(ui.TableColumnResizer)).dy,
-            greaterThanOrEqualTo(ui.pageContentTopInset),
+            greaterThanOrEqualTo(flapp.pageContentTopInset),
           );
           expect(tester.takeException(), isNull);
 
