@@ -10,7 +10,7 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -459,104 +459,99 @@ void main() {
             ...networkHistory,
             30,
           ], reason: '$status must not append zero samples');
-          expect(
-            current().diskSpeedSamples,
-            [...diskHistory, 18],
-            reason: '$status must not append zero samples',
-          );
+          expect(current().diskSpeedSamples, [
+            ...diskHistory,
+            18,
+          ], reason: '$status must not append zero samples');
           expect(current().sampleRevision, revision + 1, reason: status);
         }
       });
     },
   );
 
-  test(
-    'completed send task stays successful while the receive task waits and fails',
-    () async {
-      await _withService((service, settings, engine) async {
-        await service.initialize();
-        engine.emit('session.updated', {
-          ..._sessionJson('send:bundle'),
-          'status': 'transferring',
-        });
-        engine.emit('session.updated', {
-          ..._sessionJson('receive:bundle'),
-          'direction': 'receive',
-          'status': 'waitingForSteamExit',
-          'transferredBytes': 100,
-          'completedChunks': 3,
-        });
-        await Future<void>.delayed(Duration.zero);
-
-        final sendTask = service.tasks.tasks.singleWhere(
-          (task) => task.actionId == 'send:bundle',
-        );
-        final receiveTask = service.tasks.tasks.singleWhere(
-          (task) => task.actionId == 'receive:bundle',
-        );
-        expect(service.tasks.tasks, hasLength(2));
-        expect(sendTask.status, TaskStatus.running);
-        expect(receiveTask.status, TaskStatus.running);
-        expect(service.tasks.runningCount, 2);
-
-        engine.emit('session.updated', {
-          ..._sessionJson('send:bundle'),
-          'status': 'completed',
-          'transferredBytes': 100,
-          'completedChunks': 3,
-        });
-        await Future<void>.delayed(Duration.zero);
-
-        expect(sendTask.status, TaskStatus.succeeded);
-        expect(sendTask.progress, 1);
-        expect(sendTask.error, isNull);
-        expect(receiveTask.status, TaskStatus.running);
-        expect(service.tasks.runningCount, 1);
-        expect(service.activeSessions.single.id, 'receive:bundle');
-        expect(
-          service.activeSessions.single.status,
-          TransferSessionStatus.waitingForSteamExit,
-        );
-
-        engine.emit('session.updated', {
-          ..._sessionJson('receive:bundle'),
-          'direction': 'receive',
-          'status': 'failed',
-          'transferredBytes': 100,
-          'completedChunks': 3,
-          'error': 'fixture installation failed',
-        });
-        await Future<void>.delayed(Duration.zero);
-
-        expect(receiveTask.status, TaskStatus.failed);
-        expect(
-          receiveTask.error.toString(),
-          contains('fixture installation failed'),
-        );
-        expect(sendTask.status, TaskStatus.succeeded);
-        expect(sendTask.progress, 1);
-        expect(sendTask.error, isNull);
-        expect(
-          service.sessions
-              .singleWhere((session) => session.id == 'send:bundle')
-              .status,
-          TransferSessionStatus.completed,
-        );
-        expect(service.activeSessions, isEmpty);
-        expect(service.tasks.runningCount, 0);
-        expect(service.tasks.tasks, hasLength(2));
+  test('completed send task stays successful while the receive task waits and fails', () async {
+    await _withService((service, settings, engine) async {
+      await service.initialize();
+      engine.emit('session.updated', {
+        ..._sessionJson('send:bundle'),
+        'status': 'transferring',
       });
-    },
-  );
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:bundle'),
+        'direction': 'receive',
+        'status': 'waitingForSteamExit',
+        'transferredBytes': 100,
+        'completedChunks': 3,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      final sendTask = service.tasks.tasks.singleWhere(
+        (task) => task.actionId == 'send:bundle',
+      );
+      final receiveTask = service.tasks.tasks.singleWhere(
+        (task) => task.actionId == 'receive:bundle',
+      );
+      expect(service.tasks.tasks, hasLength(2));
+      expect(sendTask.status, TaskStatus.running);
+      expect(receiveTask.status, TaskStatus.running);
+      expect(service.tasks.runningCount, 2);
+
+      engine.emit('session.updated', {
+        ..._sessionJson('send:bundle'),
+        'status': 'completed',
+        'transferredBytes': 100,
+        'completedChunks': 3,
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(sendTask.status, TaskStatus.succeeded);
+      expect(sendTask.progress, 1);
+      expect(sendTask.error, isNull);
+      expect(receiveTask.status, TaskStatus.running);
+      expect(service.tasks.runningCount, 1);
+      expect(service.activeSessions.single.id, 'receive:bundle');
+      expect(
+        service.activeSessions.single.status,
+        TransferSessionStatus.waitingForSteamExit,
+      );
+
+      engine.emit('session.updated', {
+        ..._sessionJson('receive:bundle'),
+        'direction': 'receive',
+        'status': 'failed',
+        'transferredBytes': 100,
+        'completedChunks': 3,
+        'error': 'fixture installation failed',
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(receiveTask.status, TaskStatus.failed);
+      expect(
+        receiveTask.error.toString(),
+        contains('fixture installation failed'),
+      );
+      expect(sendTask.status, TaskStatus.succeeded);
+      expect(sendTask.progress, 1);
+      expect(sendTask.error, isNull);
+      expect(
+        service.sessions
+            .singleWhere((session) => session.id == 'send:bundle')
+            .status,
+        TransferSessionStatus.completed,
+      );
+      expect(service.activeSessions, isEmpty);
+      expect(service.tasks.runningCount, 0);
+      expect(service.tasks.tasks, hasLength(2));
+    });
+  });
 
   test(
     'registered libraries remain selectable for trusted transfers',
     () async {
       await _withService((service, settings, engine) async {
         final second = Directory(p.join(service.paths.root, 'second-library'));
-        await Directory(
-          p.join(second.path, 'steamapps'),
-        ).create(recursive: true);
+        await Directory(p.join(second.path, 'steamapps'))
+            .create(recursive: true);
         await File(
           p.join(settings.steamPath, 'steamapps', 'libraryfolders.vdf'),
         ).writeAsString(

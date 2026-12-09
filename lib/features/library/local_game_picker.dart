@@ -1,10 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/game_entry.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'game_picker_sheet.dart';
 
 /// The local library available to routes and sheets, supplied above Navigator.
@@ -62,8 +63,8 @@ class LocalGamePickerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final catalog = LocalGameCatalog.maybeOf(context);
-    return ui.DashboardIconButton(
-      glyph: ui.AppGlyphs.appsList,
+    return flapp.DashboardIconButton(
+      glyph: flapp.AppGlyphs.appsList,
       tooltip: context.l10n.chooseLocalGame,
       onPressed: enabled && catalog != null
           ? () async {
@@ -165,7 +166,7 @@ class _AppIdPickerFieldState extends State<AppIdPickerField> {
     spacing: 4,
     children: [
       Flexible(
-        child: ui.FormRowTextField(
+        child: flapp.FormRowTextField(
           controller: _controller,
           focusNode: widget.focusNode,
           hintText: widget.hintText,

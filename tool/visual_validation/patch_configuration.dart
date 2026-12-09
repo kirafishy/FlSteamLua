@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of installed OnlineFix and V38 configuration.
 import 'dart:async';
 import 'dart:convert';
@@ -13,14 +19,14 @@ import 'package:fl_steam_lua/features/patching/patch_language_row.dart';
 import 'package:fl_steam_lua/features/patching/patch_operation_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
 import 'package:fl_steam_lua/features/patching/v38_config_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/foundation.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -132,13 +138,11 @@ bool _contains(Rect outer, Rect inner) =>
     inner.right <= outer.right + .5 &&
     inner.bottom <= outer.bottom + .5;
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme(),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme(),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -152,8 +156,8 @@ Widget _app() => MaterialApp(
         quality: ui.LiquidGlassQuality.ultra,
         child: ui.LiquidGlassHost(
           enabled: true,
-          child: ui.StatusManager(
-            topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+          child: flapp.StatusManager(
+            topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
             child: child!,
           ),
         ),
@@ -162,17 +166,17 @@ Widget _app() => MaterialApp(
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
-            child: ui.CommonScaffold(
+            child: flapp.AppScaffold(
               title: context.l10n.onlineFixConfiguration,
               body: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   24,
-                  ui.pageContentTopInset,
+                  flapp.pageContentTopInset,
                   24,
                   24,
                 ),
@@ -212,9 +216,8 @@ Future<void> _installFixtures() async {
     ..addFile(
       ArchiveFile.string('Binaries/Win64/OnlineFix64.dll', 'fixture-only'),
     );
-  final zip = await File(
-    p.join(_output.path, 'fixture', 'online-fix.zip'),
-  ).writeAsBytes(ZipEncoder().encode(archive));
+  final zip = await File(p.join(_output.path, 'fixture', 'online-fix.zip'))
+      .writeAsBytes(ZipEncoder().encode(archive));
   final digest = (await sha256.bind(zip.openRead()).first).toString();
   final plan = await _patching.prepareArchive(
     _target,
@@ -264,17 +267,16 @@ String _languageKey(bool onlineFix) => onlineFix
     ? 'online-fix-field-$_onlineFixPath-Main-Language'
     : 'v38-field-$_v38Path-user::general-language';
 
-ui.FormRowTextField _languageField(bool onlineFix) =>
-    _keyed(_languageKey(onlineFix)).widget as ui.FormRowTextField;
+flapp.FormRowTextField _languageField(bool onlineFix) =>
+    _keyed(_languageKey(onlineFix)).widget as flapp.FormRowTextField;
 
-ui.CommonSwitch get _languageSwitch =>
-    _keyed('online-fix-language-enabled').widget as ui.CommonSwitch;
+ui.Switch get _languageSwitch =>
+    _keyed('online-fix-language-enabled').widget as ui.Switch;
 
 Element _booleanField(String key) =>
     _keyed('online-fix-field-$_onlineFixPath-Main-$key');
 
-ui.CommonSwitch _booleanSwitch(String key) =>
-    _booleanField(key).widget as ui.CommonSwitch;
+ui.Switch _booleanSwitch(String key) => _booleanField(key).widget as ui.Switch;
 
 Future<void> _setBooleans({required bool overlay, required bool dlc}) async {
   _booleanSwitch('EnableOverlay').onChanged!(overlay);
@@ -290,22 +292,22 @@ Future<void> _setBooleans({required bool overlay, required bool dlc}) async {
 Future<void> _checkBooleans(String prefix) async {
   _require(
     (_keyed('online-fix-field-$_onlineFixPath-Main-BuildId').widget
-                as ui.FormRowTextField)
+                as flapp.FormRowTextField)
             .controller!
             .text ==
         '0',
     '$prefix-zero-build-id-remains-text-input',
   );
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
   for (final key in ['EnableOverlay', 'UnlockAllDLC']) {
     final toggle = _booleanField(key);
-    _require(toggle.widget is ui.CommonSwitch, '$prefix-$key-shared-switch');
+    _require(toggle.widget is ui.Switch, '$prefix-$key-shared-switch');
     final row = _elements().singleWhere(
       (element) =>
-          element.widget is ui.FormRow &&
-          (element.widget as ui.FormRow).title == key,
+          element.widget is flapp.FormRow &&
+          (element.widget as flapp.FormRow).title == key,
     );
     await Scrollable.ensureVisible(row, alignment: .5);
     await _settle(100);
@@ -340,8 +342,9 @@ Future<void> _setLanguageEnabled(bool enabled) async {
 }
 
 Future<void> _captureTranslatedFields() async {
-  ui.SideSheetHeaderButton translationButton() =>
-      _keyed('online-fix-translate-fields').widget as ui.SideSheetHeaderButton;
+  flapp.SideSheetHeaderButton translationButton() =>
+      _keyed('online-fix-translate-fields').widget
+          as flapp.SideSheetHeaderButton;
 
   _require(!translationButton().selected, 'field-translation-starts-disabled');
   final translationRect = _rect(_keyed('online-fix-translate-fields'));
@@ -391,8 +394,8 @@ Future<void> _captureTranslatedFields() async {
 }
 
 Future<void> _captureV38TranslatedFields() async {
-  ui.SideSheetHeaderButton translationButton() =>
-      _keyed('v38-translate-fields').widget as ui.SideSheetHeaderButton;
+  flapp.SideSheetHeaderButton translationButton() =>
+      _keyed('v38-translate-fields').widget as flapp.SideSheetHeaderButton;
 
   _require(
     !translationButton().selected,
@@ -444,15 +447,14 @@ Future<void> _captureV38TranslatedFields() async {
 
 Future<void> _captureV38BooleanOptions() async {
   Future<void> selectAppFile() async {
-    (_keyed('v38-file').widget as ui.FormRowSelect<String>).onChanged!(
+    (_keyed('v38-file').widget as flapp.FormRowSelect<String>).onChanged!(
       _v38AppPath,
     );
     await _settle();
   }
 
-  ui.CommonSwitch unlockAllSwitch() =>
-      _keyed('v38-field-$_v38AppPath-app::dlcs-unlock_all').widget
-          as ui.CommonSwitch;
+  ui.Switch unlockAllSwitch() =>
+      _keyed('v38-field-$_v38AppPath-app::dlcs-unlock_all').widget as ui.Switch;
 
   _textScale.value = 1;
   await windowManager.setSize(const Size(1280, 820));
@@ -461,11 +463,10 @@ Future<void> _captureV38BooleanOptions() async {
   await selectAppFile();
   _require(!unlockAllSwitch().value, 'v38-zero-boolean-starts-disabled');
   for (final (key, value) in [('build_id', '0'), ('revision', '1')]) {
-    final field = _keyed(
-      'v38-field-$_v38AppPath-custom::extension-$key',
-    ).widget;
+    final field = _keyed('v38-field-$_v38AppPath-custom::extension-$key')
+        .widget;
     _require(
-      field is ui.FormRowTextField && field.controller!.text == value,
+      field is flapp.FormRowTextField && field.controller!.text == value,
       'v38-unknown-$key-remains-text-input',
     );
   }
@@ -483,13 +484,13 @@ Future<void> _captureV38BooleanOptions() async {
   await _open(onlineFix: false);
   await selectAppFile();
   _require(unlockAllSwitch().value, 'v38-boolean-remains-enabled-after-reopen');
-  (_keyed('v38-translate-fields').widget as ui.SideSheetHeaderButton)
+  (_keyed('v38-translate-fields').widget as flapp.SideSheetHeaderButton)
       .onPressed!();
   await _settle();
   final row = _elements().singleWhere(
     (element) =>
-        element.widget is ui.FormRow &&
-        (element.widget as ui.FormRow).title == '解锁全部 DLC',
+        element.widget is flapp.FormRow &&
+        (element.widget as flapp.FormRow).title == '解锁全部 DLC',
   );
   final toggle = _keyed('v38-field-$_v38AppPath-app::dlcs-unlock_all');
   final label = _elements(row).singleWhere(
@@ -497,7 +498,7 @@ Future<void> _captureV38BooleanOptions() async {
         element.widget is Text && (element.widget as Text).data == '解锁全部 DLC',
   );
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
   _require(
     _contains(_rect(sheet), _rect(row)) &&
@@ -518,7 +519,7 @@ Future<void> _checkLanguage(String prefix, {required bool onlineFix}) async {
   await Scrollable.ensureVisible(field, alignment: .45);
   await _settle(200);
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
   final viewport = _captureKey.currentContext!.findRenderObject()! as RenderBox;
   final sheetRect = _rect(sheet);
@@ -548,13 +549,11 @@ Future<void> _checkLanguage(String prefix, {required bool onlineFix}) async {
 Future<Element> _openLanguages() async {
   (_keyed('patch-language-choose').widget as IconButton).onPressed!();
   await _settle();
-  return _elements().singleWhere(
-    (element) => element.widget is ui.CommonPopupMenu,
-  );
+  return _elements().singleWhere((element) => element.widget is ui.PopupMenu);
 }
 
 Future<void> _chooseLanguage(Element menu, String value) async {
-  final entries = (menu.widget as ui.CommonPopupMenu).items;
+  final entries = (menu.widget as ui.PopupMenu).items;
   final selected = entries.singleWhere((item) => item.subtitle == value);
   _require(selected.onPressed != null, '$value-preset-action-enabled');
   Navigator.of(menu).pop();
@@ -564,7 +563,7 @@ Future<void> _chooseLanguage(Element menu, String value) async {
 
 Future<void> _save({required bool onlineFix}) async {
   (_keyed(onlineFix ? 'online-fix-save' : 'v38-save').widget
-          as ui.SideSheetHeaderButton)
+          as flapp.SideSheetHeaderButton)
       .onPressed!();
   final saved = await _route;
   _require(saved == true, '${onlineFix ? 'online-fix' : 'v38'}-saved');
@@ -639,21 +638,17 @@ Future<void> _captureMissingBackupUninstall() async {
               element.widget is Text &&
               (element.widget as Text).data == texts.patchRestoreIncomplete,
         ) &&
-        !_elements().any((element) => element.widget is ui.CommonDialog),
+        !_elements().any((element) => element.widget is ui.AlertDialog),
     'missing-backup-opens-the-uninstall-warning-without-an-error-dialog',
   );
   final sheet = _elements().singleWhere(
-    (element) => element.widget is ui.SideSheetScaffold,
+    (element) => element.widget is flapp.SideSheetScaffold,
   );
-  final list = _elements(
-    sheet,
-  ).singleWhere((element) => element.widget is ListView);
-  final scroll =
-      _elements(list).firstWhere(
-            (element) =>
-                element is StatefulElement && element.state is ScrollableState,
-          )
-          as StatefulElement;
+  final list = _elements(sheet)
+      .singleWhere((element) => element.widget is ListView);
+  final scroll = _elements(list).firstWhere(
+    (element) => element is StatefulElement && element.state is ScrollableState,
+  ) as StatefulElement;
   final position = (scroll.state as ScrollableState).position;
   position.jumpTo(position.maxScrollExtent);
   await _settle(150);
@@ -680,7 +675,7 @@ Future<void> _captureMissingBackupUninstall() async {
   await _capture('10-missing-backup-uninstall-1280');
   final confirm = _elements(sheet)
       .map((element) => element.widget)
-      .whereType<ui.SideSheetHeaderButton>()
+      .whereType<flapp.SideSheetHeaderButton>()
       .singleWhere((button) => button.tooltip == texts.uninstall);
   _require(
     confirm.onPressed != null,
@@ -735,7 +730,7 @@ Future<void> _runScenario() async {
   await _setLanguageEnabled(true);
   await _checkLanguage('online-fix-menu', onlineFix: true);
   final menu = await _openLanguages();
-  final presets = (menu.widget as ui.CommonPopupMenu).items;
+  final presets = (menu.widget as ui.PopupMenu).items;
   _require(
     [
       'schinese',
@@ -888,9 +883,8 @@ Future<void> main() async {
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('language', 'zh');
-    final game = await Directory(
-      p.join(_output.path, 'fixture', 'game'),
-    ).create(recursive: true);
+    final game = await Directory(p.join(_output.path, 'fixture', 'game'))
+        .create(recursive: true);
     _target = PatchTarget(
       appId: 123456,
       directory: game.path,

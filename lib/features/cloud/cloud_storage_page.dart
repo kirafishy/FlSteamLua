@@ -1,11 +1,17 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_service.dart';
 import 'cloud_storage_form.dart';
 import 'cloud_workflows.dart';
@@ -61,10 +67,10 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
         ),
       );
       if (saved == true && mounted) {
-        ui.showAppSuccess(context, context.l10n.cloudStorageSaved);
+        appui.showAppSuccess(context, context.l10n.cloudStorageSaved);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -98,7 +104,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
         success: context.l10n.cloudStorageActivated,
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -109,7 +115,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
     }
     if (action == 'activate') {
       if (profile.id == service.activeStorageId) return;
-      if (await ui.AppDialogs.confirm(
+      if (await appui.AppDialogs.confirm(
             context,
             title: context.l10n.cloudActivate,
             message: context.l10n.cloudActivateConfirm(profile.name),
@@ -126,7 +132,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
       } else if (action == 'activate') {
         await service.activateStorage(profile.id);
         if (mounted) {
-          ui.showAppSuccess(context, context.l10n.cloudStorageActivated);
+          appui.showAppSuccess(context, context.l10n.cloudStorageActivated);
         }
       } else if (action == 'testRead' || action == 'testWrite') {
         final write = action == 'testWrite';
@@ -165,53 +171,53 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
         }
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
-  List<ui.CommonPopupMenuItem> _menuItems(CloudStorageProfile profile) => [
-    ui.CommonPopupMenuItem(
+  List<ui.PopupMenuItem> _menuItems(CloudStorageProfile profile) => [
+    ui.PopupMenuItem(
       label: context.l10n.cloudBrowse,
-      glyph: ui.AppGlyphs.resources,
+      glyph: flapp.AppGlyphs.resources,
       onPressed: () => _action('browse', profile),
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.edit,
-      glyph: ui.AppGlyphs.edit,
+      glyph: flapp.AppGlyphs.edit,
       onPressed: () => _action('edit', profile),
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloudTestRead,
-      glyph: ui.AppGlyphs.cloudDownload,
+      glyph: flapp.AppGlyphs.cloudDownload,
       onPressed: () => _action('testRead', profile),
     ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloudTestWrite,
       subtitle: context.l10n.cloudTestWriteHint,
-      glyph: ui.AppGlyphs.cloudSync,
+      glyph: flapp.AppGlyphs.cloudSync,
       onPressed: () => _action('testWrite', profile),
     ),
     if (profile.provider == 'folder' && profile.id == service.activeStorageId)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.changeSaveFolder,
-        glyph: ui.AppGlyphs.resources,
+        glyph: flapp.AppGlyphs.resources,
         onPressed: () => _move(profile),
       ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: context.l10n.cloudDuplicate,
-      glyph: ui.AppGlyphs.copy,
+      glyph: flapp.AppGlyphs.copy,
       onPressed: () => _action('copy', profile),
     ),
     if (service.hasProviderCredentials(profile.provider))
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.disconnect,
-        glyph: ui.AppGlyphs.close,
+        glyph: flapp.AppGlyphs.close,
         onPressed: () => _action('disconnect', profile),
       ),
     if (profile.id != service.activeStorageId)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.delete,
-        glyph: ui.AppGlyphs.delete,
+        glyph: flapp.AppGlyphs.delete,
         danger: true,
         onPressed: () => _action('remove', profile),
       ),
@@ -231,7 +237,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
       menuItems: disabled ? null : items,
       child: ui.DecorationListItem(
         isSelected: selected,
-        leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+        leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
         title: Text(profile.name),
         subtitle: Text('$description\n$verification'),
         onPressed: disabled || selected
@@ -241,13 +247,13 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (selected) ui.MetaChip(label: context.l10n.cloudActiveTarget),
-            ui.CommonPopupBox(
+            ui.PopupAnchor(
               targetBuilder: (open) => IconButton(
                 tooltip: context.l10n.manage,
                 onPressed: disabled ? null : open,
-                icon: const ui.GlyphIcon(ui.AppGlyphs.more),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.more),
               ),
-              popupBuilder: (_) => ui.CommonPopupMenu(items: items),
+              popupBuilder: (_) => ui.PopupMenu(items: items),
             ),
           ],
         ),
@@ -276,7 +282,7 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
             profile.id,
       ]);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -286,26 +292,25 @@ class _CloudStoragePageState extends State<CloudStoragePage> {
     final profiles = service.storageProfiles.where(
       (profile) => service.providerAvailable(profile.provider),
     );
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.cloudStorages,
       isLoading: false,
       actions: [
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.add,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.add,
           tooltip: context.l10n.cloudAddStorage,
           onPressed: disabled ? null : () => _edit(),
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.sort,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.sort,
           tooltip: context.l10n.cloudSortStorages,
           onPressed: disabled || profiles.length < 2 ? null : _sort,
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 24,
         ),
         children: [
@@ -335,7 +340,7 @@ class _StorageSortSheet extends StatefulWidget {
 
 class _StorageSortSheetState extends State<_StorageSortSheet> {
   late final _profiles = [...widget.profiles];
-  Widget _row(int index) => ReorderableDelayedDragStartListener(
+  Widget _row(int index) => ui.ReorderDragStartListener(
     key: ValueKey(_profiles[index].id),
     index: index,
     child: ui.ItemPositionProvider(
@@ -348,24 +353,23 @@ class _StorageSortSheetState extends State<_StorageSortSheet> {
     ),
   );
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.cloudSortStorages,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.save,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
         onPressed: () =>
             Navigator.of(context).pop(_profiles.map((v) => v.id).toList()),
       ),
     ],
-    body: ReorderableListView.builder(
+    body: ui.PrismReorderableListView(
       padding: const EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24,
       ),
-      buildDefaultDragHandles: false,
       itemCount: _profiles.length,
       itemBuilder: (_, i) => _row(i),
       proxyDecorator: (child, index, animation) =>

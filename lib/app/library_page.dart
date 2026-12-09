@@ -1,11 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_entry.dart';
@@ -22,12 +28,11 @@ import '../features/patching/ticket_authorization.dart';
 import '../features/patching/ticket_page.dart';
 import '../features/tools/online/online_pages.dart';
 import '../features/store/store_service.dart';
-import '../ui/ui.dart' as ui;
-import '../ui/context.dart';
 import 'app_services.dart';
 import 'support_sheet.dart';
 import 'widgets.dart';
-import '../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 Future<void> importLibraryFiles(
   BuildContext context,
@@ -57,7 +62,7 @@ Future<void> importLibraryFiles(
   final ticketSources = sources.where(isAuthorizationTicketFile).toList();
   if (ticketSources.isNotEmpty) {
     if (sources.length != 1) {
-      ui.showAppError(
+      appui.showAppError(
         context,
         FormatException(context.l10n.importOneTicketFileAtATime),
       );
@@ -79,7 +84,8 @@ Future<void> importLibraryFiles(
               .firstOrNull ??
           GameEntry(appId: ticket.appId, name: 'AppID ${ticket.appId}');
       await Navigator.of(context).push(
-        ui.buildAppPageRoute<void>(
+        appui.buildAppPageRoute<void>(
+          context: context,
           builder: (_) => TicketPage(
             library: services.library,
             settings: services.settings,
@@ -102,9 +108,9 @@ Future<void> importLibraryFiles(
             texts.ticketCwUnsupportedVersion,
           CwAuthorizationFailure.invalidFile => texts.ticketCwInvalidFile,
         };
-        ui.showAppError(context, FormatException(message));
+        appui.showAppError(context, FormatException(message));
       } else {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     }
     return;
@@ -123,52 +129,54 @@ Future<bool?> _showLibraryResult(
   ImportResult result, {
   required String title,
   bool allowOverwrite = false,
-}) => ui.showFlDialog<bool>(
+}) => ui.showFloatingDialog<bool>(
   context: context,
-  builder: (context) => ui.CommonDialog(
-    title: title,
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: Text(context.l10n.close),
-      ),
-      if (allowOverwrite && result.skipped.isNotEmpty)
-        FilledButton(
-          onPressed: () => Navigator.pop(context, true),
-          child: Text(context.l10n.backUpAndReimportWithOverwrite),
+  child: Builder(
+    builder: (context) => ui.AlertDialog(
+      title: title,
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(context.l10n.close),
         ),
-    ],
-    child: SizedBox(
-      width: 560,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.completedSkippedFailed(
-                (result.written.length).toString(),
-                (result.skipped.length).toString(),
-                (result.errors.length).toString(),
+        if (allowOverwrite && result.skipped.isNotEmpty)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(context.l10n.backUpAndReimportWithOverwrite),
+          ),
+      ],
+      child: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.completedSkippedFailed(
+                  (result.written.length).toString(),
+                  (result.skipped.length).toString(),
+                  (result.errors.length).toString(),
+                ),
               ),
-            ),
-            for (final group in [
-              (context.l10n.completed, result.written),
-              (context.l10n.existingFilesLeftUnchanged, result.skipped),
-              (
-                context.l10n.errors,
-                result.errors.entries
-                    .map((entry) => '${entry.key}\n${entry.value}')
-                    .toList(),
-              ),
-            ])
-              if (group.$2.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Text(group.$1, style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                SelectableText(group.$2.join('\n')),
-              ],
-          ],
+              for (final group in [
+                (context.l10n.completed, result.written),
+                (context.l10n.existingFilesLeftUnchanged, result.skipped),
+                (
+                  context.l10n.errors,
+                  result.errors.entries
+                      .map((entry) => '${entry.key}\n${entry.value}')
+                      .toList(),
+                ),
+              ])
+                if (group.$2.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text(group.$1, style: AppTextStyle.subheadline.of(context)),
+                  const SizedBox(height: 8),
+                  SelectableText(group.$2.join('\n')),
+                ],
+            ],
+          ),
         ),
       ),
     ),
@@ -202,7 +210,7 @@ class _LibraryPageState extends State<LibraryPage> {
   final _metadataAttempted = <int>{};
   final _metadataErrors = <int, String>{};
   final _metadataCancellation = Completer<void>();
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
   int _scope = 0;
   String _filter = 'all';
   String _sort = 'name';
@@ -224,7 +232,7 @@ class _LibraryPageState extends State<LibraryPage> {
   void initState() {
     super.initState();
     _scope = widget.initialTab;
-    _searchState = ui.AppBarSearchState(
+    _searchState = flapp.AppBarSearchState(
       onSearch: (query) {
         _search.text = query;
         setState(() {});
@@ -420,7 +428,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   void _openDetails(GameEntry game) => Navigator.of(context).push(
-    ui.buildAppPageRoute<void>(
+    appui.buildAppPageRoute<void>(
+      context: context,
       builder: (_) => widget.detailBuilder(game),
       reduceMotion: MediaQuery.disableAnimationsOf(context),
     ),
@@ -471,26 +480,28 @@ class _LibraryPageState extends State<LibraryPage> {
       _ => localeText.deleteLua,
     };
     if (operation == 'delete') {
-      final accepted = await ui.showFlDialog<bool>(
+      final accepted = await ui.showFloatingDialog<bool>(
         context: context,
-        builder: (context) => ui.CommonDialog(
-          title: localeText.deleteLuaFiles((targets.length).toString()),
-          destructive: true,
-          actions: [
-            ui.CommonDialogAction(
-              label: localeText.cancel,
-              onPressed: () => Navigator.pop(context, false),
+        child: Builder(
+          builder: (context) => ui.AlertDialog(
+            title: localeText.deleteLuaFiles((targets.length).toString()),
+            destructive: true,
+            actions: [
+              ui.TextButton(
+                child: Text(localeText.cancel),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              ui.TextButton(
+                child: Text(localeText.delete),
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
+            child: Text(
+              localeText
+                  .onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
+                    (targets.map((game) => game.name).join('\n')).toString(),
+                  ),
             ),
-            ui.CommonDialogAction(
-              label: localeText.delete,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
-          child: Text(
-            localeText
-                .onlySelectedLuaFilesWillBeDeletedSteamGamesAndSavesAreKept(
-                  (targets.map((game) => game.name).join('\n')).toString(),
-                ),
           ),
         ),
       );
@@ -515,19 +526,19 @@ class _LibraryPageState extends State<LibraryPage> {
       if (result.errors.isNotEmpty) {
         await _showLibraryResult(context, result, title: title);
       } else {
-        ui.showAppSuccess(context, '$title · ${result.written.length}');
+        appui.showAppSuccess(context, '$title · ${result.written.length}');
       }
     });
   }
 
-  ui.CommonPopupMenuItem _menuItem(
+  ui.PopupMenuItem _menuItem(
     String action,
     GameEntry game,
     String label,
     ui.Glyph glyph, {
     bool danger = false,
-    ui.CommonPopupMenuSection? section,
-  }) => ui.CommonPopupMenuItem(
+    ui.PopupMenuSection? section,
+  }) => ui.PopupMenuItem(
     label: label,
     glyph: glyph,
     section: section,
@@ -535,48 +546,48 @@ class _LibraryPageState extends State<LibraryPage> {
     onPressed: () => _action(action, game),
   );
 
-  List<ui.CommonPopupMenuItem> _menuItems(GameEntry game) {
+  List<ui.PopupMenuItem> _menuItems(GameEntry game) {
     final luaEnabled = game.hasLua
         ? _library.luaEnabledState(game.appId).value
         : game.luaEnabled;
     final luaActions = [
       if (game.hasLua)
-        _menuItem('edit', game, context.l10n.editLua, ui.AppGlyphs.edit),
+        _menuItem('edit', game, context.l10n.editLua, flapp.AppGlyphs.edit),
       if (game.hasLua)
         _menuItem(
           'toggle',
           game,
           luaEnabled ? context.l10n.disableLua : context.l10n.enableLua,
-          luaEnabled ? ui.AppGlyphs.block : ui.AppGlyphs.checkCircle,
+          luaEnabled ? flapp.AppGlyphs.block : flapp.AppGlyphs.checkCircle,
         ),
       if (game.hasLua && widget.onDestination != null)
         _menuItem(
           'lua_dlc_management',
           game,
           context.l10n.dlcAnalysis,
-          ui.AppGlyphs.addCircle,
+          flapp.AppGlyphs.addCircle,
         ),
       if (game.hasLua)
         _menuItem(
           'export',
           game,
           context.l10n.exportLua,
-          ui.AppGlyphs.export,
-          section: const ui.CommonPopupMenuSection(),
+          flapp.AppGlyphs.export,
+          section: const ui.PopupMenuSection(),
         ),
       if (widget.onDestination != null)
         _menuItem(
           'lua_extraction',
           game,
           context.l10n.luaExtraction,
-          ui.AppGlyphs.export,
+          flapp.AppGlyphs.export,
         ),
       if (game.hasLua)
         _menuItem(
           'lua-folder',
           game,
           context.l10n.openLuaFolder,
-          ui.AppGlyphs.resources,
+          flapp.AppGlyphs.resources,
         ),
     ];
     final manifestActions = [
@@ -585,43 +596,43 @@ class _LibraryPageState extends State<LibraryPage> {
           'validate-files',
           game,
           context.l10n.validateGameFiles,
-          ui.AppGlyphs.checkCircle,
+          flapp.AppGlyphs.checkCircle,
         ),
       if (game.hasLua)
         _menuItem(
           'pin-latest',
           game,
           context.l10n.pinLatestPublicVersion,
-          ui.AppGlyphs.pin,
+          flapp.AppGlyphs.pin,
         ),
       if (game.hasLua && game.isInstalled)
         _menuItem(
           'pin-installed',
           game,
           context.l10n.pinInstalledVersion,
-          ui.AppGlyphs.pin,
+          flapp.AppGlyphs.pin,
         ),
       if (game.hasLua && game.versionPinned)
         _menuItem(
           'unpin',
           game,
           context.l10n.unpinVersion,
-          ui.AppGlyphs.lockOpen,
+          flapp.AppGlyphs.lockOpen,
         ),
       if (game.hasLua)
         _menuItem(
           'copy-download-commands',
           game,
           context.l10n.copyLuaDownloadCommands,
-          ui.AppGlyphs.copy,
+          flapp.AppGlyphs.copy,
         ),
       if (game.isInstalled)
         _menuItem(
           'clear-manifests',
           game,
           context.l10n.clearDownloadedManifests,
-          ui.AppGlyphs.delete,
-          section: const ui.CommonPopupMenuSection(),
+          flapp.AppGlyphs.delete,
+          section: const ui.PopupMenuSection(),
         ),
     ];
     final gameToolActions = [
@@ -630,38 +641,43 @@ class _LibraryPageState extends State<LibraryPage> {
           'cloud',
           game,
           context.l10n.manageGameSaves,
-          ui.AppGlyphs.cloudSync,
+          flapp.AppGlyphs.cloudSync,
         ),
         _menuItem(
           'achievements',
           game,
           context.l10n.editAchievements,
-          ui.AppGlyphs.star,
+          flapp.AppGlyphs.star,
         ),
         _menuItem(
           'patch_settings',
           game,
           context.l10n.gamePatches,
-          ui.AppGlyphs.tools,
+          flapp.AppGlyphs.tools,
         ),
-        _menuItem('trainers', game, context.l10n.trainers, ui.AppGlyphs.tools),
+        _menuItem(
+          'trainers',
+          game,
+          context.l10n.trainers,
+          flapp.AppGlyphs.tools,
+        ),
       ],
       if (game.isInstalled)
         _menuItem(
           'game-folder',
           game,
           context.l10n.openGameFolder,
-          ui.AppGlyphs.resources,
+          flapp.AppGlyphs.resources,
           section: widget.onDestination == null
               ? null
-              : const ui.CommonPopupMenuSection(),
+              : const ui.PopupMenuSection(),
         ),
       if (game.isInstalled)
         _menuItem(
           'lan-send',
           game,
           context.l10n.lanSendToLan,
-          ui.AppGlyphs.send,
+          flapp.AppGlyphs.send,
         ),
     ];
     final ticketActions = [
@@ -670,18 +686,18 @@ class _LibraryPageState extends State<LibraryPage> {
           'denuvo_extraction',
           game,
           context.l10n.denuvoTicketExtraction,
-          ui.AppGlyphs.key,
+          flapp.AppGlyphs.key,
         ),
       _menuItem(
         'ticket-registry',
         game,
         context.l10n.openTicketRegistry,
-        ui.AppGlyphs.key,
+        flapp.AppGlyphs.key,
       ),
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.clearTicketAuthorization,
-        glyph: ui.AppGlyphs.delete,
-        section: const ui.CommonPopupMenuSection(),
+        glyph: flapp.AppGlyphs.delete,
+        section: const ui.PopupMenuSection(),
         danger: true,
         onPressed: _clearingTickets
             ? null
@@ -689,48 +705,48 @@ class _LibraryPageState extends State<LibraryPage> {
       ),
     ];
     final linkActions = [
-      _menuItem('steamdb', game, context.l10n.openSteamDb, ui.AppGlyphs.dns),
+      _menuItem('steamdb', game, context.l10n.openSteamDb, flapp.AppGlyphs.dns),
       _menuItem(
         'steam-store',
         game,
         context.l10n.openSteamStore,
-        ui.AppGlyphs.openExternal,
+        flapp.AppGlyphs.openExternal,
       ),
     ];
     return [
-      _menuItem('copy-id', game, context.l10n.copyAppid, ui.AppGlyphs.copy),
+      _menuItem('copy-id', game, context.l10n.copyAppid, flapp.AppGlyphs.copy),
       _menuItem(
         'favorite',
         game,
         game.isFavorite ? context.l10n.unfavorite : context.l10n.favorite,
-        ui.AppGlyphs.star,
+        flapp.AppGlyphs.star,
       ),
       if (luaActions.isNotEmpty)
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.lua,
-          glyph: ui.AppGlyphs.code,
+          glyph: flapp.AppGlyphs.code,
           subItems: luaActions,
         ),
       if (manifestActions.isNotEmpty)
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.manifests,
-          glyph: ui.AppGlyphs.layers,
+          glyph: flapp.AppGlyphs.layers,
           subItems: manifestActions,
         ),
       if (gameToolActions.isNotEmpty)
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.gameTools,
-          glyph: ui.AppGlyphs.tools,
+          glyph: flapp.AppGlyphs.tools,
           subItems: gameToolActions,
         ),
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.ticketTools,
-        glyph: ui.AppGlyphs.key,
+        glyph: flapp.AppGlyphs.key,
         subItems: ticketActions,
       ),
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.libraryExternalLinks,
-        glyph: ui.AppGlyphs.openExternal,
+        glyph: flapp.AppGlyphs.openExternal,
         subItems: linkActions,
       ),
       if (game.hasLua)
@@ -738,8 +754,8 @@ class _LibraryPageState extends State<LibraryPage> {
           'delete',
           game,
           context.l10n.deleteLua,
-          ui.AppGlyphs.delete,
-          section: const ui.CommonPopupMenuSection(),
+          flapp.AppGlyphs.delete,
+          section: const ui.PopupMenuSection(),
           danger: true,
         ),
     ];
@@ -749,7 +765,8 @@ class _LibraryPageState extends State<LibraryPage> {
     final localeText = context.l10n;
     if (action == 'edit') {
       await Navigator.of(context).push(
-        ui.buildAppPageRoute<void>(
+        appui.buildAppPageRoute<void>(
+          context: context,
           builder: (_) => LuaEditorPage(
             library: _library,
             game: game,
@@ -830,36 +847,38 @@ class _LibraryPageState extends State<LibraryPage> {
         final commands = await _library.readLuaDownloadCommands(game.appId);
         if (!mounted) return;
         if (commands.isEmpty) {
-          ui.showAppFeedback(
+          appui.showAppFeedback(
             context,
             localeText.luaDownloadCommandsUnavailable,
-            level: ui.MessageLevel.warning,
+            level: flapp.MessageLevel.warning,
           );
           return;
         }
         await Clipboard.setData(ClipboardData(text: commands));
         if (mounted) {
-          ui.showAppSuccess(context, localeText.luaDownloadCommandsCopied);
+          appui.showAppSuccess(context, localeText.luaDownloadCommandsCopied);
         }
       });
     } else if (action == 'clear-manifests') {
-      final accepted = await ui.showFlDialog<bool>(
+      final accepted = await ui.showFloatingDialog<bool>(
         context: context,
-        builder: (context) => ui.CommonDialog(
-          title: localeText.clearDownloadedManifests,
-          destructive: true,
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(localeText.cancel),
+        child: Builder(
+          builder: (context) => ui.AlertDialog(
+            title: localeText.clearDownloadedManifests,
+            destructive: true,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(localeText.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(localeText.clear),
+              ),
+            ],
+            child: Text(
+              localeText.clearDownloadedManifestsDescription(game.name),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(localeText.clear),
-            ),
-          ],
-          child: Text(
-            localeText.clearDownloadedManifestsDescription(game.name),
           ),
         ),
       );
@@ -869,9 +888,9 @@ class _LibraryPageState extends State<LibraryPage> {
             .clearDepotcacheManifests(game);
         if (!mounted) return;
         if (count == 0) {
-          ui.showAppFeedback(context, localeText.noDownloadedManifests);
+          appui.showAppFeedback(context, localeText.noDownloadedManifests);
         } else {
-          ui.showAppSuccess(
+          appui.showAppSuccess(
             context,
             localeText.downloadedManifestsCleared('$count'),
           );
@@ -917,18 +936,18 @@ class _LibraryPageState extends State<LibraryPage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_scope == 1) ...[
-          ui.CommonPopupBox(
+          ui.PopupAnchor(
             targetBuilder: (open) => IconButton(
               key: ValueKey('online-launch-${game.appId}'),
               tooltip: context.l10n.onlineLaunch,
               onPressed: game.isRunning ? null : open,
-              icon: const ui.GlyphIcon(ui.AppGlyphs.connections, size: 19),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.connections, size: 19),
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.onlineFixOnly,
-                  glyph: ui.AppGlyphs.connections,
+                  glyph: flapp.AppGlyphs.connections,
                   onPressed: () => showAction(
                     context,
                     () => _library.launch(
@@ -937,9 +956,9 @@ class _LibraryPageState extends State<LibraryPage> {
                     ),
                   ),
                 ),
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.onlineFixWithRealAppId,
-                  glyph: ui.AppGlyphs.link,
+                  glyph: flapp.AppGlyphs.link,
                   onPressed: () => showAction(
                     context,
                     () => _library.launch(
@@ -956,7 +975,7 @@ class _LibraryPageState extends State<LibraryPage> {
                 ? context.l10n.stopGame
                 : context.l10n.launchGame),
             icon: ui.GlyphIcon(
-              ui.AppGlyphs.playPause(game.isRunning ? 1 : 0),
+              flapp.AppGlyphs.playPause(game.isRunning ? 1 : 0),
               size: 20,
             ),
             onPressed: () => showAction(
@@ -970,28 +989,28 @@ class _LibraryPageState extends State<LibraryPage> {
         if (_scope == 0 && game.hasLua) ...[
           IconButton(
             tooltip: context.l10n.editLua,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 19),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.edit, size: 19),
             onPressed: () => _action('edit', game),
           ),
-          ui.CommonSwitch(
+          ui.Switch(
             value: _library.luaEnabledState(game.appId).value,
             onChanged: (enabled) => _toggleLua(game.appId, enabled),
           ),
         ],
-        ui.CommonPopupBox(
+        ui.PopupAnchor(
           targetBuilder: (open) => IconButton(
             tooltip: context.l10n.manage2((game.name).toString()),
             onPressed: open,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.more, size: 20),
           ),
           popupBuilder: (_) =>
-              ui.CommonPopupMenu(items: _menuItems(game), maxVisibleItems: 9),
+              ui.PopupMenu(items: _menuItems(game), maxVisibleItems: 9),
         ),
       ],
     );
   }
 
-  Widget _selectBox(GameEntry game) => ui.CommonCheckBox(
+  Widget _selectBox(GameEntry game) => ui.Checkbox(
     value: _selected.contains(game.appId),
     onChanged: (_) => _toggleSelection(game),
   );
@@ -1031,9 +1050,9 @@ class _LibraryPageState extends State<LibraryPage> {
           Positioned(
             top: 6,
             left: 6,
-            child: Material(
+            child: ui.Surface(
               color: Theme.of(context).colorScheme.surface,
-              shape: const CircleBorder(),
+              shape: ui.AppShape.circle,
               child: _selectBox(game),
             ),
           ),
@@ -1045,14 +1064,17 @@ class _LibraryPageState extends State<LibraryPage> {
       ui.ContextMenuRegion(
         menuBuilder: _selectionMode ? null : (_) => _menuItems(game),
         maxVisibleItems: 9,
-        child: ui.CommonCard(
-          child: ListTile(
+        child: ui.Card(
+          padding: EdgeInsets.zero,
+          onPressed: () =>
+              _selectionMode ? _toggleSelection(game) : _openDetails(game),
+          child: ui.ListRow(
             leading: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (_selectionMode) _selectBox(game),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                ClipPath(
+                  clipper: ShapeBorderClipper(shape: ui.AppShape.sm),
                   child: SizedBox(
                     width: 100,
                     height: 54,
@@ -1087,8 +1109,6 @@ class _LibraryPageState extends State<LibraryPage> {
               overflow: tableDetail == null ? null : TextOverflow.ellipsis,
             ),
             trailing: _actions(game),
-            onTap: () =>
-                _selectionMode ? _toggleSelection(game) : _openDetails(game),
           ),
         ),
       );
@@ -1097,9 +1117,9 @@ class _LibraryPageState extends State<LibraryPage> {
       ? game.luaPath!
       : formatGamePlaytime(context.l10n, game.playtimeMinutes);
 
-  List<ui.RecordColumn<GameEntry>> _tableColumns() => [
+  List<flapp.RecordColumn<GameEntry>> _tableColumns() => [
     if (_selectionMode)
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn(
           'selection',
           context.l10n.select,
@@ -1108,17 +1128,17 @@ class _LibraryPageState extends State<LibraryPage> {
         ),
         cell: (_, game) => _selectBox(game),
       ),
-    ui.RecordColumn(
+    flapp.RecordColumn(
       ui.TableColumn('game', context.l10n.game, flex: 2),
-      cell: (_, game) => ui.RecordCellText(game.name),
+      cell: (_, game) => flapp.RecordCellText(game.name),
     ),
-    ui.RecordColumn(
+    flapp.RecordColumn(
       const ui.TableColumn('app-id', 'AppID', width: 96, end: true),
-      cell: (_, game) => ui.RecordCellText('${game.appId}'),
+      cell: (_, game) => flapp.RecordCellText('${game.appId}'),
     ),
-    ui.RecordColumn(
+    flapp.RecordColumn(
       ui.TableColumn('status', context.l10n.status, width: 144),
-      cell: (_, game) => ui.RecordCellText(
+      cell: (_, game) => flapp.RecordCellText(
         game.hasLua
             ? (game.luaEnabled
                   ? context.l10n.luaEnabled
@@ -1126,16 +1146,16 @@ class _LibraryPageState extends State<LibraryPage> {
             : context.l10n.installed,
       ),
     ),
-    ui.RecordColumn(
+    flapp.RecordColumn(
       ui.TableColumn(
         'detail',
         _scope == 0 ? context.l10n.luaFile : context.l10n.playtime,
         flex: 2,
       ),
-      cell: (_, game) => ui.RecordCellText(_tableDetail(game)),
+      cell: (_, game) => flapp.RecordCellText(_tableDetail(game)),
     ),
     if (!_selectionMode)
-      ui.RecordColumn(
+      flapp.RecordColumn(
         ui.TableColumn(
           'actions',
           context.l10n.manage,
@@ -1152,20 +1172,17 @@ class _LibraryPageState extends State<LibraryPage> {
 
   Widget _table(List<GameEntry> games, {required double topPadding}) => Padding(
     padding: EdgeInsets.only(top: topPadding),
-    child: ui.RecordTableFrame<GameEntry>(
+    child: flapp.RecordTableFrame<GameEntry>(
       tableId: 'library-$_scope-$_selectionMode',
       items: games,
-      contentEndInset: ui.CommonScrollBar.gutterOf(context),
+      contentEndInset: ui.Scrollbar.gutterOf(context),
       columnsOf: (_) => _tableColumns(),
-      builder: (context, table, items) => ui.CommonScrollBar(
+      builder: (context, table, items) => ui.Scrollbar(
         controller: null,
         child: table == null
             ? ListView.separated(
                 key: PageStorageKey('library-$_scope-table-compact'),
-                padding: ui.CommonScrollBar.pageContentPadding(
-                  context,
-                  bottom: 24,
-                ),
+                padding: ui.Scrollbar.pageContentPadding(context, bottom: 24),
                 itemCount: items.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (_, index) => _listTile(
@@ -1188,7 +1205,7 @@ class _LibraryPageState extends State<LibraryPage> {
                     maxVisibleItems: 9,
                     child: Semantics(
                       selected: _selected.contains(game.appId),
-                      child: ui.RecordTableRow(
+                      child: flapp.RecordTableRow(
                         table: table,
                         cells: table.cellsOf(context, game),
                         striped: index.isEven,
@@ -1209,19 +1226,19 @@ class _LibraryPageState extends State<LibraryPage> {
         .where((game) => _selected.contains(game.appId))
         .toList();
     return [
-      ui.CommonPopupBox(
+      ui.PopupAnchor(
         key: const ValueKey('library-batch-filter'),
-        targetBuilder: (open) => ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.filter,
+        targetBuilder: (open) => flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.filter,
           tooltip: context.l10n.filter,
           onPressed: open,
         ),
         popupBuilder: (_) =>
-            ui.CommonPopupMenu(items: _filterItems(_scopeGames(_library))),
+            ui.PopupMenu(items: _filterItems(_scopeGames(_library))),
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-select-all'),
-        glyph: ui.AppGlyphs.selectAll,
+        glyph: flapp.AppGlyphs.selectAll,
         tooltip: context.l10n.selectAllFiltered,
         onPressed: selected.length == games.length
             ? null
@@ -1229,37 +1246,37 @@ class _LibraryPageState extends State<LibraryPage> {
                 () => _selected.addAll(games.map((game) => game.appId)),
               ),
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-clear'),
-        glyph: ui.AppGlyphs.clearAll,
+        glyph: flapp.AppGlyphs.clearAll,
         tooltip: context.l10n.clearSelection2,
         onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-enable'),
-        glyph: ui.AppGlyphs.checkCircle,
+        glyph: flapp.AppGlyphs.checkCircle,
         tooltip: context.l10n.enableSelected,
         onPressed: selected.any((game) => !game.luaEnabled)
             ? () => _batch('enable', selected)
             : null,
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-disable'),
-        glyph: ui.AppGlyphs.block,
+        glyph: flapp.AppGlyphs.block,
         tooltip: context.l10n.disableSelected,
         onPressed: selected.any((game) => game.luaEnabled)
             ? () => _batch('disable', selected)
             : null,
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-export'),
-        glyph: ui.AppGlyphs.export,
+        glyph: flapp.AppGlyphs.export,
         tooltip: context.l10n.export,
         onPressed: selected.isEmpty ? null : () => _export(selected),
       ),
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-batch-delete'),
-        glyph: ui.AppGlyphs.delete,
+        glyph: flapp.AppGlyphs.delete,
         tooltip: context.l10n.deleteLua,
         onPressed: selected.isEmpty ? null : () => _batch('delete', selected),
       ),
@@ -1271,9 +1288,9 @@ class _LibraryPageState extends State<LibraryPage> {
     _selected.clear();
   });
 
-  Widget _selectionDone() => ui.DashboardIconButton(
+  Widget _selectionDone() => flapp.DashboardIconButton(
     key: const ValueKey('library-batch-done'),
-    glyph: ui.AppGlyphs.check,
+    glyph: flapp.AppGlyphs.check,
     tooltip: context.l10n.done,
     selected: true,
     selectedBackgroundColor: Theme.of(context).colorScheme.primaryContainer,
@@ -1312,27 +1329,27 @@ class _LibraryPageState extends State<LibraryPage> {
   List<Widget> _normalActions(List<GameEntry> scopeGames) => [
     const SupportAuthorButton(),
     if (_scope == 1)
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('library-spacewar-480'),
-        glyph: ui.AppGlyphs.connections,
+        glyph: flapp.AppGlyphs.connections,
         tooltip: context.l10n.spacewar480,
         onPressed: () => showSpacewarSetupSheet(context, library: _library),
       ),
-    ui.CommonPopupBox(
+    ui.PopupAnchor(
       key: const ValueKey('library-import-menu'),
       targetBuilder: (open) => ui.TonalButton(
         size: ui.TonalButtonSize.compact,
-        glyph: ui.AppGlyphs.add,
+        glyph: flapp.AppGlyphs.add,
         label: context.l10n.import,
         onPressed: _importing ? null : open,
       ),
-      popupBuilder: (_) => ui.CommonPopupMenu(
+      popupBuilder: (_) => ui.PopupMenu(
         items: [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.importFilesOrArchives,
             onPressed: () => _import(null),
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.importFolder,
             onPressed: _importFolder,
           ),
@@ -1343,9 +1360,9 @@ class _LibraryPageState extends State<LibraryPage> {
   ];
 
   ui.Glyph _viewGlyph() => switch (_view) {
-    'list' => ui.AppGlyphs.appsList,
-    'table' => ui.AppGlyphs.dragHandle,
-    _ => ui.AppGlyphs.dashboard,
+    'list' => flapp.AppGlyphs.appsList,
+    'table' => flapp.AppGlyphs.dragHandle,
+    _ => flapp.AppGlyphs.dashboard,
   };
 
   List<(String, String, int)> _filterValues(List<GameEntry> games) => [
@@ -1383,30 +1400,30 @@ class _LibraryPageState extends State<LibraryPage> {
     ('playtime', context.l10n.playtime),
   ];
 
-  List<ui.CommonPopupMenuItem> _filterItems(List<GameEntry> games) => [
+  List<ui.PopupMenuItem> _filterItems(List<GameEntry> games) => [
     for (final filter in _filterValues(games))
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: '${filter.$2}  ${filter.$3}',
         checked: _filter == filter.$1,
         onPressed: () => setState(() => _filter = filter.$1),
       ),
   ];
 
-  Widget _viewMenu() => ui.CommonPopupBox(
+  Widget _viewMenu() => ui.PopupAnchor(
     key: const ValueKey('library-view-menu'),
-    targetBuilder: (open) => ui.DashboardIconButton(
+    targetBuilder: (open) => flapp.DashboardIconButton(
       glyph: _viewGlyph(),
       tooltip: context.l10n.view,
       onPressed: open,
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
         for (final view in [
           ('grid', context.l10n.gridView),
           ('list', context.l10n.listView),
           ('table', context.l10n.tableView),
         ])
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: view.$2,
             checked: _view == view.$1,
             onPressed: () => setState(() => _view = view.$1),
@@ -1415,26 +1432,26 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  Widget _moreMenu(List<GameEntry> scopeGames) => ui.CommonPopupBox(
+  Widget _moreMenu(List<GameEntry> scopeGames) => ui.PopupAnchor(
     key: const ValueKey('library-more-menu'),
-    targetBuilder: (open) => ui.DashboardIconButton(
-      glyph: ui.AppGlyphs.more,
+    targetBuilder: (open) => flapp.DashboardIconButton(
+      glyph: flapp.AppGlyphs.more,
       tooltip: context.l10n.libraryActions,
       onPressed: open,
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.filter,
-          glyph: ui.AppGlyphs.filter,
+          glyph: flapp.AppGlyphs.filter,
           subItems: _filterItems(scopeGames),
         ),
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.sort,
-          glyph: ui.AppGlyphs.sort,
+          glyph: flapp.AppGlyphs.sort,
           subItems: [
             for (final sort in _sortValues())
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: sort.$2,
                 checked: _sort == sort.$1,
                 onPressed: () => setState(() => _sort = sort.$1),
@@ -1442,35 +1459,35 @@ class _LibraryPageState extends State<LibraryPage> {
           ],
         ),
         if (_scope == 0)
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.select,
-            glyph: ui.AppGlyphs.checkCircle,
+            glyph: flapp.AppGlyphs.checkCircle,
             onPressed: () => setState(() {
               _selectionMode = true;
               _selected.clear();
             }),
           ),
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.rescan,
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           onPressed: _library.isScanning
               ? null
               : () => showAction(context, () => _library.scan()),
         ),
         if (_scope == 0)
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.openLuaFolder,
-            glyph: ui.AppGlyphs.resources,
+            glyph: flapp.AppGlyphs.resources,
             onPressed: () =>
                 showAction(context, () => _library.openLuaDirectory()),
           ),
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.refreshGameInformation,
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           onPressed: _metadataBusy ? null : () => _fetchMetadata(refresh: true),
         ),
         if (_scope == 1)
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label:
                 (_library.offlineSetting.value ??
                     widget.services.settings.get<bool>('offlineMode', false))
@@ -1508,8 +1525,8 @@ class _LibraryPageState extends State<LibraryPage> {
                 .l10n
                 .chooseYourSteamInstallationToReadLuaConfigurationsAndInstalledGames,
       illustration: _scope == 0
-          ? ui.NullStatusIllustration.lua
-          : ui.NullStatusIllustration.steam,
+          ? flapp.AppIllustration.lua
+          : flapp.AppIllustration.steam,
       action: connected
           ? FilledButton.icon(
               onPressed: _scope == 0
@@ -1518,7 +1535,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         ? null
                         : () => showAction(context, () => library.scan())),
               icon: ui.GlyphIcon(
-                _scope == 0 ? ui.AppGlyphs.add : ui.AppGlyphs.refresh,
+                _scope == 0 ? flapp.AppGlyphs.add : flapp.AppGlyphs.refresh,
                 size: 18,
               ),
               label: Text(
@@ -1537,9 +1554,8 @@ class _LibraryPageState extends State<LibraryPage> {
         'table' => _table(games, topPadding: topPadding),
         'list' => ListView.separated(
           key: PageStorageKey('library-$_scope-list'),
-          padding: ui.CommonScrollBar.pageContentPadding(
+          padding: ui.Scrollbar.pageContentPadding(
             context,
-            horizontal: 16,
             top: topPadding,
             bottom: 24,
           ),
@@ -1548,10 +1564,9 @@ class _LibraryPageState extends State<LibraryPage> {
           itemBuilder: (_, index) => _listTile(games[index]),
         ),
         _ => ui.WidthBuilder(
-          builder: (context, width, _) {
-            final padding = ui.CommonScrollBar.pageContentPadding(
+          builder: (context, width) {
+            final padding = ui.Scrollbar.pageContentPadding(
               context,
-              horizontal: 16,
               top: topPadding,
               bottom: 24,
             );
@@ -1596,27 +1611,27 @@ class _LibraryPageState extends State<LibraryPage> {
     final origin = box.localToGlobal(Offset.zero, ancestor: navigator);
     return Rect.fromLTWH(
       origin.dx + 16,
-      origin.dy + ui.pageContentTopInset,
+      origin.dy + flapp.pageContentTopInset,
       box.size.width - 32,
-      box.size.height - ui.pageContentTopInset - 16,
+      box.size.height - flapp.pageContentTopInset - 16,
     );
   }
 
   Future<void> _afterWarningClosed(
-    ui.NoticeClose close,
+    flapp.NoticeClose close,
     VoidCallback action,
   ) async {
     await close();
     if (mounted) action();
   }
 
-  Widget _warningButton(LibraryService library) => ui.ToolbarNotice(
+  Widget _warningButton(LibraryService library) => flapp.ToolbarNotice(
     key: const ValueKey('library-warning-popup'),
     boundsOf: _warningBounds,
     color: Theme.of(context).colorScheme.errorContainer,
-    targetBuilder: (toggle, expanded) => ui.DashboardIconButton(
+    targetBuilder: (toggle, expanded) => flapp.DashboardIconButton(
       key: const ValueKey('library-warning-button'),
-      glyph: ui.AppGlyphs.warning,
+      glyph: flapp.AppGlyphs.warning,
       tooltip: context.l10n.libraryDetails,
       selected: true,
       selectedBackgroundColor: Theme.of(context).colorScheme.errorContainer,
@@ -1626,7 +1641,7 @@ class _LibraryPageState extends State<LibraryPage> {
     noticeBuilder: (noticeContext, close) => _warnings(library, close),
   );
 
-  Widget _warnings(LibraryService library, ui.NoticeClose close) => Padding(
+  Widget _warnings(LibraryService library, flapp.NoticeClose close) => Padding(
     key: const ValueKey('library-warning-banner'),
     padding: const EdgeInsets.all(14),
     child: Row(
@@ -1644,24 +1659,26 @@ class _LibraryPageState extends State<LibraryPage> {
         TextButton(
           onPressed: () => _afterWarningClosed(
             close,
-            () => ui.showFlDialog<void>(
+            () => ui.showFloatingDialog<void>(
               context: context,
-              builder: (context) => ui.CommonDialog(
-                title: context.l10n.libraryDetails,
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(context.l10n.close),
-                  ),
-                ],
-                child: SingleChildScrollView(
-                  child: SelectableText(
-                    [
-                      ...library.warnings,
-                      ..._metadataErrors.entries.map(
-                        (entry) => '${entry.key}: ${entry.value}',
-                      ),
-                    ].join('\n'),
+              child: Builder(
+                builder: (context) => ui.AlertDialog(
+                  title: context.l10n.libraryDetails,
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(context.l10n.close),
+                    ),
+                  ],
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      [
+                        ...library.warnings,
+                        ..._metadataErrors.entries.map(
+                          (entry) => '${entry.key}: ${entry.value}',
+                        ),
+                      ].join('\n'),
+                    ),
                   ),
                 ),
               ),
@@ -1694,7 +1711,7 @@ class _LibraryPageState extends State<LibraryPage> {
       final selectedCount = games
           .where((game) => _selected.contains(game.appId))
           .length;
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: _selectionMode
             ? context.l10n.selected('$selectedCount', '${games.length}')
             : _scope == 0
@@ -1703,15 +1720,15 @@ class _LibraryPageState extends State<LibraryPage> {
         titleMenuItems: _selectionMode
             ? const []
             : [
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.luaLibrary,
-                  glyph: ui.AppGlyphs.code,
+                  glyph: flapp.AppGlyphs.code,
                   checked: _scope == 0,
                   onPressed: () => _selectScope(0),
                 ),
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: context.l10n.steamGames,
-                  glyph: ui.AppGlyphs.profiles,
+                  glyph: flapp.AppGlyphs.profiles,
                   checked: _scope == 1,
                   onPressed: () => _selectScope(1),
                 ),
@@ -1750,16 +1767,16 @@ class _LibraryPageState extends State<LibraryPage> {
                   nullStatus: _emptyStatus(library),
                   searchStatus: ui.NullStatus(
                     label: context.l10n.noSearchResults,
-                    illustration: ui.NullStatusIllustration.search,
+                    illustration: flapp.AppIllustration.search,
                   ),
                   child: games.isEmpty
                       ? const SizedBox.expand()
-                      : _content(games, topPadding: ui.pageContentTopInset),
+                      : _content(games, topPadding: flapp.pageContentTopInset),
                 ),
               ),
               if (_dragging)
                 Positioned.fill(
-                  child: ui.FileDropOverlay(
+                  child: flapp.FileDropOverlay(
                     message: library.steamPath == null
                         ? context.l10n.chooseASteamFolderFirst
                         : context.l10n.dropToImportLuaManifestsOrArchives,

@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -16,15 +22,15 @@ import 'package:fl_steam_lua/features/patching/goldberg_settings_page.dart';
 import 'package:fl_steam_lua/features/patching/offline_patch_backup.dart';
 import 'package:fl_steam_lua/features/patching/patch_ini.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 const _diskDlcs = '[app::dlcs]\nunlock_all=0\n441=Disk DLC name\n';
 const _draftDlcs = '[app::dlcs]\nunlock_all=0\n441=My unsaved DLC name\n';
@@ -221,7 +227,7 @@ void _expectGeneratingOverlay(WidgetTester tester) {
     findsOneWidget,
   );
   expect(
-    find.descendant(of: overlay, matching: find.byType(ui.CommonCircleLoading)),
+    find.descendant(of: overlay, matching: find.byType(ui.ActivityIndicator)),
     findsOneWidget,
   );
 }
@@ -236,9 +242,7 @@ Future<void> _chooseCategory(WidgetTester tester, String category) async {
 Future<void> _chooseFile(WidgetTester tester, String path) async {
   await tester.tap(_key('goldberg-file-choose'));
   await tester.pumpAndSettle();
-  final menu = tester.widget<ui.CommonPopupMenu>(
-    find.byType(ui.CommonPopupMenu),
-  );
+  final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
   final item = menu.items.singleWhere((item) => item.subtitle == path);
   final label = find.text(item.label).last;
   await tester.ensureVisible(label);
@@ -246,13 +250,13 @@ Future<void> _chooseFile(WidgetTester tester, String path) async {
   await tester.pumpAndSettle();
 }
 
-Future<ui.CodeEditorController> _editDlcs(WidgetTester tester) async {
+Future<flapp.CodeEditorController> _editDlcs(WidgetTester tester) async {
   await _chooseCategory(tester, 'app');
   await _chooseFile(tester, 'configs.app.ini');
   await tester.tap(find.text('Text'));
   await tester.pumpAndSettle();
   final controller = tester
-      .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+      .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
       .controller;
   controller.text = _draftDlcs;
   await tester.pump();
@@ -410,13 +414,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        builder: (_, child) => ui.StatusManager(
-          topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+        localizationsDelegates: appLocalizationsDelegates,
+        builder: (_, child) => flapp.StatusManager(
+          topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
           child: pageActive == null
               ? child!
               : ValueListenableBuilder<bool>(
@@ -519,7 +523,7 @@ void main() {
       expect(find.text(texts.goldbergGenerateUnavailable), findsNothing);
       final info = _key('goldberg-generation-info');
       expect(
-        tester.widget<ui.InfoTooltip>(info).message,
+        tester.widget<ui.Tooltip>(info).message,
         texts.goldbergGenerateHint,
       );
       await tester.tap(info);
@@ -527,7 +531,7 @@ void main() {
       final hint = find.text(texts.goldbergGenerateHint);
       expect(hint, findsOneWidget);
       expect(tester.getRect(hint).width, greaterThan(0));
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pumpAndSettle();
 
       expect(generator.calls, hasLength(1));
@@ -602,9 +606,9 @@ void main() {
       expect(saved['steam_settings/$_imagePath'], _imageBytes);
       expect(saved.containsKey('steam_settings/$_unusedImagePath'), isFalse);
       expect(
-        (jsonDecode(utf8.decode(saved['steam_settings/achievements.json']!))
-                as List)
-            .last,
+        (jsonDecode(
+          utf8.decode(saved['steam_settings/achievements.json']!),
+        ) as List).last,
         containsPair('icon', _imagePath),
       );
       final gameAfter = await _disk(tester, game);
@@ -636,8 +640,8 @@ void main() {
       final currentFile = tester
           .widget<Text>(_key('goldberg-current-file'))
           .data;
-      final control = find.byType(ui.CommonSwitch).first;
-      final originalValue = tester.widget<ui.CommonSwitch>(control).value;
+      final control = find.byType(ui.Switch).first;
+      final originalValue = tester.widget<ui.Switch>(control).value;
       await tester.tap(_generateButton());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -660,13 +664,13 @@ void main() {
         warnIfMissed: false,
       );
       await tester.pump();
-      expect(tester.widget<ui.CommonSwitch>(control).value, originalValue);
+      expect(tester.widget<ui.Switch>(control).value, originalValue);
       expect(
         tester.widget<Text>(_key('goldberg-current-file')).data,
         currentFile,
       );
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
-      expect(find.byType(ui.CommonCodeEditor), findsNothing);
+      expect(find.byType(ui.PopupMenu), findsNothing);
+      expect(find.byType(flapp.CommonCodeEditor), findsNothing);
 
       generator.gate!.complete(_generatedInfo());
       await tester.pumpAndSettle();
@@ -715,7 +719,7 @@ void main() {
       expect(tester.widget<IconButton>(_generateButton()).onPressed, isNotNull);
       expect(
         tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+            .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
             .readOnly,
         isTrue,
       );
@@ -754,15 +758,18 @@ void main() {
         find.text(texts.goldbergManagerVisualMode),
         warnIfMissed: false,
       );
-      await tester.tap(find.byType(ui.CommonCodeEditor), warnIfMissed: false);
+      await tester.tap(
+        find.byType(flapp.CommonCodeEditor),
+        warnIfMissed: false,
+      );
       await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
       await tester.pump();
       expect(
         tester.widget<Text>(_key('goldberg-current-file')).data,
         currentFile,
       );
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
-      expect(find.byType(ui.CommonCodeEditor), findsOneWidget);
+      expect(find.byType(ui.PopupMenu), findsNothing);
+      expect(find.byType(flapp.CommonCodeEditor), findsOneWidget);
       expect(controller.text, _draftDlcs);
       await tester.tap(_generateButton());
       await tester.pump();
@@ -808,7 +815,7 @@ void main() {
       expect(tester.widget<IconButton>(_saveButton()).onPressed, isNotNull);
       expect(
         tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+            .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
             .readOnly,
         isFalse,
       );
@@ -840,7 +847,7 @@ void main() {
       expect(controller.text, _draftDlcs);
       expect(
         tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+            .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
             .readOnly,
         isFalse,
       );
@@ -875,7 +882,7 @@ void main() {
       expect(runningTask.cancellationRequested, isFalse);
       await tester.tap(
         find.descendant(
-          of: find.byType(ui.CommonDialog),
+          of: find.byType(ui.AlertDialog),
           matching: find.text(texts.cancel),
         ),
       );

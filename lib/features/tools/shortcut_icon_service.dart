@@ -8,7 +8,9 @@ import 'package:path/path.dart' as p;
 import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../network/network_preferences.dart';
 import '../steam_protocol/app_info.dart';
 

@@ -1,14 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
-import '../../ui/context.dart';
 import '../network/network_cover_image.dart';
 import 'store_service.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class StorePage extends StatefulWidget {
   const StorePage({
@@ -62,6 +66,7 @@ class _StorePageState extends State<StorePage>
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = false;
+  bool _pageLoadFailed = false;
   int _nextOffset = 0;
   int _total = 0;
   int _page = 1;
@@ -69,7 +74,7 @@ class _StorePageState extends State<StorePage>
   DateTime? _lastLoadMoreAttempt;
   int _generation = 0;
   Timer? _searchDebounce;
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
 
   @override
   bool get wantKeepAlive => true;
@@ -77,7 +82,7 @@ class _StorePageState extends State<StorePage>
   @override
   void initState() {
     super.initState();
-    _searchState = ui.AppBarSearchState(
+    _searchState = flapp.AppBarSearchState(
       onSearch: (query) {
         _search.text = query;
         _searchDebounce?.cancel();
@@ -115,9 +120,7 @@ class _StorePageState extends State<StorePage>
       _loading = true;
       _loadingMore = false;
       _error = null;
-      _items.clear();
-      _hasMore = false;
-      _page = targetPage;
+      _pageLoadFailed = false;
     });
     try {
       final page = await widget.service.search(
@@ -135,6 +138,8 @@ class _StorePageState extends State<StorePage>
         _nextOffset = page.nextOffset;
         _total = page.totalCount;
         _hasMore = page.hasMore;
+        _page = targetPage;
+        _pageLoadFailed = false;
       });
       unawaited(_loadTypes(page.items, cancel.future));
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -145,7 +150,10 @@ class _StorePageState extends State<StorePage>
       // A newer query owns the page now.
     } catch (error) {
       if (mounted && generation == _generation) {
-        setState(() => _error = error.toString());
+        setState(() {
+          _error = error.toString();
+          _pageLoadFailed = true;
+        });
       }
     } finally {
       if (mounted && generation == _generation) {
@@ -155,13 +163,14 @@ class _StorePageState extends State<StorePage>
   }
 
   Future<void> _more({bool retry = false}) async {
-    if (_loadingMore || !_hasMore) return;
+    if (_loading || _loadingMore || !_hasMore) return;
     if (_error != null && !retry) return;
     final generation = _generation;
     _lastLoadMoreAttempt = DateTime.now();
     setState(() {
       _loadingMore = true;
       _error = null;
+      _pageLoadFailed = false;
     });
     try {
       final page = await widget.service.search(
@@ -196,7 +205,9 @@ class _StorePageState extends State<StorePage>
   }
 
   void _handleScroll() {
-    if (!_scroll.hasClients || _scroll.position.extentAfter > 400) return;
+    if (_loading || !_scroll.hasClients || _scroll.position.extentAfter > 400) {
+      return;
+    }
     if (_error == null) {
       unawaited(_more());
       return;
@@ -219,7 +230,7 @@ class _StorePageState extends State<StorePage>
 
   Future<void> _showPageJump() async {
     if (_totalPages <= 1) return;
-    final page = await ui.showPageJumpSheet(
+    final page = await flapp.showPageJumpSheet(
       context,
       currentPage: _page,
       totalPages: _totalPages,
@@ -228,7 +239,8 @@ class _StorePageState extends State<StorePage>
     await _loadPage(page);
   }
 
-  Future<void> _retry() => _items.isEmpty ? _reload() : _more(retry: true);
+  Future<void> _retry() =>
+      _items.isEmpty || _pageLoadFailed ? _reload() : _more(retry: true);
 
   Future<void> _loadTypes(
     Iterable<StoreGame> games,
@@ -263,7 +275,7 @@ class _StorePageState extends State<StorePage>
     try {
       await callback(game.toGameEntry());
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       _adding.remove(game.appId);
       if (mounted) setState(() {});
@@ -282,31 +294,32 @@ class _StorePageState extends State<StorePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.store,
+      isLoading: _loading,
       searchState: _searchState,
       searchHint: context.l10n.searchGameTitles,
       actions: [
         if (widget.onDirectEntry != null)
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('store-direct-entry'),
-            glyph: ui.AppGlyphs.importFile,
+            glyph: flapp.AppGlyphs.importFile,
             tooltip: context.l10n.directContentEntry,
             onPressed: widget.onDirectEntry,
           ),
-        ui.CommonPopupBox(
+        ui.PopupAnchor(
           key: const ValueKey('store-region-menu'),
-          targetBuilder: (open) => ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.language,
+          targetBuilder: (open) => flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.language,
             tooltip:
                 '${context.l10n.storeRegion} · '
                 '${_regionText(context, widget.service.countryCode)}',
             onPressed: _loading ? null : open,
           ),
-          popupBuilder: (_) => ui.CommonPopupMenu(
+          popupBuilder: (_) => ui.PopupMenu(
             items: [
               for (final region in _regions)
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: '${_regionText(context, region)} · $region',
                   checked: region == widget.service.countryCode,
                   onPressed: () => unawaited(_setRegion(region)),
@@ -314,17 +327,17 @@ class _StorePageState extends State<StorePage>
             ],
           ),
         ),
-        ui.CommonPopupBox(
+        ui.PopupAnchor(
           key: const ValueKey('store-category-menu'),
-          targetBuilder: (open) => ui.DashboardIconButton(
+          targetBuilder: (open) => flapp.DashboardIconButton(
             glyph: _categoryGlyph,
             tooltip: _categoryLabel(context),
             onPressed: _loading ? null : open,
           ),
-          popupBuilder: (_) => ui.CommonPopupMenu(
+          popupBuilder: (_) => ui.PopupMenu(
             items: [
               for (final category in StoreCategory.values)
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: _categoryText(context, category),
                   checked: category == _category,
                   onPressed: () {
@@ -336,14 +349,17 @@ class _StorePageState extends State<StorePage>
             ],
           ),
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.refresh,
+        flapp.DashboardIconButton(
+          key: const ValueKey('store-refresh'),
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: context.l10n.reload3,
           onPressed: _loading ? null : _reload,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('store-adult-content'),
-          glyph: _showAdultContent ? ui.AppGlyphs.eye : ui.AppGlyphs.eyeOff,
+          glyph: _showAdultContent
+              ? flapp.AppGlyphs.eye
+              : flapp.AppGlyphs.eyeOff,
           tooltip: _showAdultContent
               ? context.l10n.hideAdultContent
               : context.l10n.showAdultContent,
@@ -357,17 +373,17 @@ class _StorePageState extends State<StorePage>
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.pageContentTopInset,
+                flapp.pageContentTopInset,
                 16,
                 8,
               ),
-              child: ui.CommonCard(
+              child: ui.Card(
                 isError: true,
                 inert: true,
                 padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    const ui.GlyphIcon(ui.AppGlyphs.wifiOff, size: 20),
+                    const ui.GlyphIcon(flapp.AppGlyphs.wifiOff, size: 20),
                     const SizedBox(width: 10),
                     Expanded(child: Text(_error!)),
                     TextButton(
@@ -390,11 +406,11 @@ class _StorePageState extends State<StorePage>
                       label: _error == null
                           ? context.l10n.noMatchingGames2
                           : context.l10n.storeUnavailable,
-                      illustration: ui.NullStatusIllustration.steam,
+                      illustration: flapp.AppIllustration.steam,
                       action: FilledButton.icon(
                         onPressed: _reload,
                         icon: const ui.GlyphIcon(
-                          ui.AppGlyphs.refresh,
+                          flapp.AppGlyphs.refresh,
                           size: 18,
                         ),
                         label: Text(context.l10n.reload3),
@@ -402,11 +418,13 @@ class _StorePageState extends State<StorePage>
                     ),
                     searchStatus: ui.NullStatus(
                       label: context.l10n.noMatchingGames2,
-                      illustration: ui.NullStatusIllustration.search,
+                      illustration: flapp.AppIllustration.search,
                     ),
                     child: _content(
                       context,
-                      topPadding: _error == null ? ui.pageContentTopInset : 0,
+                      topPadding: _error == null
+                          ? flapp.pageContentTopInset
+                          : 0,
                     ),
                   ),
                 ),
@@ -416,7 +434,7 @@ class _StorePageState extends State<StorePage>
                     right: 0,
                     bottom: 12,
                     child: Center(
-                      child: ui.PageProgressCapsule(
+                      child: flapp.PageProgressCapsule(
                         page: _page,
                         totalPages: _totalPages,
                         loading: _loadingMore,
@@ -433,11 +451,11 @@ class _StorePageState extends State<StorePage>
   }
 
   ui.Glyph get _categoryGlyph => switch (_category) {
-    StoreCategory.all => ui.AppGlyphs.appsList,
-    StoreCategory.popular => ui.AppGlyphs.star,
-    StoreCategory.newReleases => ui.AppGlyphs.addCircle,
-    StoreCategory.specials => ui.AppGlyphs.filter,
-    StoreCategory.comingSoon => ui.AppGlyphs.clock,
+    StoreCategory.all => flapp.AppGlyphs.appsList,
+    StoreCategory.popular => flapp.AppGlyphs.star,
+    StoreCategory.newReleases => flapp.AppGlyphs.addCircle,
+    StoreCategory.specials => flapp.AppGlyphs.filter,
+    StoreCategory.comingSoon => flapp.AppGlyphs.clock,
   };
 
   String _categoryLabel(BuildContext context) =>
@@ -477,7 +495,7 @@ class _StorePageState extends State<StorePage>
       await widget.service.setCountryCode(region);
       if (mounted) await _reload();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -499,9 +517,8 @@ class _StorePageState extends State<StorePage>
       key: const PageStorageKey('store-grid'),
       slivers: [
         SliverPadding(
-          padding: ui.CommonScrollBar.pageContentPadding(
+          padding: ui.Scrollbar.pageContentPadding(
             context,
-            horizontal: 16,
             top: 4 + topPadding,
           ),
           sliver: SliverGrid.builder(
@@ -521,7 +538,7 @@ class _StorePageState extends State<StorePage>
           sliver: SliverToBoxAdapter(
             child: Center(
               child: _loadingMore
-                  ? const ui.CommonCircleLoading(size: 24)
+                  ? const ui.ActivityIndicator(size: 24)
                   : const SizedBox(height: 24),
             ),
           ),
@@ -531,9 +548,9 @@ class _StorePageState extends State<StorePage>
   }
 
   Widget _card(BuildContext context, StoreGame game) {
-    return ui.CommonCard(
+    return ui.Card(
       key: ValueKey('store-card-${game.appId}'),
-      radius: 26,
+      radius: ui.AppCorner.listGroup,
       padding: EdgeInsets.zero,
       onPressed: () => widget.onOpenGame(game.toGameEntry()),
       enterActionsOnRight: true,
@@ -545,28 +562,34 @@ class _StorePageState extends State<StorePage>
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
+              ClipRRect(
+                borderRadius: const BorderRadius.only(
+                  topLeft: Radius.circular(ui.AppCorner.listGroup),
+                  bottomLeft: Radius.circular(ui.AppCorner.listGroup),
+                ),
                 key: ValueKey('store-card-image-${game.appId}'),
-                width: imageWidth,
-                height: constraints.maxHeight,
-                child: ui.FadeEdge(
-                  side: ui.FadeEdgeSide.right,
-                  extent: 56,
-                  child: widget.service.settings == null
-                      ? ui.AppImage(
-                          url: game.headerImage,
-                          fit: BoxFit.cover,
-                          placeholderGlyph: ui.AppGlyphs.photos,
-                        )
-                      : NetworkCoverImage(
-                          settings: widget.service.settings!,
-                          appId: game.appId,
-                          url: game.headerImage,
-                          fit: BoxFit.cover,
-                          excludeFromSemantics: true,
-                          errorBuilder: (_, _, _) =>
-                              _storeImageFallback(context),
-                        ),
+                child: SizedBox(
+                  width: imageWidth,
+                  height: constraints.maxHeight,
+                  child: flapp.FadeEdge(
+                    side: flapp.FadeEdgeSide.right,
+                    extent: 56,
+                    child: widget.service.settings == null
+                        ? flapp.AppImage(
+                            url: game.headerImage,
+                            fit: BoxFit.cover,
+                            placeholderGlyph: flapp.AppGlyphs.photos,
+                          )
+                        : NetworkCoverImage(
+                            settings: widget.service.settings!,
+                            appId: game.appId,
+                            url: game.headerImage,
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, _, _) =>
+                                _storeImageFallback(context),
+                          ),
+                  ),
                 ),
               ),
               Expanded(
@@ -626,10 +649,10 @@ class _StorePageState extends State<StorePage>
                               icon: _adding.contains(game.appId)
                                   ? const SizedBox.square(
                                       dimension: 16,
-                                      child: ui.CommonCircleLoading(size: 16),
+                                      child: ui.ActivityIndicator(size: 16),
                                     )
                                   : const ui.GlyphIcon(
-                                      ui.AppGlyphs.addCircle,
+                                      flapp.AppGlyphs.addCircle,
                                       size: 20,
                                     ),
                             ),
@@ -650,7 +673,7 @@ class _StorePageState extends State<StorePage>
     color: context.colorScheme.surfaceContainerHighest,
     child: Center(
       child: ui.GlyphIcon(
-        ui.AppGlyphs.photos,
+        flapp.AppGlyphs.photos,
         size: 32,
         color: context.colorScheme.onSurfaceVariant,
       ),

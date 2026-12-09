@@ -1,4 +1,5 @@
-import '../../ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'goldberg_game_settings.dart';
 import 'goldberg_settings_schema.dart';
 
@@ -224,23 +225,16 @@ const _directHelpKeys = <String>{
 // Representative protocol samples, never applied to a game by this adapter.
 const _examples = <String, String>{
   "main": "[main::connectivity]\nlisten_port=47584\noffline=1\n",
-  "user":
-      "[user::general]\naccount_name=Player\nlanguage=english\n\n[user::saves]\nlocal_save_path=steam_settings/saves\n",
-  "app":
-      "[app::general]\nbranch_name=public\n\n[app::dlcs]\nunlock_all=0\n12345=DLC\n\n[app::cloud_save::win]\ndir1={::WinSavedGames::}/MyGame\n",
-  "overlay":
-      "[overlay::general]\nenable_experimental_overlay=1\n\n[overlay::hotkeys]\nkey_combo=shift + tab\nscreenshot_combo=f12\n",
-  "achievements":
-      "[\n  {\n    \"name\": \"FIRST_LAUNCH\",\n    \"displayName\": \"First launch\",\n    \"description\": \"Launch the game\",\n    \"hidden\": \"0\",\n    \"icon\": \"images/first_launch.png\",\n    \"icongray\": \"images/first_launch_gray.png\"\n  }\n]\n",
-  "stats":
-      "[\n  {\"name\": \"score\", \"type\": \"int\", \"default\": \"0\", \"global\": \"0\"}\n]\n",
+  "user": "[user::general]\naccount_name=Player\nlanguage=english\n\n[user::saves]\nlocal_save_path=steam_settings/saves\n",
+  "app": "[app::general]\nbranch_name=public\n\n[app::dlcs]\nunlock_all=0\n12345=DLC\n\n[app::cloud_save::win]\ndir1={::WinSavedGames::}/MyGame\n",
+  "overlay": "[overlay::general]\nenable_experimental_overlay=1\n\n[overlay::hotkeys]\nkey_combo=shift + tab\nscreenshot_combo=f12\n",
+  "achievements": "[\n  {\n    \"name\": \"FIRST_LAUNCH\",\n    \"displayName\": \"First launch\",\n    \"description\": \"Launch the game\",\n    \"hidden\": \"0\",\n    \"icon\": \"images/first_launch.png\",\n    \"icongray\": \"images/first_launch_gray.png\"\n  }\n]\n",
+  "stats": "[\n  {\"name\": \"score\", \"type\": \"int\", \"default\": \"0\", \"global\": \"0\"}\n]\n",
   "items":
       "{\n  \"2001\": {\"name\": \"Example item\", \"type\": \"item\"}\n}\n",
   "default_items": "{\n  \"1\": {\"definition\": 2001, \"quantity\": 1}\n}\n",
-  "mods":
-      "{\n  \"9422\": {\n    \"title\": \"Example mod\",\n    \"primary_filename\": \"metadata.json\",\n    \"preview_filename\": \"thumbnail.png\"\n  }\n}\n",
-  "branches":
-      "[\n  {\"name\": \"public\", \"description\": \"\", \"protected\": false, \"build_id\": 0, \"time_updated\": 0}\n]\n",
+  "mods": "{\n  \"9422\": {\n    \"title\": \"Example mod\",\n    \"primary_filename\": \"metadata.json\",\n    \"preview_filename\": \"thumbnail.png\"\n  }\n}\n",
+  "branches": "[\n  {\"name\": \"public\", \"description\": \"\", \"protected\": false, \"build_id\": 0, \"time_updated\": 0}\n]\n",
   "gc": "{\n  \"gc_profile\": \"tf2\",\n  \"gc_version\": 20091217\n}\n",
   "leaderboards": "high_score=2=1\nbest_time=1=3\n",
   "broadcasts": "192.168.3.255\nexample.test\n",

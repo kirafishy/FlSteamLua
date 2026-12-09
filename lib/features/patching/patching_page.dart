@@ -1,9 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
@@ -11,8 +17,9 @@ import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/game_picker_sheet.dart';
 import '../library/library_service.dart' show SteamLocalAccount;
 import '../tools/online/online_pages.dart';
@@ -116,7 +123,7 @@ class _PatchPageState extends State<_PatchPage> {
   String _query = '';
   Timer? _searchDebounce;
   final _scroll = ScrollController();
-  late var _search = ui.AppBarSearchState(onSearch: _searchChanged);
+  late var _search = flapp.AppBarSearchState(onSearch: _searchChanged);
   bool _resolvingQuery = false;
   Object? _queryError;
   int _queryGeneration = 0;
@@ -406,11 +413,11 @@ class _PatchPageState extends State<_PatchPage> {
           _recovered.remove(_target!.directory);
         }
         if (error is PatchInventoryException) {
-          ui.showAppFeedback(
+          appui.showAppFeedback(
             context,
             error.toString(),
-            level: ui.MessageLevel.error,
-            actionState: ui.MessageActionState(
+            level: flapp.MessageLevel.error,
+            actionState: flapp.MessageActionState(
               actionText: context.l10n.retry,
               action: () => _run(label, (task) async {
                 await widget.library.retryRegistration(error, context: task);
@@ -418,7 +425,7 @@ class _PatchPageState extends State<_PatchPage> {
             ),
           );
         } else {
-          ui.showAppError(context, error);
+          appui.showAppError(context, error);
         }
       }
     } finally {
@@ -520,7 +527,7 @@ class _PatchPageState extends State<_PatchPage> {
         for (final depot in await widget.tools.depots(game)) depot.id: depot,
       };
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
       return;
     }
     if (!mounted) return;
@@ -537,7 +544,7 @@ class _PatchPageState extends State<_PatchPage> {
           );
         })
         .join('\n');
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.lockPatchVersion,
       message: context.l10n.patchManifestLockConfirmation(game.name, changes),
@@ -557,7 +564,7 @@ class _PatchPageState extends State<_PatchPage> {
       widget.games.isEmpty ? [?_game] : widget.games,
     );
     if (selected == null || !mounted) return;
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.bindGame,
       message: context.l10n.patchBindConfirmation(
@@ -575,7 +582,7 @@ class _PatchPageState extends State<_PatchPage> {
   }
 
   Future<void> _remove(GamePatchDownloadRecord record) async {
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.patchRemoveDownload,
       message: context.l10n.patchRemoveDownloadConfirmation,
@@ -596,11 +603,11 @@ class _PatchPageState extends State<_PatchPage> {
         p.dirname(widget.library.archiveFile(record).path),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
-  Future<void> _showErrorDetails(Object error) => ui.AppDialogs.alert(
+  Future<void> _showErrorDetails(Object error) => appui.AppDialogs.alert(
     context,
     title: context.l10n.operationFailed,
     message: '$error',
@@ -612,9 +619,9 @@ class _PatchPageState extends State<_PatchPage> {
     required String retryLabel,
     required VoidCallback onRetry,
   }) => ui.DecorationListItem(
-    leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.warning, size: 20),
     title: Text(label),
-    subtitle: Text(ui.appErrorText(context, error)),
+    subtitle: Text(appui.appErrorText(context, error)),
     trailing: ui.TonalButtonGroup(
       size: ui.TonalButtonSize.compact,
       children: [
@@ -626,7 +633,7 @@ class _PatchPageState extends State<_PatchPage> {
         ui.TonalButton(
           size: ui.TonalButtonSize.compact,
           label: retryLabel,
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           onPressed: _busy ? null : onRetry,
         ),
       ],
@@ -642,7 +649,7 @@ class _PatchPageState extends State<_PatchPage> {
     );
     final result = await ui.showFormSheet<({String password, String root})>(
       context: context,
-      builder: (context) => ui.FormPage(
+      builder: (context) => flapp.FormPage(
         title: context.l10n.patchInstallOptions,
         saveLabel: context.l10n.patchPreview,
         onSave: () => Navigator.pop(context, (
@@ -652,13 +659,13 @@ class _PatchPageState extends State<_PatchPage> {
         children: [
           ui.generateSection(
             items: [
-              ui.FormRow(
+              flapp.FormRow(
                 title: context.l10n.password,
-                trailing: ui.FormRowSecretTextField(controller: password),
+                trailing: flapp.FormRowSecretTextField(controller: password),
               ),
-              ui.FormRow(
+              flapp.FormRow(
                 title: context.l10n.patchArchiveRoot,
-                trailing: ui.FormRowTextField(
+                trailing: flapp.FormRowTextField(
                   controller: root,
                   hintText: context.l10n.patchPackageRoot,
                 ),
@@ -720,7 +727,7 @@ class _PatchPageState extends State<_PatchPage> {
             _recoveryError = error;
           }
         });
-        ui.showAppError(
+        appui.showAppError(
           context,
           error is PatchPlacementException
               ? context.l10n.patchAutomaticPlacementFailed
@@ -760,7 +767,7 @@ class _PatchPageState extends State<_PatchPage> {
         _recovered.remove(target.directory);
       }
       if (!mounted) return;
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         result.isNoOp
             ? context.l10n.patchAlreadyInstalled
@@ -817,7 +824,7 @@ class _PatchPageState extends State<_PatchPage> {
               ),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -846,7 +853,7 @@ class _PatchPageState extends State<_PatchPage> {
             _recoveryError = error;
           }
         });
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
       return;
     }
@@ -872,17 +879,17 @@ class _PatchPageState extends State<_PatchPage> {
       }
       if (!mounted) return;
       if (result.versionChanged || result.preservedFiles > 0) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           context.l10n.patchRestoreIncomplete,
-          level: ui.MessageLevel.warning,
-          actionState: ui.MessageActionState(
+          level: flapp.MessageLevel.warning,
+          actionState: flapp.MessageActionState(
             actionText: context.l10n.validateGameFiles,
             action: () => widget.onVerifyFiles!(game),
           ),
         );
       } else {
-        ui.showAppSuccess(context, context.l10n.patchUninstallComplete);
+        appui.showAppSuccess(context, context.l10n.patchUninstallComplete);
       }
     }, appId: target.appId);
   }
@@ -933,7 +940,7 @@ class _PatchPageState extends State<_PatchPage> {
     final manager = widget.manager;
     final title = manager ? texts.localPatches : texts.gamePatchDownload;
     final titleWithGame = _game == null ? title : '${_game!.name} · $title';
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: titleWithGame,
       isLoading: _loading || _busy || _resolvingQuery,
       searchState: _search,
@@ -942,18 +949,18 @@ class _PatchPageState extends State<_PatchPage> {
           : texts.search,
       actions: [
         if (!manager && _source == PatchAcquisitionSource.onlineFix) ...[
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('patch-onlinefix-recent'),
-            glyph: ui.AppGlyphs.clock,
+            glyph: flapp.AppGlyphs.clock,
             tooltip: texts.recentUpdates,
             selected: _feed == OnlineFixFeed.recent,
             onPressed: _busy
                 ? null
                 : () => _setOnlineFeed(OnlineFixFeed.recent),
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('patch-onlinefix-popular'),
-            glyph: ui.AppGlyphs.star,
+            glyph: flapp.AppGlyphs.star,
             tooltip: texts.popular,
             selected: _feed == OnlineFixFeed.popular,
             onPressed: _busy
@@ -961,17 +968,17 @@ class _PatchPageState extends State<_PatchPage> {
                 : () => _setOnlineFeed(OnlineFixFeed.popular),
           ),
         ],
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('patch-game-binding'),
-          glyph: ui.AppGlyphs.profiles,
+          glyph: flapp.AppGlyphs.profiles,
           selected: _game != null,
           tooltip: _game == null
               ? texts.chooseAGame
               : texts.boundGame(_game!.name, '${_game!.appId}'),
           onPressed: _busy ? null : _chooseGame,
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.refresh,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: texts.refresh,
           onPressed: _busy
               ? null
@@ -982,14 +989,14 @@ class _PatchPageState extends State<_PatchPage> {
         ),
       ],
       trailingAction: manager
-          ? ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.importFile,
+          ? flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.importFile,
               tooltip: texts.patchImport,
               onPressed: _busy ? null : _import,
             )
           : null,
       body: Padding(
-        padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+        padding: const EdgeInsets.only(top: flapp.pageContentTopInset),
         child: manager
             ? _localDropView()
             : Column(
@@ -1022,13 +1029,11 @@ class _PatchPageState extends State<_PatchPage> {
                           )
                         : _source == PatchAcquisitionSource.onlineFix
                         ? _resolvingQuery
-                              ? const Center(
-                                  child: ui.CommonCircleLoading.page(),
-                                )
+                              ? const Center(child: ui.ActivityIndicator.page())
                               : _queryError != null
                               ? ui.NullStatus(
                                   label: texts.operationFailed,
-                                  illustration: ui.NullStatusIllustration.error,
+                                  illustration: flapp.AppIllustration.error,
                                   action: ui.TonalButton(
                                     label: texts.retry,
                                     onPressed: _searchSelectedGame,
@@ -1069,7 +1074,9 @@ class _PatchPageState extends State<_PatchPage> {
         _localView(),
         if (_dragging)
           Positioned.fill(
-            child: ui.FileDropOverlay(message: context.l10n.patchDropArchives),
+            child: flapp.FileDropOverlay(
+              message: context.l10n.patchDropArchives,
+            ),
           ),
       ],
     ),
@@ -1081,16 +1088,16 @@ class _PatchPageState extends State<_PatchPage> {
       return ui.NullStatus(
         label: context.l10n.chooseAGame,
         description: context.l10n.patchNoGameDownloads,
-        illustration: ui.NullStatusIllustration.steam,
+        illustration: flapp.AppIllustration.steam,
         action: ui.TonalButton(
-          glyph: ui.AppGlyphs.profiles,
+          glyph: flapp.AppGlyphs.profiles,
           label: context.l10n.chooseAGame,
           onPressed: widget.games.isEmpty ? null : _chooseGame,
         ),
       );
     }
     if (_loading && _catalog.isEmpty) {
-      return const Center(child: ui.CommonCircleLoading.page());
+      return const Center(child: ui.ActivityIndicator.page());
     }
     if (_catalogError != null) {
       return Padding(
@@ -1117,19 +1124,14 @@ class _PatchPageState extends State<_PatchPage> {
         description: _query.isEmpty
             ? context.l10n.noPatchesAvailableDescription
             : null,
-        illustration: ui.NullStatusIllustration.search,
+        illustration: flapp.AppIllustration.search,
       );
     }
-    return ui.CommonScrollBar(
+    return ui.Scrollbar(
       controller: _scroll,
       child: ListView(
         controller: _scroll,
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: 12,
-          bottom: 28,
-        ),
+        padding: ui.Scrollbar.pageContentPadding(context, top: 12, bottom: 28),
         children: [
           if (options.isNotEmpty)
             ui.generateSection(
@@ -1137,7 +1139,10 @@ class _PatchPageState extends State<_PatchPage> {
               items: [
                 for (final option in options)
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+                    leading: const ui.GlyphIcon(
+                      flapp.AppGlyphs.puzzle,
+                      size: 20,
+                    ),
                     title: Text(_label(option.kind, option.buildId)),
                     subtitle: Text(
                       [
@@ -1159,7 +1164,7 @@ class _PatchPageState extends State<_PatchPage> {
                         if (option.manifestIds.isNotEmpty)
                           ui.TonalButton(
                             size: ui.TonalButtonSize.compact,
-                            glyph: ui.AppGlyphs.lock,
+                            glyph: flapp.AppGlyphs.lock,
                             label: context.l10n.lockVersion,
                             onPressed: _busy || !game.hasLua
                                 ? null
@@ -1167,7 +1172,7 @@ class _PatchPageState extends State<_PatchPage> {
                           ),
                         ui.TonalButton(
                           size: ui.TonalButtonSize.compact,
-                          glyph: ui.AppGlyphs.cloudDownload,
+                          glyph: flapp.AppGlyphs.cloudDownload,
                           label: context.l10n.download,
                           onPressed: _busy
                               ? null
@@ -1184,7 +1189,7 @@ class _PatchPageState extends State<_PatchPage> {
               items: [
                 for (final script in scripts)
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.code, size: 20),
                     title: Text(_label(script.kind)),
                     subtitle: Text(
                       [
@@ -1194,7 +1199,7 @@ class _PatchPageState extends State<_PatchPage> {
                     ),
                     trailing: ui.TonalButton(
                       size: ui.TonalButtonSize.compact,
-                      glyph: ui.AppGlyphs.cloudDownload,
+                      glyph: flapp.AppGlyphs.cloudDownload,
                       label: context.l10n.download,
                       onPressed: _busy ? null : () => _downloadScript(script),
                     ),
@@ -1293,7 +1298,7 @@ class _PatchPageState extends State<_PatchPage> {
     ]);
     if (rows.isEmpty) {
       return _loading
-          ? const Center(child: ui.CommonCircleLoading.page())
+          ? const Center(child: ui.ActivityIndicator.page())
           : ui.NullStatus(
               label: _query.isEmpty
                   ? context.l10n.noDownloadedPatches
@@ -1302,26 +1307,22 @@ class _PatchPageState extends State<_PatchPage> {
                   ? context.l10n.noDownloadedPatchesDescription
                   : null,
               illustration: _query.isEmpty
-                  ? ui.NullStatusIllustration.data
-                  : ui.NullStatusIllustration.search,
+                  ? flapp.AppIllustration.data
+                  : flapp.AppIllustration.search,
               action: _query.isEmpty
                   ? ui.TonalButton(
-                      glyph: ui.AppGlyphs.importFile,
+                      glyph: flapp.AppGlyphs.importFile,
                       label: context.l10n.patchImport,
                       onPressed: _busy ? null : _import,
                     )
                   : null,
             );
     }
-    return ui.CommonScrollBar(
+    return ui.Scrollbar(
       controller: _scroll,
       child: ui.KeyedAnimatedList<({String key, Widget child})>(
         controller: _scroll,
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          bottom: 28,
-        ),
+        padding: ui.Scrollbar.pageContentPadding(context, top: 0, bottom: 28),
         items: rows,
         keyOf: (row) => row.key,
         itemBuilder: (_, row) => row.child,
@@ -1333,7 +1334,7 @@ class _PatchPageState extends State<_PatchPage> {
     final installation = entry.installation;
     final canOperate = !widget.patching!.isOperating(entry.target);
     return ui.DecorationListItem(
-      leading: const ui.GlyphIcon(ui.AppGlyphs.puzzle, size: 20),
+      leading: const ui.GlyphIcon(flapp.AppGlyphs.puzzle, size: 20),
       title: Text(_installationLabel(installation)),
       onPressed: _busy || !canOperate ? null : () => _manageFiles(entry),
       subtitle: Text(
@@ -1355,7 +1356,7 @@ class _PatchPageState extends State<_PatchPage> {
           ui.TonalButton(
             key: ValueKey('patch-manage-files-${installation.id}'),
             size: ui.TonalButtonSize.compact,
-            glyph: ui.AppGlyphs.resources,
+            glyph: flapp.AppGlyphs.resources,
             label: context.l10n.patchManageFiles,
             onPressed: _busy || !canOperate ? null : () => _manageFiles(entry),
           ),
@@ -1366,7 +1367,7 @@ class _PatchPageState extends State<_PatchPage> {
                 '${installation.kind == 'v38' ? 'v38' : 'online-fix'}-configure-${installation.id}',
               ),
               size: ui.TonalButtonSize.compact,
-              glyph: ui.AppGlyphs.sliders,
+              glyph: flapp.AppGlyphs.sliders,
               label: context.l10n.configure,
               onPressed:
                   _busy ||
@@ -1377,7 +1378,7 @@ class _PatchPageState extends State<_PatchPage> {
             ),
           ui.TonalButton(
             size: ui.TonalButtonSize.compact,
-            glyph: ui.AppGlyphs.undo,
+            glyph: flapp.AppGlyphs.undo,
             label: context.l10n.uninstall,
             onPressed: _busy || !canOperate ? null : () => _uninstall(entry),
           ),
@@ -1420,7 +1421,9 @@ class _PatchPageState extends State<_PatchPage> {
     final available = _archiveAvailable[record.id] ?? false;
     return ui.DecorationListItem(
       leading: ui.GlyphIcon(
-        record.isConfigurationScript ? ui.AppGlyphs.code : ui.AppGlyphs.puzzle,
+        record.isConfigurationScript
+            ? flapp.AppGlyphs.code
+            : flapp.AppGlyphs.puzzle,
         size: 20,
       ),
       title: Text(record.name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -1444,19 +1447,19 @@ class _PatchPageState extends State<_PatchPage> {
         overflow: TextOverflow.ellipsis,
       ),
       onPressed: () => _details(record),
-      trailing: ui.CommonPopupBox(
+      trailing: ui.PopupAnchor(
         targetBuilder: (open) => IconButton(
           tooltip: context.l10n.details,
           onPressed: open,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.more, size: 20),
         ),
-        popupBuilder: (_) => ui.CommonPopupMenu(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.details,
               onPressed: () => unawaited(_details(record)),
             ),
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: installed == null
                   ? context.l10n.install
                   : context.l10n.patchRepairInstall,
@@ -1468,15 +1471,15 @@ class _PatchPageState extends State<_PatchPage> {
                   ? null
                   : () => unawaited(_install(record)),
             ),
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.bindGame,
               onPressed: _busy ? null : () => unawaited(_bind(record)),
             ),
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.openFolder,
               onPressed: () => unawaited(_openArchive(record)),
             ),
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.patchRemoveDownload,
               danger: true,
               onPressed: _busy ? null : () => unawaited(_remove(record)),
@@ -1493,129 +1496,129 @@ class _PatchPageState extends State<_PatchPage> {
     PatchSource.local => context.l10n.localPatches,
   };
 
-  Future<void> _details(GamePatchDownloadRecord record) =>
-      ui.showModalSideSheet<void>(
-        context: context,
-        builder: (context) => ui.SideSheetScaffold(
-          title: record.name,
-          actions: [
-            ui.SideSheetHeaderButton(
-              tooltip: context.l10n.openFolder,
-              onPressed: () => _openArchive(record),
-              icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 22),
-            ),
-          ],
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.SideSheetScaffold.headerHeight + 16,
-              16,
-              24,
-            ),
-            children: [
-              ui.generateSection(
-                title: context.l10n.patchPackage,
-                items: [
-                  ui.DecorationListItem(
-                    title: Text(record.name),
-                    subtitle: SelectableText(
-                      widget.library.archiveFile(record).path,
-                    ),
-                  ),
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.game),
-                    subtitle: Text(
-                      record.appId == null
-                          ? context.l10n.patchUnbound
-                          : 'AppID ${record.appId}',
-                    ),
-                    trailing: ui.TonalButton(
-                      size: ui.TonalButtonSize.compact,
-                      glyph: ui.AppGlyphs.profiles,
-                      label: context.l10n.bindGame,
-                      onPressed: () {
-                        Navigator.pop(context);
-                        unawaited(_bind(record));
-                      },
-                    ),
-                  ),
-                  ui.DecorationListItem(
-                    title: Text(context.l10n.patchSource),
-                    subtitle: SelectableText(
-                      [
-                        _sourceLabel(record.source),
-                        if (record.sourceUrl.isNotEmpty) record.sourceUrl,
-                      ].join('\n'),
-                    ),
-                  ),
-                  if (record.buildId != null)
-                    ui.DecorationListItem(
-                      title: Text(context.l10n.patchTargetBuild),
-                      subtitle: Text(record.buildId!),
-                    ),
-                  if (record.password.isNotEmpty)
-                    ui.DecorationListItem(
-                      title: Text(context.l10n.password),
-                      subtitle: SelectableText(record.password),
-                      trailing: IconButton(
-                        tooltip: context.l10n.copyPassword,
-                        onPressed: () => Clipboard.setData(
-                          ClipboardData(text: record.password),
-                        ),
-                        icon: const ui.GlyphIcon(ui.AppGlyphs.copy, size: 20),
-                      ),
-                    ),
-                  if (record.source == PatchSource.onlineFix)
-                    ui.DecorationListItem(
-                      title: Text(context.l10n.patchOnlineFixBindingNotice),
-                    ),
-                  if (!_canInstall(record))
-                    ui.DecorationListItem(
-                      title: Text(context.l10n.patchNotDirectlyInstallable),
-                    ),
-                  if (_canInstall(record) &&
-                      _installedFor(record) == null &&
-                      (_installBlockReason(record) != null ||
-                          _archiveAvailable[record.id] != true))
-                    ui.DecorationListItem(
-                      title: Text(
-                        _installBlockReason(record) ??
-                            context.l10n.patchArchiveUnavailable,
-                      ),
-                    ),
-                ],
-              ),
-              if (record.instructions.isNotEmpty) ...[
-                const ui.ListSectionGap(),
-                ui.ExpandableTextCard(
-                  title: context.l10n.instructionsOriginalText,
-                  text: record.instructions,
-                  expandLabel: context.l10n.showMore,
-                  collapseLabel: context.l10n.showLess,
+  Future<void> _details(
+    GamePatchDownloadRecord record,
+  ) => ui.showModalSideSheet<void>(
+    context: context,
+    builder: (context) => flapp.SideSheetScaffold(
+      title: record.name,
+      actions: [
+        flapp.SideSheetHeaderButton(
+          tooltip: context.l10n.openFolder,
+          onPressed: () => _openArchive(record),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.openExternal, size: 22),
+        ),
+      ],
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          16,
+          flapp.SideSheetScaffold.headerHeight + 16,
+          16,
+          24,
+        ),
+        children: [
+          ui.generateSection(
+            title: context.l10n.patchPackage,
+            items: [
+              ui.DecorationListItem(
+                title: Text(record.name),
+                subtitle: SelectableText(
+                  widget.library.archiveFile(record).path,
                 ),
-              ],
-              const SizedBox(height: 12),
-              ui.TonalButton(
-                key: ValueKey('patch-install-${record.id}'),
-                glyph: ui.AppGlyphs.importFile,
-                label: _installedFor(record) == null
-                    ? context.l10n.install
-                    : context.l10n.patchRepairInstall,
-                onPressed:
-                    _busy ||
-                        _archiveAvailable[record.id] != true ||
-                        !_canInstall(record) ||
-                        _installBlockReason(record) != null
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        unawaited(_install(record));
-                      },
               ),
+              ui.DecorationListItem(
+                title: Text(context.l10n.game),
+                subtitle: Text(
+                  record.appId == null
+                      ? context.l10n.patchUnbound
+                      : 'AppID ${record.appId}',
+                ),
+                trailing: ui.TonalButton(
+                  size: ui.TonalButtonSize.compact,
+                  glyph: flapp.AppGlyphs.profiles,
+                  label: context.l10n.bindGame,
+                  onPressed: () {
+                    Navigator.pop(context);
+                    unawaited(_bind(record));
+                  },
+                ),
+              ),
+              ui.DecorationListItem(
+                title: Text(context.l10n.patchSource),
+                subtitle: SelectableText(
+                  [
+                    _sourceLabel(record.source),
+                    if (record.sourceUrl.isNotEmpty) record.sourceUrl,
+                  ].join('\n'),
+                ),
+              ),
+              if (record.buildId != null)
+                ui.DecorationListItem(
+                  title: Text(context.l10n.patchTargetBuild),
+                  subtitle: Text(record.buildId!),
+                ),
+              if (record.password.isNotEmpty)
+                ui.DecorationListItem(
+                  title: Text(context.l10n.password),
+                  subtitle: SelectableText(record.password),
+                  trailing: IconButton(
+                    tooltip: context.l10n.copyPassword,
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: record.password)),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.copy, size: 20),
+                  ),
+                ),
+              if (record.source == PatchSource.onlineFix)
+                ui.DecorationListItem(
+                  title: Text(context.l10n.patchOnlineFixBindingNotice),
+                ),
+              if (!_canInstall(record))
+                ui.DecorationListItem(
+                  title: Text(context.l10n.patchNotDirectlyInstallable),
+                ),
+              if (_canInstall(record) &&
+                  _installedFor(record) == null &&
+                  (_installBlockReason(record) != null ||
+                      _archiveAvailable[record.id] != true))
+                ui.DecorationListItem(
+                  title: Text(
+                    _installBlockReason(record) ??
+                        context.l10n.patchArchiveUnavailable,
+                  ),
+                ),
             ],
           ),
-        ),
-      );
+          if (record.instructions.isNotEmpty) ...[
+            const ui.ListSectionGap(),
+            flapp.ExpandableTextCard(
+              title: context.l10n.instructionsOriginalText,
+              text: record.instructions,
+              expandLabel: context.l10n.showMore,
+              collapseLabel: context.l10n.showLess,
+            ),
+          ],
+          const SizedBox(height: 12),
+          ui.TonalButton(
+            key: ValueKey('patch-install-${record.id}'),
+            glyph: flapp.AppGlyphs.importFile,
+            label: _installedFor(record) == null
+                ? context.l10n.install
+                : context.l10n.patchRepairInstall,
+            onPressed:
+                _busy ||
+                    _archiveAvailable[record.id] != true ||
+                    !_canInstall(record) ||
+                    _installBlockReason(record) != null
+                ? null
+                : () {
+                    Navigator.pop(context);
+                    unawaited(_install(record));
+                  },
+          ),
+        ],
+      ),
+    ),
+  );
 
   static String _formatBytes(int value) {
     if (value >= 1024 * 1024 * 1024) {

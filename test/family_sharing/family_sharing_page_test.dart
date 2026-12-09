@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -10,11 +15,11 @@ import 'package:fl_steam_lua/features/family_sharing/family_sharing_controller.d
 import 'package:fl_steam_lua/features/family_sharing/family_sharing_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _FamilyKernel extends KernelService {
   _FamilyKernel({required super.paths, required super.settings});
@@ -118,22 +123,23 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final page = FamilySharingPage(
+      kernel: kernel,
+      games: _games,
+      onOpenKernel: () => openedKernel++,
+    );
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: ui.StatusManager(child: child!),
+          child: flapp.StatusManager(child: child!),
         ),
-        home: FamilySharingPage(
-          kernel: kernel,
-          games: _games,
-          onOpenKernel: () => openedKernel++,
-        ),
+        home: page,
       ),
     );
     if (settle) await tester.pumpAndSettle();
@@ -159,8 +165,9 @@ void main() {
     oldKernel.pendingRead = pending;
     try {
       await mount(tester, settle: false);
+      await tester.pump();
       final state = tester.state(find.byType(FamilySharingPage));
-      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
 
       kernel = _FamilyKernel(paths: oldKernel.paths, settings: settings)
         ..value = KernelFamilyShareSettings(enabled: true, appIds: [620]);
@@ -168,7 +175,7 @@ void main() {
       await mount(tester);
       expect(tester.state(find.byType(FamilySharingPage)), same(state));
       final control = find.byKey(const ValueKey('family-share-enabled'));
-      expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+      expect(tester.widget<ui.Switch>(control).value, isTrue);
       expect(
         find.byKey(const ValueKey('family-share-game-620')),
         findsOneWidget,
@@ -177,7 +184,7 @@ void main() {
       pending.complete(oldKernel.value);
       await tester.pumpAndSettle();
 
-      expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+      expect(tester.widget<ui.Switch>(control).value, isTrue);
       expect(
         find.byKey(const ValueKey('family-share-game-620')),
         findsOneWidget,
@@ -204,19 +211,19 @@ void main() {
         final control = find.byKey(const ValueKey('family-share-enabled'));
         final state = tester.state(control);
         try {
-          tester.widget<ui.CommonSwitch>(control).onChanged!(true);
+          tester.widget<ui.Switch>(control).onChanged!(true);
           await tester.pump();
 
           expect(gate.isCompleted, isFalse);
           expect(kernel.value.enabled, isFalse);
           expect(kernel.writes, hasLength(1));
-          expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
-          expect(tester.widget<ui.CommonSwitch>(control).onChanged, isNotNull);
+          expect(tester.widget<ui.Switch>(control).value, isTrue);
+          expect(tester.widget<ui.Switch>(control).onChanged, isNotNull);
           expect(tester.state(control), same(state));
-          expect(find.byType(ui.CommonProgressBar), findsNothing);
+          expect(find.byType(ui.LinearProgressIndicator), findsNothing);
           expect(
             tester
-                .widget<ui.DashboardIconButton>(
+                .widget<flapp.DashboardIconButton>(
                   find.byKey(const ValueKey('family-share-add-620')),
                 )
                 .onPressed,
@@ -228,7 +235,7 @@ void main() {
 
           expect(tester.state(control), same(state));
           expect(kernel.value.enabled, !fails);
-          expect(tester.widget<ui.CommonSwitch>(control).value, !fails);
+          expect(tester.widget<ui.Switch>(control).value, !fails);
           expect(kernel.value.appIds, [570, 999]);
           if (fails) {
             expect(find.text(texts.fileOperationFailedHint), findsOneWidget);
@@ -259,10 +266,10 @@ void main() {
         kernel.failSaveAt = fails ? 1 : null;
         final control = find.byKey(const ValueKey('family-share-enabled'));
         try {
-          tester.widget<ui.CommonSwitch>(control).onChanged!(true);
+          tester.widget<ui.Switch>(control).onChanged!(true);
           await tester.pump();
           tester
-              .widget<ui.DashboardIconButton>(
+              .widget<flapp.DashboardIconButton>(
                 find.byKey(const ValueKey('family-share-add-620')),
               )
               .onPressed!();
@@ -271,14 +278,14 @@ void main() {
           expect(gate.isCompleted, isFalse);
           expect(kernel.writes, hasLength(1));
           expect(kernel.value.appIds, [570, 999]);
-          expect(tester.widget<ui.CommonSwitch>(control).value, isTrue);
+          expect(tester.widget<ui.Switch>(control).value, isTrue);
           expect(
             find.byKey(const ValueKey('family-share-game-620')),
             findsOneWidget,
           );
           expect(
             tester
-                .widget<ui.DashboardIconButton>(
+                .widget<flapp.DashboardIconButton>(
                   find.byKey(const ValueKey('family-share-remove-620')),
                 )
                 .onPressed,
@@ -294,7 +301,7 @@ void main() {
           expect(kernel.writes.last.enabled, !fails);
           expect(kernel.value.enabled, !fails);
           expect(kernel.value.appIds, [570, 999, 620]);
-          expect(tester.widget<ui.CommonSwitch>(control).value, !fails);
+          expect(tester.widget<ui.Switch>(control).value, !fails);
           expect(
             find.byKey(const ValueKey('family-share-game-620')),
             findsOneWidget,
@@ -319,13 +326,13 @@ void main() {
         kernel.failSaveAt = fails ? 1 : null;
         try {
           tester
-              .widget<ui.CommonSwitch>(
+              .widget<ui.Switch>(
                 find.byKey(const ValueKey('family-share-enabled')),
               )
               .onChanged!(true);
           await tester.pump();
           tester
-              .widget<ui.DashboardIconButton>(
+              .widget<flapp.DashboardIconButton>(
                 find.byKey(const ValueKey('family-share-add-620')),
               )
               .onPressed!();
@@ -371,7 +378,7 @@ void main() {
           settle: false,
         );
         await tester.pump(const Duration(milliseconds: 120));
-        final loading = find.byType(ui.CommonCircleLoading);
+        final loading = find.byType(ui.ActivityIndicator);
         expect(loading, findsOneWidget);
         final bounds = tester.getRect(loading);
         final content = tester.getRect(
@@ -387,7 +394,7 @@ void main() {
 
         pending.complete(kernel.value);
         await tester.pumpAndSettle();
-        expect(find.byType(ui.CommonCircleLoading), findsNothing);
+        expect(find.byType(ui.ActivityIndicator), findsNothing);
         for (final key in ['family-share-current', 'family-share-candidates']) {
           expect(find.byKey(ValueKey(key)), findsOneWidget);
         }
@@ -411,7 +418,7 @@ void main() {
     );
     expect(
       tester
-          .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+          .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
           .titleWidget,
       isNull,
     );
@@ -419,15 +426,13 @@ void main() {
     expect(find.byKey(const ValueKey('family-share-game-999')), findsOneWidget);
     expect(
       tester
-          .widget<ui.CommonSwitch>(
-            find.byKey(const ValueKey('family-share-enabled')),
-          )
+          .widget<ui.Switch>(find.byKey(const ValueKey('family-share-enabled')))
           .onChanged,
       isNull,
     );
     expect(
       tester
-          .widget<ui.DashboardIconButton>(
+          .widget<flapp.DashboardIconButton>(
             find.byKey(const ValueKey('family-share-remove-570')),
           )
           .onPressed,
@@ -435,7 +440,7 @@ void main() {
     );
     expect(
       tester
-          .widget<ui.DashboardIconButton>(
+          .widget<flapp.DashboardIconButton>(
             find.byKey(const ValueKey('family-share-add-620')),
           )
           .onPressed,
@@ -500,7 +505,7 @@ void main() {
     for (final id in [570, 480, 0]) {
       expect(
         tester
-            .widget<ui.DashboardIconButton>(
+            .widget<flapp.DashboardIconButton>(
               find.byKey(ValueKey('family-share-add-$id')),
             )
             .onPressed,
@@ -517,7 +522,7 @@ void main() {
     );
     expect(
       tester
-          .widget<ui.DashboardIconButton>(
+          .widget<flapp.DashboardIconButton>(
             find.byKey(const ValueKey('family-share-add-440')),
           )
           .onPressed,

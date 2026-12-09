@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -5,11 +10,11 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_backup_sheet.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _BackupService extends KernelService {
   _BackupService({required super.paths, required super.settings});
@@ -84,14 +89,14 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: ui.buildAppTheme(),
-        builder: (_, child) => ui.StatusManager(child: child!),
-        home: Scaffold(
-          body: Builder(
+        theme: appui.buildAppTheme(),
+        builder: (_, child) => flapp.StatusManager(child: child!),
+        home: TestPage(
+          child: Builder(
             builder: (context) => ui.TonalButton(
               label: 'Open backup fixture',
               onPressed: () async {
@@ -117,7 +122,7 @@ void main() {
     expect(find.text(texts.kernelBackupKeepCount(10)), findsOneWidget);
     expect(
       tester
-          .widget<ui.SideSheetHeaderButton>(
+          .widget<flapp.SideSheetHeaderButton>(
             find.byKey(const ValueKey('prune-kernel-backups')),
           )
           .onPressed,
@@ -131,7 +136,7 @@ void main() {
     expect(service.pruneCalls, 0);
     expect(find.text(texts.kernelBackupKeepCount(20)), findsOneWidget);
     expect(find.text(texts.kernelBackupRetentionSaved), findsOneWidget);
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -197,7 +202,7 @@ void main() {
     expect(tester.widget<IconButton>(delete).onPressed, isNull);
     expect(
       tester
-          .widget<ui.SideSheetHeaderButton>(
+          .widget<flapp.SideSheetHeaderButton>(
             find.byKey(const ValueKey('kernel-backup-retention')),
           )
           .onPressed,
@@ -210,12 +215,12 @@ void main() {
       tester.getTopLeft(find.text('Backup latest')).dy,
       lessThan(before.dy),
     );
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
 
     await tester.tap(find.text('Backup latest'));
     await tester.pumpAndSettle();
     expect(selectedBackup, same(remaining));
-    expect(find.byType(ui.SideSheetScaffold), findsNothing);
+    expect(find.byType(flapp.SideSheetScaffold), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

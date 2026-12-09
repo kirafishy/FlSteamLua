@@ -1,9 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'kernel_service.dart';
 
 Future<bool?> showKernelTomlPreviewSheet({
@@ -34,14 +36,14 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
       'pattern/steamui/${info.uiSha}.toml',
       'ipc/steamclient/${info.clientSha}.toml',
     ];
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       fadeBottom: false,
       title: context.l10n.kernelTomlPreviewTitle,
       body: Column(
         children: [
           Expanded(
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.bottom,
+            child: flapp.FadeEdge(
+              side: flapp.FadeEdgeSide.bottom,
               extent: 24,
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
@@ -54,13 +56,13 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
                   ui.generateSection(
                     title: context.l10n.steamVersionCurrent,
                     items: [
-                      ui.FormRow(
+                      flapp.FormRow(
                         title: context.l10n.kernelBuildId,
                         trailing: Text(
                           info.buildId ?? context.l10n.unknownVersion,
                         ),
                       ),
-                      ui.FormRow(
+                      flapp.FormRow(
                         title: context.l10n.kernelClientSha,
                         trailing: Text(
                           info.clientSha,
@@ -68,7 +70,7 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      ui.FormRow(
+                      flapp.FormRow(
                         title: context.l10n.kernelUiSha,
                         trailing: Text(
                           info.uiSha,
@@ -83,7 +85,7 @@ class _KernelTomlPreviewSheet extends StatelessWidget {
                     items: [
                       for (final file in files)
                         ui.DecorationListItem(
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                           title: Text(
                             file,
                             maxLines: 2,
@@ -126,14 +128,14 @@ class _KernelTomlResultSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       fadeBottom: false,
       title: context.l10n.kernelTomlResults,
       body: Column(
         children: [
           Expanded(
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.bottom,
+            child: flapp.FadeEdge(
+              side: flapp.FadeEdgeSide.bottom,
               extent: 24,
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
@@ -150,8 +152,8 @@ class _KernelTomlResultSheet extends StatelessWidget {
                         ui.DecorationListItem(
                           leading: ui.GlyphIcon(
                             result.success
-                                ? ui.AppGlyphs.checkCircle
-                                : ui.AppGlyphs.error,
+                                ? flapp.AppGlyphs.checkCircle
+                                : flapp.AppGlyphs.error,
                             color: result.success
                                 ? colors.primary
                                 : colors.error,

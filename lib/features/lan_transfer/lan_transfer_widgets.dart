@@ -1,12 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:math' as math;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/settings_store.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../network/network_cover_image.dart';
 import 'lan_transfer_models.dart';
 
@@ -61,7 +66,7 @@ class TransferPauseButton extends StatelessWidget {
   final Future<void> Function()? onResume;
   final bool selected;
 
-  static final _glyph = ui.AppGlyphs.playPause(0);
+  static final _glyph = flapp.AppGlyphs.playPause(0);
 
   @override
   Widget build(BuildContext context) {
@@ -76,8 +81,8 @@ class TransferPauseButton extends StatelessWidget {
               session.canPause
         ? onPause
         : null;
-    return ui.DashboardIconButton(
-      glyph: retryable ? ui.AppGlyphs.refresh : _glyph,
+    return flapp.DashboardIconButton(
+      glyph: retryable ? flapp.AppGlyphs.refresh : _glyph,
       tooltip: retryable
           ? context.l10n.lanRetryTransfer
           : resumable
@@ -86,7 +91,7 @@ class TransferPauseButton extends StatelessWidget {
       selected: selected,
       icon: retryable
           ? const ui.GlyphIcon(
-              ui.AppGlyphs.refresh,
+              flapp.AppGlyphs.refresh,
               key: ValueKey('transfer-retry'),
               size: 18,
             )
@@ -98,7 +103,7 @@ class TransferPauseButton extends StatelessWidget {
               ),
               curve: Curves.easeOutBack,
               builder: (_, progress, _) =>
-                  ui.GlyphIcon(ui.AppGlyphs.playPause(progress), size: 18),
+                  ui.GlyphIcon(flapp.AppGlyphs.playPause(progress), size: 18),
             ),
       onPressed: action == null
           ? null
@@ -106,7 +111,7 @@ class TransferPauseButton extends StatelessWidget {
               try {
                 await action();
               } catch (error) {
-                if (context.mounted) ui.showAppError(context, error);
+                if (context.mounted) appui.showAppError(context, error);
               }
             },
     );
@@ -146,14 +151,14 @@ class TransferHero extends StatelessWidget {
         if (waitingForSteam || sent) ...[
           Semantics(
             liveRegion: true,
-            child: ui.CommonNotice(
+            child: flapp.CommonNotice(
               key: const ValueKey('lan-transfer-status-notice'),
               message: waitingForSteam
                   ? context.l10n.lanWaitingSteamNotice
                   : context.l10n.lanSendCompletedNotice,
               level: waitingForSteam
-                  ? ui.MessageLevel.warning
-                  : ui.MessageLevel.success,
+                  ? flapp.MessageLevel.warning
+                  : flapp.MessageLevel.success,
             ),
           ),
           const SizedBox(height: 12),
@@ -164,7 +169,7 @@ class TransferHero extends StatelessWidget {
   }
 
   Widget _buildCard(BuildContext context) {
-    return ui.CommonCard(
+    return ui.Card(
       inert: true,
       radius: 12,
       padding: EdgeInsets.zero,
@@ -301,15 +306,26 @@ class _TransferArtwork extends StatelessWidget {
           bottom: -3,
           height: wide ? 142 : 100,
           child: IgnorePointer(
-            child: ui.LineChart(
-              values: session.diskSpeedSamples,
-              barValues: session.speedSamples,
-              revision: session.sampleRevision,
-              capacity: lanTransferHistoryCapacity,
-              minScale: scale,
-              color: scheme.tertiary,
-              barColor: scheme.primary.withValues(alpha: .8),
-              baselineRatio: 1,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ui.LineChart(
+                  values: session.speedSamples,
+                  revision: session.sampleRevision,
+                  capacity: lanTransferHistoryCapacity,
+                  minScale: scale,
+                  color: scheme.primary.withValues(alpha: .8),
+                  baselineRatio: 1,
+                ),
+                ui.LineChart(
+                  values: session.diskSpeedSamples,
+                  revision: session.sampleRevision,
+                  capacity: lanTransferHistoryCapacity,
+                  minScale: scale,
+                  color: scheme.tertiary,
+                  baselineRatio: 1,
+                ),
+              ],
             ),
           ),
         ),
@@ -395,7 +411,7 @@ class _TransferStatistics extends StatelessWidget {
                     formatTransferBytes(session.networkBytes),
                   ),
                   child: _SpeedMetric(
-                    glyph: ui.AppGlyphs.wifi,
+                    glyph: flapp.AppGlyphs.wifi,
                     label: context.l10n.lanNetworkSpeed,
                     value: formatTransferSpeed(session.speed),
                     color: scheme.primary,
@@ -405,7 +421,7 @@ class _TransferStatistics extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: _SpeedMetric(
-                  glyph: ui.AppGlyphs.speed,
+                  glyph: flapp.AppGlyphs.speed,
                   label: context.l10n.lanPeakSpeed,
                   value: formatTransferSpeed(session.peakSpeed),
                   color: scheme.primary,
@@ -416,7 +432,7 @@ class _TransferStatistics extends StatelessWidget {
                 child: Tooltip(
                   message: formatTransferBytes(session.diskBytes),
                   child: _SpeedMetric(
-                    glyph: ui.AppGlyphs.resources,
+                    glyph: flapp.AppGlyphs.resources,
                     label: context.l10n.lanDiskWriteSpeed,
                     value: formatTransferSpeed(session.diskSpeed),
                     color: scheme.tertiary,
@@ -468,8 +484,8 @@ class _TransferStatistics extends StatelessWidget {
                 ),
               if (onCancel != null && active) ...[
                 const SizedBox(width: 4),
-                ui.DashboardIconButton(
-                  glyph: ui.AppGlyphs.close,
+                flapp.DashboardIconButton(
+                  glyph: flapp.AppGlyphs.close,
                   tooltip: context.l10n.lanCancelTransfer,
                   onPressed: () => _run(context, onCancel!),
                 ),
@@ -488,7 +504,7 @@ class _TransferStatistics extends StatelessWidget {
     try {
       await action();
     } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
+      if (context.mounted) appui.showAppError(context, error);
     }
   }
 }
@@ -542,7 +558,12 @@ class _TransferProgress extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 6),
-      ui.CommonProgressBar(value: progress, height: 5, color: color),
+      ui.Theme(
+        data: ui.Theme.of(context).copyWith(
+          colorScheme: ui.ColorScheme.of(context).copyWith(primary: color),
+        ),
+        child: ui.LinearProgressIndicator(value: progress, minHeight: 5),
+      ),
     ],
   );
 }

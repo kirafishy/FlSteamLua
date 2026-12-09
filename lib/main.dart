@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/licenses.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
 
 import 'app/app_services.dart';
 import 'app/app_shell.dart';
@@ -15,12 +22,10 @@ import 'features/library/local_game_picker.dart';
 import 'features/logs/app_log_hooks.dart';
 import 'features/logs/log_entry.dart';
 import 'platform/desktop/desktop_integration.dart';
-import 'ui/localization.dart';
-import 'ui/ui.dart' as ui;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  ui.registerAppLicenses();
+  appui.registerAppLicenses();
   final services = AppServices(AppPaths.platform());
   installAppLogHooks(services.applicationLog);
   services.applicationLog.record(
@@ -28,6 +33,7 @@ Future<void> main() async {
     'application',
     'Starting FlSteamLua',
   );
+
   try {
     await services.initializeCore();
   } catch (error, stack) {
@@ -39,6 +45,7 @@ Future<void> main() async {
       stack: stack,
     );
   }
+
   final prepareGlassAtStartup =
       Platform.isWindows && services.settings.liquidGlass != 'none';
   if (Platform.isWindows) {
@@ -48,14 +55,14 @@ Future<void> main() async {
       onVisibilityChanged: services.setDesktopForeground,
       onRestartSteam: services.library.processActions.restart,
       onError: (error) {
-        services.startupErrors.add('Desktop: $error');
+        services.reportStartupError('Desktop: $error');
         services.applicationLog.record(LogLevel.error, 'desktop', '$error');
       },
     );
     try {
       await desktop.initialize();
     } catch (error, stack) {
-      services.startupErrors.add('Desktop: $error');
+      services.reportStartupError('Desktop: $error');
       services.applicationLog.record(
         LogLevel.error,
         'desktop',
@@ -64,6 +71,7 @@ Future<void> main() async {
       );
     }
   }
+
   runApp(
     ProviderScope(
       overrides: [appServicesProvider.overrideWithValue(services)],
@@ -104,7 +112,6 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
     super.initState();
     _startupPreparationComplete = widget.startupPreparation == null;
     WidgetsBinding.instance.addObserver(this);
-    // Seed the lifecycle before subsequent window or engine events arrive.
     scheduleMicrotask(() {
       if (mounted) _updateVisibility(WidgetsBinding.instance.lifecycleState);
     });
@@ -193,16 +200,15 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
               ? systemAccentColor()
               : appearance.themeSeed.value,
         );
-        return MaterialApp(
+        return ui.PrismApp(
           title: 'FlSteamLua',
           debugShowCheckedModeBanner: false,
-          themeAnimationStyle: AnimationStyle.noAnimation,
-          theme: ui.buildAppTheme(
+          theme: appui.buildAppTheme(
             seedColor: seed,
             colorStyle: colorStyle,
             fontFamily: fontFamily.isEmpty ? null : fontFamily,
           ),
-          darkTheme: ui.buildAppTheme(
+          darkTheme: appui.buildAppTheme(
             brightness: Brightness.dark,
             seedColor: seed,
             colorStyle: colorStyle,
@@ -210,66 +216,63 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
             fontFamily: fontFamily.isEmpty ? null : fontFamily,
           ),
           themeMode: switch (appearance.theme.value) {
-            'light' => ThemeMode.light,
-            'dark' => ThemeMode.dark,
-            _ => ThemeMode.system,
+            'light' => ui.ThemeMode.light,
+            'dark' => ui.ThemeMode.dark,
+            _ => ui.ThemeMode.system,
           },
           locale: resolveAppLocale(appearance.setting('language', 'zh').value),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          scrollBehavior: const ui.BaseScrollBehavior(),
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            return ValueListenableBuilder<bool>(
-              valueListenable: services.backgroundIdle,
-              builder: (context, backgroundIdle, _) => TickerMode(
-                enabled: !backgroundIdle,
-                child: MediaQuery(
-                  data: appearance.textScaleEnabled.value
-                      ? media.copyWith(
-                          textScaler: TextScaler.linear(
-                            appearance.textScale.value,
-                          ),
-                        )
-                      : media,
-                  child: ui.LiquidGlassScope(
-                    enabled: appearance.liquidGlass.value != 'none',
-                    quality: switch (appearance.liquidGlass.value) {
-                      'standard' => ui.LiquidGlassQuality.standard,
-                      _ => ui.LiquidGlassQuality.ultra,
-                    },
-                    child: ui.LiquidGlassHost(
-                      enabled: appearance.liquidGlass.value != 'none',
-                      child: ui.StatusManager(
-                        key: ui.appFeedbackKey,
-                        topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
-                        child: ui.ThemeCrossFade(
-                          reduceMotion: MediaQuery.disableAnimationsOf(context),
-                          suspended: services.backgroundIdle,
-                          child: ListenableBuilder(
-                            listenable: services.library,
-                            child: child,
-                            builder: (context, child) => LocalGameCatalog(
-                              games: services.library.games,
-                              child: child!,
-                            ),
-                          ),
+          localizationsDelegates: appLocalizationsDelegates,
+          textScale: appearance.textScaleEnabled.value
+              ? appearance.textScale.value
+              : null,
+          liquidGlass: appearance.liquidGlass.value == 'none'
+              ? null
+              : appearance.liquidGlass.value == 'standard'
+              ? ui.LiquidGlassQuality.standard
+              : ui.LiquidGlassQuality.ultra,
+          themeTransitionBuilder: (context, child) => flapp.ThemeTransition(
+            reduceMotion: MediaQuery.disableAnimationsOf(context),
+            suspended: services.backgroundIdle,
+            child: child!,
+          ),
+          builder: (context, child) => LayoutBuilder(
+            builder: (context, constraints) => ui.ViewScope(
+              size: constraints.biggest,
+              isMobile: false,
+              windowControls: Size.zero,
+              child: appui.AppPageMotionScope(
+                motion: switch (appearance.tabAnimation.value) {
+                  'slide' => appui.AppPageMotion.slide,
+                  'none' => appui.AppPageMotion.none,
+                  _ => appui.AppPageMotion.fade,
+                },
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: services.backgroundIdle,
+                  builder: (context, idle, _) => TickerMode(
+                    enabled: !idle,
+                    child: flapp.StatusManager(
+                      key: appui.appFeedbackKey,
+                      topOffset:
+                          appui.windowHeaderHeight + ui.pageToolbarHeight,
+                      child: ListenableBuilder(
+                        listenable: services.library,
+                        builder: (context, _) => LocalGameCatalog(
+                          games: services.library.games,
+                          child: child!,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            );
-          },
+            ),
+          ),
           home: Builder(
             builder: (context) => _startupPreparationComplete
-                ? ui.SheetCoverSnapshot(
-                    cover: ui.sheetCoverOf(context),
-                    child: settings.quickStartDismissed
-                        ? AppShell(services: services)
-                        : QuickStartWindow(services: services),
-                  )
+                ? settings.quickStartDismissed
+                      ? AppShell(services: services)
+                      : QuickStartWindow(services: services)
                 : const _StartupPage(),
           ),
         );
@@ -282,14 +285,26 @@ class _StartupPage extends StatelessWidget {
   const _StartupPage();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
+  Widget build(BuildContext context) => ui.Surface(
+    color: ui.Theme.of(context).colorScheme.surface,
+    child: Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const ui.CommonCircleLoading.page(),
+          Image.asset('assets/branding/app.png', width: 88, height: 88),
           const SizedBox(height: 24),
-          Text(context.l10n.appStarting),
+          Text('FlSteamLua', style: ui.AppTextStyle.title1.of(context)),
+          const SizedBox(height: 8),
+          Text(
+            context.l10n.appStarting,
+            style: ui.AppTextStyle.subheadline
+                .of(context)
+                .copyWith(
+                  color: ui.Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 24),
+          const ui.ActivityIndicator(size: 32),
         ],
       ),
     ),

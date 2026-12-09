@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
 // Offline rendering of the production sidebar's expanded and compact icons.
 import 'dart:async';
 import 'dart:convert';
@@ -7,9 +11,7 @@ import 'dart:ui' as graphics;
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -71,9 +73,10 @@ void _checkSidebar(
   _require(
     _elements(family).any(
       (element) =>
-          element.widget is Icon &&
-          (element.widget as Icon).icon ==
-              (familySelected ? Icons.groups : Icons.groups_outlined),
+          element.widget is ui.AnimatedGlyph &&
+          (element.widget as ui.AnimatedGlyph).glyph ==
+              flapp.AppGlyphs.account &&
+          (element.widget as ui.AnimatedGlyph).filled == familySelected,
     ),
     '$state-family-uses-${familySelected ? 'filled' : 'outlined'}-groups-icon',
   );
@@ -87,14 +90,14 @@ void _checkSidebar(
   );
   final task = nodes.singleWhere(
     (element) =>
-        element.widget is ui.SidebarFooterButton &&
-        (element.widget as ui.SidebarFooterButton).label == '任务',
+        element.widget is flapp.SidebarFooterButton &&
+        (element.widget as flapp.SidebarFooterButton).label == '任务',
   );
   _require(
     _elements(task).any(
       (element) =>
           element.widget is ui.GlyphIcon &&
-          (element.widget as ui.GlyphIcon).glyph == ui.AppGlyphs.logs,
+          (element.widget as ui.GlyphIcon).glyph == flapp.AppGlyphs.logs,
     ),
     '$state-tasks-uses-the-existing-log-glyph',
   );
@@ -140,9 +143,8 @@ Future<void> main() async {
     final paths = AppPaths(p.join(_output.path, 'fixture', 'app'));
     await paths.initialize();
     services = AppServices(paths);
-    final steam = await Directory(
-      p.join(_output.path, 'fixture', 'Steam'),
-    ).create(recursive: true);
+    final steam = await Directory(p.join(_output.path, 'fixture', 'Steam'))
+        .create(recursive: true);
     for (final entry in <String, Object>{
       'steamPath': steam.path,
       'language': 'zh',

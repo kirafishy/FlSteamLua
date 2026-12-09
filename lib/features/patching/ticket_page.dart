@@ -1,11 +1,16 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 
@@ -18,8 +23,9 @@ import '../library/lua_directories.dart';
 import 'ticket_confirmation_sheet.dart';
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cw_authorization.dart';
 import 'ticket_authorization.dart';
 import 'ticket_authorization_record.dart';
@@ -96,7 +102,7 @@ class _TicketPageState extends State<TicketPage> {
         setState(() => _credentialBackups = backups);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
+      if (mounted) appui.showAppError(context, _errorText(error));
     }
   }
 
@@ -106,7 +112,7 @@ class _TicketPageState extends State<TicketPage> {
       if (mounted) setState(() => _records = records);
     } catch (_) {
       if (mounted) {
-        ui.showAppError(
+        appui.showAppError(
           context,
           FormatException(context.l10n.ticketRecordLoadFailed),
         );
@@ -130,10 +136,10 @@ class _TicketPageState extends State<TicketPage> {
         appId: _ticket?.appId ?? widget.game?.appId,
       );
       if (mounted && announce) {
-        ui.showAppSuccess(context, successMessage ?? title);
+        appui.showAppSuccess(context, successMessage ?? title);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
+      if (mounted) appui.showAppError(context, _errorText(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -208,7 +214,7 @@ class _TicketPageState extends State<TicketPage> {
     try {
       await _readPlan(ticket);
     } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
+      if (mounted) appui.showAppError(context, _errorText(error));
     }
   }
 
@@ -240,10 +246,10 @@ class _TicketPageState extends State<TicketPage> {
       await _loadRecords();
     } catch (_) {
       if (mounted) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           context.l10n.ticketRecordWriteFailed,
-          level: ui.MessageLevel.warning,
+          level: flapp.MessageLevel.warning,
         );
       }
     }
@@ -274,7 +280,7 @@ class _TicketPageState extends State<TicketPage> {
     if (_busy) return;
     final texts = context.l10n;
     if (paths.length != 1) {
-      ui.showAppError(
+      appui.showAppError(
         context,
         FormatException(texts.importOneTicketFileAtATime),
       );
@@ -282,7 +288,7 @@ class _TicketPageState extends State<TicketPage> {
     }
     final path = paths.single;
     if (!isAuthorizationTicketFile(path)) {
-      ui.showAppError(
+      appui.showAppError(
         context,
         FormatException(texts.ticketFileTypeUnsupported),
       );
@@ -329,17 +335,17 @@ class _TicketPageState extends State<TicketPage> {
         await _refreshContext(ticket);
         await _loadCredentialBackups();
         if (!mounted) return;
-        ui.showAppSuccess(context, texts.ticketWrittenVerified);
+        appui.showAppSuccess(context, texts.ticketWrittenVerified);
         if (result.identityMismatch) {
-          ui.showAppFeedback(
+          appui.showAppFeedback(
             context,
             texts.ticketCachedIdentityWarning,
-            level: ui.MessageLevel.warning,
+            level: flapp.MessageLevel.warning,
           );
         }
       }, announce: false);
     } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
+      if (mounted) appui.showAppError(context, _errorText(error));
     }
   }
 
@@ -364,7 +370,7 @@ class _TicketPageState extends State<TicketPage> {
         await _loadCredentialBackups();
       }, successMessage: texts.ticketCredentialsRestored);
     } catch (error) {
-      if (mounted) ui.showAppError(context, _errorText(error));
+      if (mounted) appui.showAppError(context, _errorText(error));
     }
   }
 
@@ -400,7 +406,7 @@ class _TicketPageState extends State<TicketPage> {
         'authorization-record-${record.appId}-'
         '${record.appliedAt.microsecondsSinceEpoch}',
       ),
-      leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+      leading: const ui.GlyphIcon(flapp.AppGlyphs.key, size: 20),
       title: Text(record.gameName),
       subtitle: Text(
         '${texts.ticketRecordSummary(_formatDateTime(record.appliedAt), source, record.appId.toString())}\n'
@@ -410,34 +416,34 @@ class _TicketPageState extends State<TicketPage> {
     );
   }
 
-  Widget _toolsMenu(AppLocalizations texts) => ui.CommonPopupBox(
+  Widget _toolsMenu(AppLocalizations texts) => ui.PopupAnchor(
     key: const ValueKey('ticket-tools-menu'),
-    targetBuilder: (open) => ui.DashboardIconButton(
+    targetBuilder: (open) => flapp.DashboardIconButton(
       tooltip: texts.ticketTools,
       onPressed: _busy ? null : open,
-      glyph: ui.AppGlyphs.tools,
+      glyph: flapp.AppGlyphs.tools,
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
-        ui.CommonPopupMenuItem(
-          glyph: ui.AppGlyphs.export,
+        ui.PopupMenuItem(
+          glyph: flapp.AppGlyphs.export,
           label: texts.exportPlaintextFile,
-          section: ui.CommonPopupMenuSection(title: texts.ticketExport),
+          section: ui.PopupMenuSection(title: texts.ticketExport),
           onPressed: _busy || _ticket == null ? null : () => _export(cw: false),
         ),
-        ui.CommonPopupMenuItem(
-          glyph: ui.AppGlyphs.export,
+        ui.PopupMenuItem(
+          glyph: flapp.AppGlyphs.export,
           label: texts.exportCwTicket,
           onPressed: _busy || _ticket == null ? null : () => _export(cw: true),
         ),
         if (_credentialBackups.isNotEmpty)
-          ui.CommonPopupMenuItem(
-            glyph: ui.AppGlyphs.undo,
+          ui.PopupMenuItem(
+            glyph: flapp.AppGlyphs.undo,
             label: texts.restorePreApplyCredentials,
-            section: ui.CommonPopupMenuSection(title: texts.ticketRecovery),
+            section: ui.PopupMenuSection(title: texts.ticketRecovery),
             subItems: [
               for (final backup in _credentialBackups)
-                ui.CommonPopupMenuItem(
+                ui.PopupMenuItem(
                   label: _gameName(backup.appId),
                   subtitle: _formatDateTime(backup.createdAt),
                   onPressed: _busy ? null : () => _restore(backup),
@@ -462,26 +468,26 @@ class _TicketPageState extends State<TicketPage> {
       if (_warning != null)
         ui.DecorationListItem(
           key: const ValueKey('ticket-identity-warning'),
-          leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+          leading: const ui.GlyphIcon(flapp.AppGlyphs.warning, size: 20),
           title: Text(texts.ticketIdentityWarningLabel),
           subtitle: Text(_warning!),
         ),
       if (cwExpired)
         ui.DecorationListItem(
           key: const ValueKey('ticket-cw-expired-warning'),
-          leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+          leading: const ui.GlyphIcon(flapp.AppGlyphs.warning, size: 20),
           title: Text(texts.ticketCwExpiredLabel),
           subtitle: Text(texts.ticketCwExpired(_formatDateTime(expiresAt))),
         ),
     ];
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.authorizationTickets,
       isLoading: _busy,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           tooltip: texts.refresh,
           onPressed: _busy ? null : _refresh,
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
         ),
         _toolsMenu(texts),
         Tooltip(
@@ -489,16 +495,16 @@ class _TicketPageState extends State<TicketPage> {
           child: ui.TonalButton(
             key: const ValueKey('import-ticket'),
             size: ui.TonalButtonSize.compact,
-            glyph: ui.AppGlyphs.importFile,
+            glyph: flapp.AppGlyphs.importFile,
             label: texts.import,
             onPressed: _busy ? null : _import,
           ),
         ),
       ],
-      trailingAction: ui.DashboardIconButton(
+      trailingAction: flapp.DashboardIconButton(
         key: const ValueKey('apply-ticket'),
         tooltip: texts.useAuthorization,
-        glyph: ui.AppGlyphs.checkCircle,
+        glyph: flapp.AppGlyphs.checkCircle,
         selected: _plan != null,
         iconSize: 20,
         onPressed: _busy || _plan == null ? null : _apply,
@@ -518,10 +524,9 @@ class _TicketPageState extends State<TicketPage> {
           fit: StackFit.expand,
           children: [
             ListView(
-              padding: ui.CommonScrollBar.pageContentPadding(
+              padding: ui.Scrollbar.pageContentPadding(
                 context,
-                horizontal: 16,
-                top: ui.pageContentTopInset,
+                top: flapp.pageContentTopInset,
                 bottom: 28 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
@@ -531,11 +536,11 @@ class _TicketPageState extends State<TicketPage> {
                     child: ui.NullStatus(
                       scrollable: false,
                       label: texts.noActiveAuthorization,
-                      illustration: ui.NullStatusIllustration.data,
+                      illustration: flapp.AppIllustration.data,
                       action: ui.TonalButton(
                         key: const ValueKey('empty-import-ticket'),
                         size: ui.TonalButtonSize.bar,
-                        glyph: ui.AppGlyphs.importFile,
+                        glyph: flapp.AppGlyphs.importFile,
                         label: texts.importTicketFile,
                         onPressed: _busy ? null : _import,
                       ),
@@ -546,7 +551,10 @@ class _TicketPageState extends State<TicketPage> {
                     title: texts.authorizationInformation,
                     items: [
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.key, size: 20),
+                        leading: const ui.GlyphIcon(
+                          flapp.AppGlyphs.key,
+                          size: 20,
+                        ),
                         title: Text(_gameName(ticket.appId)),
                         subtitle: Text(
                           'AppID ${ticket.appId} · '
@@ -579,8 +587,8 @@ class _TicketPageState extends State<TicketPage> {
                         ui.DecorationListItem(
                           leading: ui.GlyphIcon(
                             _luaFound!
-                                ? ui.AppGlyphs.checkCircle
-                                : ui.AppGlyphs.code,
+                                ? flapp.AppGlyphs.checkCircle
+                                : flapp.AppGlyphs.code,
                             size: 20,
                           ),
                           title: Text(texts.matchingLua),
@@ -647,7 +655,7 @@ class _TicketPageState extends State<TicketPage> {
             ),
             if (_dragging)
               Positioned.fill(
-                child: ui.FileDropOverlay(
+                child: flapp.FileDropOverlay(
                   message: texts.dropAuthorizationTicketFile,
                 ),
               ),

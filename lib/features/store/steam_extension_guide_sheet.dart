@@ -1,8 +1,9 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 Future<void> showSteamExtensionGuide(BuildContext context) =>
     ui.showModalSideSheet<void>(
@@ -34,22 +35,19 @@ class _SteamExtensionGuideSheet extends StatelessWidget {
       ),
     ];
 
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       key: const ValueKey('steam-extension-guide-sheet'),
       title: texts.storeIntegrationGuide,
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           for (final step in steps) ...[
-            Text(
-              step.title,
-              style: ui.AppTextStyle.title3.of(context),
-            ),
+            Text(step.title, style: ui.AppTextStyle.title3.of(context)),
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -68,7 +66,7 @@ class _SteamExtensionGuideSheet extends StatelessWidget {
           ui.generateSection(
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.info),
                 title: Text(texts.storeIntegrationUpdateDoesNotNeedReenable),
               ),
             ],

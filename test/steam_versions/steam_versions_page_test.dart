@@ -1,8 +1,13 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,9 +18,9 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_version_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_versions_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+
 import 'steam_version_service_test.dart' show fixture;
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('download can retry after its detail page has closed', (
@@ -83,26 +88,16 @@ void main() {
     );
     void checkAction(String title, {required bool enabled}) {
       final action = row(title);
-      expect(tester.widget<ui.DecorationListItem>(action).enabled, enabled);
-      final button = find.descendant(
-        of: action,
-        matching: find.byType(FilledButton),
-      );
       expect(
-        tester.widget<FilledButton>(button).onPressed,
+        tester.widget<ui.DecorationListItem>(action).onPressed,
         enabled ? isNotNull : isNull,
       );
-      final masks = find.descendant(
+      final masks = find.ancestor(
         of: action,
         matching: find.byType(ui.DisabledMask),
       );
       expect(masks, findsOneWidget);
-      expect(tester.widget<ui.DisabledMask>(masks).disabled, !enabled);
-      expect(
-        tester.widget<FilledButton>(button).clipBehavior,
-        isNot(Clip.none),
-      );
-      expect(find.ancestor(of: masks, matching: button), findsOneWidget);
+      expect(tester.widget<ui.DisabledMask>(masks).status, !enabled);
     }
 
     checkAction('Download and verify', enabled: true);
@@ -129,9 +124,8 @@ void main() {
 
     await tester.runAsync(() async {
       for (final file in page.files.entries) {
-        await File(
-          p.join(page.service.directory(page.version), file.key),
-        ).writeAsBytes(file.value);
+        await File(p.join(page.service.directory(page.version), file.key))
+            .writeAsBytes(file.value);
       }
       await page.service.refreshLocal();
     });
@@ -214,9 +208,9 @@ void main() {
       try {
         await tester.runAsync(() async {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               home: SteamVersionsPage(service: service, tasks: tasks),
             ),
@@ -228,18 +222,19 @@ void main() {
         expect(find.text('1750000000 · win32'), findsOneWidget);
         expect(find.text('Manifest not loaded'), findsOneWidget);
         expect(requests, 0);
-        expect(find.byType(ui.CommonSwitch), findsNothing);
+        expect(find.byType(ui.Switch), findsNothing);
         await tester.runAsync(() async {
           await tester.tap(find.text('1750000000 · win32'));
           await tester.pump();
           await Future<void>.delayed(const Duration(milliseconds: 80));
         });
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(requests, 1);
         expect(find.text('Download and verify'), findsOneWidget);
-        expect(find.byType(ui.CommonSwitch), findsNothing);
-        Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+        expect(find.byType(ui.Switch), findsNothing);
+        Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold)))
+            .pop();
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Search'));
         await tester.pumpAndSettle();
@@ -341,9 +336,9 @@ class _VersionPageFixture {
     return _VersionPageFixture(service, tasks, data.version, data.files);
   }
 
-  Widget app() => MaterialApp(
+  Widget app() => TestApp(
     locale: const Locale('en'),
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: SteamVersionsPage(service: service, tasks: tasks),
   );

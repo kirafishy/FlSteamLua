@@ -1,17 +1,24 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 // Workflow adapted from CloudRedirect d00e36704873ac580c18b326eadd5a3a35bacfc1,
 // ui/Pages/MigrationPage.xaml and MigrationPage.xaml.cs. SPDX-License-Identifier: MIT
 // Host presentation uses the existing FlClash page, card and side-sheet stack.
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/game_card.dart';
 import '../library/library_service.dart';
 import 'cloud_migration.dart';
@@ -53,7 +60,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
   final _scroll = ScrollController();
   final _selected = <String>{};
   final _clock = Stopwatch();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   late final _migration = CloudMigration(
@@ -171,7 +178,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     } catch (error) {
       if (mounted) {
         setState(() => _failed = true);
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       _task = null;
@@ -243,7 +250,8 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
 
   Future<void> _configure() async {
     await Navigator.of(context).push(
-      ui.buildAppPageRoute<bool>(
+      appui.buildAppPageRoute<bool>(
+        context: context,
         builder: (_) => CloudStoragePage(
           service: service,
           tasks: widget.tasks,
@@ -361,14 +369,14 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     final other = destination ? _source : _destination;
     final selected = await ui.showModalSideSheet<String>(
       context: context,
-      builder: (sheet) => ui.SideSheetScaffold(
+      builder: (sheet) => flapp.SideSheetScaffold(
         title: destination
             ? sheet.l10n.cloudRemoteDestination
             : sheet.l10n.cloudRemoteSource,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(
             16,
-            ui.SideSheetScaffold.headerHeight + 16,
+            flapp.SideSheetScaffold.headerHeight + 16,
             16,
             24,
           ),
@@ -379,8 +387,8 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                   key: ValueKey('cloud-migration-storage-${profile.id}'),
                   leading: ui.GlyphIcon(
                     profile.provider == 'folder'
-                        ? ui.AppGlyphs.resources
-                        : ui.AppGlyphs.cloudSync,
+                        ? flapp.AppGlyphs.resources
+                        : flapp.AppGlyphs.cloudSync,
                   ),
                   title: Text(profile.name),
                   subtitle: Text(
@@ -406,7 +414,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
   Widget _storage(bool destination) {
     final id = destination ? _destination : _source;
     final profile = id == null ? null : service.storage(id);
-    return ui.CommonCard(
+    return ui.Card(
       key: ValueKey(
         destination ? 'cloud-migration-destination' : 'cloud-migration-source',
       ),
@@ -426,8 +434,8 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
             children: [
               ui.GlyphIcon(
                 profile?.provider == 'folder'
-                    ? ui.AppGlyphs.resources
-                    : ui.AppGlyphs.cloudSync,
+                    ? flapp.AppGlyphs.resources
+                    : flapp.AppGlyphs.cloudSync,
                 size: 24,
               ),
               const SizedBox(width: 12),
@@ -439,7 +447,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                   style: ui.AppTextStyle.headline.of(context),
                 ),
               ),
-              const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+              const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
             ],
           ),
           const SizedBox(height: 8),
@@ -457,9 +465,9 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
   Widget _direction() => LayoutBuilder(
     builder: (_, constraints) {
       final wide = constraints.maxWidth >= 600;
-      final swap = ui.DashboardIconButton(
+      final swap = flapp.DashboardIconButton(
         key: const ValueKey('cloud-migration-swap'),
-        glyph: ui.AppGlyphs.swap,
+        glyph: flapp.AppGlyphs.swap,
         tooltip: context.l10n.cloudMigrationSwap,
         onPressed: _busy || _destination == null ? null : _swap,
       );
@@ -492,15 +500,15 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     if (!_selected.remove(game.path)) _selected.add(game.path);
   });
 
-  Widget _gameCard(CloudRemoteGame game) => ui.CommonCard(
+  Widget _gameCard(CloudRemoteGame game) => ui.Card(
     key: ValueKey('cloud-migration-game-${game.path}'),
     isSelected: _selected.contains(game.path),
     onPressed: _busy ? null : () => _toggle(game),
-    child: ui.ListItem<void>(
+    child: ui.ListRow(
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ui.CommonCheckBox(
+          ui.Checkbox(
             value: _selected.contains(game.path),
             isCircle: true,
             onChanged: _busy ? null : (_) => _toggle(game),
@@ -511,7 +519,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                   width: 92,
                   height: 48,
                   child: Center(
-                    child: ui.GlyphIcon(ui.AppGlyphs.clock, size: 28),
+                    child: ui.GlyphIcon(flapp.AppGlyphs.clock, size: 28),
                   ),
                 )
               : ClipRRect(
@@ -551,7 +559,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
             .fold<int>(0, (sum, file) => sum + file.size) ??
         0;
     final seconds = _clock.elapsedMilliseconds / 1000;
-    return ui.CommonCard(
+    return ui.Card(
       inert: true,
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -563,7 +571,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
             _ => context.l10n.cloudMigrationPreparing,
           }, style: ui.AppTextStyle.headline.of(context)),
           const SizedBox(height: 16),
-          ui.CommonProgressBar(
+          ui.LinearProgressIndicator(
             value: _phase == _MigrationPhase.copying && total > 0
                 ? processed / total
                 : null,
@@ -599,7 +607,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
             child: ui.TonalButton(
               key: const ValueKey('cloud-migration-cancel'),
               label: context.l10n.cancel,
-              glyph: ui.AppGlyphs.close,
+              glyph: flapp.AppGlyphs.close,
               onPressed: () => _task?.task.cancellationRequested = true,
             ),
           ),
@@ -617,7 +625,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ui.CommonCard(
+        ui.Card(
           inert: true,
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -626,7 +634,9 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
               Row(
                 children: [
                   ui.GlyphIcon(
-                    complete ? ui.AppGlyphs.checkCircle : ui.AppGlyphs.warning,
+                    complete
+                        ? flapp.AppGlyphs.checkCircle
+                        : flapp.AppGlyphs.warning,
                     size: 26,
                   ),
                   const SizedBox(width: 12),
@@ -666,7 +676,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
             ui.TonalButton(
               key: const ValueKey('cloud-migration-back'),
               label: context.l10n.cloudMigrationBack,
-              glyph: ui.AppGlyphs.chevronBack,
+              glyph: flapp.AppGlyphs.chevronBack,
               onPressed: () => setState(() {
                 _result = null;
                 _plan = null;
@@ -679,7 +689,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
               ui.TonalButton(
                 key: const ValueKey('cloud-migration-retry'),
                 label: context.l10n.cloudRemoteRetryFailed,
-                glyph: ui.AppGlyphs.refresh,
+                glyph: flapp.AppGlyphs.refresh,
                 onPressed: () => _review(retry: true),
               ),
             if (complete &&
@@ -687,7 +697,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
               ui.TonalButton(
                 key: const ValueKey('cloud-migration-activate'),
                 label: context.l10n.cloudRemoteActivateDestination,
-                glyph: ui.AppGlyphs.check,
+                glyph: flapp.AppGlyphs.check,
                 onPressed: _activate,
               ),
           ],
@@ -721,7 +731,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
     final choosing = _phase == _MigrationPhase.choose;
     final accounts = visible.map((game) => game.accountId).toSet().toList()
       ..sort();
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: choosing && _inventory?.isNotEmpty == true
           ? context.l10n.selected(
               '${_selected.length}',
@@ -732,9 +742,9 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: _busy,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-migration-backups'),
-          glyph: ui.AppGlyphs.clock,
+          glyph: flapp.AppGlyphs.clock,
           tooltip: context.l10n.cloudMigrationBackups,
           onPressed: _busy
               ? null
@@ -746,9 +756,9 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                 ),
         ),
         if (choosing) ...[
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-migration-select-all'),
-            glyph: ui.AppGlyphs.selectAll,
+            glyph: flapp.AppGlyphs.selectAll,
             tooltip: context.l10n.selectAllFiltered,
             onPressed: visible.every((game) => _selected.contains(game.path))
                 ? null
@@ -756,35 +766,35 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                     () => _selected.addAll(visible.map((game) => game.path)),
                   ),
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-migration-clear'),
-            glyph: ui.AppGlyphs.clearAll,
+            glyph: flapp.AppGlyphs.clearAll,
             tooltip: context.l10n.clearSelection2,
             onPressed: _selected.isEmpty
                 ? null
                 : () => setState(_selected.clear),
           ),
         ],
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-migration-settings'),
-          glyph: ui.AppGlyphs.settings,
+          glyph: flapp.AppGlyphs.settings,
           tooltip: context.l10n.cloudStorages,
           onPressed: _busy ? null : _configure,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-migration-refresh'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: context.l10n.refresh,
           onPressed: _busy ? null : _scan,
         ),
       ],
       trailingAction: choosing
-          ? ui.CommonToolbarGroup(
+          ? ui.TonalButtonGroup(
               key: const ValueKey('cloud-migration-confirm-group'),
               children: [
-                ui.DashboardIconButton(
+                flapp.DashboardIconButton(
                   key: const ValueKey('cloud-migration-start'),
-                  glyph: ui.AppGlyphs.check,
+                  glyph: flapp.AppGlyphs.check,
                   tooltip: context.l10n.cloudMigrationStart,
                   selected: true,
                   onPressed:
@@ -800,16 +810,15 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
       body: Column(
         children: [
           Expanded(
-            child: ui.CommonScrollBar(
+            child: ui.Scrollbar(
               controller: _scroll,
               child: CustomScrollView(
                 controller: _scroll,
                 slivers: [
                   SliverPadding(
-                    padding: ui.CommonScrollBar.pageContentPadding(
+                    padding: ui.Scrollbar.pageContentPadding(
                       context,
-                      horizontal: 16,
-                      top: ui.pageContentTopInset,
+                      top: flapp.pageContentTopInset,
                       bottom: 12,
                     ),
                     sliver: SliverToBoxAdapter(
@@ -821,7 +830,7 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                             child: Row(
                               children: [
                                 const ui.GlyphIcon(
-                                  ui.AppGlyphs.cloudSync,
+                                  flapp.AppGlyphs.cloudSync,
                                   size: 18,
                                 ),
                                 const SizedBox(width: 8),
@@ -872,19 +881,18 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                                 : _scan,
                           ),
                           illustration: _failed
-                              ? ui.NullStatusIllustration.error
+                              ? flapp.AppIllustration.error
                               : _query.isNotEmpty
-                              ? ui.NullStatusIllustration.search
-                              : ui.NullStatusIllustration.data,
+                              ? flapp.AppIllustration.search
+                              : flapp.AppIllustration.data,
                           scrollable: false,
                         ),
                       ),
                     for (final account in accounts) ...[
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: ui.CommonScrollBar.pageContentPadding(
+                          padding: ui.Scrollbar.pageContentPadding(
                             context,
-                            horizontal: 16,
                             top: 12,
                             bottom: 8,
                           ),
@@ -895,9 +903,9 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
                         ),
                       ),
                       SliverPadding(
-                        padding: ui.CommonScrollBar.pageContentPadding(
+                        padding: ui.Scrollbar.pageContentPadding(
                           context,
-                          horizontal: 16,
+                          top: 0,
                           bottom: 12,
                         ),
                         sliver: SliverList.separated(
@@ -939,19 +947,19 @@ class _MigrationPreviewSheet extends StatelessWidget {
   final bool steamRunning;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     fadeBottom: false,
     title: context.l10n.cloudRemotePreview,
     body: Column(
       children: [
         Expanded(
-          child: ui.FadeEdge(
-            side: ui.FadeEdgeSide.bottom,
+          child: flapp.FadeEdge(
+            side: flapp.FadeEdgeSide.bottom,
             extent: 24,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),

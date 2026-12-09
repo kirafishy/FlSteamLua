@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,13 +17,12 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library(AppPaths paths, SettingsStore settings)
@@ -222,18 +226,18 @@ void main() {
             .toList();
       }
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
-          home: Scaffold(
-            body: DashboardPage(
+          home: TestPage(
+            child: DashboardPage(
               services: services,
               onNavigate: (_) {},
               detailBuilder: (game) => Text('Details ${game.appId}'),
@@ -313,7 +317,7 @@ void main() {
     final kernel = find.byKey(const ValueKey('dashboard-kernel'));
     final cloudSwitch = find.descendant(
       of: find.byKey(const ValueKey('dashboard-cloud')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     );
     await mount(tester, initializeComponents: false);
     expect(
@@ -322,7 +326,7 @@ void main() {
     );
     expect(services.fixtureKernel.localReads, 0);
     expect(services.fixtureCloud.statusReads, 0);
-    expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNull);
+    expect(tester.widget<ui.Switch>(cloudSwitch).onChanged, isNull);
 
     late Completer<void> cloudGate;
     late Future<void> initialization;
@@ -343,7 +347,7 @@ void main() {
         find.descendant(of: kernel, matching: find.text(texts.notInstalled)),
         findsOneWidget,
       );
-      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNull);
+      expect(tester.widget<ui.Switch>(cloudSwitch).onChanged, isNull);
 
       await tester.runAsync(() async {
         cloudGate.complete();
@@ -351,7 +355,7 @@ void main() {
       });
       await tester.pump();
       expect(services.cloudStatusLoaded, isTrue);
-      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNotNull);
+      expect(tester.widget<ui.Switch>(cloudSwitch).onChanged, isNotNull);
       expect(services.fixtureKernel.localReads, 1);
       expect(services.fixtureCloud.statusReads, 1);
 
@@ -359,7 +363,7 @@ void main() {
       await mount(tester, initializeComponents: false);
       expect(services.fixtureKernel.localReads, 1);
       expect(services.fixtureCloud.statusReads, 1);
-      expect(tester.widget<ui.CommonSwitch>(cloudSwitch).onChanged, isNotNull);
+      expect(tester.widget<ui.Switch>(cloudSwitch).onChanged, isNotNull);
       expect(tester.takeException(), isNull);
     } finally {
       await tester.runAsync(() async {
@@ -424,7 +428,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('dashboard-lua-library')));
     await tester.tap(find.byKey(const ValueKey('dashboard-steam-library')));
     expect(selected, [0, 1]);
-    expect(find.byType(ui.DashboardCard), findsNWidgets(9));
+    expect(find.byType(flapp.DashboardCard), findsNWidgets(9));
     expect(find.text(localizationsFor('en').manifestMonitoring), findsNothing);
     final steamLauncher = find.byKey(
       const ValueKey('dashboard-steam-launcher'),
@@ -609,14 +613,14 @@ void main() {
     await settle();
     final toggle = find.descendant(
       of: find.byKey(const ValueKey('dashboard-cloud')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     );
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    expect(tester.widget<ui.Switch>(toggle).value, isFalse);
     // Start and resume the callback in the real zone, so TaskCenter's idle
     // completion can also be awaited by the real asynchronous tearDown.
     await tapInRealAsync(toggle);
     await settle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text(texts.cloudStopAndContinue), findsOneWidget);
     expect(cloud.operations, isEmpty);
     await tapInRealAsync(find.text(texts.cancel));
@@ -634,17 +638,17 @@ void main() {
     expect(cloud.enableTask, isNotNull);
     expect(cloud.enableTask!.task.status, TaskStatus.succeeded);
     expect(cloud.busy, isFalse);
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+    expect(tester.widget<ui.Switch>(toggle).value, isTrue);
 
     await tapInRealAsync(toggle);
     await settle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(cloud.operations, ['enable']);
     await tapInRealAsync(find.byKey(const ValueKey('cloud-confirm-operation')));
     await settle();
     expect(cloud.operations, ['enable', 'disable']);
     expect(services.fixtureLibrary.steamStops, 1);
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    expect(tester.widget<ui.Switch>(toggle).value, isFalse);
     expect(
       services.tasks.tasks.map((task) => task.status),
       everyElement(TaskStatus.succeeded),
@@ -676,7 +680,7 @@ void main() {
       await tester.ensureVisible(cancel);
       expect(
         tester
-            .widget<ui.CommonProgressBar>(
+            .widget<ui.LinearProgressIndicator>(
               find.byKey(const ValueKey('dashboard-task-progress')),
             )
             .value,

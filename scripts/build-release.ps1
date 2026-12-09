@@ -75,6 +75,7 @@ try {
     }
     $cmakeCommand = Find-Compiler -Explicit $CMake -Command 'cmake.exe' -Candidates $cmakeCandidates
     if (!$SkipChecks) {
+        & (Join-Path $PSScriptRoot 'test-flutter-runner.ps1')
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-installer-processes.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-dedicated-launcher.py', '--cmake', $cmakeCommand)
         Invoke-Checked -Program 'python' -Arguments @('scripts/test-cloud760-native.py', '--cmake', $cmakeCommand)
@@ -132,29 +133,7 @@ try {
         $previousQuickJs = $env:FLUTTER_QJS_NEXT_LIBRARY
         try {
             $env:FLUTTER_QJS_NEXT_LIBRARY = Join-Path $releaseDirectory 'flutter_qjs_next_plugin.dll'
-            $testArguments = @(
-                '--suppress-analytics',
-                'test',
-                '--no-pub',
-                '--concurrency=1',
-                '--reporter=compact',
-                '--timeout=60s'
-            )
-            if (!$FullTests) {
-                $testManifest = Join-Path $projectRoot 'scripts\release-tests.txt'
-                $testFiles = @(
-                    Get-Content -LiteralPath $testManifest -Encoding utf8 |
-                        ForEach-Object { $_.Trim() } |
-                        Where-Object { $_ -and !$_.StartsWith('#') }
-                )
-                foreach ($file in $testFiles) {
-                    if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
-                        throw "Release test file does not exist: $file"
-                    }
-                }
-                $testArguments += $testFiles
-            }
-            Invoke-Checked -Program $flutterCommand -Arguments $testArguments
+            & (Join-Path $PSScriptRoot 'test-flutter.ps1') -FullTests:$FullTests
         } finally {
             $env:FLUTTER_QJS_NEXT_LIBRARY = $previousQuickJs
         }
@@ -197,7 +176,7 @@ try {
         (Join-Path $projectRoot 'packaging\windows\FlSteamLua.iss')
     )
     $sourceZip = Join-Path $outputDirectory "FlSteamLua-$version-source.zip"
-    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata .vscode AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging scripts tool test third_party windows
+    $sourceFiles = & git ls-files --cached --others --exclude-standard -- .github .gitignore .metadata .vscode AGENTS.md CHANGELOG.md LICENSE README.md THIRD-PARTY-NOTICES.md pubspec.yaml pubspec.lock analysis_options.yaml l10n.yaml lib assets bin docs extensions native packaging packages scripts tool test third_party windows
     $sourceFiles = @(
         $sourceFiles | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
     )

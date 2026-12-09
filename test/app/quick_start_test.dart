@@ -1,6 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+
 import 'dart:io';
 
-import 'package:animations/animations.dart';
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/app_shell.dart';
 import 'package:fl_steam_lua/app/kernel_installation_page.dart';
@@ -18,10 +21,9 @@ import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/lua_directories_page.dart';
 import 'package:fl_steam_lua/features/network/network_settings_page.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/toolbar_search.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/toolbar_search.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -133,7 +135,7 @@ void main() {
   Future<void> advanceStep(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('quick-start-next')));
     await tester.pump();
-    await tester.pump(ui.SharedXPageTransition.duration);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 16));
   }
 
@@ -164,7 +166,7 @@ void main() {
       await mount(tester);
       expect(find.byType(QuickStartWindow), findsOneWidget);
       expect(find.byType(AppShell), findsNothing);
-      expect(find.byType(ui.WindowHeader), findsOneWidget);
+      expect(find.byType(appui.WindowHeader), findsOneWidget);
       expect(find.byKey(const ValueKey('quick-start-step-0')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('quick-start-language')),
@@ -327,7 +329,7 @@ void main() {
         );
         final toolbar = find.byType(ToolbarSearchBar);
         expect(find.descendant(of: toolbar, matching: action), findsOneWidget);
-        expect(tester.widget(action), isA<ui.DashboardIconButton>());
+        expect(tester.widget(action), isA<flapp.DashboardIconButton>());
         expect(action.hitTestable(), findsOneWidget);
         expect(
           find.byKey(const ValueKey('quick-start-skip')).hitTestable(),
@@ -385,7 +387,7 @@ void main() {
           final transition = find
               .ancestor(
                 of: find.byKey(ValueKey('quick-start-step-$step')),
-                matching: find.byType(ui.SharedXContentTransition),
+                matching: find.byType(flapp.SharedXContentTransition),
               )
               .first;
           final fade = find
@@ -410,7 +412,7 @@ void main() {
       expectVisibleTransitionFrame();
       await tester.pump(const Duration(milliseconds: 125));
       expectVisibleTransitionFrame();
-      await tester.pump(ui.SharedXPageTransition.duration);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(find.byKey(const ValueKey('quick-start-step-0')), findsNothing);
       expect(find.byKey(const ValueKey('quick-start-step-1')), findsOneWidget);
@@ -426,7 +428,7 @@ void main() {
       expectVisibleTransitionFrame();
       await tester.pump(const Duration(milliseconds: 125));
       expectVisibleTransitionFrame();
-      await tester.pump(ui.SharedXPageTransition.duration);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(find.byKey(const ValueKey('quick-start-step-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('quick-start-step-1')), findsNothing);
@@ -519,7 +521,7 @@ void main() {
           ValueKey('quick-start-progress-action-$index'),
         );
         expect(
-          tester.widget<InkWell>(action).onTap,
+          tester.widget<ui.PressRegion>(action).onTap,
           index < 2 ? isNotNull : isNull,
         );
       }
@@ -556,7 +558,7 @@ void main() {
     );
     for (var step = 2; step >= 0; step--) {
       final back = find.byKey(const ValueKey('quick-start-back'));
-      expect(tester.widget(back), isA<ui.DashboardIconButton>());
+      expect(tester.widget(back), isA<flapp.DashboardIconButton>());
       expect(back.hitTestable(), findsOneWidget);
       await tester.tap(back);
       await tester.pump();
@@ -626,7 +628,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('quick-start-steam')));
       await settle(tester);
       expect(find.byType(SteamFilesPage), findsOneWidget);
-      expect(find.byType(ui.WindowHeader), findsOneWidget);
+      expect(find.byType(appui.WindowHeader), findsOneWidget);
       Navigator.of(tester.element(find.byType(SteamFilesPage))).pop();
       await settle(tester);
       expect(find.byType(QuickStartPage), findsOneWidget);
@@ -716,7 +718,7 @@ void main() {
       await settle(tester);
       final sheet = find.byType(KernelSetupSheet);
       expect(sheet, findsOneWidget);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(tester.widget<KernelSetupSheet>(sheet).services, same(services));
       expect(
         tester

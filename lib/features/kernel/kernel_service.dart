@@ -21,7 +21,9 @@ import '../library/lua_resources.dart';
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../content_sources/content_models.dart';
 import '../network/network_preferences.dart';
 import '../family_sharing/family_sharing_controller.dart';

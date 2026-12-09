@@ -11,7 +11,7 @@ import 'package:fl_steam_lua/features/patching/goldberg_local_context.dart';
 import 'package:fl_steam_lua/features/patching/patch_ini.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -449,135 +449,122 @@ void main() {
     },
   );
 
-  test(
-    'local context combines installed branch paths identity and only original API interfaces',
-    () async {
-      final library = Directory(p.join(fixture.path, 'library'));
-      final application = Directory(
-        p.join(library.path, 'steamapps', 'common', 'fixture'),
-      );
-      final location = Directory(p.join(application.path, 'plugins'));
-      final dlc = Directory(p.join(fixture.path, 'DLC441'));
-      final unrelated = Directory(p.join(fixture.path, 'OtherApp'));
-      await location.create(recursive: true);
-      await dlc.create();
-      await unrelated.create();
-      final manifest = File(
-        p.join(library.path, 'steamapps', 'appmanifest_440.acf'),
-      );
-      await manifest.writeAsString(
-        Kv1.stringify({
-          'AppState': {
-            'appid': '440',
-            'installdir': 'fixture',
-            'buildid': '9000',
-            'MountedConfig': {'BetaKey': 'public', 'language': 'schinese'},
-            'UserConfig': {'BetaKey': 'future-beta', 'language': 'schinese'},
-          },
-        }),
-      );
-      final backup = File(p.join(location.path, 'steam_api64.dll.bak'));
-      await backup.writeAsBytes(
-        _originalApi('SteamClient015\x00SteamUser017\x00'),
-      );
-      await File(
-        p.join(location.path, 'steam_api64.dll'),
-      ).writeAsBytes(_originalApi('SteamClient999\x00SteamUser999\x00'));
-      final before = await backup.readAsBytes();
-      final result = await service.generate(
-        _appId,
-        localContext: GoldbergLocalContext(
-          gameDirectory: location.path,
-          applicationDirectory: application.path,
-          games: [
-            GameEntry(
-              appId: 440,
-              name: 'Fixture game',
-              installPath: application.path,
-              libraryPath: library.path,
-              isInstalled: true,
-            ),
-            GameEntry(
-              appId: 441,
-              name: 'Installed DLC',
-              installPath: dlc.path,
-              isInstalled: true,
-            ),
-            GameEntry(
-              appId: 442,
-              name: 'Unavailable DLC',
-              installPath: dlc.path,
-            ),
-            GameEntry(
-              appId: 999,
-              name: 'Unrelated app',
-              installPath: unrelated.path,
-              isInstalled: true,
-            ),
-          ],
-          accountName: 'Local player',
-          steamId: '76561198000000001',
-        ),
-      );
-      final appEntries = {
-        for (final entry in readPatchIniEntries(
-          result.files['configs.app.ini']!,
-        ))
-          (entry.section, entry.key): entry.value,
-      };
-      expect(appEntries, {
-        ('app::dlcs', '441'): 'DLC 441',
-        ('app::dlcs', '442'): 'DLC 442',
-        ('app::general', 'branch_name'): 'public',
-        ('app::general', 'is_beta_branch'): '0',
-        ('app::paths', '440'): p.relative(
-          application.path,
-          from: location.path,
-        ),
-        ('app::paths', '441'): p.relative(dlc.path, from: location.path),
-      });
-      expect(jsonDecode(result.files['branches.json']!), [
-        {
-          'name': 'public',
-          'description': 'Release',
-          'protected': false,
-          'build_id': 9000,
+  test('local context combines installed branch paths identity and only original API interfaces', () async {
+    final library = Directory(p.join(fixture.path, 'library'));
+    final application = Directory(
+      p.join(library.path, 'steamapps', 'common', 'fixture'),
+    );
+    final location = Directory(p.join(application.path, 'plugins'));
+    final dlc = Directory(p.join(fixture.path, 'DLC441'));
+    final unrelated = Directory(p.join(fixture.path, 'OtherApp'));
+    await location.create(recursive: true);
+    await dlc.create();
+    await unrelated.create();
+    final manifest = File(
+      p.join(library.path, 'steamapps', 'appmanifest_440.acf'),
+    );
+    await manifest.writeAsString(
+      Kv1.stringify({
+        'AppState': {
+          'appid': '440',
+          'installdir': 'fixture',
+          'buildid': '9000',
+          'MountedConfig': {'BetaKey': 'public', 'language': 'schinese'},
+          'UserConfig': {'BetaKey': 'future-beta', 'language': 'schinese'},
         },
-      ]);
-      final user = {
-        for (final entry in readPatchIniEntries(
-          result.files['configs.user.ini']!,
-        ))
-          entry.key: entry.value,
-      };
-      expect(user, {
-        'account_name': 'Local player',
-        'account_steamid': '76561198000000001',
-        'language': 'schinese',
-      });
-      expect(_achievements(result).single['displayName'], '初次冒险');
-      expect(
-        result.files['steam_interfaces.txt'],
-        'SteamClient015\nSteamUser017\n',
-      );
-      expect(result.files['supported_languages.txt'], 'english\nschinese\n');
-      expect(
-        result.parts.map((part) => part.kind),
-        unorderedEquals(GoldbergInfoKind.values),
-      );
-      expect(
-        _part(result, GoldbergInfoKind.localConfiguration).status,
-        GoldbergInfoStatus.complete,
-      );
-      expect(
-        _part(result, GoldbergInfoKind.interfaces).status,
-        GoldbergInfoStatus.complete,
-      );
-      expect(_part(result, GoldbergInfoKind.interfaces).count, 2);
-      expect(result.incomplete, isFalse);
-      expect(await backup.readAsBytes(), before);
-    },
-  );
+      }),
+    );
+    final backup = File(p.join(location.path, 'steam_api64.dll.bak'));
+    await backup.writeAsBytes(
+      _originalApi('SteamClient015\x00SteamUser017\x00'),
+    );
+    await File(p.join(location.path, 'steam_api64.dll'))
+        .writeAsBytes(_originalApi('SteamClient999\x00SteamUser999\x00'));
+    final before = await backup.readAsBytes();
+    final result = await service.generate(
+      _appId,
+      localContext: GoldbergLocalContext(
+        gameDirectory: location.path,
+        applicationDirectory: application.path,
+        games: [
+          GameEntry(
+            appId: 440,
+            name: 'Fixture game',
+            installPath: application.path,
+            libraryPath: library.path,
+            isInstalled: true,
+          ),
+          GameEntry(
+            appId: 441,
+            name: 'Installed DLC',
+            installPath: dlc.path,
+            isInstalled: true,
+          ),
+          GameEntry(appId: 442, name: 'Unavailable DLC', installPath: dlc.path),
+          GameEntry(
+            appId: 999,
+            name: 'Unrelated app',
+            installPath: unrelated.path,
+            isInstalled: true,
+          ),
+        ],
+        accountName: 'Local player',
+        steamId: '76561198000000001',
+      ),
+    );
+    final appEntries = {
+      for (final entry in readPatchIniEntries(result.files['configs.app.ini']!))
+        (entry.section, entry.key): entry.value,
+    };
+    expect(appEntries, {
+      ('app::dlcs', '441'): 'DLC 441',
+      ('app::dlcs', '442'): 'DLC 442',
+      ('app::general', 'branch_name'): 'public',
+      ('app::general', 'is_beta_branch'): '0',
+      ('app::paths', '440'): p.relative(application.path, from: location.path),
+      ('app::paths', '441'): p.relative(dlc.path, from: location.path),
+    });
+    expect(jsonDecode(result.files['branches.json']!), [
+      {
+        'name': 'public',
+        'description': 'Release',
+        'protected': false,
+        'build_id': 9000,
+      },
+    ]);
+    final user = {
+      for (final entry in readPatchIniEntries(
+        result.files['configs.user.ini']!,
+      ))
+        entry.key: entry.value,
+    };
+    expect(user, {
+      'account_name': 'Local player',
+      'account_steamid': '76561198000000001',
+      'language': 'schinese',
+    });
+    expect(_achievements(result).single['displayName'], '初次冒险');
+    expect(
+      result.files['steam_interfaces.txt'],
+      'SteamClient015\nSteamUser017\n',
+    );
+    expect(result.files['supported_languages.txt'], 'english\nschinese\n');
+    expect(
+      result.parts.map((part) => part.kind),
+      unorderedEquals(GoldbergInfoKind.values),
+    );
+    expect(
+      _part(result, GoldbergInfoKind.localConfiguration).status,
+      GoldbergInfoStatus.complete,
+    );
+    expect(
+      _part(result, GoldbergInfoKind.interfaces).status,
+      GoldbergInfoStatus.complete,
+    );
+    expect(_part(result, GoldbergInfoKind.interfaces).count, 2);
+    expect(result.incomplete, isFalse);
+    expect(await backup.readAsBytes(), before);
+  });
 
   test(
     'generation phase and entry progress never reset during downloads',
@@ -755,45 +742,42 @@ void main() {
     },
   );
 
-  test(
-    'an unavailable schema with no Steam path preserves DLC inventory and controllers',
-    () async {
-      settings.steamDirectory = '';
-      steam.schemaFailure = const SteamProtocolException('Schema unavailable');
+  test('an unavailable schema with no Steam path preserves DLC inventory and controllers', () async {
+    settings.steamDirectory = '';
+    steam.schemaFailure = const SteamProtocolException('Schema unavailable');
 
-      final result = await service.generate(_appId);
-      expect(
-        result.files['configs.app.ini'],
-        '[app::dlcs]\n441=DLC 441\n442=DLC 442\n',
-      );
-      expect(result.files['controller/InGame.txt'], 'Jump=A\n');
-      expect(jsonDecode(result.files['items.json']!) as Map, hasLength(2));
-      expect(result.files, isNot(contains('achievements.json')));
-      expect(result.files, isNot(contains('stats.json')));
-      expect(result.assets, isEmpty);
-      for (final kind in [
-        GoldbergInfoKind.dlc,
-        GoldbergInfoKind.inventory,
-        GoldbergInfoKind.controllers,
-      ]) {
-        expect(_part(result, kind).status, GoldbergInfoStatus.complete);
-        expect(_part(result, kind).issue, GoldbergInfoIssue.none);
-      }
-      for (final kind in [
-        GoldbergInfoKind.achievements,
-        GoldbergInfoKind.statistics,
-      ]) {
-        expect(_part(result, kind).status, GoldbergInfoStatus.unavailable);
-        expect(_part(result, kind).issue, GoldbergInfoIssue.sourceUnavailable);
-      }
-      expect(
-        _part(result, GoldbergInfoKind.images).status,
-        GoldbergInfoStatus.empty,
-      );
-      expect(result.incomplete, isTrue);
-      expect(requests, unorderedEquals([_archiveUri, _controllerUri]));
-    },
-  );
+    final result = await service.generate(_appId);
+    expect(
+      result.files['configs.app.ini'],
+      '[app::dlcs]\n441=DLC 441\n442=DLC 442\n',
+    );
+    expect(result.files['controller/InGame.txt'], 'Jump=A\n');
+    expect(jsonDecode(result.files['items.json']!) as Map, hasLength(2));
+    expect(result.files, isNot(contains('achievements.json')));
+    expect(result.files, isNot(contains('stats.json')));
+    expect(result.assets, isEmpty);
+    for (final kind in [
+      GoldbergInfoKind.dlc,
+      GoldbergInfoKind.inventory,
+      GoldbergInfoKind.controllers,
+    ]) {
+      expect(_part(result, kind).status, GoldbergInfoStatus.complete);
+      expect(_part(result, kind).issue, GoldbergInfoIssue.none);
+    }
+    for (final kind in [
+      GoldbergInfoKind.achievements,
+      GoldbergInfoKind.statistics,
+    ]) {
+      expect(_part(result, kind).status, GoldbergInfoStatus.unavailable);
+      expect(_part(result, kind).issue, GoldbergInfoIssue.sourceUnavailable);
+    }
+    expect(
+      _part(result, GoldbergInfoKind.images).status,
+      GoldbergInfoStatus.empty,
+    );
+    expect(result.incomplete, isTrue);
+    expect(requests, unorderedEquals([_archiveUri, _controllerUri]));
+  });
 
   test(
     'an online schema failure uses the shared cache and labels its provenance',

@@ -1,8 +1,14 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,11 +17,11 @@ import '../../../core/game_entry.dart';
 import '../../../core/settings_store.dart';
 import '../../../core/task_center.dart';
 import '../../../platform/desktop/folder_launcher.dart';
-import '../../../ui/context.dart';
 import 'online_services.dart';
 import 'online_widgets.dart';
-import '../../../ui/localization.dart';
-import '../../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../../library/local_game_picker.dart';
 
 enum _TrainerMode { browse, downloads, bindings }
@@ -50,7 +56,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
   _TrainerSource _source = _TrainerSource.recent;
   bool _busy = false;
   Timer? _searchDebounce;
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
 
   @override
   void initState() {
@@ -59,7 +65,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
         widget.service ??
         TrainerService(paths: widget.appPaths, settings: widget.settings);
     _query = TextEditingController(text: widget.game?.name ?? '');
-    _searchState = ui.AppBarSearchState(onSearch: _handleSearch);
+    _searchState = flapp.AppBarSearchState(onSearch: _handleSearch);
     _service.addListener(_changed);
     widget.tasks.addListener(_changed);
     unawaited(_initialize());
@@ -145,7 +151,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
         });
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -155,7 +161,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
     try {
       await operation();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -175,11 +181,11 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
     final downloaded = _downloads
         .where((item) => p.equals(item.path, file.path))
         .firstOrNull;
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       '${context.l10n.downloaded} · ${p.basename(file.path)}${downloaded?.isExecutable == true ? '' : '\n${context.l10n.extractTrainerBeforeBinding}'}',
-      level: ui.MessageLevel.success,
-      actionState: ui.MessageActionState(
+      level: flapp.MessageLevel.success,
+      actionState: flapp.MessageActionState(
         actionText: downloaded?.isExecutable == true
             ? context.l10n.bindToGame
             : context.l10n.openFolder,
@@ -266,18 +272,18 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
-                    child: ui.FormRowTextField(
+                    child: flapp.FormRowTextField(
                       controller: controller,
                       hintText: context.l10n.notSelected,
                       onChanged: (_) => update(() => formError = null),
                     ),
                   ),
-                  ui.CommonMinIconButtonTheme(
+                  ui.MinIconButtonTheme(
                     child: IconButton(
                       tooltip: tooltip,
                       onPressed: () => pick(controller, tooltip),
                       icon: const ui.GlyphIcon(
-                        ui.AppGlyphs.resources,
+                        flapp.AppGlyphs.resources,
                         size: 18,
                       ),
                     ),
@@ -285,7 +291,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                 ],
               );
 
-          return ui.FormPage(
+          return flapp.FormPage(
             title: binding == null
                 ? context.l10n.addGameBinding
                 : context.l10n.editGameBinding,
@@ -295,7 +301,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
               ui.generateSection(
                 title: context.l10n.basicInfo,
                 items: [
-                  ui.FormRow(
+                  flapp.FormRow(
                     title: 'AppID',
                     trailing: AppIdPickerField(
                       controller: appId,
@@ -309,22 +315,22 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                       },
                     ),
                   ),
-                  ui.FormRow(
+                  flapp.FormRow(
                     title: context.l10n.gameName,
-                    trailing: ui.FormRowTextField(
+                    trailing: flapp.FormRowTextField(
                       controller: name,
                       hintText: context.l10n.gameName,
                       onChanged: (_) => update(() => formError = null),
                     ),
                   ),
-                  ui.FormRow(
+                  flapp.FormRow(
                     title: context.l10n.gameExecutable,
                     trailing: pathField(
                       gamePath,
                       context.l10n.chooseGameExecutable,
                     ),
                   ),
-                  ui.FormRow(
+                  flapp.FormRow(
                     title: context.l10n.trainerExecutable,
                     trailing: pathField(
                       trainerPath,
@@ -332,7 +338,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                     ),
                   ),
                   if (_downloads.any((item) => item.isExecutable))
-                    ui.FormRowSelect<String>(
+                    flapp.FormRowSelect<String>(
                       title: context.l10n.useADownloadedTrainer,
                       value: null,
                       options: [
@@ -347,7 +353,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                         update(() => formError = null);
                       },
                     ),
-                  ui.FormRowSwitch(
+                  flapp.FormRowSwitch(
                     title: context.l10n.startAndStopWithTheGame,
                     value: enabled,
                     onChanged: (value) => update(() => enabled = value),
@@ -374,7 +380,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
   }
 
   Future<void> _delete(DownloadedTrainer item) async {
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.deleteTrainer,
       message:
@@ -394,11 +400,11 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
           label: _busy
               ? context.l10n.loadingFling
               : context.l10n.noMatchingTrainers,
-          illustration: ui.NullStatusIllustration.search,
+          illustration: flapp.AppIllustration.search,
           action: _busy
               ? null
               : ui.TonalButton(
-                  glyph: ui.AppGlyphs.refresh,
+                  glyph: flapp.AppGlyphs.refresh,
                   label: context.l10n.reload3,
                   onPressed: () => _browse(),
                 ),
@@ -411,9 +417,8 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                 ? 2
                 : 1;
             return GridView.builder(
-              padding: ui.CommonScrollBar.pageContentPadding(
+              padding: ui.Scrollbar.pageContentPadding(
                 context,
-                horizontal: 16,
                 top: 8,
                 bottom: 16,
               ),
@@ -428,7 +433,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                 final entry = _entries[index];
                 final task = _taskFor(entry);
                 final running = task?.status == TaskStatus.running;
-                return ui.CommonCard(
+                return ui.Card(
                   key: ValueKey('trainer-${entry.pageUrl}'),
                   padding: EdgeInsets.zero,
                   shape: ui.AppShape.all(ui.AppCorner.xl),
@@ -518,7 +523,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                         tooltip: context.l10n.details,
                                         onPressed: () => _details(entry),
                                         icon: const ui.GlyphIcon(
-                                          ui.AppGlyphs.info,
+                                          flapp.AppGlyphs.info,
                                           size: 18,
                                         ),
                                       ),
@@ -528,7 +533,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                           onPressed: () =>
                                               widget.tasks.cancel(task!.id),
                                           icon: const ui.GlyphIcon(
-                                            ui.AppGlyphs.close,
+                                            flapp.AppGlyphs.close,
                                             size: 18,
                                           ),
                                         )
@@ -542,8 +547,8 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                           onPressed: () => _download(entry),
                                           icon: ui.GlyphIcon(
                                             task?.status == TaskStatus.succeeded
-                                                ? ui.AppGlyphs.refresh
-                                                : ui.AppGlyphs.cloudDownload,
+                                                ? flapp.AppGlyphs.refresh
+                                                : flapp.AppGlyphs.cloudDownload,
                                             size: 18,
                                           ),
                                         ),
@@ -559,9 +564,9 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                             left: 0,
                             right: 0,
                             bottom: 0,
-                            child: ui.CommonProgressBar(
+                            child: ui.LinearProgressIndicator(
                               value: task?.progress,
-                              height: 2,
+                              minHeight: 2,
                             ),
                           ),
                       ],
@@ -579,18 +584,17 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
           description: context
               .l10n
               .downloadFromBrowseThenOpenArchivesToExtractAndBindAnExecutable,
-          illustration: ui.NullStatusIllustration.data,
+          illustration: flapp.AppIllustration.data,
           action: ui.TonalButton(
-            glyph: ui.AppGlyphs.resources,
+            glyph: flapp.AppGlyphs.resources,
             label: context.l10n.openFolder,
             onPressed: () =>
                 _openFolder(widget.appPaths.file('downloads/trainers')),
           ),
         )
       : ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
+          padding: ui.Scrollbar.pageContentPadding(
             context,
-            horizontal: 16,
             top: 12,
             bottom: 24,
           ),
@@ -605,8 +609,8 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                       return ui.DecorationListItem(
                         leading: ui.GlyphIcon(
                           item.isExecutable
-                              ? ui.AppGlyphs.tools
-                              : ui.AppGlyphs.importFile,
+                              ? flapp.AppGlyphs.tools
+                              : flapp.AppGlyphs.importFile,
                           size: 20,
                         ),
                         title: Text(
@@ -630,8 +634,8 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                   : context.l10n.open,
                               icon: ui.GlyphIcon(
                                 running
-                                    ? ui.AppGlyphs.block
-                                    : ui.AppGlyphs.bolt,
+                                    ? flapp.AppGlyphs.block
+                                    : flapp.AppGlyphs.bolt,
                                 size: 20,
                               ),
                               onPressed: () => _action(() async {
@@ -647,31 +651,31 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                 }
                               }),
                             ),
-                            ui.CommonPopupBox(
+                            ui.PopupAnchor(
                               targetBuilder: (open) => IconButton(
                                 tooltip: context.l10n.manageTrainer,
                                 onPressed: open,
                                 icon: const ui.GlyphIcon(
-                                  ui.AppGlyphs.more,
+                                  flapp.AppGlyphs.more,
                                   size: 20,
                                 ),
                               ),
-                              popupBuilder: (_) => ui.CommonPopupMenu(
+                              popupBuilder: (_) => ui.PopupMenu(
                                 items: [
                                   if (item.isExecutable)
-                                    ui.CommonPopupMenuItem(
+                                    ui.PopupMenuItem(
                                       label: context.l10n.bindToGame,
                                       onPressed: () => unawaited(
                                         _editBinding(trainer: item),
                                       ),
                                     ),
-                                  ui.CommonPopupMenuItem(
+                                  ui.PopupMenuItem(
                                     label: context.l10n.openContainingFolder,
                                     onPressed: () => unawaited(
                                       _openFolder(p.dirname(item.path)),
                                     ),
                                   ),
-                                  ui.CommonPopupMenuItem(
+                                  ui.PopupMenuItem(
                                     label: context.l10n.createDesktopShortcut,
                                     onPressed: () => unawaited(
                                       _action(
@@ -681,7 +685,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                       ),
                                     ),
                                   ),
-                                  ui.CommonPopupMenuItem(
+                                  ui.PopupMenuItem(
                                     label: context.l10n.delete,
                                     danger: true,
                                     onPressed: () => unawaited(_delete(item)),
@@ -708,17 +712,16 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
           description: context
               .l10n
               .enabledTrainersStartAndStopWithTheDetectedGameProcess,
-          illustration: ui.NullStatusIllustration.data,
+          illustration: flapp.AppIllustration.data,
           action: ui.TonalButton(
-            glyph: ui.AppGlyphs.add,
+            glyph: flapp.AppGlyphs.add,
             label: context.l10n.addBinding,
             onPressed: _editBinding,
           ),
         )
       : ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
+          padding: ui.Scrollbar.pageContentPadding(
             context,
-            horizontal: 16,
             top: 12,
             bottom: 24,
           ),
@@ -732,7 +735,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                       final running = _service.isRunning(binding.trainerPath);
                       return ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.connections,
+                          flapp.AppGlyphs.connections,
                           size: 20,
                         ),
                         title: Text(binding.gameName),
@@ -745,7 +748,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ui.CommonSwitch(
+                            ui.Switch(
                               value: binding.enabled,
                               onChanged: (enabled) => _action(
                                 () => _service.saveBinding(
@@ -759,21 +762,21 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                 ),
                               ),
                             ),
-                            ui.CommonPopupBox(
+                            ui.PopupAnchor(
                               targetBuilder: (open) => IconButton(
                                 tooltip: context.l10n.manageTrainer,
                                 onPressed: open,
                                 icon: const ui.GlyphIcon(
-                                  ui.AppGlyphs.more,
+                                  flapp.AppGlyphs.more,
                                   size: 20,
                                 ),
                               ),
-                              popupBuilder: (_) => ui.CommonPopupMenu(
+                              popupBuilder: (_) => ui.PopupMenu(
                                 items: [
-                                  ui.CommonPopupMenuItem(
+                                  ui.PopupMenuItem(
                                     glyph: running
-                                        ? ui.AppGlyphs.block
-                                        : ui.AppGlyphs.bolt,
+                                        ? flapp.AppGlyphs.block
+                                        : flapp.AppGlyphs.bolt,
                                     label: running
                                         ? context.l10n.stop3
                                         : context.l10n.launch2,
@@ -787,14 +790,14 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
                                             ),
                                     ),
                                   ),
-                                  ui.CommonPopupMenuItem(
-                                    glyph: ui.AppGlyphs.edit,
+                                  ui.PopupMenuItem(
+                                    glyph: flapp.AppGlyphs.edit,
                                     label: context.l10n.editBinding,
                                     onPressed: () =>
                                         _editBinding(binding: binding),
                                   ),
-                                  ui.CommonPopupMenuItem(
-                                    glyph: ui.AppGlyphs.delete,
+                                  ui.PopupMenuItem(
+                                    glyph: flapp.AppGlyphs.delete,
                                     label: context.l10n.removeBinding,
                                     danger: true,
                                     onPressed: () => _action(
@@ -826,30 +829,30 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.trainers,
     isLoading: _busy,
     searchState: _mode == _TrainerMode.browse ? _searchState : null,
     searchHint: context.l10n.searchGameNames,
     actions: switch (_mode) {
       _TrainerMode.browse => [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('trainer-source-recent'),
-          glyph: ui.AppGlyphs.clock,
+          glyph: flapp.AppGlyphs.clock,
           tooltip: context.l10n.recentUpdates,
           selected: _source == _TrainerSource.recent,
           onPressed: _busy ? null : () => _setSource(_TrainerSource.recent),
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('trainer-source-all'),
-          glyph: ui.AppGlyphs.appsList,
+          glyph: flapp.AppGlyphs.appsList,
           tooltip: context.l10n.allTrainers,
           selected: _source == _TrainerSource.all,
           onPressed: _busy ? null : () => _setSource(_TrainerSource.all),
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('trainer-source-archive'),
-          glyph: ui.AppGlyphs.layers,
+          glyph: flapp.AppGlyphs.layers,
           tooltip: context.l10n.archive,
           selected: _source == _TrainerSource.archive,
           onPressed: _busy ? null : () => _setSource(_TrainerSource.archive),
@@ -861,32 +864,32 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
         IconButton(
           tooltip: context.l10n.refresh,
           onPressed: _busy ? null : () => _browse(),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
         ),
       ],
       _TrainerMode.downloads => [
         IconButton(
           tooltip: context.l10n.refresh,
           onPressed: () => _action(_refreshDownloads),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
         ),
         IconButton(
           tooltip: context.l10n.downloadFolder,
           onPressed: () =>
               _openFolder(widget.appPaths.file('downloads/trainers')),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.resources, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 20),
         ),
       ],
       _TrainerMode.bindings => [
         IconButton(
           tooltip: context.l10n.addBinding,
           onPressed: _editBinding,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.add, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.add, size: 20),
         ),
       ],
     },
     body: Padding(
-      padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+      padding: const EdgeInsets.only(top: flapp.pageContentTopInset),
       child: Column(
         children: [
           Padding(
@@ -902,7 +905,7 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
             ),
           ),
           Expanded(
-            child: ui.FadeEdge(
+            child: flapp.FadeEdge(
               extent: 24,
               child: AnimatedSwitcher(
                 duration: context.motionDuration(ui.commonDuration),
@@ -966,18 +969,18 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: detail?.name ?? widget.entry.name,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.sourcePage,
           onPressed: () => launchUrl(
             Uri.parse(widget.entry.pageUrl),
             mode: LaunchMode.externalApplication,
           ),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.openExternal, size: 22),
         ),
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           tooltip: context.l10n.download,
           onPressed: detail == null
               ? null
@@ -985,21 +988,21 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                   Navigator.of(context).pop();
                   unawaited(widget.onDownload(detail));
                 },
-          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 22),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload, size: 22),
         ),
       ],
       body: _error != null
           ? ui.NullStatus(
               label: context.l10n.operationFailed,
               description: '$_error',
-              illustration: ui.NullStatusIllustration.error,
+              illustration: flapp.AppIllustration.error,
             )
           : detail == null
-          ? const Center(child: ui.CommonCircleLoading.page())
+          ? const Center(child: ui.ActivityIndicator.page())
           : ListView(
               padding: EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 20 + MediaQuery.paddingOf(context).bottom,
               ),
@@ -1014,14 +1017,17 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                   items: [
                     if (detail.source.isNotEmpty)
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.dns, size: 20),
+                        leading: const ui.GlyphIcon(
+                          flapp.AppGlyphs.dns,
+                          size: 20,
+                        ),
                         title: Text(context.l10n.sourcePage),
                         trailing: Text(detail.source),
                       ),
                     if (detail.version.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.code,
+                          flapp.AppGlyphs.code,
                           size: 20,
                         ),
                         title: Text(context.l10n.versionLabel),
@@ -1034,7 +1040,7 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                     if (detail.size.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.layers,
+                          flapp.AppGlyphs.layers,
                           size: 20,
                         ),
                         title: Text(context.l10n.fileSizeLabel),
@@ -1043,7 +1049,7 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                     if (detail.updated.isNotEmpty)
                       ui.DecorationListItem(
                         leading: const ui.GlyphIcon(
-                          ui.AppGlyphs.clock,
+                          flapp.AppGlyphs.clock,
                           size: 20,
                         ),
                         title: Text(context.l10n.updatedLabel),
@@ -1052,7 +1058,7 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                ui.ExpandableTextCard(
+                flapp.ExpandableTextCard(
                   title: context.l10n.descriptionLabel,
                   text: detail.description.isEmpty
                       ? context.l10n.thisArchiveIsAvailableForDirectDownload
@@ -1064,7 +1070,7 @@ class _TrainerDetailSheetState extends State<_TrainerDetailSheet> {
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: ui.TonalButton(
-                    glyph: ui.AppGlyphs.cloudDownload,
+                    glyph: flapp.AppGlyphs.cloudDownload,
                     label: context.l10n.download,
                     onPressed: detail.downloadUrl == null
                         ? null

@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Render the production offline-patch workflow with isolated, offline fixtures.
 import 'dart:async';
 import 'dart:convert';
@@ -30,15 +37,15 @@ import 'package:fl_steam_lua/features/patching/steamless_options.dart';
 import 'package:fl_steam_lua/features/patching/steamless_config_sheet.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
-import 'package:fl_steam_lua/ui/json_editor.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/json_editor.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _navigatorKey = GlobalKey<NavigatorState>();
@@ -569,18 +576,18 @@ void _press(String key) {
       widget.onPressed!();
     case ui.TonalButton():
       widget.onPressed!();
-    case ui.CommonCard():
+    case ui.Card():
       widget.onPressed!();
     case ui.DecorationListItem():
       widget.onPressed!();
     case ui.TonalChip():
       widget.onPressed!();
-    case ui.SideSheetHeaderButton():
+    case flapp.SideSheetHeaderButton():
       widget.onPressed!();
     case SteamAccountSelectorButton():
       _elements(_keyed(key))
           .map((element) => element.widget)
-          .whereType<ui.DashboardIconButton>()
+          .whereType<flapp.DashboardIconButton>()
           .single
           .onPressed!();
     default:
@@ -591,6 +598,50 @@ void _press(String key) {
 Future<void> _closeRoute(Element element) async {
   Navigator.of(element).pop();
   await _settle();
+}
+
+Future<void> _checkJsonEntryCaret() async {
+  _press('json-add:');
+  await _settle();
+  final field = _keyed('json-field-value:string');
+  final editableElement = _elements(
+    field,
+  ).singleWhere((element) => element.widget is EditableText) as StatefulElement;
+  final editable = editableElement.widget as EditableText;
+  editable.focusNode.requestFocus();
+  await _settle(50);
+  final render = (editableElement.state as EditableTextState).renderEditable;
+  final row = _elements(_keyed('json-entry-form'))
+      .lastWhere((element) => element.widget is flapp.FormRow);
+  final label = _elements(row)
+      .singleWhere((element) => element.widget is ui.TooltipLabel);
+  final caret = render.getLocalRectForCaret(const TextPosition(offset: 0));
+  final caretCenter = render.localToGlobal(caret.center);
+  _geometry['json-empty-value-caret'] = {
+    'caretCenterY': caretCenter.dy,
+    'labelCenterY': _rect(label).center.dy,
+    'fieldHeight': render.size.height,
+    'lineHeight': render.preferredLineHeight,
+  };
+  _require(
+    (caretCenter.dy - _rect(label).center.dy).abs() < 2 &&
+        (render.size.height - render.preferredLineHeight).abs() < 1,
+    'json-empty-value-caret-aligns-with-its-row-label',
+  );
+  await _capture('30-json-empty-value-caret-1280');
+
+  const multiline = '第一行\n第二行\n第三行';
+  editable.controller.value = TextEditingValue(
+    text: multiline,
+    selection: TextSelection.collapsed(offset: multiline.length),
+  );
+  await _settle(50);
+  _require(
+    (render.size.height - render.preferredLineHeight * 3).abs() < 1,
+    'json-value-field-grows-to-its-three-text-lines',
+  );
+  await _capture('31-json-multiline-value-caret-1280');
+  await _closeRoute(field);
 }
 
 Future<void> _reveal(
@@ -665,13 +716,13 @@ void _checkGameHeader(String state) {
   );
   _require(
     _rect(_keyed('goldberg-file-selector')).top >=
-        page.top + ui.pageContentTopInset,
+        page.top + flapp.pageContentTopInset,
     '$state-editor-clears-app-bar',
   );
   _checkGameFileNameVisible((_gameFileName().widget as Text).data!, state);
-  final editorFade = _keyed('goldberg-editor-fade').widget as ui.FadeEdge;
+  final editorFade = _keyed('goldberg-editor-fade').widget as flapp.FadeEdge;
   _require(
-    editorFade.side == ui.FadeEdgeSide.both && editorFade.extent == 16,
+    editorFade.side == flapp.FadeEdgeSide.both && editorFade.extent == 16,
     '$state-editor-fades-both-scroll-edges',
   );
   final navigationFades = _elements(_ofType<GoldbergGameSettingsPage>())
@@ -679,10 +730,10 @@ void _checkGameHeader(String state) {
         (element) =>
             element.widget.key == const ValueKey('goldberg-navigation-fade'),
       )
-      .map((element) => element.widget as ui.FadeEdge);
+      .map((element) => element.widget as flapp.FadeEdge);
   for (final fade in navigationFades) {
     _require(
-      fade.side == ui.FadeEdgeSide.both && fade.extent == 16,
+      fade.side == flapp.FadeEdgeSide.both && fade.extent == 16,
       '$state-navigation-fades-both-scroll-edges',
     );
   }
@@ -702,12 +753,9 @@ void _checkGameHeader(String state) {
   );
   if (navigationFades.isNotEmpty) {
     final navigation = _rect(_keyed('goldberg-navigation-fade'));
-    final gutter = ui.CommonScrollBar.gutterOf(
-      _ofType<GoldbergGameSettingsPage>(),
-    );
     _require(
       (navigation.left - page.left - 16).abs() < .5 &&
-          (editor.right + gutter - page.right + 16).abs() < .5,
+          (editor.right - page.right + 16).abs() < .5,
       '$state-two-panes-retain-the-same-page-inset',
     );
     final navScroll =
@@ -731,20 +779,19 @@ void _checkGameHeader(String state) {
 }
 
 Element _rowCard(String key) =>
-    _elements(_keyed(key))
-        .singleWhere((element) => element.widget is ui.CommonCard);
+    _elements(_keyed(key)).singleWhere((element) => element.widget is ui.Card);
 
 BorderRadius _cardCorners(Element card, String name) {
-  final shape = (card.widget as ui.CommonCard).shape;
+  final shape = (card.widget as ui.Card).shape;
   _require(shape is RoundedSuperellipseBorder, '$name-uses-common-card-shape');
   final corners = (shape! as RoundedSuperellipseBorder).borderRadius.resolve(
     TextDirection.ltr,
   );
-  final button = _elements(card)
+  final surface = _elements(card)
       .map((element) => element.widget)
-      .whereType<FilledButton>()
+      .whereType<ui.PressSurface>()
       .first;
-  final paintedShape = button.style!.shape!.resolve(const <WidgetState>{});
+  final paintedShape = surface.shape;
   _require(
     paintedShape is RoundedSuperellipseBorder &&
         paintedShape.borderRadius.resolve(TextDirection.ltr) == corners,
@@ -759,8 +806,8 @@ void _checkCardGroup(List<Element> cards, String name) {
   Rect? previous;
   for (final (index, card) in cards.indexed) {
     final corners = _cardCorners(card, '$name-$index');
-    final top = index == 0 ? ui.AppCorner.xl : 0.0;
-    final bottom = index == cards.length - 1 ? ui.AppCorner.xl : 0.0;
+    final top = index == 0 ? ui.AppCorner.listGroup : 0.0;
+    final bottom = index == cards.length - 1 ? ui.AppCorner.listGroup : 0.0;
     _require(
       corners.topLeft == Radius.circular(top) &&
           corners.topRight == Radius.circular(top) &&
@@ -816,14 +863,14 @@ Future<void> _checkUserGroups() async {
   ], 'user-general-group');
   final accountHelp = _elements(
     _keyed('goldberg-field-user::general\u0000account_name'),
-  ).map((element) => element.widget).whereType<ui.InfoTooltip>();
+  ).map((element) => element.widget).whereType<ui.Tooltip>();
   _require(
     accountHelp.any((info) => info.message.contains('account_name')),
     'user-field-explanation-is-available-from-the-compact-info-target',
   );
   final firstNavigationSurface = _rect(
     _elements(_keyed('goldberg-category-main'))
-        .firstWhere((element) => element.widget is Material),
+        .firstWhere((element) => element.widget is ui.PressRegion),
   );
   final fileToolbar = _rect(_keyed('goldberg-file-selector'));
   _geometry['wide-initial-top-alignment'] = {
@@ -847,14 +894,15 @@ Future<void> _checkUserGroups() async {
 Element? _gameSidebar() => _elements(_ofType<GoldbergGameSettingsPage>())
     .where(
       (element) =>
-          element.widget is ui.SidebarNavigationList<GoldbergSettingsCategory>,
+          element.widget
+              is flapp.SidebarNavigationList<GoldbergSettingsCategory>,
     )
     .firstOrNull;
 
 void _checkSidebarSelection(String name) {
   final sidebar = _gameSidebar()!;
   final navigation =
-      sidebar.widget as ui.SidebarNavigationList<GoldbergSettingsCategory>;
+      sidebar.widget as flapp.SidebarNavigationList<GoldbergSettingsCategory>;
   _require(navigation.value?.name == name, 'shared-sidebar-selects-$name');
   final selectedRows = _elements(sidebar)
       .map((element) => element.widget)
@@ -868,10 +916,10 @@ void _checkSidebarSelection(String name) {
   final scheme = Theme.of(selected).colorScheme;
   final surfaces = _elements(selected)
       .map((element) => element.widget)
-      .whereType<Material>();
+      .whereType<ui.PressRegion>();
   _require(
     surfaces.any(
-      (surface) => surface.color == scheme.onSurface.withValues(alpha: .08),
+      (surface) => surface.fill == scheme.onSurface.withValues(alpha: .08),
     ),
     'shared-sidebar-$name-uses-the-app-selected-gray-surface',
   );
@@ -901,8 +949,8 @@ void _checkSidebarSelection(String name) {
 Element _popupItemRow(Element menu, String label) =>
     _elements(menu).singleWhere(
       (element) =>
-          element.widget is InkWell &&
-          (element.widget as InkWell).onTap != null &&
+          element.widget is ui.PressRegion &&
+          (element.widget as ui.PressRegion).onTap != null &&
           _elements(element).any(
             (child) =>
                 child.widget is ui.EmojiText &&
@@ -915,12 +963,12 @@ Future<void> _positionFadeForSampling(String key) async {
   final scroll = _fadeScroll(key).position;
   final cards =
       _elements(_keyed(key))
-          .where((element) => element.widget is ui.CommonCard)
+          .where((element) => element.widget is ui.Card)
           .map(
             (element) => (
               bounds: _rect(element),
               corners:
-                  ((element.widget as ui.CommonCard).shape!
+                  ((element.widget as ui.Card).shape!
                           as RoundedSuperellipseBorder)
                       .borderRadius
                       .resolve(TextDirection.ltr),
@@ -1079,7 +1127,7 @@ void _checkRawSurfaceCorners(_CapturedPixels pixels, String state) {
   final corners = clip.borderRadius.resolve(Directionality.of(surface));
   final bounds = _rect(surface);
   final fadeBounds = _rect(_keyed('goldberg-editor-fade'));
-  final fade = _keyed('goldberg-editor-fade').widget as ui.FadeEdge;
+  final fade = _keyed('goldberg-editor-fade').widget as flapp.FadeEdge;
   final path = ui.AppShape.xl.getOuterPath(bounds);
   final geometry = <String, Object?>{
     'surface': [bounds.left, bounds.top, bounds.width, bounds.height],
@@ -1112,7 +1160,7 @@ void _checkRawSurfaceCorners(_CapturedPixels pixels, String state) {
         (bounds.top - fadeBounds.top).abs() < .5 &&
         (bounds.right - fadeBounds.right).abs() < .5 &&
         (bounds.bottom - fadeBounds.bottom).abs() < .5 &&
-        fade.side == ui.FadeEdgeSide.both &&
+        fade.side == flapp.FadeEdgeSide.both &&
         fade.extent == 16,
     '$state-raw-clip-and-fade-retain-the-same-surface-bounds',
   );
@@ -1268,7 +1316,7 @@ Future<void> _selectGameCategory(
   );
   if (sidebar != null) {
     final navigation =
-        sidebar.widget as ui.SidebarNavigationList<GoldbergSettingsCategory>;
+        sidebar.widget as flapp.SidebarNavigationList<GoldbergSettingsCategory>;
     final item = navigation.items.singleWhere(
       (item) => item.value.name == name,
     );
@@ -1304,7 +1352,8 @@ Future<void> _gameTextMode(bool value) async {
 }
 
 Future<void> _checkFormatHelpDraft() async {
-  final editor = _ofType<ui.CommonCodeEditor>().widget as ui.CommonCodeEditor;
+  final editor =
+      _ofType<flapp.CommonCodeEditor>().widget as flapp.CommonCodeEditor;
   final draft = editor.controller.text;
   final before = _rect(_keyed('goldberg-file-selector'));
   _require(
@@ -1316,7 +1365,7 @@ Future<void> _checkFormatHelpDraft() async {
         ),
     'dirty-raw-draft-keeps-format-help-closed-until-requested',
   );
-  final info = _keyed('goldberg-document-info').widget as ui.InfoTooltip;
+  final info = _keyed('goldberg-document-info').widget as ui.Tooltip;
   _require(
     info.message.contains('configs.user.ini'),
     'document-info-retains-the-technical-file-and-format-details',
@@ -1325,7 +1374,7 @@ Future<void> _checkFormatHelpDraft() async {
   await _settle();
   final help = _keyed('goldberg-format-help-sheet');
   _require(
-    help.widget is ui.SideSheetScaffold,
+    help.widget is flapp.SideSheetScaffold,
     'format-help-opens-in-the-shared-side-sheet',
   );
   _require(
@@ -1350,14 +1399,14 @@ Future<void> _checkFormatHelpDraft() async {
 String _iniFieldValue(String key) {
   final field = _elements(_keyed('goldberg-field-user::general\u0000$key'))
       .map((element) => element.widget)
-      .whereType<ui.FormRowTextField>()
+      .whereType<flapp.FormRowTextField>()
       .single;
   return field.controller?.text ?? field.initialValue!;
 }
 
 String? _gameLanguageValue() =>
     (_keyed('goldberg-field-user::general\u0000language').widget
-            as ui.FormRowSelect<String>)
+            as flapp.FormRowSelect<String>)
         .value;
 
 Future<void> _selectGameLanguageSource(
@@ -1374,8 +1423,8 @@ Future<void> _selectGameLanguageSource(
       .single;
   button.onPressed!();
   await _settle();
-  final menu = _ofType<ui.CommonPopupMenu>();
-  final source = (menu.widget as ui.CommonPopupMenu).items.singleWhere(
+  final menu = _ofType<ui.PopupMenu>();
+  final source = (menu.widget as ui.PopupMenu).items.singleWhere(
     (item) => item.label == label,
   );
   _require(
@@ -1390,7 +1439,7 @@ Future<void> _selectGameLanguageSource(
   await Scrollable.ensureVisible(sourceLabel, alignment: .3);
   await _settle();
   if (capture != null) await _capture(capture);
-  (_popupItemRow(menu, label).widget as InkWell).onTap!();
+  (_popupItemRow(menu, label).widget as ui.PressRegion).onTap!();
   await _settle(650);
   _require(
     _gameLanguageValue() == value,
@@ -1399,7 +1448,7 @@ Future<void> _selectGameLanguageSource(
   _require(
     _rect(_keyed('goldberg-field-user::general\u0000language')) == before &&
         _rect(_keyed('goldberg-file-selector')) == fileBarBefore &&
-        !_elements().any((element) => element.widget is ui.CommonPopupMenu),
+        !_elements().any((element) => element.widget is ui.PopupMenu),
     'language-source-$value-closes-its-menu-with-stable-form-geometry',
   );
   _require(
@@ -1429,7 +1478,7 @@ Rect _checkGameFileNameVisible(String path, String state) {
   final label = _gameFileName(path);
   var insidePopupSource = false;
   label.visitAncestorElements((ancestor) {
-    if (ancestor.widget is ui.CommonPopupBox) insidePopupSource = true;
+    if (ancestor.widget is ui.PopupAnchor) insidePopupSource = true;
     return true;
   });
   _require(!insidePopupSource, '$state-file-name-is-outside-popup-source');
@@ -1487,8 +1536,8 @@ Future<void> _pickGameFileMenu(String path) async {
     (_gameFileName().widget as Text).data!,
     'before-closing-file-menu',
   );
-  final menu = _ofType<ui.CommonPopupMenu>();
-  final item = (menu.widget as ui.CommonPopupMenu).items.singleWhere(
+  final menu = _ofType<ui.PopupMenu>();
+  final item = (menu.widget as ui.PopupMenu).items.singleWhere(
     (item) => item.subtitle == path,
   );
   _require(
@@ -1499,7 +1548,7 @@ Future<void> _pickGameFileMenu(String path) async {
   await Scrollable.ensureVisible(label, alignment: .35);
   await _settle(80);
   final menuRoute = ModalRoute.of(menu)!;
-  (label.widget as InkWell).onTap!();
+  (label.widget as ui.PressRegion).onTap!();
   await menuRoute.completed;
   await _settle();
   _checkGameFileNameVisible(item.label, 'closed-file-menu');
@@ -1513,8 +1562,8 @@ Future<void> _selectLocation(String label) async {
       .single;
   button.onPressed!();
   await _settle();
-  final menu = _ofType<ui.CommonPopupMenu>();
-  (_popupItemRow(menu, label).widget as InkWell).onTap!();
+  final menu = _ofType<ui.PopupMenu>();
+  (_popupItemRow(menu, label).widget as ui.PressRegion).onTap!();
   await _settle(650);
 }
 
@@ -1527,7 +1576,7 @@ void _checkRegularCapabilities() {
   );
   final navigation =
       _gameSidebar()!.widget
-          as ui.SidebarNavigationList<GoldbergSettingsCategory>;
+          as flapp.SidebarNavigationList<GoldbergSettingsCategory>;
   for (final name in ['network', 'overlay']) {
     final item = navigation.items.singleWhere(
       (item) => item.value.name == name,
@@ -1535,7 +1584,7 @@ void _checkRegularCapabilities() {
     final row = _keyed('goldberg-category-$name');
     final ink = _elements(row)
         .map((element) => element.widget)
-        .whereType<InkWell>()
+        .whereType<ui.PressRegion>()
         .single;
     final label = _elements(row)
         .map((element) => element.widget)
@@ -1552,14 +1601,14 @@ void _checkRegularCapabilities() {
 }
 
 String _currentRawText() =>
-    (_ofType<ui.CommonCodeEditor>().widget as ui.CommonCodeEditor)
+    (_ofType<flapp.CommonCodeEditor>().widget as flapp.CommonCodeEditor)
         .controller
         .text;
 
-ui.CommonSwitch _avatarEnabledSwitch() =>
+ui.Switch _avatarEnabledSwitch() =>
     _elements(_keyed('goldberg-field-main::general\u0000enable_account_avatar'))
         .map((element) => element.widget)
-        .whereType<ui.CommonSwitch>()
+        .whereType<ui.Switch>()
         .single;
 
 void _checkAvatarActions(String state) {
@@ -1567,7 +1616,7 @@ void _checkAvatarActions(String state) {
   final bounds = _rect(row);
   final select = _rect(_keyed('goldberg-select-account-avatar'));
   final toggle = _rect(
-    _elements(row).singleWhere((element) => element.widget is ui.CommonSwitch),
+    _elements(row).singleWhere((element) => element.widget is ui.Switch),
   );
   final page = _rect(_ofType<GoldbergGameSettingsPage>());
   _require(
@@ -1581,7 +1630,7 @@ void _checkAvatarActions(String state) {
   _require(
     _elements(_keyed('goldberg-select-account-avatar'))
                 .map((element) => element.widget)
-                .whereType<ui.DashboardIconButton>()
+                .whereType<flapp.DashboardIconButton>()
                 .single
                 .onPressed !=
             null &&
@@ -1699,9 +1748,10 @@ Future<void> _checkGeneratedFilesAbsent(String state) async {
 void _checkGenerationProgress(TaskProgress task, String state) {
   final progress = _keyed('goldberg-generation-progress');
   _require(
-    _keyed('goldberg-generation-loading').widget is ui.CommonCircleLoading &&
-        progress.widget is ui.CommonProgressBar &&
-        (progress.widget as ui.CommonProgressBar).value == task.progress &&
+    _keyed('goldberg-generation-loading').widget is ui.ActivityIndicator &&
+        progress.widget is ui.LinearProgressIndicator &&
+        (progress.widget as ui.LinearProgressIndicator).value ==
+            task.progress &&
         (_keyed('goldberg-generation-phase').widget as Text).data ==
             task.message &&
         (_keyed('goldberg-generation-percent').widget as Text).data ==
@@ -1711,7 +1761,7 @@ void _checkGenerationProgress(TaskProgress task, String state) {
   _require(
     _rect(_keyed('goldberg-generation-progress-panel')).top >=
         _rect(_keyed('goldberg-generation-sheet')).top +
-            ui.SideSheetScaffold.headerHeight,
+            flapp.SideSheetScaffold.headerHeight,
     '$state-progress-panel-clears-the-side-sheet-header',
   );
 }
@@ -1753,7 +1803,7 @@ Future<void> _reopenGenerationFromTaskPanel(
   final panel = _ofType<TaskPanel>();
   final card = _elements(panel)
       .map((element) => element.widget)
-      .whereType<ui.CommonCard>()
+      .whereType<ui.Card>()
       .first;
   _require(
     (panel.widget as TaskPanel).onTaskPressed == null &&
@@ -1835,7 +1885,7 @@ Future<void> _runInfoGeneration() async {
           .result;
   final runningTaskCount = _tasks.tasks.length;
   _require(
-    runningSheet.widget is ui.SideSheetScaffold &&
+    runningSheet.widget is flapp.SideSheetScaffold &&
         (_keyed('goldberg-generation-cancel').widget as ui.TonalButton)
                 .onPressed !=
             null,
@@ -2012,7 +2062,7 @@ Future<void> _runInfoGeneration() async {
   _require(
     _rect(_keyed('goldberg-generation-application')).top >=
         _rect(_keyed('goldberg-generation-sheet')).top +
-            ui.SideSheetScaffold.headerHeight,
+            flapp.SideSheetScaffold.headerHeight,
     'generation-report-items-clear-the-side-sheet-header',
   );
   await _checkGameFilesUntouched('generation-partial-report');
@@ -2111,7 +2161,7 @@ Future<void> _runGameSettingsWide() async {
   );
   final language =
       _keyed('goldberg-field-user::general\u0000language').widget
-          as ui.FormRowSelect<String>;
+          as flapp.FormRowSelect<String>;
   language.onChanged!('german');
   await _settle();
   await _checkUserGroups();
@@ -2119,7 +2169,7 @@ Future<void> _runGameSettingsWide() async {
   await _capture('11-user-groups-1280');
   await _gameTextMode(true);
   final userEditor =
-      _ofType<ui.CommonCodeEditor>().widget as ui.CommonCodeEditor;
+      _ofType<flapp.CommonCodeEditor>().widget as flapp.CommonCodeEditor;
   _require(
     userEditor.controller.text.contains('language=german') &&
         userEditor.controller.text.contains('account_name=本机玩家') &&
@@ -2142,9 +2192,10 @@ Future<void> _runGameSettingsWide() async {
   await _settle();
   _checkGameHeader('wide-json-editor');
   await _capture('14-json-visual-1280');
+  await _checkJsonEntryCaret();
   await _gameTextMode(true);
   final rawEditor =
-      _ofType<ui.CommonCodeEditor>().widget as ui.CommonCodeEditor;
+      _ofType<flapp.CommonCodeEditor>().widget as flapp.CommonCodeEditor;
   final rawEntries = jsonDecode(rawEditor.controller.text) as List;
   _require(
     rawEntries.first['displayName'] == '离线旅程' &&
@@ -2228,7 +2279,7 @@ Future<void> _runGameSettingsNarrow() async {
   await _selectGameCategory('metadata');
   await _openGameFileMenu();
   _require(
-    (_ofType<ui.CommonPopupMenu>().widget as ui.CommonPopupMenu).items.any(
+    (_ofType<ui.PopupMenu>().widget as ui.PopupMenu).items.any(
       (item) => item.subtitle == 'steam_appid.txt',
     ),
     'narrow-large-text-menu-offers-app-id-by-its-business-name',
@@ -2237,7 +2288,7 @@ Future<void> _runGameSettingsNarrow() async {
   await _pickGameFileMenu('steam_appid.txt');
   _checkGameHeader('narrow-metadata-editor');
   _require(
-    (_keyed('goldberg-app-id-value').widget as ui.FormRowTextField)
+    (_keyed('goldberg-app-id-value').widget as flapp.FormRowTextField)
             .controller!
             .text ==
         '${_game.appId}',
@@ -2280,12 +2331,12 @@ Widget _workspace() => OfflinePatchPage(
 Future<void> _openToolAction(String label) async {
   _press('offline-utilities-button');
   await _settle();
-  final menu = _ofType<ui.CommonPopupMenu>();
+  final menu = _ofType<ui.PopupMenu>();
   final row = _popupItemRow(menu, label);
   await Scrollable.ensureVisible(row, alignment: .35);
   await _settle(50);
   final menuRoute = ModalRoute.of(menu)!;
-  (row.widget as InkWell).onTap!();
+  (row.widget as ui.PressRegion).onTap!();
   await menuRoute.completed;
   final elapsed = Stopwatch()..start();
   while (elapsed.elapsed < const Duration(seconds: 5)) {
@@ -2293,7 +2344,7 @@ Future<void> _openToolAction(String label) async {
     await WidgetsBinding.instance.endOfFrame;
     final sheets = _elements().where(
       (element) =>
-          element.widget is ui.SideSheetScaffold &&
+          element.widget is flapp.SideSheetScaffold &&
           ModalRoute.of(element)!.isCurrent,
     );
     if (sheets.isEmpty) continue;
@@ -2311,10 +2362,10 @@ Future<void> _openToolAction(String label) async {
 Future<void> _confirmRestore() async {
   _press('offline-restore-toolbar');
   await _settle();
-  final dialog = _ofType<ui.CommonDialog>();
+  final dialog = _ofType<ui.AlertDialog>();
   final action = _elements(dialog)
       .map((element) => element.widget)
-      .whereType<ui.CommonDialogAction>()
+      .whereType<ui.TextButton>()
       .last;
   action.onPressed!();
   await _settle(650);
@@ -2324,20 +2375,18 @@ Future<void> _confirmRestore() async {
 String _installText(String key) {
   final field = _keyed(key).widget;
   return switch (field) {
-    ui.FormRowTextField() => field.controller!.text,
+    flapp.FormRowTextField() => field.controller!.text,
     AppIdPickerField() => field.controller!.text,
     _ => throw StateError('Expected a production field for $key'),
   };
 }
 
-Widget _app() => MaterialApp(
+Widget _app() => TestApp(
   navigatorKey: _navigatorKey,
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme(),
+  theme: appui.buildAppTheme(),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -2352,8 +2401,8 @@ Widget _app() => MaterialApp(
         quality: ui.LiquidGlassQuality.ultra,
         child: ui.LiquidGlassHost(
           enabled: true,
-          child: ui.StatusManager(
-            topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+          child: flapp.StatusManager(
+            topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
             child: child!,
           ),
         ),
@@ -2363,14 +2412,28 @@ Widget _app() => MaterialApp(
   home: _shell(),
 );
 
-Widget _shell() => Scaffold(
-  body: Column(
+Widget _shell() => TestPage(
+  child: Column(
     children: [
-      const ui.WindowHeader(),
+      const appui.WindowHeader(),
       Expanded(child: _workspace()),
     ],
   ),
 );
+
+void _replaceWithShell() {
+  final navigator = _navigatorKey.currentState;
+  if (navigator == null || !navigator.mounted) return;
+  final routeContext = navigator.context;
+  unawaited(
+    navigator.pushReplacement<void, void>(
+      appui.buildAppPageRoute<void>(
+        context: routeContext,
+        builder: (_) => _shell(),
+      ),
+    ),
+  );
+}
 
 Future<void> _runScenario() async {
   _workspaceRoute = ModalRoute.of(_ofType<OfflinePatchPage>())!;
@@ -2405,7 +2468,8 @@ Future<void> _runScenario() async {
   _require(
     _installText('offline-account-name') == _fixtureAccount.personaName &&
         _installText('offline-steam-id') == _fixtureAccount.steamId &&
-        (_keyed('offline-language').widget as ui.FormRowSelect<String>).value ==
+        (_keyed('offline-language').widget as flapp.FormRowSelect<String>)
+                .value ==
             'french',
     'installation-form-selects-most-recent-account-even-when-it-is-not-first',
   );
@@ -2471,7 +2535,7 @@ Future<void> _runScenario() async {
   );
   final keepStub = _elements(_keyed('steamless-config-keep-stub'))
       .map((element) => element.widget)
-      .whereType<ui.CommonSwitch>()
+      .whereType<ui.Switch>()
       .single;
   keepStub.onChanged!(true);
   _press('form-side-sheet-cancel');
@@ -2494,22 +2558,22 @@ Future<void> _runScenario() async {
   for (final name in ['realign', 'checksum']) {
     final toggle = _elements(_keyed('steamless-config-$name'))
         .map((element) => element.widget)
-        .whereType<ui.CommonSwitch>()
+        .whereType<ui.Switch>()
         .single;
     toggle.onChanged!(true);
   }
   await _settle();
-  final configFrame = _rect(_ofType<ui.FormSideSheet>());
+  final configFrame = _rect(_ofType<flapp.FormSideSheet>());
   final configHeader = Rect.fromLTWH(
     configFrame.left,
     configFrame.top,
     configFrame.width,
-    ui.SideSheetScaffold.headerHeight,
+    flapp.SideSheetScaffold.headerHeight,
   );
   _require(
     _contains(configHeader, _rect(_keyed('form-side-sheet-save'))) &&
         _contains(configHeader, _rect(_keyed('form-side-sheet-cancel'))) &&
-        (_keyed('form-side-sheet-save').widget as ui.SideSheetHeaderButton)
+        (_keyed('form-side-sheet-save').widget as flapp.SideSheetHeaderButton)
                 .tooltip ==
             texts.steamlessStartUnpack,
     'manual-unpack-start-and-cancel-stay-in-the-configuration-app-bar',
@@ -2519,11 +2583,11 @@ Future<void> _runScenario() async {
   await windowManager.setSize(const Size(760, 560));
   await _settle();
   await _reveal('steamless-config-experimental', configuration);
-  final narrowConfig = _rect(_ofType<ui.FormSideSheet>());
+  final narrowConfig = _rect(_ofType<flapp.FormSideSheet>());
   _require(
     _contains(narrowConfig, _rect(_keyed('steamless-config-experimental'))) &&
         _rect(_keyed('form-side-sheet-save')).top <
-            narrowConfig.top + ui.SideSheetScaffold.headerHeight,
+            narrowConfig.top + flapp.SideSheetScaffold.headerHeight,
     'manual-unpack-options-fit-the-narrow-large-text-sheet-with-fixed-header-actions',
   );
   await _capture('25-steamless-options-large-text-760');
@@ -2598,7 +2662,7 @@ Future<void> _runScenario() async {
   await _reveal(older, sheet);
   final before = _rect(_keyed(older));
   _require(
-    before.top >= ui.SideSheetScaffold.headerHeight,
+    before.top >= flapp.SideSheetScaffold.headerHeight,
     'goldberg-release-assets-clear-the-side-sheet-header',
   );
   await _capture('06-goldberg-history-1280');
@@ -2635,11 +2699,7 @@ Future<void> _runScenario() async {
   await _runGameSettingsWide();
   await _runGameSettingsNarrow();
 
-  unawaited(
-    _navigatorKey.currentState!.pushReplacement<void, void>(
-      ui.buildAppPageRoute<void>(builder: (_) => _shell()),
-    ),
-  );
+  _replaceWithShell();
   await _settle(750);
   _require(
     _elements().any((element) => element.widget is GoldbergGameSettingsPage) &&

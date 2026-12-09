@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -7,11 +12,11 @@ import 'package:fl_steam_lua/features/content_sources/content_source_registry.da
 import 'package:fl_steam_lua/features/tools/manifest_monitor.dart';
 import 'package:fl_steam_lua/features/tools/manifest_monitor_downloads.dart';
 import 'package:fl_steam_lua/features/tools/tool_pages.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Settings extends SettingsStore {
   _Settings() : super(AppPaths('manifest-monitor-page-fixture'));
@@ -166,12 +171,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        builder: (context, child) => ui.StatusManager(child: child!),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        builder: (context, child) => flapp.StatusManager(child: child!),
         home: ManifestMonitorPage(
           monitor: monitor,
           downloads: downloads,
@@ -187,7 +192,7 @@ void main() {
     await tester.tap(selector);
     await tester.pumpAndSettle();
     final option = find.descendant(
-      of: find.byType(ui.CommonPopupMenu),
+      of: find.byType(ui.PopupMenu),
       matching: find.text(label),
     );
     await tester.ensureVisible(option);
@@ -235,9 +240,7 @@ void main() {
       expectControlPlacement(tester);
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      final menu = tester.widget<ui.CommonPopupMenu>(
-        find.byType(ui.CommonPopupMenu),
-      );
+      final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
       expect(menu.items.map((item) => item.label), [
         texts.manifestMonitorDefaultInterface,
         'Manifest files',
@@ -264,7 +267,7 @@ void main() {
     expect(tester.widget<ui.TonalButton>(selector).label, 'Manifest files');
     expectControlPlacement(tester);
     expect(
-      tester.widget<ui.DashboardIconButton>(configure).onPressed,
+      tester.widget<flapp.DashboardIconButton>(configure).onPressed,
       isNotNull,
     );
     await tester.tap(toggle);
@@ -272,7 +275,10 @@ void main() {
     expect(monitor.starts, 1);
     expect(monitor.isRunning, isTrue);
     expect(tester.widget<ui.TonalButton>(selector).onPressed, isNull);
-    expect(tester.widget<ui.DashboardIconButton>(configure).onPressed, isNull);
+    expect(
+      tester.widget<flapp.DashboardIconButton>(configure).onPressed,
+      isNull,
+    );
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(monitor.isRunning, isFalse);
@@ -293,7 +299,7 @@ void main() {
       expect(tester.widget<IconButton>(toggle).onPressed, isNull);
       expect(find.text(label), findsWidgets);
       expect(
-        tester.widget<ui.DashboardIconButton>(configure).onPressed,
+        tester.widget<flapp.DashboardIconButton>(configure).onPressed,
         isNotNull,
       );
       expect(monitor.starts, 0);
@@ -313,7 +319,7 @@ void main() {
     'narrow enlarged layouts keep the source selector within the page',
     (tester) async {
       await mount(tester, size: const Size(360, 1000), textScale: 1.5);
-      expect(tester.widget(selector), isA<ui.DashboardIconButton>());
+      expect(tester.widget(selector), isA<flapp.DashboardIconButton>());
       expectControlPlacement(tester);
       expect(tester.takeException(), isNull);
       await choose(
@@ -326,7 +332,7 @@ void main() {
       expect(tester.getBottomRight(selector).dx, lessThanOrEqualTo(344));
       expect(configure, findsNothing);
       expect(
-        tester.widget<ui.DashboardIconButton>(selector).tooltip,
+        tester.widget<flapp.DashboardIconButton>(selector).tooltip,
         contains(
           texts.sourceNeedsConfiguration(
             'Manifest provider requiring account configuration',
@@ -335,9 +341,7 @@ void main() {
       );
       await tester.tap(selector);
       await tester.pumpAndSettle();
-      final menu = tester.widget<ui.CommonPopupMenu>(
-        find.byType(ui.CommonPopupMenu),
-      );
+      final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
       expect(menu.items.last.label, texts.configureContentSources);
       expect(menu.items.last.onPressed, isNotNull);
       expect(tester.takeException(), isNull);

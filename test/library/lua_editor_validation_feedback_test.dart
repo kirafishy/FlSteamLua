@@ -1,14 +1,17 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/lua_editor_page.dart';
 import 'package:fl_steam_lua/features/content_sources/lua_structure_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library(this.result)
@@ -51,12 +54,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final l10n = lookupAppLocalizations(const Locale('en'));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
+        TestApp(
+          theme: appui.buildAppTheme(),
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: ui.StatusManager(
+          localizationsDelegates: appLocalizationsDelegates,
+          home: flapp.StatusManager(
             child: LuaEditorPage(
               library: library,
               game: const GameEntry(
@@ -70,7 +73,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       const content = 'addappid(10)\nsetManifestid(11,"123",0)';
-      final editor = tester.widget<ui.CommonCodeEditor>(
+      final editor = tester.widget<flapp.CommonCodeEditor>(
         find.byKey(const ValueKey('lua-editor-content')),
       );
       editor.controller.requestFocus();
@@ -124,11 +127,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: LuaEditorPage(
           library: library,
           game: const GameEntry(appId: 10, name: 'Fixture', luaPath: '10.lua'),
@@ -136,7 +139,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final editor = tester.widget<ui.CommonCodeEditor>(
+    final editor = tester.widget<flapp.CommonCodeEditor>(
       find.byKey(const ValueKey('lua-editor-content')),
     );
     editor.controller.requestFocus();

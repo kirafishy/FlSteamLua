@@ -1,17 +1,24 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 import 'dart:async';
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/steam_process_actions.dart';
 import '../../core/release_repository.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_workflows.dart';
 import 'cloud_service.dart';
 import 'cloud_recovery_sheet.dart';
@@ -34,7 +41,7 @@ Future<bool?> showCloudPluginUpdateSheet(
           installation.repository == release.repository.value);
   return ui.showModalSideSheet<bool>(
     context: context,
-    builder: (context) => ui.UpdateReleaseSheet(
+    builder: (context) => appui.UpdateReleaseSheet(
       title: context.l10n.cloudRedirectPlugin,
       version: release.tag,
       currentVersion: status.installed
@@ -106,7 +113,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       _changed();
       if (mounted && checkRelease) unawaited(_loadLatestVersion());
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -152,7 +159,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         setState(() {
           _latestVersion = null;
         });
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _preparing = false);
@@ -188,12 +195,17 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         await tasks.run(title, (task) => action(task));
       }
       if (mounted && announce) {
-        ui.showAppSuccess(context, context.l10n.cloudConfigurationSavedRestart);
+        appui.showAppSuccess(
+          context,
+          context.l10n.cloudConfigurationSavedRestart,
+        );
       }
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -218,7 +230,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         });
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
       return;
     } finally {
       if (mounted) setState(() => _preparing = false);
@@ -292,7 +304,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       );
       if (reset && mounted) _changed();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -310,14 +322,13 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     final status = _status!;
     ui.showModalSideSheet<void>(
       context: context,
-      builder: (_) => ui.SideSheetScaffold(
+      builder: (_) => flapp.SideSheetScaffold(
         title: context.l10n.details,
         body: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            ui.SideSheetScaffold.headerHeight + 16,
-            16,
-            24,
+          padding: ui.Scrollbar.pageContentPadding(
+            context,
+            top: flapp.SideSheetScaffold.headerHeight + 16,
+            bottom: 24,
           ),
           children: [
             ui.generateSection(
@@ -365,7 +376,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
       await directory.create(recursive: true);
       await openFolder(directory.path);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -408,19 +419,14 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
     );
   }
 
-  Widget _info(String id, String message) => TooltipTheme(
-    data: TooltipTheme.of(context).copyWith(
-      triggerMode: TooltipTriggerMode.tap,
-      constraints: const BoxConstraints(maxWidth: 360),
-      textAlign: TextAlign.start,
-    ),
-    child: ui.CommonTooltip(
-      key: ValueKey(id),
-      message: message,
-      child: const Padding(
-        padding: EdgeInsets.all(10),
-        child: ui.GlyphIcon(ui.AppGlyphs.info, size: 18),
-      ),
+  Widget _info(String id, String message) => ui.Tooltip(
+    key: ValueKey(id),
+    message: message,
+    triggerMode: TooltipTriggerMode.tap,
+    preferBelow: false,
+    child: const Padding(
+      padding: EdgeInsets.all(10),
+      child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
     ),
   );
 
@@ -432,42 +438,42 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
         status != null &&
         (widget.service.provider != 'steam760' ||
             widget.service.supportsSteam760);
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.cloudRedirectPlugin,
       isLoading: _preparing,
       actionGroups: [
         [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-plugin-check-update'),
             tooltip: _latestVersion == null
                 ? context.l10n.installOrUpdatePlugin
                 : '${context.l10n.installOrUpdatePlugin}\n'
                       '${context.l10n.cloudRedirectVersion(_latestVersion!)}',
             onPressed: _preparing ? null : _installOrUpdate,
-            glyph: ui.AppGlyphs.cloudDownload,
+            glyph: flapp.AppGlyphs.cloudDownload,
           ),
         ],
         [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-plugin-backups-shortcut'),
-            glyph: ui.AppGlyphs.clock,
+            glyph: flapp.AppGlyphs.clock,
             tooltip: context.l10n.cloudPluginBackups,
             onPressed: _busy ? null : _showBackups,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-plugin-refresh'),
-            glyph: ui.AppGlyphs.refresh,
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: context.l10n.refresh,
             onPressed: _busy ? null : () => _load(checkRelease: false),
           ),
         ],
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 20 + MediaQuery.paddingOf(context).bottom,
+        padding: EdgeInsets.fromLTRB(
+          16,
+          flapp.pageContentTopInset,
+          16,
+          20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
@@ -475,7 +481,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-status'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.layers),
                 title: Text(context.l10n.cloudRedirectPlugin),
                 subtitle: Text(
                   status?.managedVersion ??
@@ -486,7 +492,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 ),
                 onPressed: status?.installed == true ? _details : null,
                 trailing: status == null
-                    ? const ui.CommonCircleLoading(size: 18)
+                    ? const ui.ActivityIndicator(size: 18)
                     : _stateChip(context, status),
               ),
             ],
@@ -496,18 +502,18 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-repository'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
                 title: Text(context.l10n.cloudPluginRepository),
                 subtitle: Text(widget.service.pluginRepository),
                 onPressed: _preparing ? null : _editRepository,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-install-update'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
                 title: Text(context.l10n.installOrUpdatePlugin),
                 subtitle: Text(
                   _latestVersion == null
@@ -518,7 +524,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                 ),
                 onPressed: _preparing ? null : _installOrUpdate,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
@@ -529,7 +535,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-redirection'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.settings),
                 title: Text(context.l10n.localSaveRedirection),
                 onPressed: _busy || status?.installed != true
                     ? null
@@ -549,7 +555,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                           maintainState: true,
                           maintainAnimation: true,
                           maintainSize: true,
-                          child: ui.CommonSwitch(
+                          child: ui.Switch(
                             value: widget.service.redirectEnabled.value,
                             onChanged: _busy || status?.installed != true
                                 ? null
@@ -558,8 +564,8 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                         ),
                         if (status == null)
                           const ui.SkeletonPill(
-                            width: ui.CommonSwitch.trackWidth,
-                            height: ui.CommonSwitch.trackHeight,
+                            width: ui.Switch.trackWidth,
+                            height: ui.Switch.trackHeight,
                           ),
                       ],
                     ),
@@ -568,92 +574,104 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
               ),
             ],
           ),
-          ui.generateSection(
-            title: context.l10n.cloudMetadataSync,
-            trailing: _info(
-              'cloud-plugin-sync-info',
-              [
-                switch (widget.service.status.achievementSyncMode) {
-                  CloudAchievementSyncMode.json =>
-                    context.l10n.cloudAchievementSyncJsonDescription,
-                  CloudAchievementSyncMode.binary =>
-                    context.l10n.cloudAchievementSyncBinaryDescription,
-                },
-                context.l10n.cloudAchievementSyncModeDescription,
-              ].join('\n\n'),
-            ),
-            items: [
-              ui.FormRowSwitch(
-                title: context.l10n.cloudSyncAchievements,
-                value: widget.service.syncAchievements.value,
-                onChanged: !metadataEnabled
-                    ? null
-                    : (value) => _run(context.l10n.save, (_) async {
-                        await widget.service.syncAchievements.set(value);
+          Column(
+            children: [
+              ui.ListHeader(
+                title: context.l10n.cloudMetadataSync,
+                trailing: _info(
+                  'cloud-plugin-sync-info',
+                  [
+                    switch (widget.service.status.achievementSyncMode) {
+                      CloudAchievementSyncMode.json =>
+                        context.l10n.cloudAchievementSyncJsonDescription,
+                      CloudAchievementSyncMode.binary =>
+                        context.l10n.cloudAchievementSyncBinaryDescription,
+                    },
+                    context.l10n.cloudAchievementSyncModeDescription,
+                  ].join('\n\n'),
+                ),
+              ),
+              ui.generateGroup([
+                flapp.FormRowSwitch(
+                  title: context.l10n.cloudSyncAchievements,
+                  value: widget.service.syncAchievements.value,
+                  onChanged: !metadataEnabled
+                      ? null
+                      : (value) => _run(context.l10n.save, (_) async {
+                          await widget.service.syncAchievements.set(value);
+                        }),
+                ),
+                flapp.FormRowSelect<CloudAchievementSyncMode>(
+                  key: const ValueKey('cloud-achievement-sync-mode'),
+                  title: context.l10n.cloudAchievementSyncMode,
+                  value: widget.service.achievementSyncMode.value,
+                  options: [
+                    (
+                      CloudAchievementSyncMode.json,
+                      context.l10n.cloudAchievementSyncJson,
+                    ),
+                    (
+                      CloudAchievementSyncMode.binary,
+                      context.l10n.cloudAchievementSyncBinary,
+                    ),
+                  ],
+                  enabled: metadataEnabled,
+                  onChanged: (mode) {
+                    if (mode == null) return;
+                    unawaited(
+                      _run(context.l10n.save, (_) async {
+                        await widget.service.achievementSyncMode.set(mode);
                       }),
-              ),
-              ui.FormRowSelect<CloudAchievementSyncMode>(
-                key: const ValueKey('cloud-achievement-sync-mode'),
-                title: context.l10n.cloudAchievementSyncMode,
-                value: widget.service.achievementSyncMode.value,
-                options: [
-                  (
-                    CloudAchievementSyncMode.json,
-                    context.l10n.cloudAchievementSyncJson,
-                  ),
-                  (
-                    CloudAchievementSyncMode.binary,
-                    context.l10n.cloudAchievementSyncBinary,
-                  ),
-                ],
-                enabled: metadataEnabled,
-                onChanged: (mode) {
-                  if (mode == null) return;
-                  unawaited(
-                    _run(context.l10n.save, (_) async {
-                      await widget.service.achievementSyncMode.set(mode);
-                    }),
-                  );
-                },
-              ),
-              ui.FormRowSwitch(
-                title: context.l10n.cloudSyncPlaytime,
-                value: widget.service.syncPlaytime.value,
-                onChanged: !metadataEnabled
-                    ? null
-                    : (value) => _run(context.l10n.save, (_) async {
-                        await widget.service.syncPlaytime.set(value);
-                      }),
-              ),
+                    );
+                  },
+                ),
+                flapp.FormRowSwitch(
+                  title: context.l10n.cloudSyncPlaytime,
+                  value: widget.service.syncPlaytime.value,
+                  onChanged: !metadataEnabled
+                      ? null
+                      : (value) => _run(context.l10n.save, (_) async {
+                          await widget.service.syncPlaytime.set(value);
+                        }),
+                ),
+              ]),
             ],
           ),
-          ui.generateSection(
-            title: context.l10n.cloudParentalSettings,
-            trailing: _info(
-              'cloud-plugin-family-info',
-              context.l10n.cloudConfigurationRestartDescription,
-            ),
-            items: [
-              ui.FormRowSwitch(
-                key: const ValueKey('cloud-parental-ignore'),
-                title: context.l10n.cloudParentalIgnore,
-                value: widget.service.parentalIgnorePlaytime.value,
-                onChanged: settings == null
-                    ? null
-                    : (value) => _run(context.l10n.save, (_) async {
-                        await widget.service.parentalIgnorePlaytime.set(value);
-                      }),
+          Column(
+            children: [
+              ui.ListHeader(
+                title: context.l10n.cloudParentalSettings,
+                trailing: _info(
+                  'cloud-plugin-family-info',
+                  context.l10n.cloudConfigurationRestartDescription,
+                ),
               ),
-              ui.FormRowSwitch(
-                key: const ValueKey('cloud-parental-bypass'),
-                title: context.l10n.cloudParentalBypass,
-                value: widget.service.parentalBypassPlaytime.value,
-                onChanged: settings == null
-                    ? null
-                    : (value) => _run(context.l10n.save, (_) async {
-                        await widget.service.parentalBypassPlaytime.set(value);
-                      }),
-              ),
+              ui.generateGroup([
+                flapp.FormRowSwitch(
+                  key: const ValueKey('cloud-parental-ignore'),
+                  title: context.l10n.cloudParentalIgnore,
+                  value: widget.service.parentalIgnorePlaytime.value,
+                  onChanged: settings == null
+                      ? null
+                      : (value) => _run(context.l10n.save, (_) async {
+                          await widget.service.parentalIgnorePlaytime.set(
+                            value,
+                          );
+                        }),
+                ),
+                flapp.FormRowSwitch(
+                  key: const ValueKey('cloud-parental-bypass'),
+                  title: context.l10n.cloudParentalBypass,
+                  value: widget.service.parentalBypassPlaytime.value,
+                  onChanged: settings == null
+                      ? null
+                      : (value) => _run(context.l10n.save, (_) async {
+                          await widget.service.parentalBypassPlaytime.set(
+                            value,
+                          );
+                        }),
+                ),
+              ]),
             ],
           ),
           ui.generateSection(
@@ -661,7 +679,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-backups'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                 title: Text(context.l10n.cloudPluginBackups),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -670,14 +688,17 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
                       'cloud-plugin-backups-info',
                       context.l10n.cloudPluginRecoveryScope,
                     ),
-                    const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+                    const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                      size: 18,
+                    ),
                   ],
                 ),
                 onPressed: _busy ? null : _showBackups,
               ),
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-reset-cache'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.reset),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.reset),
                 title: Text(
                   context.l10n.cloudCacheReset,
                   style: TextStyle(color: context.colorScheme.error),
@@ -699,7 +720,7 @@ class _CloudRedirectPluginPageState extends State<CloudRedirectPluginPage> {
               ),
               ui.DecorationListItem(
                 key: const ValueKey('cloud-plugin-remove'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                 title: Text(
                   context.l10n.removeCloudRedirectPlugin,
                   style: TextStyle(color: context.colorScheme.error),
@@ -744,7 +765,7 @@ class _CloudPluginRepositoryFormState
   void _save() {
     final repository = ReleaseRepository.tryParse(_controller.text);
     if (repository == null) {
-      ui.showAppError(context, context.l10n.cloudPluginRepositoryHint);
+      appui.showAppError(context, context.l10n.cloudPluginRepositoryHint);
       return;
     }
     Navigator.of(context).pop(repository.value);
@@ -759,16 +780,16 @@ class _CloudPluginRepositoryFormState
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.cloudPluginRepository,
     onSave: _save,
     children: [
       ui.generateSection(
         footer: context.l10n.cloudPluginRepositoryHint,
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.cloudPluginRepository,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               key: const ValueKey('cloud-plugin-repository-input'),
               controller: _controller,
               autofocus: true,
@@ -786,7 +807,7 @@ class _CloudPluginRepositoryFormState
           ])
             ui.DecorationListItem(
               key: ValueKey('cloud-plugin-source-${entry.$1}'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
               title: Text(entry.$1),
               subtitle: Text(entry.$2),
               onPressed: () => _fill(entry.$1),

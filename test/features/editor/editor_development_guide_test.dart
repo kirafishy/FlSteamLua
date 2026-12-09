@@ -1,11 +1,14 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/features/editor/editor_development_guide.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/prism_test_app.dart';
 
 void main() {
   for (final language in ['zh', 'en']) {
@@ -22,14 +25,14 @@ void main() {
         final document = await rootBundle.loadString(asset);
         expect(document, isNotEmpty);
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: Locale(language),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            theme: ui.buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            theme: appui.buildAppTheme(),
             home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
+              builder: (context) => TestPage(
+                child: TextButton(
                   onPressed: () =>
                       showEditorDevelopmentGuide(context, kind: kind),
                   child: const Text('Open'),
@@ -41,10 +44,18 @@ void main() {
         await tester.tap(find.text('Open'));
         await tester.pumpAndSettle();
 
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
-        final markdown = tester.widget<MarkdownBody>(find.byType(MarkdownBody));
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
+        final markdown = tester.widget<flapp.FlappMarkdown>(
+          find.byType(flapp.FlappMarkdown),
+        );
         expect(markdown.data, document);
-        expect(markdown.selectable, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(flapp.FlappMarkdown),
+            matching: find.byType(ui.SelectionArea),
+          ),
+          findsOneWidget,
+        );
         expect(
           find.text(language == 'zh' ? '开发说明' : 'Development guide'),
           findsOneWidget,
@@ -56,21 +67,24 @@ void main() {
         expect(scroll.controller!.position.maxScrollExtent, greaterThan(0));
         final fade = find.byKey(const ValueKey('side-sheet-bottom-fade'));
         expect(fade, findsOneWidget);
-        expect(tester.widget<ui.FadeEdge>(fade).side, ui.FadeEdgeSide.bottom);
         expect(
-          find.descendant(of: fade, matching: find.byType(ui.CommonScrollBar)),
+          tester.widget<flapp.FadeEdge>(fade).side,
+          flapp.FadeEdgeSide.bottom,
+        );
+        expect(
+          find.descendant(of: fade, matching: find.byType(ui.Scrollbar)),
           findsOneWidget,
         );
         final viewport = tester.getRect(
           find.byKey(const ValueKey('editor-development-guide-scroll')),
         );
-        final sheet = tester.getRect(find.byType(ui.SideSheetScaffold));
+        final sheet = tester.getRect(find.byType(flapp.SideSheetScaffold));
         expect(viewport.top, sheet.top);
         expect(viewport.bottom, sheet.bottom);
         expect(tester.takeException(), isNull);
         await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsNothing);
+        expect(find.byType(flapp.SideSheetScaffold), findsNothing);
       });
     }
   }

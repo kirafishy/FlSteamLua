@@ -1,13 +1,16 @@
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/features/patching/goldberg_game_settings.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_text_editor.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory temporary;
@@ -36,13 +39,13 @@ void main() {
       tester.view.devicePixelRatio = 1;
       var document = initial;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
+        TestApp(
+          theme: appui.buildAppTheme(),
           locale: const Locale('en'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: StatefulBuilder(
+          home: TestPage(
+            child: StatefulBuilder(
               builder: (context, setState) => GoldbergTextEditor(
                 document: document,
                 onChanged: (text) {

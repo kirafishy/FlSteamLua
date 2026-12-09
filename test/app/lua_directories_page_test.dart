@@ -1,13 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/features/library/lua_directories.dart';
 import 'package:fl_steam_lua/features/library/lua_directories_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets(
@@ -26,10 +30,10 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       try {
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: const Locale('en'),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             home: LuaDirectoriesPage(
               steamPath: root.path,
               onSaved: () async {
@@ -46,7 +50,7 @@ void main() {
               .dy,
           lessThan(tester.getTopLeft(find.text(a)).dy),
         );
-        expect(find.byType(ReorderableListView), findsNothing);
+        expect(find.byType(PrismReorderableListView), findsNothing);
         await tester.runAsync(() async {
           tester
               .widget<IconButton>(
@@ -55,11 +59,13 @@ void main() {
               .onPressed!();
         });
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         expect(find.byType(ui.SortHandle), findsNWidgets(2));
         tester
-            .widget<ReorderableListView>(find.byType(ReorderableListView))
-            .onReorderItem!(1, 0);
+            .widget<PrismReorderableListView>(
+              find.byType(PrismReorderableListView),
+            )
+            .onReorderItem(1, 0);
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
         await tester.pumpAndSettle();
@@ -75,10 +81,12 @@ void main() {
         await tester.pumpAndSettle();
         // Use the list's public reorder callback with its documented final index.
         tester
-            .widget<ReorderableListView>(find.byType(ReorderableListView))
-            .onReorderItem!(1, 0);
+            .widget<PrismReorderableListView>(
+              find.byType(PrismReorderableListView),
+            )
+            .onReorderItem(1, 0);
         await tester.pumpAndSettle();
-        final save = tester.widget<ui.SideSheetHeaderButton>(
+        final save = tester.widget<flapp.SideSheetHeaderButton>(
           find.byKey(const ValueKey('save-lua-directory-order')),
         );
         save.onPressed!();

@@ -1,10 +1,13 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/settings_store.dart';
-import '../../ui/ui.dart' as ui;
 import 'preferences_controller.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class PreferencesPage extends StatefulWidget {
   const PreferencesPage({
@@ -43,20 +46,21 @@ class _PreferencesPageState extends State<PreferencesPage> {
     try {
       await action();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    return ui.CommonScaffold(
+    final minimizeToTray = controller.values.setting('minimizeToTray', true);
+    return flapp.AppScaffold(
       title: context.l10n.backgroundAndStartupPreferences,
       isLoading: controller.isRefreshingPlatform,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('refresh-preference-state'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: context.l10n.refreshStartupState,
           onPressed: controller.isRefreshingPlatform
               ? null
@@ -64,17 +68,16 @@ class _PreferencesPageState extends State<PreferencesPage> {
         ),
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           ui.generateSection(
             title: context.l10n.automaticTasks,
             items: [
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('auto-library-refresh'),
                 title: Text(context.l10n.refreshTheLibraryAutomatically),
                 value: controller.autoRefreshSetting.value,
@@ -82,7 +85,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     _save(() => controller.setAutoRefresh(value)),
               ),
               _intervalRow(controller),
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('auto-update-check'),
                 title: Text(
                   context.l10n.checkForApplicationUpdatesAutomatically,
@@ -100,7 +103,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setAppUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('auto-kernel-update-check'),
                 title: Text(context.l10n.checkForKernelUpdatesAutomatically),
                 value: controller.autoKernelUpdateSetting.value,
@@ -116,7 +119,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setKernelUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('auto-cloud-plugin-update-check'),
                 title: Text(
                   context.l10n.checkForCloudPluginUpdatesAutomatically,
@@ -135,7 +138,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                   () => controller.setCloudPluginUpdateIntervalSeconds(seconds),
                 ),
               ),
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('auto-key-cache-update'),
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
                 value: controller.autoKeyCacheSetting.value,
@@ -149,7 +152,13 @@ class _PreferencesPageState extends State<PreferencesPage> {
           ui.generateSection(
             title: context.l10n.startup,
             items: [
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
+                key: const ValueKey('tray-switch'),
+                title: Text(context.l10n.keepRunningInTheTray),
+                value: minimizeToTray.value,
+                onChanged: (value) => _save(() => minimizeToTray.set(value)),
+              ),
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('startup-switch'),
                 title: Text(context.l10n.launchFlsteamluaAtSignIn),
                 value: controller.startupSetting.value ?? false,
@@ -158,7 +167,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
                     : (value) =>
                           _save(() => controller.setStartupEnabled(value)),
               ),
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('remember-last-tab'),
                 title: Text(context.l10n.rememberLastTab),
                 value: controller.rememberLastTabSetting.value,
@@ -182,7 +191,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
 
   Widget _intervalRow(PreferencesController controller) {
     final enabled = controller.autoRefreshSetting.value;
-    return ui.ListItem<int>.options(
+    return flapp.ListItem<int>.options(
       key: const ValueKey('library-refresh-interval'),
       title: Text(context.l10n.refreshInterval),
       options: const [15, 30, 60, 300],
@@ -200,7 +209,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
     required bool enabled,
     required int value,
     required ValueChanged<int> onChanged,
-  }) => ui.ListItem<int>.options(
+  }) => flapp.ListItem<int>.options(
     key: key,
     title: Text(title),
     options: const [3600, 21600, 86400, 604800],
@@ -216,7 +225,7 @@ class _PreferencesPageState extends State<PreferencesPage> {
 
   Widget _errorCard(String error) => Padding(
     padding: const EdgeInsets.only(top: 12),
-    child: ui.CommonCard(
+    child: ui.Card(
       isError: true,
       inert: true,
       child: Padding(

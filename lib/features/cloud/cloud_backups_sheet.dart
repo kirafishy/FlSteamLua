@@ -1,11 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_service.dart';
 import 'cloud_workflows.dart';
 
@@ -32,7 +37,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
     appId: widget.appId,
   );
   String _query = '';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (v) => setState(() => _query = v.toLowerCase()),
   );
   void _reload() {
@@ -63,7 +68,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
       );
       if (!mounted) return;
       if (remove.isEmpty) {
-        ui.showAppFeedback(context, context.l10n.cloudNothingToClean);
+        appui.showAppFeedback(context, context.l10n.cloudNothingToClean);
         return;
       }
       if (!await confirmCloudOperation(
@@ -89,7 +94,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
       );
       _reload();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -108,13 +113,13 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.saveBackups,
     searchState: _search,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         onPressed: _reload,
       ),
     ],
@@ -133,7 +138,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
         }
         return Padding(
           padding: const EdgeInsets.only(
-            top: ui.SideSheetScaffold.headerHeight + 16,
+            top: flapp.SideSheetScaffold.headerHeight + 16,
             bottom: 16,
           ),
           child: ui.NullStatusSwitcher(
@@ -146,6 +151,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
                   ? context.l10n.noBackupsYet
                   : context.l10n.noSearchResults,
               description: snapshot.hasError ? '${snapshot.error}' : null,
+              illustration: flapp.AppIllustration.data,
             ),
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -156,7 +162,7 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
                     items: [
                       ui.DecorationListItem(
                         title: Text(context.l10n.cloudRetention),
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                         onPressed: () => _clean(group.key),
                       ),
                       for (final backup in group.value)
@@ -176,7 +182,9 @@ class _CloudBackupsSheetState extends State<CloudBackupsSheet> {
                               ? ui.MetaChip(
                                   label: context.l10n.cloudBackupPinned,
                                 )
-                              : const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                              : const ui.GlyphIcon(
+                                  flapp.AppGlyphs.chevronForward,
+                                ),
                           onPressed: () => _details(backup),
                         ),
                     ],
@@ -267,7 +275,7 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
         (task) => widget.service.restore(_backup, context: task),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -308,12 +316,12 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.cloudBackupDetails,
     body: ListView(
       padding: const EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24,
       ),
@@ -373,12 +381,12 @@ class _BackupDetailSheetState extends State<_BackupDetailSheet> {
             ),
             ui.DecorationListItem(
               title: Text(context.l10n.restoreBackup),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
               onPressed: _busy ? null : _restore,
             ),
             ui.DecorationListItem(
               title: Text(context.l10n.delete),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
               onPressed: _busy || _backup.pinned ? null : _delete,
             ),
           ],
@@ -405,17 +413,17 @@ class _BackupEditFormState extends State<_BackupEditForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.cloudBackupDetails,
     onSave: () => Navigator.of(context).pop((_note.text, _pinned)),
     children: [
       ui.generateSection(
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.cloudBackupNote,
-            trailing: ui.FormRowTextField(controller: _note, maxLines: 3),
+            trailing: flapp.FormRowTextField(controller: _note, maxLines: 3),
           ),
-          ui.FormRowSwitch(
+          flapp.FormRowSwitch(
             title: context.l10n.cloudBackupPinned,
             value: _pinned,
             onChanged: (v) => setState(() => _pinned = v),
@@ -456,7 +464,7 @@ class _RetentionFormState extends State<_RetentionForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.cloudRetention,
     onSave: _save,
     error: _error,
@@ -464,16 +472,16 @@ class _RetentionFormState extends State<_RetentionForm> {
       ui.generateSection(
         footer: context.l10n.cloudRetentionHint,
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.cloudRetentionCount,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _keep,
               keyboardType: TextInputType.number,
             ),
           ),
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.cloudRetentionSize,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _size,
               keyboardType: TextInputType.number,
             ),

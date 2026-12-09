@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-import '../ui/liquid_glass.dart';
+import 'package:prism_ui/liquid_glass.dart';
 
 /// Completes the Windows glass pipeline before the first window frame.
 ///

@@ -1,3 +1,7 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -6,11 +10,10 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/resource_coordinator.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/preferences/settings_controller.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _ControlledSettings extends SettingsStore {
   _ControlledSettings(super.paths);
@@ -152,9 +155,9 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1100, 1100));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
-          theme: ui.buildAppTheme(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        TestApp(
+          theme: appui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
           home: ThemeSettingsPage(settings: settings),
@@ -173,8 +176,8 @@ void main() {
         expect(settings.theme, 'system');
         expect(
           tester
-              .widget<ui.PreviewChoiceGroup<String>>(
-                find.byType(ui.PreviewChoiceGroup<String>).first,
+              .widget<flapp.PreviewChoiceGroup<String>>(
+                find.byType(flapp.PreviewChoiceGroup<String>).first,
               )
               .value,
           'dark',

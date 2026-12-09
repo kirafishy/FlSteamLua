@@ -1,11 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:prism_ui/context.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
 import 'kernel_toml_build_sheet.dart';
@@ -39,7 +44,7 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
     );
     if (saved == true && mounted) {
       setState(() {});
-      ui.showAppSuccess(context, context.l10n.operationCompleted);
+      appui.showAppSuccess(context, context.l10n.operationCompleted);
     }
   }
 
@@ -54,7 +59,7 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
       if (!mounted) return;
       setState(() => _busy = false);
       if (info == null) {
-        ui.showAppError(context, texts.selectYourSteamFolderInSettingsFirst);
+        appui.showAppError(context, texts.selectYourSteamFolderInSettingsFirst);
         return;
       }
       final confirmed = await showKernelTomlPreviewSheet(
@@ -88,11 +93,11 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
       }
       if (!mounted) return;
       if (results.every((result) => result.success)) {
-        ui.showAppSuccess(context, texts.operationCompleted);
+        appui.showAppSuccess(context, texts.operationCompleted);
       }
       await showKernelTomlResultSheet(context: context, results: results);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -110,14 +115,13 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
     final sourceLayout = source.mode == KernelTomlChannelMode.directory
         ? source.channel
         : context.l10n.channelFormatBranch;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.steamClientDataChannel,
       isLoading: _busy,
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
@@ -125,12 +129,12 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('steam-compatibility-source'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
                 title: Text(context.l10n.steamCompatibilityDataSource),
                 subtitle: Text('${source.repository} · $sourceLayout'),
                 onPressed: _busy ? null : _editSource,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
@@ -141,25 +145,25 @@ class _KernelTomlChannelPageState extends State<KernelTomlChannelPage> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('steam-compatibility-download'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
                 title: Text(context.l10n.fetchSteamSignatures),
                 subtitle: Text(
                   context.l10n.steamCompatibilityDownloadDescription,
                 ),
                 onPressed: _busy ? null : _download,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
                 key: const ValueKey('steam-compatibility-local-build'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.wrench),
                 title: Text(context.l10n.localTemporaryBuild),
                 subtitle: Text(context.l10n.localTemporaryBuildDescription),
                 onPressed: _busy ? null : _openLocalBuild,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
@@ -213,7 +217,7 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
         : _repositoryChoice;
     final channel = _channel.text.trim();
     if (repository.isEmpty || channel.isEmpty) {
-      ui.showAppError(context, context.l10n.kernelRepositoryHint);
+      appui.showAppError(context, context.l10n.kernelRepositoryHint);
       return;
     }
     setState(() => _saving = true);
@@ -229,7 +233,7 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
         Navigator.of(context).pop(true);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -251,7 +255,7 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
   @override
   Widget build(BuildContext context) {
     final custom = _repositoryChoice == _customRepository;
-    return ui.FormPage(
+    return flapp.FormPage(
       key: const ValueKey('steam-compatibility-source-form'),
       title: context.l10n.steamCompatibilityDataSource,
       saving: _saving,
@@ -259,7 +263,7 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
       children: [
         ui.generateSection(
           items: [
-            ui.FormRowSelect<String>(
+            flapp.FormRowSelect<String>(
               key: const ValueKey('steam-compatibility-repository'),
               title: context.l10n.channelRepository,
               value: _repositoryChoice,
@@ -283,9 +287,9 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
               alignment: Alignment.topCenter,
               child: custom
                   ? ui.FadeBox(
-                      child: ui.FormRow(
+                      child: flapp.FormRow(
                         title: context.l10n.channelRepository,
-                        trailing: ui.FormRowTextField(
+                        trailing: flapp.FormRowTextField(
                           key: const ValueKey(
                             'steam-compatibility-custom-repository',
                           ),
@@ -298,15 +302,15 @@ class _KernelTomlSourceFormState extends State<_KernelTomlSourceForm> {
                   : const SizedBox.shrink(),
             ),
             if (_mode == KernelTomlChannelMode.directory)
-              ui.FormRow(
+              flapp.FormRow(
                 title: context.l10n.channelName,
-                trailing: ui.FormRowTextField(
+                trailing: flapp.FormRowTextField(
                   key: const ValueKey('steam-compatibility-branch'),
                   controller: _channel,
                   hintText: 'main',
                 ),
               ),
-            ui.FormRowSelect<KernelTomlChannelMode>(
+            flapp.FormRowSelect<KernelTomlChannelMode>(
               key: const ValueKey('steam-compatibility-format'),
               title: context.l10n.channelFormat,
               value: _mode,

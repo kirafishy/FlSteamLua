@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline rendering of the production setup panel with both plugin capabilities.
 import 'dart:async';
 import 'dart:convert';
@@ -12,13 +17,13 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_panel.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _assertions = <String, bool>{};
@@ -155,28 +160,27 @@ Future<void> _capture(String name) async {
   }
 }
 
-Widget _app({AppServices? services}) => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app({AppServices? services}) => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context)
         .copyWith(textScaler: TextScaler.linear(_scale)),
-    child: ui.StatusManager(child: child!),
+    child: flapp.StatusManager(child: child!),
   ),
   home: services != null
       ? SettingsPage(services: services, onOpenPage: (_) {})
       : Builder(
-          builder: (context) => Material(
+          builder: (context) => ui.Surface(
             color: ui.SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
-            child: ui.SideSheetScaffold(
+            child: flapp.SideSheetScaffold(
               title: context.l10n.setupTitle,
               body: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
@@ -279,7 +283,7 @@ Future<void> _checkSettings({required bool narrow}) async {
       final rect = _rect(_settingRow(title));
       _require(rect == before[title], '$prefix-row-$index-geometry-stable');
       _require(
-        rect.top >= ui.pageContentTopInset &&
+        rect.top >= flapp.pageContentTopInset &&
             rect.bottom <= viewport.size.height,
         '$prefix-row-$index-within-content',
       );

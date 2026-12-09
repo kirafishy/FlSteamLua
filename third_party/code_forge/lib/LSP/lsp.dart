@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 part 'lsp_socket.dart';
@@ -1074,105 +1074,37 @@ enum CompletionItemType {
   const CompletionItemType(this.value);
 }
 
-Map<CompletionItemType, Icon> completionItemIcons = {
-  CompletionItemType.text: Icon(Icons.text_snippet_rounded, color: Colors.grey),
-  CompletionItemType.method: Icon(
-    CustomIcons.method,
-    color: const Color(0xff9e74c0),
-  ),
-  CompletionItemType.function: Icon(
-    CustomIcons.method,
-    color: const Color(0xff9e74c0),
-  ),
-  CompletionItemType.constructor: Icon(
-    CustomIcons.method,
-    color: const Color(0xff9e74c0),
-  ),
-  CompletionItemType.field: Icon(
-    CustomIcons.field,
-    color: const Color(0xff75beff),
-  ),
-  CompletionItemType.variable: Icon(
-    CustomIcons.variable,
-    color: const Color(0xff75beff),
-  ),
-  CompletionItemType.class_: Icon(
-    CustomIcons.class_,
-    color: const Color(0xffee9d28),
-  ),
-  CompletionItemType.interface: Icon(CustomIcons.interface, color: Colors.grey),
-  CompletionItemType.module: Icon(Icons.folder_special, color: Colors.grey),
-  CompletionItemType.property: Icon(Icons.build, color: Colors.grey),
-  CompletionItemType.unit: Icon(Icons.view_module, color: Colors.grey),
-  CompletionItemType.value_: Icon(Icons.numbers, color: Colors.grey),
-  CompletionItemType.enum_: Icon(Icons.notes, color: const Color(0xffee9d28)),
-  CompletionItemType.keyword: Icon(Icons.wysiwyg_rounded, color: Colors.grey),
-  CompletionItemType.snippet: Icon(Icons.rounded_corner, color: Colors.grey),
-  CompletionItemType.color: Icon(Icons.color_lens, color: Colors.grey),
-  CompletionItemType.file: Icon(Icons.insert_drive_file, color: Colors.grey),
-  CompletionItemType.reference: Icon(CustomIcons.reference, color: Colors.grey),
-  CompletionItemType.folder: Icon(Icons.folder, color: Colors.grey),
-  CompletionItemType.enumMember: Icon(
-    Icons.notes,
-    color: const Color(0xff75beff),
-  ),
-  CompletionItemType.constant: Icon(
-    CustomIcons.variable,
-    color: const Color(0xff75beff),
-  ),
-  CompletionItemType.struct: Icon(
-    CustomIcons.struct,
-    color: const Color(0xff75beff),
-  ),
-  CompletionItemType.event: Icon(
-    CustomIcons.event,
-    color: const Color(0xffee9d28),
-  ),
-  CompletionItemType.operator: Icon(CustomIcons.operator, color: Colors.grey),
-  CompletionItemType.typeParameter: Icon(
-    CustomIcons.parameter,
-    color: const Color(0xffee9d28),
-  ),
+/// The color associated with each LSP completion item type.
+///
+/// Glyph construction belongs to the editor presentation adapter, which can
+/// render these semantic types using the host application's icon system.
+const Map<CompletionItemType, Color> completionItemColors = {
+  CompletionItemType.text: Color(0xff9e9e9e),
+  CompletionItemType.method: Color(0xff9e74c0),
+  CompletionItemType.function: Color(0xff9e74c0),
+  CompletionItemType.constructor: Color(0xff9e74c0),
+  CompletionItemType.field: Color(0xff75beff),
+  CompletionItemType.variable: Color(0xff75beff),
+  CompletionItemType.class_: Color(0xffee9d28),
+  CompletionItemType.interface: Color(0xff9e9e9e),
+  CompletionItemType.module: Color(0xff9e9e9e),
+  CompletionItemType.property: Color(0xff9e9e9e),
+  CompletionItemType.unit: Color(0xff9e9e9e),
+  CompletionItemType.value_: Color(0xff9e9e9e),
+  CompletionItemType.enum_: Color(0xffee9d28),
+  CompletionItemType.keyword: Color(0xff9e9e9e),
+  CompletionItemType.snippet: Color(0xff9e9e9e),
+  CompletionItemType.color: Color(0xff9e9e9e),
+  CompletionItemType.file: Color(0xff9e9e9e),
+  CompletionItemType.reference: Color(0xff9e9e9e),
+  CompletionItemType.folder: Color(0xff9e9e9e),
+  CompletionItemType.enumMember: Color(0xff75beff),
+  CompletionItemType.constant: Color(0xff75beff),
+  CompletionItemType.struct: Color(0xff75beff),
+  CompletionItemType.event: Color(0xffee9d28),
+  CompletionItemType.operator: Color(0xff9e9e9e),
+  CompletionItemType.typeParameter: Color(0xffee9d28),
 };
-
-class CustomIcons {
-  static const IconData method = IconData(0xe900, fontFamily: 'Method');
-  static const IconData variable = IconData(0xe900, fontFamily: 'Variable');
-  static const IconData class_ = IconData(0xe900, fontFamily: 'Class');
-  static const IconData reference = IconData(0x900, fontFamily: 'Reference');
-  static const IconData struct = IconData(0x900, fontFamily: 'Struct');
-  static const IconData event = IconData(0x900, fontFamily: 'Event');
-  static const IconData operator = IconData(0x900, fontFamily: 'Operator');
-  static const IconData parameter = IconData(0x900, fontFamily: 'Parameter');
-  static const IconData interface = IconData(0x900, fontFamily: 'Interface');
-  static const IconData field = IconData(0x900, fontFamily: 'Field');
-
-  static final Future<void> _fontsLoaded = _loadAllCustomFonts();
-
-  /// Loads all custom icon fonts for the code_forge package.
-  /// Call [CustomIcons.loadAllCustomFonts] before using any custom icons.
-  static Future<void> loadAllCustomFonts() => _fontsLoaded;
-
-  static Future<void> _loadAllCustomFonts() async {
-    final fonts = <String, String>{
-      'Method': 'assets/icons/method.ttf',
-      'Variable': 'assets/icons/variable.ttf',
-      'Class': 'assets/icons/class.ttf',
-      'Reference': 'assets/icons/reference.ttf',
-      'Struct': 'assets/icons/struct.ttf',
-      'Event': 'assets/icons/event.ttf',
-      'Operator': 'assets/icons/operator.ttf',
-      'Parameter': 'assets/icons/parameter.ttf',
-      'Interface': 'assets/icons/interface.ttf',
-      'Field': 'assets/icons/field.ttf',
-    };
-    for (final entry in fonts.entries) {
-      final loader = FontLoader(entry.key);
-      loader.addFont(rootBundle.load('packages/code_forge/${entry.value}'));
-      await loader.load();
-    }
-  }
-}
 
 /// Defines the capabilities of the LSP (Language Server Protocol) client.
 ///
@@ -1304,12 +1236,8 @@ class LspCompletion {
   /// The label of the completion item, which is displayed in the completion suggestions.
   final String label;
 
-  /// The type of the completion item, which determines the icon and color used to represent it.
-  /// The icon is determined by the [completionItemIcons] map.
+  /// The semantic type of the completion item.
   final CompletionItemType itemType;
-
-  /// The icon associated with the completion item, determined by its type.
-  final Icon icon;
 
   /// [reference] specifies the symbol or entity within the codebase that this item refers to.
   final String? reference;
@@ -1326,11 +1254,7 @@ class LspCompletion {
     required this.completionItem,
     this.reference,
     this.importUri,
-  }) : icon = Icon(
-         completionItemIcons[itemType]!.icon,
-         color: completionItemIcons[itemType]!.color,
-         size: 18,
-       );
+  });
 
   Map<String, dynamic> toJson() => completionItem;
 

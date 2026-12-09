@@ -1,10 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'kernel_setup_service.dart';
 
@@ -40,11 +45,11 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
   };
 
   ui.Glyph _glyph(KernelSetupStep step) => switch (step) {
-    KernelSetupStep.kernelInstall => ui.AppGlyphs.memory,
-    KernelSetupStep.kernelEnable => ui.AppGlyphs.toggleOn,
-    KernelSetupStep.cloudInstall => ui.AppGlyphs.cloudDownload,
-    KernelSetupStep.steam760 => ui.AppGlyphs.cloudSync,
-    KernelSetupStep.cloudEnable => ui.AppGlyphs.checkCircle,
+    KernelSetupStep.kernelInstall => flapp.AppGlyphs.memory,
+    KernelSetupStep.kernelEnable => flapp.AppGlyphs.toggleOn,
+    KernelSetupStep.cloudInstall => flapp.AppGlyphs.cloudDownload,
+    KernelSetupStep.steam760 => flapp.AppGlyphs.cloudSync,
+    KernelSetupStep.cloudEnable => flapp.AppGlyphs.checkCircle,
   };
 
   Future<void> _run([KernelSetupStep? step]) async {
@@ -52,7 +57,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
     final texts = context.l10n;
     try {
       if (step == null &&
-          await ui.AppDialogs.confirm(
+          await appui.AppDialogs.confirm(
                 context,
                 title: texts.setupAll,
                 message: texts.setupAllConfirm,
@@ -77,11 +82,11 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
           await widget.service.runStep(step, context: task);
         }
       });
-      if (mounted) ui.showAppSuccess(context, texts.operationCompleted);
+      if (mounted) appui.showAppSuccess(context, texts.operationCompleted);
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, texts.operationCancelled);
+      if (mounted) appui.showAppFeedback(context, texts.operationCancelled);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) {
         setState(() {
@@ -113,15 +118,15 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
                   style: ui.AppTextStyle.subheadline.of(context),
                 ),
               ),
-              ui.CommonTooltip(
+              ui.Tooltip(
                 message: widget.steamAvailable
                     ? ''
                     : texts.selectYourSteamFolderInSettingsFirst,
                 child: ui.TonalButton(
                   key: const ValueKey('kernel-setup-all'),
                   glyph: service.busy
-                      ? ui.AppGlyphs.close
-                      : ui.AppGlyphs.cloudDownload,
+                      ? flapp.AppGlyphs.close
+                      : flapp.AppGlyphs.cloudDownload,
                   label: service.busy ? texts.cancel : texts.setupAll,
                   onPressed: service.busy
                       ? _task == null || _task!.isCancelled
@@ -135,7 +140,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
             ],
           ),
           const SizedBox(height: 12),
-          ui.CommonProgressBar(
+          ui.LinearProgressIndicator(
             value: service.completedCount / service.stepCount,
           ),
           ui.generateSection(
@@ -171,7 +176,7 @@ class _KernelSetupPanelState extends State<KernelSetupPanel> {
       leading: SizedBox.square(
         dimension: 24,
         child: state == KernelSetupStepStatus.running
-            ? const ui.CommonCircleLoading(size: 22)
+            ? const ui.ActivityIndicator(size: 22)
             : ui.GlyphIcon(_glyph(step)),
       ),
       title: Text(_title(step)),

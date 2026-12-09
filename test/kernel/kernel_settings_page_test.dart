@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,16 +19,15 @@ import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_toml_channel_page.dart';
 import 'package:fl_steam_lua/features/preferences/friend_presence_settings.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/windows_test_paths.dart';
+import '../helpers/prism_test_app.dart';
 
 class _StoredPresenceSettings extends FriendPresenceSettings {
   int reads = 0;
@@ -153,11 +159,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -175,14 +181,14 @@ void main() {
 
     final toggle = find.descendant(
       of: find.byKey(const ValueKey('friend-broadcast-switch')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     );
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(presence.writes, [(steam.path, false)]);
     expect(presence.reads, [steam.path, steam.path]);
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+    expect(tester.widget<ui.Switch>(toggle).value, isFalse);
 
     final secondRoot = p.join(temp.path, 'SecondSteam');
     await tester.runAsync(() => settings.set('steamPath', secondRoot));
@@ -206,12 +212,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1100, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
-        home: ui.StatusManager(
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
+        home: flapp.StatusManager(
           child: KernelSettingsPage(
             service: service,
             tasks: tasks,
@@ -227,17 +233,17 @@ void main() {
     expect(find.text(texts.retry), findsOneWidget);
     final toggle = find.descendant(
       of: find.byKey(const ValueKey('friend-broadcast-switch')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     );
-    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNull);
+    expect(tester.widget<ui.Switch>(toggle).onChanged, isNull);
 
     presence.readError = null;
     await tester.tap(find.text(texts.retry));
     await tester.pumpAndSettle();
 
     expect(presence.reads, [steam.path, steam.path]);
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
-    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNotNull);
+    expect(tester.widget<ui.Switch>(toggle).value, isTrue);
+    expect(tester.widget<ui.Switch>(toggle).onChanged, isNotNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -257,9 +263,8 @@ void main() {
         isSteamRunning: () async => false,
         client: MockClient((_) async => http.Response('[]', 200)),
       );
-      await File(
-        p.join(steam.path, 'opensteamtool.toml'),
-      ).writeAsString('[presence]\ndisplay = "spacewar"\n');
+      await File(p.join(steam.path, 'opensteamtool.toml'))
+          .writeAsString('[presence]\ndisplay = "spacewar"\n');
       final backupRoot = service.paths.directory(
         'backups/kernel-install-mode/presence-fixture',
       );
@@ -288,11 +293,11 @@ void main() {
     await tester.runAsync(() async {
       // Start initState file reads in the same real-async zone that awaits them.
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: KernelSettingsPage(
             service: service,
             tasks: tasks,
@@ -307,9 +312,9 @@ void main() {
     await tester.pumpAndSettle();
     final toggle = find.descendant(
       of: find.byKey(const ValueKey('friend-broadcast-switch')),
-      matching: find.byType(ui.CommonSwitch),
+      matching: find.byType(ui.Switch),
     );
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+    expect(tester.widget<ui.Switch>(toggle).value, isTrue);
     expect(presence.reads, 1);
     expect(service.configurationRevision, 0);
 
@@ -326,8 +331,8 @@ void main() {
     expect(service.installRoot, steam.path);
     expect(service.configurationRevision, 1);
     expect(presence.reads, 2);
-    expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
-    expect(tester.widget<ui.CommonSwitch>(toggle).onChanged, isNotNull);
+    expect(tester.widget<ui.Switch>(toggle).value, isFalse);
+    expect(tester.widget<ui.Switch>(toggle).onChanged, isNotNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -348,11 +353,11 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(1100, 900));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
-          MaterialApp(
+          TestApp(
             locale: const Locale('en'),
             supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            theme: ui.buildAppTheme(),
+            localizationsDelegates: appLocalizationsDelegates,
+            theme: appui.buildAppTheme(),
             home: KernelSettingsPage(
               service: service,
               tasks: tasks,
@@ -371,17 +376,17 @@ void main() {
           await tester.tap(check);
         });
         final deadline = DateTime.now().add(const Duration(seconds: 5));
-        while (find.byType(ui.UpdateReleaseSheet).evaluate().isEmpty &&
+        while (find.byType(appui.UpdateReleaseSheet).evaluate().isEmpty &&
             DateTime.now().isBefore(deadline)) {
           await tester.runAsync(settings.flush);
           await tester.pump(const Duration(milliseconds: 50));
         }
         await tester.pumpAndSettle();
-        expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
-        expect(find.byType(ui.CommonDialog), findsNothing);
+        expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
+        expect(find.byType(ui.AlertDialog), findsNothing);
         expect(find.text('Latest kernel announcement'), findsOneWidget);
-        final sheet = tester.widget<ui.UpdateReleaseSheet>(
-          find.byType(ui.UpdateReleaseSheet),
+        final sheet = tester.widget<appui.UpdateReleaseSheet>(
+          find.byType(appui.UpdateReleaseSheet),
         );
         expect(sheet.version, 'v1.5.5.6');
         expect(sheet.currentVersion, isCurrent ? '1.5.5.6' : '1.5.5.5');
@@ -400,12 +405,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(fixture.installs, 1);
           expect(fixture.checks, 1);
-          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         } else {
           await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
           await tester.pumpAndSettle();
           expect(fixture.installs, 0);
-          expect(find.byType(ui.UpdateReleaseSheet), findsNothing);
+          expect(find.byType(appui.UpdateReleaseSheet), findsNothing);
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -426,11 +431,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1200, 1200));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: KernelSettingsPage(
             service: service,
             tasks: tasks,
@@ -440,8 +445,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       final texts = lookupAppLocalizations(const Locale('en'));
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold),
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold),
       );
       expect(scaffold.actions, isEmpty);
       expect(scaffold.actionGroups!.map((group) => group.length), [2, 2]);
@@ -449,7 +454,7 @@ void main() {
         scaffold.actionGroups!
             .map(
               (group) => group
-                  .cast<ui.DashboardIconButton>()
+                  .cast<flapp.DashboardIconButton>()
                   .map((button) => button.tooltip)
                   .toList(),
             )
@@ -475,7 +480,7 @@ void main() {
         await settings.flush();
       });
       await tester.pumpAndSettle();
-      expect(find.byType(ui.UpdateReleaseSheet), findsOneWidget);
+      expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
       expect(fixture.checks, 1);
       expect(fixture.installs, 0);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
@@ -493,16 +498,16 @@ void main() {
       expect(fixture.localLoads, beforeRefresh + 1);
       expect(fixture.checks, 1);
       expect(fixture.installs, 0);
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
 
       await tester.tap(find.byTooltip(texts.availablePackages));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(texts.switchAndRecoveryBackups));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text(texts.switchAndRecoveryBackups), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -527,11 +532,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1100, 720));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: KernelSettingsPage(
             service: service,
             tasks: tasks,
@@ -564,7 +569,7 @@ void main() {
       });
       for (final elapsed in [0, 16, 50, 100, 200]) {
         await tester.pump(Duration(milliseconds: elapsed));
-        expect(find.byType(ui.CommonProgressBar), findsOneWidget);
+        expect(find.byType(ui.LinearProgressIndicator), findsOneWidget);
         expect(
           tester.getRect(action),
           before,
@@ -583,7 +588,7 @@ void main() {
         );
       }
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(ui.CommonProgressBar), findsNothing);
+      expect(find.byType(ui.LinearProgressIndicator), findsNothing);
       expect(tester.getRect(action), before);
       expect(scroll.pixels, offset);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -599,11 +604,11 @@ void main() {
       () => File(p.join(steam.path, 'midimap.dll')).writeAsString('residual'),
     );
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -622,7 +627,7 @@ void main() {
     expect(find.text('Repository subscription'), findsOneWidget);
     expect(find.text('Local kernel package'), findsOneWidget);
     expect(find.byType(OutlinedButton), findsNothing);
-    expect(find.byType(ui.CommonSelectField), findsNothing);
+    expect(find.byType(flapp.FormRowSelect<String>), findsNothing);
     final overviewTop = tester.getTopLeft(find.text('Kernel overview')).dy;
     final sourceSwitchTop = tester
         .getTopLeft(find.byType(ui.SegmentedControl<KernelSourceMode>))
@@ -649,7 +654,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text('Kernel residuals'), findsWidgets);
     expect(tester.takeException(), isNull);
 
@@ -660,11 +665,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -688,7 +693,7 @@ void main() {
     await tester.tap(backups);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text('Switch and recovery backups'), findsWidgets);
     expect(
       find.text(
@@ -705,11 +710,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1000, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -743,14 +748,14 @@ void main() {
 
     await tester.tap(find.text(kernelMaintainedRepository));
     await tester.pump();
-    final field = tester.widget<ui.FormRowTextField>(
-      find.byType(ui.FormRowTextField),
+    final field = tester.widget<flapp.FormRowTextField>(
+      find.byType(flapp.FormRowTextField),
     );
     expect(field.controller!.text, kernelMaintainedRepository);
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.FormPage), findsNothing);
+    expect(find.byType(flapp.FormPage), findsNothing);
     for (var attempt = 0; attempt < 20; attempt++) {
       await tester.pump(const Duration(milliseconds: 20));
       await tester.runAsync(
@@ -768,11 +773,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(900, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelTomlChannelPage(service: service, tasks: tasks),
       ),
     );
@@ -787,7 +792,7 @@ void main() {
     await tester.tap(find.text('Custom repository').first);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(ui.FormRowTextField), findsNWidgets(2));
+    expect(find.byType(flapp.FormRowTextField), findsNWidgets(2));
 
     final texts = lookupAppLocalizations(const Locale('en'));
     await tester.tap(find.text(texts.cancel));
@@ -797,7 +802,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text(texts.localBuildTitle), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -837,11 +842,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -872,7 +877,7 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(service.packages, isNotEmpty, reason: service.warnings.join(' | '));
     expect(find.text('v2.0.0'), findsOneWidget);
     Rect headerButtonRect(String tooltip) => tester.getRect(
@@ -913,22 +918,21 @@ void main() {
           capabilities: {ContentCapability.manifestRequestCodes},
         ),
       ],
-      resolveManifestRequestCode:
-          ({
-            required sourceId,
-            required appId,
-            required depotId,
-            required gid,
-          }) async => '123456789',
+      resolveManifestRequestCode: ({
+        required sourceId,
+        required appId,
+        required depotId,
+        required gid,
+      }) async => '123456789',
     );
     await tester.binding.setSurfaceSize(const Size(900, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelManifestSettingsPage(service: service),
       ),
     );
@@ -987,11 +991,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(900, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: KernelSettingsPage(
           service: service,
           tasks: tasks,
@@ -1007,14 +1011,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(requests, 0);
 
-    final localSegment = tester.widget<InkWell>(
+    final localSegment = tester.widget<ui.PressSurface>(
       find.ancestor(
         of: find.text('Local kernel package'),
-        matching: find.byType(InkWell),
+        matching: find.byType(ui.PressSurface),
       ),
     );
     await tester.runAsync(() async {
-      localSegment.onTap!();
+      localSegment.onPressed!();
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pump();
@@ -1025,14 +1029,14 @@ void main() {
     expect(find.byType(ui.FadeBox), findsOneWidget);
     expect(find.byType(AnimatedSize), findsWidgets);
 
-    final repositorySegment = tester.widget<InkWell>(
+    final repositorySegment = tester.widget<ui.PressSurface>(
       find.ancestor(
         of: find.text('Repository subscription'),
-        matching: find.byType(InkWell),
+        matching: find.byType(ui.PressSurface),
       ),
     );
     await tester.runAsync(() async {
-      repositorySegment.onTap!();
+      repositorySegment.onPressed!();
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pump();

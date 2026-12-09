@@ -18,7 +18,9 @@ import '../library/library_service.dart';
 import '../library/lua_directories.dart';
 import '../kernel/kernel_install_paths.dart';
 import '../network/network_preferences.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'settings_controller.dart';
 
 typedef PreferencesTimerFactory = Timer Function(

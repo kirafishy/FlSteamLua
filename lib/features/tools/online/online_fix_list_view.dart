@@ -1,11 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../ui/localization.dart';
-import '../../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'online_services.dart';
 import 'online_widgets.dart';
 
@@ -123,7 +129,7 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
 
   Future<void> _retry() => _load(append: _errorWasAppend);
 
-  Future<void> _showErrorDetails(Object error) => ui.AppDialogs.alert(
+  Future<void> _showErrorDetails(Object error) => appui.AppDialogs.alert(
     context,
     title: context.l10n.operationFailed,
     message: '$error',
@@ -133,12 +139,12 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
     size: ui.TonalButtonSize.compact,
     children: [
       ui.TonalButton(
-        glyph: ui.AppGlyphs.refresh,
+        glyph: flapp.AppGlyphs.refresh,
         label: context.l10n.retry,
         onPressed: _busy ? null : _retry,
       ),
       ui.TonalButton(
-        glyph: ui.AppGlyphs.info,
+        glyph: flapp.AppGlyphs.info,
         label: context.l10n.details,
         onPressed: () => _showErrorDetails(error),
       ),
@@ -152,7 +158,7 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
   }
 
   Future<void> _jump() async {
-    final page = await ui.showPageJumpSheet(
+    final page = await flapp.showPageJumpSheet(
       context,
       currentPage: _feedPage + 1,
       totalPages: _feedPages,
@@ -170,7 +176,7 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
           right: 0,
           bottom: 14,
           child: Center(
-            child: ui.PageProgressCapsule(
+            child: flapp.PageProgressCapsule(
               page: _feedPage + 1,
               totalPages: _feedPages,
               loading: _busy,
@@ -183,13 +189,13 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
 
   Widget _results() {
     if (_busy && _entries.isEmpty) {
-      return const Center(child: ui.CommonCircleLoading.page());
+      return const Center(child: ui.ActivityIndicator.page());
     }
     if (_entries.isEmpty) {
       if (_error case final error?) {
         return ui.NullStatus(
           label: context.l10n.operationFailed,
-          illustration: ui.NullStatusIllustration.error,
+          illustration: flapp.AppIllustration.error,
           action: _errorActions(error),
         );
       }
@@ -197,16 +203,15 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
         label: _searched
             ? context.l10n.noMatchingOnlineFixes
             : context.l10n.noOnlineFixesAvailable,
-        illustration: ui.NullStatusIllustration.search,
+        illustration: flapp.AppIllustration.search,
       );
     }
-    return ui.CommonScrollBar(
+    return ui.Scrollbar(
       controller: _scroll,
       child: ListView(
         controller: _scroll,
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
           top: 12,
           bottom: _feedPages > 1 ? 80 : 24,
         ),
@@ -215,9 +220,12 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
             ui.generateSection(
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.warning, size: 20),
+                  leading: const ui.GlyphIcon(
+                    flapp.AppGlyphs.warning,
+                    size: 20,
+                  ),
                   title: Text(context.l10n.operationFailed),
-                  subtitle: Text(ui.appErrorText(context, error)),
+                  subtitle: Text(appui.appErrorText(context, error)),
                   trailing: _errorActions(error),
                 ),
               ],
@@ -252,20 +260,20 @@ class _OnlineFixListViewState extends State<OnlineFixListView> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   onPressed: () => widget.onOpenDetails(entry),
-                  trailing: ui.CommonPopupBox(
+                  trailing: ui.PopupAnchor(
                     targetBuilder: (open) => IconButton(
                       tooltip: context.l10n.fixActions,
                       onPressed: open,
-                      icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+                      icon: const ui.GlyphIcon(flapp.AppGlyphs.more, size: 20),
                     ),
-                    popupBuilder: (_) => ui.CommonPopupMenu(
+                    popupBuilder: (_) => ui.PopupMenu(
                       items: [
-                        ui.CommonPopupMenuItem(
+                        ui.PopupMenuItem(
                           label: context.l10n.details,
                           onPressed: () =>
                               unawaited(widget.onOpenDetails(entry)),
                         ),
-                        ui.CommonPopupMenuItem(
+                        ui.PopupMenuItem(
                           label: context.l10n.sourcePage,
                           onPressed: () => launchUrl(
                             Uri.parse(entry.url),

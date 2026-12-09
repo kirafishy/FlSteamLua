@@ -1,3 +1,5 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+
 import 'dart:io';
 import 'dart:ui' as graphics;
 
@@ -8,12 +10,13 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _CountingLibrary extends LibraryService {
   _CountingLibrary(AppPaths paths)
@@ -49,7 +52,7 @@ class _Services extends AppServices {
 }
 
 void main() {
-  testWidgets('sidebar slide keeps exposed page edges free of adjacent pages', (
+  testWidgets('home card transition overlays retained pages inside viewport', (
     tester,
   ) async {
     late Directory root;
@@ -131,32 +134,44 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      await retainColoredPage(find.byType(DashboardPage), Colors.red);
+      await retainColoredPage(
+        find.byType(DashboardPage),
+        const Color(0xffff0000),
+      );
       await select('库');
       await tester.pump(const Duration(milliseconds: 400));
-      await retainColoredPage(find.byType(LibraryPage), Colors.blue);
+      await retainColoredPage(
+        find.byType(LibraryPage),
+        const Color(0xff0000ff),
+      );
       await select('面板主页');
       await tester.pump(const Duration(milliseconds: 400));
 
       final pages = find.byType(PageView).first;
       final bounds = tester.getRect(pages);
-      final surface = ui.SurfaceLevel.page.colorOf(
-        Theme.of(tester.element(pages)).colorScheme,
-      );
-      for (final (label, point) in [
-        ('库', Offset(bounds.left + 1, bounds.center.dy)),
-        ('面板主页', Offset(bounds.right - 2, bounds.center.dy)),
-      ]) {
+      for (final label in ['库', '面板主页']) {
         await select(label);
         await tester.pump(const Duration(milliseconds: 100));
         expect(tester.getRect(pages), bounds);
-        final pixel = await sample(point);
-        expect(
-          pixel.toARGB32(),
-          surface.toARGB32(),
-          reason:
-              '$label exposed edge shows $pixel instead of the page surface',
+        final covered = await sample(
+          Offset(bounds.left + 1, bounds.center.dy),
         );
+        expect(
+          covered.r,
+          greaterThan(.8),
+          reason: '$label must retain the red page under the blue card',
+        );
+        expect(covered.g, 0);
+        expect(covered.b, 0);
+        expect(
+          (await sample(Offset(bounds.right - 2, bounds.center.dy)))
+              .toARGB32(),
+          0xff0000ff,
+        );
+        final outside = await sample(
+          Offset(bounds.left - 2, bounds.center.dy),
+        );
+        expect(outside.g, greaterThan(.1));
         await tester.pump(const Duration(milliseconds: 300));
       }
       expect(tester.takeException(), isNull);
@@ -195,7 +210,7 @@ void main() {
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 600));
-        final before = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final before = tester.widget<TestApp>(find.byType(TestApp));
         final beforeWidth = tester
             .getSize(find.byType(ui.NavigationSidebar))
             .width;
@@ -210,7 +225,7 @@ void main() {
         final startWidth = tester
             .getSize(find.byType(ui.NavigationSidebar))
             .width;
-        final after = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final after = tester.widget<TestApp>(find.byType(TestApp));
         expect(identical(before.theme, after.theme), isTrue);
         expect(identical(before.darkTheme, after.darkTheme), isTrue);
         expect(startWidth, greaterThan(beforeWidth));
@@ -223,7 +238,7 @@ void main() {
           () => services.settings.set('themeSeed', 0xffb22070),
         );
         await tester.pump();
-        final changed = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final changed = tester.widget<TestApp>(find.byType(TestApp));
         expect(identical(after.theme, changed.theme), isFalse);
         expect(identical(after.darkTheme, changed.darkTheme), isFalse);
       } finally {
@@ -278,7 +293,7 @@ void main() {
 
         await navigate('库');
         Navigator.of(tester.element(find.byType(LibraryPage))).push(
-          MaterialPageRoute<void>(
+          FadePageRoute<void>(
             builder: (_) => LayoutBuilder(
               builder: (_, constraints) {
                 hiddenLayouts++;
@@ -326,8 +341,7 @@ void main() {
         expect(
           resizeLayouts,
           0,
-          reason:
-              'Resizing the window must not repeatedly lay out hidden navigation stacks',
+          reason: 'Resizing the window must not repeatedly lay out hidden navigation stacks',
         );
         tester
             .widget<ui.NavigationSidebar>(find.byType(ui.NavigationSidebar))

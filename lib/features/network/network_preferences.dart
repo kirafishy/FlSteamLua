@@ -8,7 +8,9 @@ import 'package:flutter/foundation.dart';
 import '../../core/settings_store.dart';
 import '../store/store_service.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'network_proxy.dart';
 import 'heybox_request.dart';
 

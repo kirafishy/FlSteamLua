@@ -1,9 +1,11 @@
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/features/patching/patch_language_row.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('language presets include Chinese and keep manual entry', (
@@ -12,13 +14,13 @@ void main() {
     final controller = TextEditingController(text: 'custom_language');
     addTearDown(controller.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: Center(
+        home: TestPage(
+          child: Center(
             child: SizedBox(
               width: 360,
               child: PatchLanguageRow(

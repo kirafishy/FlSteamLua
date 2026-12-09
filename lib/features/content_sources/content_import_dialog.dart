@@ -1,15 +1,21 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:async';
 import 'dart:convert';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/file_recovery_sheet.dart';
 import '../library/manifest_validation_feedback.dart';
 import 'content_import_service.dart';
@@ -43,6 +49,17 @@ ContentImportDlcOption _dlcOption(BuildContext context, SteamDlcInfo info) {
   );
 }
 
+ui.PagedSheetMotion _sheetMotionOf(BuildContext context) {
+  final motion = appui.AppPageMotionScope.of(context);
+  if (MediaQuery.disableAnimationsOf(context) ||
+      motion == appui.AppPageMotion.none) {
+    return ui.PagedSheetMotion.none;
+  }
+  return motion == appui.AppPageMotion.fade
+      ? ui.PagedSheetMotion.fade
+      : ui.PagedSheetMotion.card;
+}
+
 Future<ContentImportResult?> showContentImportDialog(
   BuildContext context, {
   required ContentSourceRegistry registry,
@@ -54,17 +71,21 @@ Future<ContentImportResult?> showContentImportDialog(
   String? initialLuaSourceId,
   SteamDlcCatalogService? catalogService,
 }) async {
-  final result = await ui.showPagedFormSheet<ContentImportResult>(
+  final result = await ui.showFormSheet<ContentImportResult>(
     context: context,
-    builder: (_) => ContentImportDialog(
-      registry: registry,
-      resolver: resolver,
-      importer: importer,
-      tasks: tasks,
-      appId: appId,
-      gameName: gameName,
-      initialLuaSourceId: initialLuaSourceId,
-      catalogService: catalogService,
+    props: ui.nestedPagedSheetProps,
+    builder: (_) => ui.NestedPagedSheet(
+      motion: _sheetMotionOf(context),
+      builder: (_) => ContentImportDialog(
+        registry: registry,
+        resolver: resolver,
+        importer: importer,
+        tasks: tasks,
+        appId: appId,
+        gameName: gameName,
+        initialLuaSourceId: initialLuaSourceId,
+        catalogService: catalogService,
+      ),
     ),
   );
   if (result != null && result.written.isNotEmpty && context.mounted) {
@@ -75,11 +96,11 @@ Future<ContentImportResult?> showContentImportDialog(
     )) {
       return result;
     }
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       context.l10n.luaImportReady(gameName),
-      level: ui.MessageLevel.success,
-      actionState: ui.MessageActionState(
+      level: flapp.MessageLevel.success,
+      actionState: flapp.MessageActionState(
         actionText: context.l10n.installWithSteam,
         action: () async {
           try {
@@ -87,7 +108,7 @@ Future<ContentImportResult?> showContentImportDialog(
               throw StateError('Steam could not open the installation page');
             }
           } catch (error) {
-            if (context.mounted) ui.showAppError(context, error);
+            if (context.mounted) appui.showAppError(context, error);
           }
         },
       ),
@@ -220,7 +241,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     } catch (error) {
       if (mounted) {
         setState(() => _busy = false);
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     }
   }
@@ -246,7 +267,8 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     await ui
         .sheetNavigatorOf(context)
         .push(
-          ui.buildAppPageRoute<void>(
+          appui.buildAppPageRoute<void>(
+            context: context,
             builder: (_) => ContentSourcesPage(
               registry: widget.registry,
               tasks: widget.tasks,
@@ -312,7 +334,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       if (mounted) setState(() => _preview = preview);
     } catch (error) {
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       _taskId = null;
@@ -340,7 +362,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
       if (mounted) Navigator.pop(context, result);
     } catch (error) {
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       _taskId = null;
@@ -359,8 +381,9 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
     );
   }
 
-  Future<void> _pushDetail(WidgetBuilder builder) =>
-      Navigator.of(context).push(ui.PagedSheetRoute<void>(builder: builder));
+  Future<void> _pushDetail(WidgetBuilder builder) => Navigator.of(context).push(
+    ui.PagedSheetRoute<void>(builder: builder, motion: _sheetMotionOf(context)),
+  );
 
   Future<void> _openLuaStructure(ContentImportPreview preview) async {
     final summary = _luaSummaryFor(preview);
@@ -393,6 +416,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
   Future<void> _openDlcSelection() async {
     final selected = await Navigator.of(context).push<Set<int>>(
       ui.PagedSheetRoute<Set<int>>(
+        motion: _sheetMotionOf(context),
         builder: (_) => _DlcSelectionPage(
           options: _dlcOptions,
           catalogFuture: _catalogFuture,
@@ -435,11 +459,11 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                     source.configurationComplete,
               )) &&
           (preview == null || !preview.hasConflicts || _overwrite);
-      return ui.FormPage(
+      return flapp.FormPage(
         title: context.l10n.contentImport,
         actions: [
-          ui.FormPageAction(
-            glyph: ui.AppGlyphs.undo,
+          flapp.FormPageAction(
+            glyph: flapp.AppGlyphs.undo,
             tooltip: context.l10n.fileRecoveryTitle,
             onPressed: _busy
                 ? null
@@ -472,11 +496,11 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
           ui.generateSection(
             title: context.l10n.game,
             items: [
-              ui.FormRow(
+              flapp.FormRow(
                 title: context.l10n.game,
                 trailing: Text(widget.gameName),
               ),
-              ui.FormRow(title: 'AppID', trailing: Text('${widget.appId}')),
+              flapp.FormRow(title: 'AppID', trailing: Text('${widget.appId}')),
             ],
           ),
           if (luaSources.isEmpty && !_busy)
@@ -484,7 +508,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
           ui.generateSection(
             title: context.l10n.contentSources,
             items: [
-              ui.FormRowSelect<String>(
+              flapp.FormRowSelect<String>(
                 key: const ValueKey('content-import-lua-source'),
                 title: context.l10n.luaContentSource,
                 value: selectedLua?.id,
@@ -506,7 +530,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                   _rememberSelection();
                 },
               ),
-              ui.FormRowSelect<String>(
+              flapp.FormRowSelect<String>(
                 key: const ValueKey('content-import-manifest-source'),
                 title: context.l10n.manifestContentSource,
                 value: _manifestSource ?? '',
@@ -534,13 +558,13 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
             items: [
               ui.DecorationListItem(
                 key: const ValueKey('import-configure-source'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.settings),
                 title: Text(
                   selectedLua?.configurationComplete == false
                       ? context.l10n.sourceNeedsConfiguration(selectedLua!.name)
                       : context.l10n.configureContentSources,
                 ),
-                trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                 onPressed: _busy
                     ? null
                     : () => _configureSource(
@@ -561,7 +585,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                   onPressed: _busy
                       ? null
                       : () => _configureSource(_manifestSource),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                 ),
             ],
           ),
@@ -572,7 +596,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('content-import-dlc-selection'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.dataUsage),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.dataUsage),
                   title: Text(context.l10n.contentImportDlcSelection),
                   subtitle: Text(
                     context.l10n.contentImportDlcSelectionSummary(
@@ -580,7 +604,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                       _dlcOptions.length,
                     ),
                   ),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                   onPressed: _busy ? null : _openDlcSelection,
                 ),
               ],
@@ -588,7 +612,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
           ui.generateSection(
             title: context.l10n.advanced,
             items: [
-              ui.FormRowSwitch(
+              flapp.FormRowSwitch(
                 title: context.l10n.pinManifestVersions,
                 value: _pinManifests,
                 onChanged: _busy
@@ -596,7 +620,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                     : (value) => _changed(() => _pinManifests = value),
               ),
               if (selectedLua?.kind == ContentSourceKind.subscription)
-                ui.FormRowSwitch(
+                flapp.FormRowSwitch(
                   title: context.l10n.refreshContentMetadata,
                   value: _refreshMetadata,
                   onChanged: _busy
@@ -611,14 +635,14 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
               items: [
                 ui.DecorationListItem(
                   key: const ValueKey('content-import-files'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                   title: Text(context.l10n.contentImportFiles),
                   subtitle: Text(
                     context.l10n.contentImportFilesCount(
                       preview.entries.length,
                     ),
                   ),
-                  trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                  trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                   onPressed: () => _pushDetail(
                     (_) => _ImportFilesPage(
                       entries: preview.entries,
@@ -631,7 +655,7 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
             if (preview.hasConflicts)
               ui.generateSection(
                 items: [
-                  ui.FormRowSwitch(
+                  flapp.FormRowSwitch(
                     key: const ValueKey('content-import-replace'),
                     title: context.l10n.contentImportReplace,
                     value: _overwrite,
@@ -647,21 +671,25 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 items: [
                   ui.DecorationListItem(
                     key: const ValueKey('content-import-lua-structure'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.dataUsage),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.dataUsage),
                     title: Text(context.l10n.contentImportLuaStructure),
                     subtitle: Text(
                       context.l10n.contentImportLuaCommandCount(
                         _luaSummaryFor(preview)?.commands.length ?? 0,
                       ),
                     ),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                     onPressed: () => _openLuaStructure(preview),
                   ),
                   ui.DecorationListItem(
                     key: const ValueKey('content-import-lua-raw'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                     title: Text(context.l10n.contentImportRawLua),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                     onPressed: () => _openRawLua(preview),
                   ),
                 ],
@@ -672,14 +700,16 @@ class _ContentImportDialogState extends State<ContentImportDialog> {
                 items: [
                   ui.DecorationListItem(
                     key: const ValueKey('content-import-manifest-cache'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                     title: Text(context.l10n.contentImportManifestCache),
                     subtitle: Text(
                       context.l10n.contentImportManifestCacheNote,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                    trailing: const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                    ),
                     onPressed: () => _openManifestCache(preview),
                   ),
                 ],
@@ -697,7 +727,7 @@ class _LuaSourcePage extends StatelessWidget {
   final String source;
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.contentImportRawLua,
     onBack: () => Navigator.of(context).pop(),
     onSave: () => Navigator.of(context).pop(),
@@ -721,7 +751,7 @@ class _ManifestCachePage extends StatelessWidget {
   final List<ContentImportEntry> entries;
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.contentImportManifestCache,
     onBack: () => Navigator.of(context).pop(),
     onSave: () => Navigator.of(context).pop(),
@@ -733,7 +763,7 @@ class _ManifestCachePage extends StatelessWidget {
         title: context.l10n.contentImportManifestCache,
         items: [
           for (final entry in entries)
-            ui.FormRow(
+            flapp.FormRow(
               title:
                   entry.artifact.depotId == null ||
                       entry.artifact.manifestId == null
@@ -775,7 +805,7 @@ class _ImportFilesPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.contentImportFiles,
     onBack: () => Navigator.of(context).pop(),
     onSave: () => Navigator.of(context).pop(),
@@ -789,8 +819,8 @@ class _ImportFilesPage extends StatelessWidget {
             ui.DecorationListItem(
               leading: ui.GlyphIcon(
                 entry.artifact.capability == ContentCapability.lua
-                    ? ui.AppGlyphs.code
-                    : ui.AppGlyphs.resources,
+                    ? flapp.AppGlyphs.code
+                    : flapp.AppGlyphs.resources,
               ),
               title: SelectableText(entry.path),
               subtitle: Text(_status(context, entry)),
@@ -848,7 +878,7 @@ class _DlcSelectionPageState extends State<_DlcSelectionPage> {
   });
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.contentImportDlcSelection,
     onBack: () => Navigator.of(context).pop(),
     onSave: () => Navigator.of(context).pop(Set<int>.unmodifiable(_selected)),
@@ -857,24 +887,24 @@ class _DlcSelectionPageState extends State<_DlcSelectionPage> {
     children: [
       ui.generateSection(
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.selectAll,
             onPressed: _toggleAll,
-            trailing: ui.CommonCheckBox(
+            trailing: ui.Checkbox(
               value: _allSelected,
               isCircle: true,
               onChanged: (_) => _toggleAll(),
             ),
           ),
           for (final option in _options)
-            ui.FormRow(
+            flapp.FormRow(
               title: option.name,
               onPressed: () => setState(() {
                 if (!_selected.add(option.appId)) {
                   _selected.remove(option.appId);
                 }
               }),
-              trailing: ui.CommonCheckBox(
+              trailing: ui.Checkbox(
                 value: _selected.contains(option.appId),
                 isCircle: true,
                 onChanged: (_) => setState(() {
@@ -966,7 +996,7 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
     } catch (error) {
       _previews.clear();
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       _taskId = null;
@@ -1025,7 +1055,7 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
       }
     } catch (error) {
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       _taskId = null;
@@ -1039,11 +1069,11 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
         !_busy &&
         _previews.isNotEmpty &&
         (!_previews.any((preview) => preview.hasConflicts) || _overwrite);
-    return ui.FormPage(
+    return flapp.FormPage(
       title: context.l10n.importLocalContent,
       actions: [
-        ui.FormPageAction(
-          glyph: ui.AppGlyphs.undo,
+        flapp.FormPageAction(
+          glyph: flapp.AppGlyphs.undo,
           tooltip: context.l10n.fileRecoveryTitle,
           onPressed: _busy
               ? null
@@ -1084,7 +1114,7 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
         ui.ListFooter(text: context.l10n.contentImportPerGame),
         for (final path in widget.paths) ui.ListFooter(text: path),
         for (final preview in _previews)
-          ui.CollapsibleSection(
+          flapp.CollapsibleSection(
             label: 'AppID ${preview.bundle.appId}',
             itemCount:
                 preview.entries.length +
@@ -1096,10 +1126,10 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
                 return ui.DecorationListItem(
                   leading: ui.GlyphIcon(
                     _results[preview.bundle.appId]?.wroteLua == true
-                        ? ui.AppGlyphs.checkCircle
+                        ? flapp.AppGlyphs.checkCircle
                         : entry.exists
-                        ? ui.AppGlyphs.sync
-                        : ui.AppGlyphs.code,
+                        ? flapp.AppGlyphs.sync
+                        : flapp.AppGlyphs.code,
                   ),
                   title: SelectableText(entry.path),
                   subtitle: Text(
@@ -1113,7 +1143,7 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
               }
               return ui.DecorationListItem(
                 leading: ui.GlyphIcon(
-                  ui.AppGlyphs.error,
+                  flapp.AppGlyphs.error,
                   color: context.colorScheme.error,
                 ),
                 title: SelectableText(_failures[preview.bundle.appId]!),
@@ -1123,7 +1153,7 @@ class _LocalContentImportDialogState extends State<LocalContentImportDialog> {
         if (_previews.any((preview) => preview.hasConflicts))
           ui.generateSection(
             items: [
-              ui.FormRowSwitch(
+              flapp.FormRowSwitch(
                 title: context.l10n.contentImportReplace,
                 value: _overwrite,
                 onChanged: _busy

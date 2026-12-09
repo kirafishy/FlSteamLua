@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,14 +17,13 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/features/network/cover_cache.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 Future<void> _flush(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -147,13 +152,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      TestApp(
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
-        theme: ui.buildAppTheme(),
+        theme: appui.buildAppTheme(),
         builder: (_, child) =>
-            ui.StatusManager(key: ui.appFeedbackKey, child: child!),
+            flapp.StatusManager(key: appui.appFeedbackKey, child: child!),
         home: CloudCleanupPage(
           service: service,
           cleanup: cleanup,
@@ -244,8 +249,8 @@ void main() {
         matching: find.byType(ui.DecorationListItem),
       );
       expect(tester.widget<ui.DecorationListItem>(validRow).onPressed, isNull);
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold),
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold),
       );
       scaffold.searchState!.onSearch('Beta');
       await _flush(tester);
@@ -288,11 +293,11 @@ void main() {
       find.text(localizationsFor('en').cloudCleanupSkippedPaths),
       findsOneWidget,
     );
-    expect(find.byType(ui.CommonDialog), findsNothing);
-    expect(find.byType(ui.SideSheetScaffold), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
+    expect(find.byType(flapp.SideSheetScaffold), findsNothing);
     expect(
       tester
-          .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+          .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
           .isLoading,
       isFalse,
     );
@@ -313,7 +318,7 @@ void main() {
     final all = find.byKey(const ValueKey('cloud-cleanup-clean-all'));
     await tester.tap(all);
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.text(foreign440.path), findsOneWidget);
     expect(find.text(foreign570.path), findsOneWidget);
     expect(find.text(valid.path), findsNothing);
@@ -326,7 +331,7 @@ void main() {
     });
     // Searching only filters the list; the explicitly global action covers both games.
     tester
-        .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+        .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
         .searchState!
         .onSearch('Alpha');
     await _flush(tester);
@@ -346,7 +351,7 @@ void main() {
     expect(all, findsNothing);
     expect(
       tester
-          .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+          .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
           .isLoading,
       isFalse,
     );
@@ -354,7 +359,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Backup verified'));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('cloud-confirm-operation')));
       await Future<void>.delayed(const Duration(milliseconds: 150));

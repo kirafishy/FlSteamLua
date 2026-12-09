@@ -58,9 +58,15 @@ pushed explicitly to a separate `github` remote.
 SHA-256 sidecars.
 
 Release builds run the high-signal file list in `scripts/release-tests.txt`
-instead of the complete UI-heavy suite. Presentation-only tests are kept out of
-the release path; run `./scripts/build-release.ps1 -FullTests` when a complete
-local regression run is required.
+through `scripts/test-flutter.ps1`. Application tests run from the repository
+root; Prism and Flapp tests run from their own packages, with their package
+dependencies and analysis checked first. The manifest uses repository-relative
+test paths for all three scopes.
+
+Run `./scripts/test-flutter.ps1` for the scoped Flutter checks without packaging,
+or `./scripts/test-flutter.ps1 -FullTests` for all application and UI package
+tests. `./scripts/build-release.ps1 -FullTests` uses the same complete scope
+during packaging.
 
 ### Set the test scope for every release
 

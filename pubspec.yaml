@@ -12,6 +12,10 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  prism_ui:
+    path: packages/prism_ui
+  flapp_ui:
+    path: packages/flapp_ui
   flutter_riverpod: ^3.0.0
   http: ^1.6.0
   html: ^0.15.6
@@ -36,13 +40,10 @@ dependencies:
   animations: ^2.0.11
   desktop_drop: ^0.7.0
   material_color_utilities: ^0.13.0
-  material_new_shapes: ^1.0.0
   path_parsing: ^1.1.0
   emoji_regex: ^0.0.5
   intl: ^0.20.2
   toml: ^0.18.0
-  flutter_markdown_plus: ^1.0.12
-  markdown: ^7.3.1
   code_forge:
     path: third_party/code_forge
   re_highlight: ^0.0.3
@@ -72,7 +73,6 @@ flutter:
     - assets/fonts/JetBrainsMono-OFL.txt
     - assets/fonts/Twemoji-Mozilla-LICENSE.md
   shaders:
-    - assets/fonts/liquid_glass.frag
   fonts:
     - family: JetBrainsMono
       fonts:

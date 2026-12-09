@@ -1,16 +1,23 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/context.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../key_cache/key_cache_service.dart';
 import '../editor/editor_development_guide.dart';
 import '../manifests/manifest_source_service.dart';
@@ -55,12 +62,12 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
   String _density = 'standard';
   String _search = '';
   bool _busy = false;
-  late final ui.AppBarSearchState _searchState;
+  late final flapp.AppBarSearchState _searchState;
 
   @override
   void initState() {
     super.initState();
-    _searchState = ui.AppBarSearchState(
+    _searchState = flapp.AppBarSearchState(
       onSearch: (value) => setState(() => _search = value),
     );
     _run(() async {
@@ -79,7 +86,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
       await action();
     } catch (error) {
       if (mounted) {
-        ui.showAppError(context, error);
+        appui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -108,7 +115,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                 .firstOrNull;
       if (id != null && existing == null) {
         if (mounted) {
-          ui.showAppError(
+          appui.showAppError(
             context,
             StateError(context.l10n.sourceDefinitionNotFound(id)),
           );
@@ -135,7 +142,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           .firstOrNull;
       if (definition == null) {
         if (mounted) {
-          ui.showAppError(
+          appui.showAppError(
             context,
             StateError(context.l10n.sourceDefinitionNotFound(id)),
           );
@@ -158,7 +165,8 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
 
   Future<void> _editScript(ContentSourceDefinition source) async {
     await Navigator.of(context).push(
-      ui.buildAppPageRoute<void>(
+      appui.buildAppPageRoute<void>(
+        context: context,
         builder: (_) => ScriptSourceEditorPage(
           service: widget.registry.manifests,
           sourceId: _scriptId(source),
@@ -177,28 +185,30 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
       if (definition.id != _scriptId(source)) {
         throw FormatException('Script ID changed to ${definition.id}');
       }
-      ui.showAppSuccess(context, context.l10n.scriptIsValid);
+      appui.showAppSuccess(context, context.l10n.scriptIsValid);
     } catch (error) {
-      ui.showAppError(context, error);
+      appui.showAppError(context, error);
     }
   }
 
   Future<void> _restoreScript(ContentSourceDefinition source) async {
-    final accepted = await ui.showFlDialog<bool>(
+    final accepted = await ui.showFloatingDialog<bool>(
       context: context,
-      builder: (context) => ui.CommonDialog(
-        title: context.l10n.restoreBuiltInScript,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.restore),
-          ),
-        ],
-        child: Text(source.name),
+      child: Builder(
+        builder: (context) => ui.AlertDialog(
+          title: context.l10n.restoreBuiltInScript,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.restore),
+            ),
+          ],
+          child: Text(source.name),
+        ),
       ),
     );
     if (accepted == true) {
@@ -224,60 +234,62 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
   }
 
   Future<void> _delete(ContentSourceDefinition source) async {
-    final accepted = await ui.showFlDialog<bool>(
+    final accepted = await ui.showFloatingDialog<bool>(
       context: context,
-      builder: (context) => ui.CommonDialog(
-        title: context.l10n.deleteSource,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.deleteSource),
-          ),
-        ],
-        child: Text(context.l10n.deleteSourceConfirm),
+      child: Builder(
+        builder: (context) => ui.AlertDialog(
+          title: context.l10n.deleteSource,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.deleteSource),
+            ),
+          ],
+          child: Text(context.l10n.deleteSourceConfirm),
+        ),
       ),
     );
     if (accepted == true) await _run(() => widget.registry.remove(source.id));
   }
 
-  List<ui.CommonPopupMenuItem> _actions(ContentSourceDefinition source) => [
+  List<ui.PopupMenuItem> _actions(ContentSourceDefinition source) => [
     if (source.kind == ContentSourceKind.script) ...[
-      ui.CommonPopupMenuItem(
-        glyph: ui.AppGlyphs.code,
+      ui.PopupMenuItem(
+        glyph: flapp.AppGlyphs.code,
         label: context.l10n.editScript,
         onPressed: () => _editScript(source),
       ),
-      ui.CommonPopupMenuItem(
-        glyph: ui.AppGlyphs.settings,
+      ui.PopupMenuItem(
+        glyph: flapp.AppGlyphs.settings,
         label: context.l10n.configureSource,
         onPressed: () => _edit(source),
       ),
-      ui.CommonPopupMenuItem(
-        glyph: ui.AppGlyphs.verified,
+      ui.PopupMenuItem(
+        glyph: flapp.AppGlyphs.verified,
         label: context.l10n.validateScript,
         onPressed: () => _validateScript(source),
       ),
       if (source.builtIn)
-        ui.CommonPopupMenuItem(
-          glyph: ui.AppGlyphs.undo,
+        ui.PopupMenuItem(
+          glyph: flapp.AppGlyphs.undo,
           label: context.l10n.restoreBuiltInScript,
           onPressed: () => _restoreScript(source),
         ),
     ],
     if (source.kind != ContentSourceKind.script)
-      ui.CommonPopupMenuItem(
-        glyph: ui.AppGlyphs.edit,
+      ui.PopupMenuItem(
+        glyph: flapp.AppGlyphs.edit,
         label: context.l10n.editSource,
         onPressed: () => _edit(source),
       ),
     if (source.kind == ContentSourceKind.subscription ||
         (source.kind == ContentSourceKind.script &&
             widget.registry.manifests.supportsTest(_scriptId(source))))
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: source.kind == ContentSourceKind.subscription
             ? context.l10n.testAndUpdateSubscription
             : context.l10n.testSource,
@@ -291,7 +303,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
             return result;
           });
           if (mounted) {
-            ui.showAppSuccess(
+            appui.showAppSuccess(
               context,
               context.l10n.sourceTestPassed(source.name),
             );
@@ -299,7 +311,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
         }),
       ),
     if (source.kind == ContentSourceKind.subscription)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.updateSource,
         onPressed: () => _run(() async {
           await widget.tasks.run(
@@ -308,7 +320,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           );
         }),
       ),
-    ui.CommonPopupMenuItem(
+    ui.PopupMenuItem(
       label: source.enabled
           ? context.l10n.disableSource
           : context.l10n.enableSource,
@@ -316,7 +328,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           _run(() => widget.registry.setEnabled(source.id, !source.enabled)),
     ),
     if (!source.builtIn)
-      ui.CommonPopupMenuItem(
+      ui.PopupMenuItem(
         label: context.l10n.deleteSource,
         danger: true,
         onPressed: () => _delete(source),
@@ -352,42 +364,42 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
   Widget _statusIcon(BuildContext context, ContentSourceDefinition source) {
     final (glyph, color, message) = !source.enabled
         ? (
-            ui.AppGlyphs.block,
+            flapp.AppGlyphs.block,
             context.colorScheme.onSurfaceVariant,
             context.l10n.disabled2,
           )
         : !source.configurationComplete
         ? (
-            ui.AppGlyphs.warning,
+            flapp.AppGlyphs.warning,
             context.colorScheme.error,
             context.l10n.sourceConfigurationRequired,
           )
         : source.lastTestSucceeded == false
         ? (
-            ui.AppGlyphs.error,
+            flapp.AppGlyphs.error,
             context.colorScheme.error,
             source.lastTestMessage ?? context.l10n.failed,
           )
         : source.lastTestSucceeded == true
         ? (
-            ui.AppGlyphs.checkCircle,
+            flapp.AppGlyphs.checkCircle,
             context.colorScheme.primary,
             source.lastTestMessage ?? context.l10n.sourceConfigured,
           )
         : source.kind == ContentSourceKind.script
         ? (
-            ui.AppGlyphs.info,
+            flapp.AppGlyphs.info,
             context.colorScheme.onSurfaceVariant,
             context.l10n.sourceNotTested,
           )
         : source.lastUpdated == null
         ? (
-            ui.AppGlyphs.clock,
+            flapp.AppGlyphs.clock,
             context.colorScheme.onSurfaceVariant,
             context.l10n.sourceNeverUpdated,
           )
         : (
-            ui.AppGlyphs.checkCircle,
+            flapp.AppGlyphs.checkCircle,
             context.colorScheme.primary,
             source.lastTestMessage ?? context.l10n.sourceConfigured,
           );
@@ -398,29 +410,29 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.contentSources,
     isLoading: _busy,
     searchState: _searchState,
-    trailingAction: ui.CommonPopupBox(
+    trailingAction: ui.PopupAnchor(
       key: const ValueKey('content-source-add'),
-      targetBuilder: (open) => ui.DashboardIconButton(
-        glyph: ui.AppGlyphs.add,
+      targetBuilder: (open) => flapp.DashboardIconButton(
+        glyph: flapp.AppGlyphs.add,
         tooltip: context.l10n.addContentSource,
         onPressed: _busy ? null : open,
       ),
-      popupBuilder: (_) => ui.CommonPopupMenu(
+      popupBuilder: (_) => ui.PopupMenu(
         items: [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.addSubscriptionSource,
             onPressed: _edit,
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.importScriptSource,
             onPressed: _importScript,
           ),
           if (widget.onImportLocal != null)
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: context.l10n.importLocalContent,
               onPressed: widget.onImportLocal,
             ),
@@ -428,22 +440,21 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
       ),
     ),
     actions: [
-      ui.DashboardIconButton(
-        glyph: ui.AppGlyphs.refresh,
-        tooltip: MaterialLocalizations.of(context)
-            .refreshIndicatorSemanticLabel,
+      flapp.DashboardIconButton(
+        glyph: flapp.AppGlyphs.refresh,
+        tooltip: context.l10n.refresh,
         onPressed: _busy
             ? null
             : () => _run(() => widget.registry.initialize()),
       ),
-      ui.CommonPopupBox(
+      ui.PopupAnchor(
         key: const ValueKey('content-source-filter'),
-        targetBuilder: (open) => ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.filter,
+        targetBuilder: (open) => flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.filter,
           tooltip: context.l10n.filter,
           onPressed: open,
         ),
-        popupBuilder: (_) => ui.CommonPopupMenu(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
             for (final item in [
               ('all', context.l10n.allSources),
@@ -452,7 +463,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
               ('enabled', context.l10n.enabledSources),
               ('error', context.l10n.failedSources),
             ])
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: item.$2,
                 checked: _filter == item.$1,
                 onPressed: () => setState(() => _filter = item.$1),
@@ -460,20 +471,20 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           ],
         ),
       ),
-      ui.CommonPopupBox(
-        targetBuilder: (open) => ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.sort,
+      ui.PopupAnchor(
+        targetBuilder: (open) => flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.sort,
           tooltip: context.l10n.layout,
           onPressed: _busy ? null : open,
         ),
-        popupBuilder: (_) => ui.CommonPopupMenu(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
             for (final option in [
               ('comfortable', context.l10n.comfortable),
               ('standard', context.l10n.standard),
               ('compact', context.l10n.compact),
             ])
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: option.$2,
                 checked: _density == option.$1,
                 onPressed: () => setState(() => _density = option.$1),
@@ -501,7 +512,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
           'compact' => 1,
           _ => 2,
         };
-        final topPadding = ui.pageContentTopInset;
+        final topPadding = flapp.pageContentTopInset;
         final sidePadding = _density == 'compact' ? 16.0 : 20.0;
         return Column(
           children: [
@@ -511,23 +522,26 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                 isSearching: _search.trim().isNotEmpty || _filter != 'all',
                 nullStatus: ui.NullStatus(
                   label: context.l10n.noContentSources,
-                  illustration: ui.NullStatusIllustration.data,
+                  illustration: flapp.AppIllustration.data,
                   action: FilledButton.icon(
                     onPressed: _busy ? null : _edit,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.addCircle, size: 18),
+                    icon: const ui.GlyphIcon(
+                      flapp.AppGlyphs.addCircle,
+                      size: 18,
+                    ),
                     label: Text(context.l10n.addContentSource),
                   ),
                 ),
                 searchStatus: ui.NullStatus(
                   label: context.l10n.noSearchResults,
-                  illustration: ui.NullStatusIllustration.search,
+                  illustration: flapp.AppIllustration.search,
                 ),
                 child: GridView.builder(
-                  padding: ui.CommonScrollBar.pageContentPadding(
-                    context,
-                    horizontal: sidePadding,
-                    top: topPadding,
-                    bottom: 24,
+                  padding: EdgeInsets.fromLTRB(
+                    sidePadding,
+                    topPadding,
+                    sidePadding,
+                    24,
                   ),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 500,
@@ -549,7 +563,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                         : '';
                     return ui.ContextMenuRegion(
                       menuBuilder: (_) => _actions(source),
-                      child: ui.CommonCard(
+                      child: ui.Card(
                         key: ValueKey('content-source-${source.id}'),
                         padding: EdgeInsets.all(padding),
                         radius: 18,
@@ -569,10 +583,11 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                               alignment: Alignment.center,
                               child: ui.GlyphIcon(switch (source.kind) {
                                 ContentSourceKind.subscription =>
-                                  ui.AppGlyphs.key,
-                                ContentSourceKind.script => ui.AppGlyphs.code,
+                                  flapp.AppGlyphs.key,
+                                ContentSourceKind.script =>
+                                  flapp.AppGlyphs.code,
                                 ContentSourceKind.local =>
-                                  ui.AppGlyphs.resources,
+                                  flapp.AppGlyphs.resources,
                               }, size: 20),
                             ),
                             const SizedBox(width: 14),
@@ -631,7 +646,7 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                                   Row(
                                     children: [
                                       ui.GlyphIcon(
-                                        ui.AppGlyphs.clock,
+                                        flapp.AppGlyphs.clock,
                                         size: 13,
                                         color: context
                                             .colorScheme
@@ -642,9 +657,9 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
                                       Text(
                                         source.lastUpdated == null
                                             ? context.l10n.sourceNeverUpdated
-                                            : MaterialLocalizations.of(
-                                                context,
-                                              ).formatMediumDate(
+                                            : DateFormat.yMMMd(
+                                                context.l10n.localeName,
+                                              ).format(
                                                 source.lastUpdated!.toLocal(),
                                               ),
                                         style: ui.AppTextStyle.caption2
@@ -738,7 +753,8 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
     final value = await ui
         .sheetNavigatorOf(context)
         .push<String>(
-          ui.buildAppPageRoute<String>(
+          appui.buildAppPageRoute<String>(
+            context: context,
             builder: (_) => DynamicSubscriptionScriptPage(
               script: _dynamic.text.trim().isEmpty
                   ? _dynamicSubscriptionScriptExample
@@ -822,7 +838,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: widget.source == null
         ? context.l10n.addSubscriptionSource
         : context.l10n.editSource,
@@ -856,7 +872,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
               ui.generateGroup([
                 ui.DecorationListItem(
                   key: const ValueKey('dynamic-subscription-script-edit'),
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.code, size: 20),
                   title: Text(context.l10n.dynamicSubscriptionSource),
                   subtitle: Text(
                     _dynamic.text.trim().isEmpty
@@ -866,7 +882,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
                   invalid: _dynamicInvalid,
                   onPressed: _editDynamicScript,
                   trailing: const ui.GlyphIcon(
-                    ui.AppGlyphs.chevronForward,
+                    flapp.AppGlyphs.chevronForward,
                     size: 18,
                   ),
                 ),
@@ -881,10 +897,10 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
       ui.generateSection(
         title: context.l10n.basicInfo,
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.sourceName,
             invalid: _nameInvalid,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _name,
               hintText: context.l10n.requiredField,
               textInputAction: TextInputAction.next,
@@ -895,10 +911,10 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
             ),
           ),
           if (_mode == KeySubscriptionAddressMode.links) ...[
-            ui.FormRow(
+            flapp.FormRow(
               title: context.l10n.depotKeysUrl,
               invalid: _depotsInvalid,
-              trailing: ui.FormRowTextField(
+              trailing: flapp.FormRowTextField(
                 controller: _depots,
                 hintText: 'https://',
                 keyboardType: TextInputType.url,
@@ -911,10 +927,10 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
                 }),
               ),
             ),
-            ui.FormRow(
+            flapp.FormRow(
               title: context.l10n.appTokensUrl,
               invalid: _tokensInvalid,
-              trailing: ui.FormRowTextField(
+              trailing: flapp.FormRowTextField(
                 controller: _tokens,
                 hintText: 'https://',
                 keyboardType: TextInputType.url,
@@ -928,10 +944,10 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
               ),
             ),
           ],
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.sourceUpdateInterval,
             invalid: _intervalInvalid,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _interval,
               hintText: '24',
               keyboardType: TextInputType.number,
@@ -945,7 +961,7 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
           if (widget.settings case final settings?)
             ListenableBuilder(
               listenable: settings,
-              builder: (context, _) => ui.ListItem<bool>.toggle(
+              builder: (context, _) => flapp.ListItem<bool>.toggle(
                 title: Text(context.l10n.updateKeySubscriptionsAutomatically),
                 subtitle: Text(context.l10n.subscriptionAutoUpdateScope),
                 value: settings.get<bool>('autoUpdateKeyCache', false),
@@ -953,12 +969,12 @@ class _SubscriptionSourceEditorState extends State<SubscriptionSourceEditor> {
                   try {
                     await settings.set('autoUpdateKeyCache', value);
                   } catch (error) {
-                    if (context.mounted) ui.showAppError(context, error);
+                    if (context.mounted) appui.showAppError(context, error);
                   }
                 },
               ),
             ),
-          ui.FormRowSwitch(
+          flapp.FormRowSwitch(
             title: context.l10n.sourceEnabled,
             value: _enabled,
             onChanged: (value) => setState(() => _enabled = value),
@@ -982,7 +998,7 @@ class DynamicSubscriptionScriptPage extends StatefulWidget {
 
 class _DynamicSubscriptionScriptPageState
     extends State<DynamicSubscriptionScriptPage> {
-  late final ui.CodeEditorController _editor;
+  late final flapp.CodeEditorController _editor;
   bool _allowPop = false;
 
   bool get _dirty => _editor.text.trim() != widget.script.trim();
@@ -990,7 +1006,7 @@ class _DynamicSubscriptionScriptPageState
   @override
   void initState() {
     super.initState();
-    _editor = ui.CodeEditorController()
+    _editor = flapp.CodeEditorController()
       ..text = widget.script
       ..addListener(_changed);
   }
@@ -1018,22 +1034,24 @@ class _DynamicSubscriptionScriptPageState
 
   Future<void> _close() async {
     if (_dirty) {
-      final discard = await ui.showFlDialog<bool>(
+      final discard = await ui.showFloatingDialog<bool>(
         context: context,
-        builder: (context) => ui.CommonDialog(
-          title: context.l10n.discardUnsavedChanges,
-          destructive: true,
-          actions: [
-            ui.CommonDialogAction(
-              label: context.l10n.keepEditing,
-              onPressed: () => Navigator.pop(context, false),
-            ),
-            ui.CommonDialogAction(
-              label: context.l10n.discard,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
-          child: Text(context.l10n.theseScriptChangesHaveNotBeenSaved),
+        child: Builder(
+          builder: (context) => ui.AlertDialog(
+            title: context.l10n.discardUnsavedChanges,
+            destructive: true,
+            actions: [
+              ui.TextButton(
+                child: Text(context.l10n.keepEditing),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              ui.TextButton(
+                child: Text(context.l10n.discard),
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
+            child: Text(context.l10n.theseScriptChangesHaveNotBeenSaved),
+          ),
         ),
       );
       if (discard != true || !mounted) return;
@@ -1052,30 +1070,30 @@ class _DynamicSubscriptionScriptPageState
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
       },
-      child: ui.CommonScaffold(
+      child: flapp.AppScaffold(
         title: '${context.l10n.dynamicSubscriptionSource}${_dirty ? ' *' : ''}',
         backAction: _close,
         actions: [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('dynamic-subscription-script-search'),
-            glyph: ui.AppGlyphs.search,
+            glyph: flapp.AppGlyphs.search,
             tooltip: context.l10n.search,
             onPressed: _editor.search,
           ),
-          ui.CommonPopupBox(
+          ui.PopupAnchor(
             key: const ValueKey('dynamic-subscription-script-tools'),
-            targetBuilder: (open) => ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.more,
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.more,
               tooltip: context.l10n.more,
               onPressed: open,
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 ..._editor.menuItems(context, enabled: true),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.info,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.info,
                   label: context.l10n.editorDevelopmentGuide,
-                  section: const ui.CommonPopupMenuSection(),
+                  section: const ui.PopupMenuSection(),
                   onPressed: () => showEditorDevelopmentGuide(
                     context,
                     kind: EditorGuideKind.subscriptionUrl,
@@ -1085,9 +1103,9 @@ class _DynamicSubscriptionScriptPageState
             ),
           ),
         ],
-        trailingAction: ui.DashboardIconButton(
+        trailingAction: flapp.DashboardIconButton(
           key: const ValueKey('dynamic-subscription-script-save'),
-          glyph: ui.AppGlyphs.check,
+          glyph: flapp.AppGlyphs.check,
           tooltip: context.l10n.save,
           onPressed: _dirty ? _save : null,
         ),
@@ -1095,14 +1113,18 @@ class _DynamicSubscriptionScriptPageState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ui.CommonCodeEditor(
+              child: flapp.CommonCodeEditor(
                 key: const ValueKey('dynamic-subscription-script-editor'),
                 controller: _editor,
-                language: ui.CodeEditorLanguage.javaScript,
+                language: flapp.CodeEditorLanguage.javaScript,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: ui.Scrollbar.pageContentPadding(
+                context,
+                top: 8,
+                bottom: 12,
+              ),
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: Text(
@@ -1189,8 +1211,8 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = ui.appErrorText(context, error));
-        ui.showAppError(context, error);
+        setState(() => _error = appui.appErrorText(context, error));
+        appui.showAppError(context, error);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1243,7 +1265,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: widget.source.name,
     onSave: _save,
     error: _error,
@@ -1253,7 +1275,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
         ui.generateSection(
           items: [
             ui.DecorationListItem(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
               title: Text(context.l10n.openSourceWebsite),
               subtitle: Text(widget.source.homepage),
               onPressed: () async {
@@ -1263,7 +1285,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
                     mode: LaunchMode.externalApplication,
                   );
                 } catch (error) {
-                  if (context.mounted) ui.showAppError(context, error);
+                  if (context.mounted) appui.showAppError(context, error);
                 }
               },
             ),
@@ -1278,7 +1300,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
         ui.generateSection(
           items: [
             if (_options(parameter) case final options?)
-              ui.FormRowSelect<String>(
+              flapp.FormRowSelect<String>(
                 title: _parameterLabel(parameter),
                 value: _controllers[parameter.key]!.text,
                 options: options,
@@ -1287,7 +1309,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
                     setState(() => _controllers[parameter.key]!.text = value!),
               )
             else if (parameter.type == ManifestParameterType.boolean)
-              ui.FormRowSwitch(
+              flapp.FormRowSwitch(
                 title: _parameterLabel(parameter),
                 value: _controllers[parameter.key]!.text == 'true',
                 onChanged: _busy
@@ -1297,11 +1319,11 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
                       ),
               )
             else
-              ui.FormRow(
+              flapp.FormRow(
                 title: _parameterLabel(parameter),
                 invalid: _invalid.contains(parameter.key),
                 trailing: parameter.isSecret
-                    ? ui.FormRowSecretTextField(
+                    ? flapp.FormRowSecretTextField(
                         controller: _controllers[parameter.key]!,
                         hintText: parameter.required
                             ? context.l10n.requiredField
@@ -1316,7 +1338,7 @@ class _ScriptSourceEditorState extends State<ScriptSourceEditor> {
                           _error = null;
                         }),
                       )
-                    : ui.FormRowTextField(
+                    : flapp.FormRowTextField(
                         controller: _controllers[parameter.key]!,
                         hintText: parameter.required
                             ? context.l10n.requiredField

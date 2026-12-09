@@ -1,12 +1,11 @@
 import 'dart:io';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flapp_ui/image.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/settings_store.dart';
-import '../../ui/icons/icons.dart';
-import '../../ui/image.dart';
 import 'cover_cache.dart';
 import 'network_preferences.dart';
 
@@ -124,14 +123,14 @@ class _NetworkCoverImageState extends State<NetworkCoverImage> {
     previewable: widget.previewable,
     previewUrls: urls,
     previewIndex: index,
-    placeholderGlyph: AppGlyphs.photos,
+    placeholderGlyph: flapp.AppGlyphs.photos,
     frameBuilder: widget.frameBuilder,
     loadingBuilder: widget.loadingBuilder,
     errorBuilder: (context, error, stack) => index + 1 < urls.length
         ? _image(urls, index + 1)
         : widget.errorBuilder?.call(context, error, stack) ??
               AppImagePlaceholder(
-                glyph: AppGlyphs.photos,
+                glyph: flapp.AppGlyphs.photos,
                 width: widget.width,
                 height: widget.height,
                 error: true,
@@ -144,7 +143,7 @@ class _NetworkCoverImageState extends State<NetworkCoverImage> {
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
         return AppImagePlaceholder(
-          glyph: AppGlyphs.photos,
+          glyph: flapp.AppGlyphs.photos,
           width: widget.width,
           height: widget.height,
         );

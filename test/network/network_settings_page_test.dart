@@ -1,4 +1,7 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -7,10 +10,10 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
 import 'package:fl_steam_lua/features/network/network_proxy.dart';
 import 'package:fl_steam_lua/features/network/network_settings_page.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   late Directory directory;
@@ -35,8 +38,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(800, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      TestApp(
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: resolveAppLocale(settings.language),
         home: NetworkSettingsPage(settings: settings, tasks: tasks),
@@ -53,9 +56,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('proxy-mode-selector')));
     await tester.pumpAndSettle();
-    final proxyMenu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final proxyMenu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(
       proxyMenu.items.map((item) => item.label),
       containsAll(['跟随 Windows 系统代理', '手动代理', '不使用代理（直连）']),
@@ -66,16 +67,14 @@ void main() {
           .onPressed!();
       await Future<void>.delayed(const Duration(milliseconds: 150));
     });
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
     expect(DartProxySettings.modeFor(settings), DartProxyMode.direct);
 
     final selected = NetworkPreferences.coverSources.last;
     await tester.tap(find.byKey(const ValueKey('cover-source-selector')));
     await tester.pumpAndSettle();
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(menu.items.any((item) => item.label == '自动 · 名称、图片'), isTrue);
     expect(menu.items.any((item) => item.label == '小黑盒接口 · 名称、图片'), isTrue);
     expect(
@@ -91,7 +90,7 @@ void main() {
           .onPressed!();
       await Future<void>.delayed(const Duration(milliseconds: 150));
     });
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
     final preference = NetworkPreferences(settings);
     expect(preference.coverSourceId, selected.id);
@@ -103,31 +102,29 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('test-cover-sources')));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.byKey(const ValueKey('network-probe-heybox')), findsOneWidget);
-    Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('github-mirror-selector')));
     await tester.pumpAndSettle();
-    final mirrorMenu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final mirrorMenu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(
       mirrorMenu.items.any((item) => item.label == '自定义 GitHub 镜像'),
       isTrue,
     );
     expect(mirrorMenu.items.first.label, '智能（默认）');
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('test-github-mirrors')));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
     expect(find.byKey(const ValueKey('network-probe-direct')), findsOneWidget);
     expect(find.byKey(const ValueKey('network-probe-auto')), findsNothing);
     expect(find.textContaining('每次下载前检测直连和镜像'), findsWidgets);
-    Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pumpAndSettle();
 
     expect(tasks.tasks, isEmpty);
@@ -148,8 +145,8 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(600, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      TestApp(
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: resolveAppLocale(settings.language),
         home: NetworkSettingsPage(settings: settings, tasks: tasks),

@@ -1,16 +1,21 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Isolated rendering of the adapted Prism UI controls and persistent menus.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as graphics;
 
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _navigatorKey = GlobalKey<NavigatorState>();
@@ -61,7 +66,13 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
         title: '分段选择',
         caption: '共享控件与现有自定义功能',
         atTop: true,
-        actions: [ui.TonalButton(label: '添加', onPressed: () {})],
+        actions: [
+          ui.IconButtonData(
+            glyph: flapp.AppGlyphs.add,
+            tooltip: '添加',
+            onPressed: () {},
+          ),
+        ],
       ),
       Align(
         alignment: AlignmentDirectional.centerStart,
@@ -98,7 +109,7 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
           ),
           ui.DecorationListItem(
             title: const Text('切换与加载'),
-            trailing: ui.CommonSwitch(
+            trailing: ui.Switch(
               key: const ValueKey('sample-switch'),
               value: active,
               onChanged: (value) => setState(() => active = value),
@@ -106,7 +117,7 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
           ),
           const ui.DecorationListItem(
             title: Text('小尺寸加载'),
-            trailing: ui.CommonCircleLoading(size: 24),
+            trailing: ui.ActivityIndicator(size: 24),
           ),
         ],
       ),
@@ -117,7 +128,7 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
         child: Center(
           child: ui.ActivityPresence(
             animation: relayPresence,
-            child: ui.CommonCircleLoading.page(
+            child: ui.ActivityIndicator.page(
               key: ValueKey('page-loading-relay-$relayVersion'),
             ),
           ),
@@ -131,25 +142,21 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
         menuBuilder: (_) {
           _menuBuilds++;
           return [
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: '显示已安装',
               detail: '128',
               checked: false,
               keepsOpen: true,
               onPressed: () => _menuSelections++,
             ),
-            ui.CommonPopupMenuItem(label: '收藏', detail: '12', onPressed: () {}),
-            ui.CommonPopupMenuItem(
-              label: '全部条目',
-              detail: '256',
-              onPressed: () {},
-            ),
+            ui.PopupMenuItem(label: '收藏', detail: '12', onPressed: () {}),
+            ui.PopupMenuItem(label: '全部条目', detail: '256', onPressed: () {}),
           ];
         },
         child: const ui.DecorationListItem(
           title: Text('菜单与数量'),
           subtitle: Text('保持打开的选择项'),
-          trailing: ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+          trailing: ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
         ),
       ),
     ],
@@ -172,15 +179,10 @@ class _ScreenState extends State<_Screen> with SingleTickerProviderStateMixin {
   );
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: '共享组件',
-    isLoading: active,
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
-        context,
-        top: ui.pageContentTopInset + 16,
-        bottom: 24,
-      ),
+      padding: EdgeInsets.fromLTRB(16, flapp.pageContentTopInset + 16, 16, 24),
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
@@ -252,7 +254,7 @@ void _checkRepositoryLayout(String sample) {
 void _checkPageLoading(String sample) {
   final region = _keyed('page-loading-region');
   final loading = _elements(region)
-      .singleWhere((element) => element.widget is ui.CommonCircleLoading);
+      .singleWhere((element) => element.widget is ui.ActivityIndicator);
   final available = _rect(region);
   final bounds = _rect(loading);
   final dimension = MediaQuery.sizeOf(loading).height < 560 ? 96.0 : 128.0;
@@ -307,13 +309,12 @@ Rect _thumb() {
   return thumb.localToGlobal(Offset.zero) & thumb.size;
 }
 
-Widget _app() => MaterialApp(
+Widget _app() => TestApp(
   navigatorKey: _navigatorKey,
-  debugShowCheckedModeBanner: false,
-  theme: ui.buildAppTheme(),
+  theme: appui.buildAppTheme(),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context)
@@ -374,7 +375,7 @@ Future<void> main() async {
     _checkRepositoryLayout('wide');
     await _capture('01-controls-wide');
     final before = _thumb();
-    (_keyed('sample-switch').widget as ui.CommonSwitch).onChanged!(true);
+    (_keyed('sample-switch').widget as ui.Switch).onChanged!(true);
     (_keyed('sized-segments').widget as ui.SegmentedControl<int>).onChanged(1);
     await _settle(70);
     final middle = _thumb();
@@ -398,7 +399,7 @@ Future<void> main() async {
     await _settle(30);
     final bar = _elements(_keyed('scroll-sample'))
         .map((e) => e.widget)
-        .whereType<ui.CommonScrollBar>()
+        .whereType<ui.Scrollbar>()
         .singleWhere((bar) => bar.onScrub != null);
     bar.onScrub!(.5);
     await _settle(250);
@@ -410,7 +411,7 @@ Future<void> main() async {
     );
     await _capture('03-scrolling-hint');
     bar.onScrub!(null);
-    (_keyed('sample-switch').widget as ui.CommonSwitch).onChanged!(false);
+    (_keyed('sample-switch').widget as ui.Switch).onChanged!(false);
     await _settle(70);
     _require(
       _rect(_keyed('sized-segments')) == contentBounds,
@@ -439,10 +440,10 @@ Future<void> main() async {
       ),
     );
     await _settle(650);
-    final menu = _elements().lastWhere((e) => e.widget is ui.CommonPopupMenu);
+    final menu = _elements().lastWhere((e) => e.widget is ui.PopupMenu);
     final row = _elements(menu)
         .map((e) => e.widget)
-        .whereType<InkWell>()
+        .whereType<ui.PressRegion>()
         .firstWhere((w) => w.onTap != null);
     row.onTap!();
     await _settle(100);

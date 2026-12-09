@@ -1,13 +1,17 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../content_sources/lua_structure_page.dart';
 import '../content_sources/content_resolver.dart';
 import '../content_sources/content_source_registry.dart';
@@ -215,7 +219,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
         return;
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -278,10 +282,10 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
         }
       }, appId: widget.game.appId);
       if (mounted && isCurrentRequest()) {
-        ui.showAppSuccess(context, context.l10n.luaDlcKeyLookupComplete);
+        appui.showAppSuccess(context, context.l10n.luaDlcKeyLookupComplete);
       }
     } catch (error) {
-      if (mounted && isCurrentRequest()) ui.showAppError(context, error);
+      if (mounted && isCurrentRequest()) appui.showAppError(context, error);
     } finally {
       if (mounted) {
         setState(() {
@@ -300,7 +304,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       manual: manual,
     );
     setState(() {});
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       changed == 0
           ? context.l10n.luaDlcNoChanges
@@ -313,7 +317,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     final changed = _service.stageRemove(_snapshot!, appId);
     setState(() {});
     if (changed != 0) {
-      ui.showAppFeedback(context, context.l10n.luaDlcDraftUpdated);
+      appui.showAppFeedback(context, context.l10n.luaDlcDraftUpdated);
     }
   }
 
@@ -324,7 +328,10 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       final result = await _service.saveDraft(_snapshot!);
       if (!mounted) return false;
       setState(() => _snapshot = result.snapshot);
-      ui.showAppSuccess(context, context.l10n.luaSavedTheOriginalWasBackedUp);
+      appui.showAppSuccess(
+        context,
+        context.l10n.luaSavedTheOriginalWasBackedUp,
+      );
       showLuaValidationFeedback(
         context,
         result.validation,
@@ -345,32 +352,34 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     _confirmingDraft = true;
     try {
       final l10n = context.l10n;
-      final choice = await ui.showFlDialog<_DraftDecision>(
+      final choice = await ui.showFloatingDialog<_DraftDecision>(
         context: context,
-        builder: (dialogContext) => ui.CommonDialog(
-          title: l10n.luaDlcUnsavedTitle,
-          actions: [
-            ui.CommonDialogAction(
-              key: const ValueKey('lua-dlc-keep-editing'),
-              label: l10n.cancel,
-              onPressed: () => Navigator.of(dialogContext).pop(),
-            ),
-            ui.CommonDialogAction(
-              key: const ValueKey('lua-dlc-discard'),
-              label: l10n.discard,
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(_DraftDecision.discard),
-            ),
-            ui.CommonDialogAction(
-              key: const ValueKey('lua-dlc-save-and-continue'),
-              label: leaving
-                  ? l10n.luaDlcSaveAndLeave
-                  : l10n.luaDlcSaveAndReload,
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(_DraftDecision.save),
-            ),
-          ],
-          child: Text(l10n.theseChangesHaveNotBeenSavedToTheLuaFile),
+        child: Builder(
+          builder: (dialogContext) => ui.AlertDialog(
+            title: l10n.luaDlcUnsavedTitle,
+            actions: [
+              ui.TextButton(
+                key: const ValueKey('lua-dlc-keep-editing'),
+                child: Text(l10n.cancel),
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+              ui.TextButton(
+                key: const ValueKey('lua-dlc-discard'),
+                child: Text(l10n.discard),
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(_DraftDecision.discard),
+              ),
+              ui.TextButton(
+                key: const ValueKey('lua-dlc-save-and-continue'),
+                child: Text(
+                  leaving ? l10n.luaDlcSaveAndLeave : l10n.luaDlcSaveAndReload,
+                ),
+                onPressed: () =>
+                    Navigator.of(dialogContext).pop(_DraftDecision.save),
+              ),
+            ],
+            child: Text(l10n.theseChangesHaveNotBeenSavedToTheLuaFile),
+          ),
         ),
       );
       if (!mounted || choice == null) return false;
@@ -393,11 +402,12 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     await _load(forceRefresh: true);
   }
 
-  void _showSaveError(Object error) => ui.showAppError(context, switch (error) {
-    LuaDlcSaveException.missingLua => context.l10n.luaDlcNoFile,
-    LuaDlcSaveException.sourceChanged => context.l10n.luaDlcSourceChanged,
-    _ => error,
-  });
+  void _showSaveError(Object error) =>
+      appui.showAppError(context, switch (error) {
+        LuaDlcSaveException.missingLua => context.l10n.luaDlcNoFile,
+        LuaDlcSaveException.sourceChanged => context.l10n.luaDlcSourceChanged,
+        _ => error,
+      });
 
   Future<void> _inspectLua() {
     final snapshot = _snapshot!;
@@ -413,24 +423,24 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
     );
   }
 
-  Widget _sourcePicker() => ui.CommonPopupBox(
+  Widget _sourcePicker() => ui.PopupAnchor(
     key: const ValueKey('lua-dlc-source'),
     targetBuilder: (open) => Tooltip(
       message: context.l10n.luaDlcSourceLabel(_sourceName),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 190),
         child: ui.TonalButton(
-          glyph: ui.AppGlyphs.picker,
+          glyph: flapp.AppGlyphs.picker,
           label: _sourceName,
           onPressed: _saving ? null : open,
         ),
       ),
     ),
-    popupBuilder: (_) => ui.CommonPopupMenu(
+    popupBuilder: (_) => ui.PopupMenu(
       items: [
-        ui.CommonPopupMenuItem(
+        ui.PopupMenuItem(
           label: context.l10n.luaDlcSteamCmdSource,
-          glyph: ui.AppGlyphs.appsList,
+          glyph: flapp.AppGlyphs.appsList,
           checked: _sourceId == null,
           onPressed: () {
             setState(() => _sourceId = null);
@@ -438,11 +448,11 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
           },
         ),
         for (final source in _sources)
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: source.name,
             glyph: source.kind == ContentSourceKind.subscription
-                ? ui.AppGlyphs.key
-                : ui.AppGlyphs.code,
+                ? flapp.AppGlyphs.key
+                : flapp.AppGlyphs.code,
             checked: _sourceId == source.id,
             onPressed: () {
               setState(() => _sourceId = source.id);
@@ -461,12 +471,12 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) unawaited(_close());
       },
-      child: ui.CommonScaffold(
+      child: flapp.AppScaffold(
         title: '${context.l10n.dlcAnalysis}${_dirty ? ' *' : ''}',
         backAction: _close,
         trailingAction: ui.TonalButton(
           key: const ValueKey('lua-dlc-save'),
-          glyph: ui.AppGlyphs.check,
+          glyph: flapp.AppGlyphs.check,
           label: context.l10n.save,
           onPressed: _dirty && !_saving && !_loading ? () => _save() : null,
         ),
@@ -474,9 +484,9 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
         actions: [
           _sourcePicker(),
           if (_isKeySource)
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: const ValueKey('lua-dlc-supplement-keys'),
-              glyph: ui.AppGlyphs.key,
+              glyph: flapp.AppGlyphs.key,
               tooltip: context.l10n.luaDlcSupplementKeys,
               onPressed:
                   snapshot != null &&
@@ -487,17 +497,17 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                   ? _supplementKeys
                   : null,
             ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-dlc-inspect'),
-            glyph: ui.AppGlyphs.dataUsage,
+            glyph: flapp.AppGlyphs.dataUsage,
             tooltip: context.l10n.contentImportLuaStructure,
             onPressed: snapshot?.canEdit == true && !_saving
                 ? _inspectLua
                 : null,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-dlc-refresh'),
-            glyph: ui.AppGlyphs.refresh,
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: context.l10n.refresh,
             onPressed:
                 _loading || _loadingSource || _supplementingKeys || _saving
@@ -508,14 +518,14 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
         body: Padding(
           padding: const EdgeInsets.fromLTRB(
             16,
-            ui.pageContentTopInset,
+            flapp.pageContentTopInset,
             16,
             16,
           ),
           child: _loadError != null
               ? _errorStatus(_loadError!, _reload)
               : snapshot == null
-              ? const ui.CommonCircleLoading.page()
+              ? const ui.ActivityIndicator.page()
               : LayoutBuilder(
                   builder: (context, constraints) {
                     final left = _pane(current: true);
@@ -544,8 +554,8 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
   }
 
   Widget _errorStatus(Object error, VoidCallback retry) => ui.NullStatus(
-    label: ui.appErrorText(context, error),
-    illustration: ui.NullStatusIllustration.error,
+    label: appui.appErrorText(context, error),
+    illustration: flapp.AppIllustration.error,
     action: ui.TonalButton(label: context.l10n.retry, onPressed: retry),
   );
 
@@ -592,7 +602,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
           padding: EdgeInsets.fromLTRB(
             4,
             4,
-            ui.CommonScrollBar.gutterOf(context) + 4,
+            ui.Scrollbar.gutterOf(context) + 4,
             0,
           ),
           child: ConstrainedBox(
@@ -624,7 +634,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                   const SizedBox(width: 8),
                   ui.TonalButton(
                     key: const ValueKey('lua-dlc-add-all'),
-                    glyph: ui.AppGlyphs.add,
+                    glyph: flapp.AppGlyphs.add,
                     label: context.l10n.luaDlcAddAll,
                     onPressed:
                         snapshot.canEdit &&
@@ -646,7 +656,7 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
               : current && !snapshot.canEdit
               ? ui.NullStatus(
                   label: context.l10n.luaDlcNoFile,
-                  illustration: ui.NullStatusIllustration.lua,
+                  illustration: flapp.AppIllustration.lua,
                 )
               : ui.NullStatusSwitcher(
                   isLoading: loading,
@@ -655,19 +665,19 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                     label: current
                         ? context.l10n.luaDlcCurrentEmpty
                         : context.l10n.luaDlcSourceEmpty,
-                    illustration: ui.NullStatusIllustration.lua,
+                    illustration: flapp.AppIllustration.lua,
                   ),
                   child: MediaQuery.removePadding(
                     context: context,
                     removeTop: true,
                     child: ui.FloatingBarScope(
                       inset: 0,
-                      child: ui.CommonScrollBar(
+                      child: ui.Scrollbar(
                         key: ValueKey('lua-dlc-$paneId-scrollbar'),
                         controller: scroll,
-                        child: ui.FadeEdge(
+                        child: flapp.FadeEdge(
                           key: ValueKey('lua-dlc-$paneId-fade'),
-                          side: ui.FadeEdgeSide.both,
+                          side: flapp.FadeEdgeSide.both,
                           extent: _listFadeExtent,
                           child: ui.KeyedAnimatedList<LuaDlcEntry>(
                             key: ValueKey('lua-dlc-$paneId-list'),
@@ -781,14 +791,14 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
           'lua-dlc-opacity-${current ? 'current' : 'candidate'}-${entry.appId}',
         ),
         opacity: disabled ? .38 : 1,
-        child: ui.CommonCard(
+        child: ui.Card(
           inert: true,
           radius: 20,
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
               children: [
-                ui.AppImage(
+                flapp.AppImage(
                   url: metadata.imageUrl,
                   width: 88,
                   height: 52,
@@ -839,15 +849,15 @@ class _LuaDlcPageState extends State<LuaDlcPage> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                ui.DashboardIconButton(
+                flapp.DashboardIconButton(
                   key: ValueKey(
                     'lua-dlc-${current ? 'remove' : 'add'}-${entry.appId}',
                   ),
                   glyph: current
-                      ? ui.AppGlyphs.remove
+                      ? flapp.AppGlyphs.remove
                       : alreadyConfigured
-                      ? ui.AppGlyphs.check
-                      : ui.AppGlyphs.add,
+                      ? flapp.AppGlyphs.check
+                      : flapp.AppGlyphs.add,
                   tooltip: current
                       ? context.l10n.removeDlc
                       : disabled

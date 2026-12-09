@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+
 // Isolated offline Windows rendering of the production welcome flow.
 import 'dart:async';
 import 'dart:convert';
@@ -14,11 +19,10 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_service.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/toolbar_search.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flapp_ui/toolbar_search.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -96,9 +100,8 @@ Future<void> settle([int milliseconds = 650]) async {
 }
 
 List<double> illustrationProgress(int step) {
-  final widgets = elements(
-    keyed('quick-start-illustration-$step'),
-  ).map((element) => element.widget);
+  final widgets = elements(keyed('quick-start-illustration-$step'))
+      .map((element) => element.widget);
   return [
     ...widgets.whereType<ui.FadeSlideEnterTransition>().map(
       (widget) => widget.animation.value,
@@ -117,7 +120,7 @@ Future<void> step(int value) async {
   while (current != value) {
     final forward = current < value;
     final action = keyed(forward ? 'quick-start-next' : 'quick-start-back');
-    (action.widget as ui.DashboardIconButton).onPressed!();
+    (action.widget as flapp.DashboardIconButton).onPressed!();
     await settle(1000);
     current += forward ? 1 : -1;
   }
@@ -151,7 +154,8 @@ void checkNavigation(int value, String prefix) {
   }
   for (var index = 0; index < 4; index++) {
     require(
-      ((keyed('quick-start-progress-action-$index').widget as InkWell).onTap !=
+      ((keyed('quick-start-progress-action-$index').widget as ui.PressRegion)
+                  .onTap !=
               null) ==
           (index < value),
       '$prefix-progress-$index-back-action',
@@ -167,7 +171,7 @@ void checkNavigation(int value, String prefix) {
     '$prefix-navigation-visible-in-toolbar',
   );
   require(
-    (action.widget as ui.DashboardIconButton).onPressed != null,
+    (action.widget as flapp.DashboardIconButton).onPressed != null,
     '$prefix-navigation-enabled',
   );
   require(
@@ -276,16 +280,15 @@ Future<Element> openSetupSheet(String kind, String prefix) async {
         colors.error,
     '$prefix-caption-is-red',
   );
-  final onTap = (action.widget as InkWell).onTap;
+  final onTap = (action.widget as ui.PressRegion).onTap;
   require(onTap != null, '$prefix-caption-is-actionable');
   onTap!();
   await WidgetsBinding.instance.endOfFrame;
   final sheet = elements().singleWhere(
     (element) => element.widget is KernelSetupSheet,
   );
-  final scaffold = elements(
-    sheet,
-  ).singleWhere((element) => element.widget is ui.SideSheetScaffold);
+  final scaffold = elements(sheet)
+      .singleWhere((element) => element.widget is flapp.SideSheetScaffold);
   final box = scaffold.findRenderObject()! as RenderBox;
   Rect steamRowRect() {
     final row = elements(sheet).singleWhere((element) {
@@ -343,7 +346,8 @@ Future<Element> openSetupSheet(String kind, String prefix) async {
 }
 
 Future<void> closeSetupSheet() async {
-  (keyed('side-sheet-close').widget as ui.SideSheetHeaderButton).onPressed!();
+  (keyed('side-sheet-close').widget as flapp.SideSheetHeaderButton)
+      .onPressed!();
   await settle();
   require(
     !elements().any((element) => element.widget is KernelSetupSheet),
@@ -378,7 +382,7 @@ Future<void> checkPluginLoading() async {
     client: pluginClient!,
   );
   final pageRoute = Navigator.of(keyed('quick-start-step-2')).push<void>(
-    MaterialPageRoute<void>(
+    FadePageRoute<void>(
       builder: (_) => CloudRedirectPluginPage(service: _pluginService!),
     ),
   );
@@ -416,12 +420,9 @@ Future<void> checkPluginLoading() async {
   final page = elements().singleWhere(
     (element) => element.widget is CloudRedirectPluginPage,
   );
-  final scroll =
-      elements(page).firstWhere(
-            (element) =>
-                element is StatefulElement && element.state is ScrollableState,
-          )
-          as StatefulElement;
+  final scroll = elements(page).firstWhere(
+    (element) => element is StatefulElement && element.state is ScrollableState,
+  ) as StatefulElement;
   (scroll.state as ScrollableState).position.jumpTo(
     (scroll.state as ScrollableState).position.maxScrollExtent,
   );
@@ -439,17 +440,13 @@ Future<void> checkPluginLoading() async {
   (scroll.state as ScrollableState).position.jumpTo(0);
   await settle();
   final info = keyed('cloud-plugin-sync-info');
-  final tooltip =
-      elements(info).firstWhere(
-            (element) =>
-                element is StatefulElement && element.state is TooltipState,
-          )
-          as StatefulElement;
-  final beforeConfig = await File(
-    p.join(config.path, 'config.json'),
-  ).readAsString();
+  final tooltip = elements(info).firstWhere(
+    (element) => element is StatefulElement && element.state is RawTooltipState,
+  ) as StatefulElement;
+  final beforeConfig = await File(p.join(config.path, 'config.json'))
+      .readAsString();
   require(
-    (tooltip.state as TooltipState).ensureTooltipVisible(),
+    (tooltip.state as RawTooltipState).ensureTooltipVisible(),
     'plugin-metadata-info-opens-independently',
   );
   await settle(300);
@@ -457,7 +454,7 @@ Future<void> checkPluginLoading() async {
     (element) =>
         element.widget is RichText &&
         (element.widget as RichText).text.toPlainText() ==
-            (info.widget as ui.CommonTooltip).message,
+            (info.widget as ui.Tooltip).message,
   );
   Element? overlayBox;
   message.visitAncestorElements((element) {
@@ -480,7 +477,7 @@ Future<void> checkPluginLoading() async {
     'plugin-metadata-info-does-not-change-configuration',
   );
   await capture('14-cloud-plugin-info', wait: false);
-  Tooltip.dismissAllToolTips();
+  RawTooltip.dismissAllToolTips();
   Navigator.of(page).pop();
   await pageRoute;
   await settle();
@@ -498,9 +495,8 @@ Future<void> main() async {
   final deadline = Timer(const Duration(seconds: 60), () => exit(124));
   var code = 0;
   try {
-    final fixture = await Directory(
-      p.join(output.path, 'fixture'),
-    ).create(recursive: true);
+    final fixture = await Directory(p.join(output.path, 'fixture'))
+        .create(recursive: true);
     final paths = AppPaths(p.join(fixture.path, 'app'));
     services = AppServices(paths);
     await paths.initialize();
@@ -567,7 +563,8 @@ Future<void> main() async {
       'first-illustration-entry-completed',
     );
     await capture('01-language-1280');
-    (keyed('quick-start-next').widget as ui.DashboardIconButton).onPressed!();
+    (keyed('quick-start-next').widget as flapp.DashboardIconButton)
+        .onPressed!();
     await settle(120);
     final enteringIllustration = illustrationProgress(1);
     require(
@@ -602,7 +599,9 @@ Future<void> main() async {
       'kernel-management-reuses-application-services',
     );
     require(
-      elements().where((element) => element.widget is ui.WindowHeader).length ==
+      elements()
+              .where((element) => element.widget is appui.WindowHeader)
+              .length ==
           1,
       'kernel-management-preserves-window-header',
     );
@@ -638,7 +637,9 @@ Future<void> main() async {
       (element) => element.widget is KernelSettingsPage,
     );
     require(
-      elements().where((element) => element.widget is ui.WindowHeader).length ==
+      elements()
+              .where((element) => element.widget is appui.WindowHeader)
+              .length ==
           1,
       'sheet-management-link-preserves-window-header',
     );
@@ -652,14 +653,14 @@ Future<void> main() async {
     require(has('quick-start-sources'), 'content-source-management');
     checkNavigation(3, 'wide-finish');
     await capture('04-content-sources-1280');
-    (keyed('quick-start-progress-action-0').widget as InkWell).onTap!();
+    (keyed('quick-start-progress-action-0').widget as ui.PressRegion).onTap!();
     await settle(225);
     require(
       has('quick-start-step-0') && has('quick-start-step-3'),
       'progress-back-overlapping-content',
     );
     final transitions = elements().where(
-      (element) => element.widget is ui.SharedXContentTransition,
+      (element) => element.widget is flapp.SharedXContentTransition,
     );
     final opacities = <double>[];
     for (final transition in transitions) {

@@ -1,3 +1,11 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,14 +17,14 @@ import 'package:fl_steam_lua/features/patching/goldberg_capabilities.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_game_settings.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_settings_page.dart';
 import 'package:fl_steam_lua/features/patching/offline_patch_config.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _ObservedSettingsService extends GoldbergGameSettingsService {
   _ObservedSettingsService({
@@ -145,23 +153,26 @@ void main() {
             builder: (_, busy, _) => buildPage(busy),
           );
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        builder: (_, child) => ui.StatusManager(
-          topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+        localizationsDelegates: appLocalizationsDelegates,
+        builder: (_, child) => flapp.StatusManager(
+          topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
           child: child!,
         ),
         home: embedded
             ? page
             : Builder(
-                builder: (context) => Scaffold(
-                  body: Center(
+                builder: (context) => TestPage(
+                  child: Center(
                     child: TextButton(
                       onPressed: () => Navigator.of(context).push<void>(
-                        ui.buildAppPageRoute<void>(builder: (_) => page),
+                        appui.buildAppPageRoute<void>(
+                          context: context,
+                          builder: (_) => page,
+                        ),
                       ),
                       child: const Text('Open Goldberg settings'),
                     ),
@@ -183,9 +194,7 @@ void main() {
   Future<String> chooseFile(WidgetTester tester, String path) async {
     await tester.tap(find.byKey(const ValueKey('goldberg-file-choose')));
     await tester.pumpAndSettle();
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     final item = menu.items.singleWhere((item) => item.subtitle == path);
     expect(item.label, isNot(path));
     final label = find.text(item.label).last;
@@ -218,9 +227,7 @@ void main() {
       find.descendant(of: languageRow(), matching: find.byType(TextButton)),
     );
     await tester.pumpAndSettle();
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     final source = menu.items.singleWhere((item) => item.label == label);
     expect(source.subtitle, value);
     expect(source.onPressed, isNotNull);
@@ -228,7 +235,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
-    expect(tester.widget<ui.FormRowSelect<String>>(languageRow()).value, value);
+    expect(
+      tester.widget<flapp.FormRowSelect<String>>(languageRow()).value,
+      value,
+    );
   }
 
   Rect expectFileNameVisible(WidgetTester tester, String name) {
@@ -241,7 +251,7 @@ void main() {
     expect(label, findsOneWidget);
     expect(tester.widget<Text>(label).data, name);
     expect(
-      find.ancestor(of: label, matching: find.byType(ui.CommonPopupBox)),
+      find.ancestor(of: label, matching: find.byType(ui.PopupAnchor)),
       findsNothing,
     );
     final bounds = tester.getRect(label);
@@ -263,162 +273,159 @@ void main() {
     return bounds;
   }
 
-  testWidgets(
-    'editor uses app sidebar and aligned grouped form rows',
-    (tester) async {
-      await openPage(tester);
-      final navigationPosition = tester
-          .state<ScrollableState>(
-            find.descendant(
-              of: find.byKey(const ValueKey('goldberg-navigation-scroll')),
-              matching: find.byType(Scrollable),
-            ),
+  testWidgets('editor uses app sidebar and aligned grouped form rows', (
+    tester,
+  ) async {
+    await openPage(tester);
+    final navigationPosition = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const ValueKey('goldberg-navigation-scroll')),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    navigationPosition.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    BorderRadius cornersOf(Finder row) {
+      final card = tester.widget<ui.Card>(
+        find.descendant(of: row, matching: find.byType(ui.Card)).first,
+      );
+      return (card.shape! as RoundedSuperellipseBorder).borderRadius.resolve(
+        TextDirection.ltr,
+      );
+    }
+
+    final navigationStart = find.byKey(
+      const ValueKey('goldberg-category-main'),
+    );
+    final sidebar = find.byWidgetPredicate(
+      (widget) =>
+          widget is flapp.SidebarNavigationList<GoldbergSettingsCategory>,
+    );
+    expect(sidebar, findsOneWidget);
+    final navigation = tester
+        .widget<flapp.SidebarNavigationList<GoldbergSettingsCategory>>(sidebar);
+    expect(navigation.value, GoldbergSettingsCategory.main);
+    expect(
+      navigation.items.map((item) => item.value),
+      unorderedEquals(GoldbergSettingsCategory.values),
+    );
+    expect(
+      find.descendant(of: sidebar, matching: find.byType(ui.Card)),
+      findsNothing,
+    );
+    for (final path in [
+      'configs.main.ini',
+      'configs.user.ini',
+      'branches.json',
+    ]) {
+      expect(find.byKey(ValueKey('goldberg-file-$path')), findsNothing);
+    }
+    expect(
+      tester
+          .getRect(
+            find
+                .descendant(
+                  of: navigationStart,
+                  matching: find.byType(ui.PressRegion),
+                )
+                .first,
           )
-          .position;
-      navigationPosition.jumpTo(0);
-      await tester.pumpAndSettle();
-
-      BorderRadius cornersOf(Finder row) {
-        final card = tester.widget<ui.CommonCard>(
-          find.descendant(of: row, matching: find.byType(ui.CommonCard)).first,
-        );
-        return (card.shape! as RoundedSuperellipseBorder).borderRadius.resolve(
-          TextDirection.ltr,
-        );
-      }
-
-      final navigationStart = find.byKey(
-        const ValueKey('goldberg-category-main'),
-      );
-      final sidebar = find.byWidgetPredicate(
-        (widget) =>
-            widget is ui.SidebarNavigationList<GoldbergSettingsCategory>,
-      );
-      expect(sidebar, findsOneWidget);
-      final navigation = tester
-          .widget<ui.SidebarNavigationList<GoldbergSettingsCategory>>(sidebar);
-      expect(navigation.value, GoldbergSettingsCategory.main);
-      expect(
-        navigation.items.map((item) => item.value),
-        unorderedEquals(GoldbergSettingsCategory.values),
-      );
-      expect(
-        find.descendant(of: sidebar, matching: find.byType(ui.CommonCard)),
-        findsNothing,
-      );
-      for (final path in [
-        'configs.main.ini',
-        'configs.user.ini',
-        'branches.json',
-      ]) {
-        expect(find.byKey(ValueKey('goldberg-file-$path')), findsNothing);
-      }
-      expect(
+          .top,
+      closeTo(
         tester
-            .getRect(
-              find
-                  .descendant(
-                    of: navigationStart,
-                    matching: find.byType(Material),
-                  )
-                  .first,
-            )
+            .getRect(find.byKey(const ValueKey('goldberg-file-selector')))
             .top,
-        closeTo(
-          tester
-              .getRect(find.byKey(const ValueKey('goldberg-file-selector')))
-              .top,
-          .5,
-        ),
-      );
-      final add = find.byKey(const ValueKey('goldberg-add-ini-entry'));
-      expect(cornersOf(add), ui.AppRadius.xl);
-      final mode = find.byWidgetPredicate(
-        (widget) => widget is ui.SegmentedControl<bool>,
-      );
-      expect(
-        tester.getRect(mode).right,
-        closeTo(tester.getRect(add).right, .5),
-      );
-      final navigationFade = tester.widget<ui.FadeEdge>(
-        find
-            .ancestor(of: navigationStart, matching: find.byType(ui.FadeEdge))
-            .first,
-      );
-      final editorFade = tester.widget<ui.FadeEdge>(
-        find.ancestor(of: add, matching: find.byType(ui.FadeEdge)).first,
-      );
-      for (final fade in [navigationFade, editorFade]) {
-        expect(fade.side, ui.FadeEdgeSide.both);
-        expect(fade.extent, 16);
-      }
-      final navigationScroll = tester.widget<SingleChildScrollView>(
-        find.byKey(const ValueKey('goldberg-navigation-scroll')),
-      );
-      final editorScroll = tester.widget<ListView>(
-        find.ancestor(of: add, matching: find.byType(ListView)).first,
-      );
-      for (final padding in [navigationScroll.padding, editorScroll.padding]) {
-        expect(padding!.resolve(TextDirection.ltr).top, 16);
-        expect(padding.resolve(TextDirection.ltr).bottom, 16);
-      }
+        .5,
+      ),
+    );
+    final add = find.byKey(const ValueKey('goldberg-add-ini-entry'));
+    expect(cornersOf(add), ui.AppRadius.xl);
+    final mode = find.byWidgetPredicate(
+      (widget) => widget is ui.SegmentedControl<bool>,
+    );
+    expect(tester.getRect(mode).right, closeTo(tester.getRect(add).right, .5));
+    final navigationFade = tester.widget<flapp.FadeEdge>(
+      find
+          .ancestor(of: navigationStart, matching: find.byType(flapp.FadeEdge))
+          .first,
+    );
+    final editorFade = tester.widget<flapp.FadeEdge>(
+      find.ancestor(of: add, matching: find.byType(flapp.FadeEdge)).first,
+    );
+    for (final fade in [navigationFade, editorFade]) {
+      expect(fade.side, flapp.FadeEdgeSide.both);
+      expect(fade.extent, 16);
+    }
+    final navigationScroll = tester.widget<SingleChildScrollView>(
+      find.byKey(const ValueKey('goldberg-navigation-scroll')),
+    );
+    final editorScroll = tester.widget<ListView>(
+      find.ancestor(of: add, matching: find.byType(ListView)).first,
+    );
+    for (final padding in [navigationScroll.padding, editorScroll.padding]) {
+      expect(padding!.resolve(TextDirection.ltr).top, 16);
+      expect(padding.resolve(TextDirection.ltr).bottom, 16);
+    }
 
-      await chooseCategory(tester, 'user');
-      expect(
-        tester
-            .widget<ui.SidebarNavigationList<GoldbergSettingsCategory>>(sidebar)
-            .value,
-        GoldbergSettingsCategory.user,
-      );
-      final account = find.byKey(
-        const ValueKey('goldberg-field-user::general\u0000account_name'),
-      );
-      final country = find.byKey(
-        const ValueKey('goldberg-field-user::general\u0000ip_country'),
-      );
-      final steamId = find.byKey(
-        const ValueKey('goldberg-field-user::general\u0000account_steamid'),
-      );
-      final languageForm = find.descendant(
-        of: languageRow(),
-        matching: find.byType(ui.FormRow),
-      );
-      expect(languageForm, findsOneWidget);
-      final languageCard = find.descendant(
-        of: languageForm,
-        matching: find.byType(ui.CommonCard),
-      );
-      expect(languageCard, findsOneWidget);
-      expect(cornersOf(languageForm), BorderRadius.zero);
-      expect(cornersOf(steamId), BorderRadius.zero);
-      expect(cornersOf(country), BorderRadius.zero);
-      expect(
-        tester.getRect(languageCard).top,
-        closeTo(tester.getRect(steamId).bottom, .5),
-      );
-      expect(
-        tester.getRect(languageCard).bottom,
-        closeTo(tester.getRect(country).top, .5),
-      );
-      expect(
-        tester.getRect(languageCard).left,
-        closeTo(tester.getRect(account).left, .5),
-      );
-      expect(
-        tester.getRect(languageCard).right,
-        closeTo(tester.getRect(country).right, .5),
-      );
-      for (final key in [
-        'goldberg-language-shortcuts',
-        'goldberg-use-tool-language',
-        'goldberg-use-steam-language',
-      ]) {
-        expect(find.byKey(ValueKey(key)), findsNothing);
-      }
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await chooseCategory(tester, 'user');
+    expect(
+      tester
+          .widget<flapp.SidebarNavigationList<GoldbergSettingsCategory>>(
+            sidebar,
+          )
+          .value,
+      GoldbergSettingsCategory.user,
+    );
+    final account = find.byKey(
+      const ValueKey('goldberg-field-user::general\u0000account_name'),
+    );
+    final country = find.byKey(
+      const ValueKey('goldberg-field-user::general\u0000ip_country'),
+    );
+    final steamId = find.byKey(
+      const ValueKey('goldberg-field-user::general\u0000account_steamid'),
+    );
+    final languageForm = find.descendant(
+      of: languageRow(),
+      matching: find.byType(flapp.FormRow),
+    );
+    expect(languageForm, findsOneWidget);
+    final languageCard = find.descendant(
+      of: languageForm,
+      matching: find.byType(ui.Card),
+    );
+    expect(languageCard, findsOneWidget);
+    expect(cornersOf(languageForm), BorderRadius.zero);
+    expect(cornersOf(steamId), BorderRadius.zero);
+    expect(cornersOf(country), BorderRadius.zero);
+    expect(
+      tester.getRect(languageCard).top,
+      closeTo(tester.getRect(steamId).bottom, .5),
+    );
+    expect(
+      tester.getRect(languageCard).bottom,
+      closeTo(tester.getRect(country).top, .5),
+    );
+    expect(
+      tester.getRect(languageCard).left,
+      closeTo(tester.getRect(account).left, .5),
+    );
+    expect(
+      tester.getRect(languageCard).right,
+      closeTo(tester.getRect(country).right, .5),
+    );
+    for (final key in [
+      'goldberg-language-shortcuts',
+      'goldberg-use-tool-language',
+      'goldberg-use-steam-language',
+    ]) {
+      expect(find.byKey(ValueKey(key)), findsNothing);
+    }
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'business file names stay visible and configuration help preserves the draft',
@@ -435,9 +442,7 @@ void main() {
 
       await tester.tap(choose);
       await tester.pumpAndSettle();
-      final menu = tester.widget<ui.CommonPopupMenu>(
-        find.byType(ui.CommonPopupMenu),
-      );
+      final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
       final application = menu.items.singleWhere(
         (item) => item.subtitle == 'configs.app.ini',
       );
@@ -448,9 +453,9 @@ void main() {
       );
       expect(branches.label, 'Game branches');
       expect(expectFileNameVisible(tester, appName), before);
-      Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+      Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.PopupMenu), findsNothing);
       expect(expectFileNameVisible(tester, appName), before);
 
       await chooseFile(tester, 'branches.json');
@@ -458,7 +463,7 @@ void main() {
       await tester.tap(choose);
       await tester.pumpAndSettle();
       expect(expectFileNameVisible(tester, branches.label), after);
-      Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+      Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
       await tester.pumpAndSettle();
       expect(expectFileNameVisible(tester, branches.label), after);
 
@@ -468,7 +473,7 @@ void main() {
       const draft =
           '# Preserve this draft\n[main::general]\nsteam_deck=1\nunknown_key=keep\n';
       final editor = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       editor.text = draft;
       await tester.pump();
@@ -477,33 +482,33 @@ void main() {
       final field = find.byKey(
         const ValueKey('goldberg-field-main::general\u0000steam_deck'),
       );
-      final help = tester.widget<ui.FormRow>(field).help;
+      final help = tester.widget<flapp.FormRow>(field).help;
       expect(help, isNotNull);
       expect(help, isNotEmpty);
       final info = find.descendant(
         of: field,
-        matching: find.byType(ui.InfoTooltip),
+        matching: find.byType(ui.Tooltip),
       );
       expect(info, findsOneWidget);
-      expect(tester.widget<ui.InfoTooltip>(info).message, help);
+      expect(tester.widget<ui.Tooltip>(info).message, help);
       final toggle = find.descendant(
         of: field,
-        matching: find.byType(ui.CommonSwitch),
+        matching: find.byType(ui.Switch),
       );
-      expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+      expect(tester.widget<ui.Switch>(toggle).value, isTrue);
       await tester.tap(info);
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text(help!), findsOneWidget);
-      expect(tester.widget<ui.CommonSwitch>(toggle).value, isTrue);
+      expect(tester.widget<ui.Switch>(toggle).value, isTrue);
       expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('goldberg-format-help')));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(
         find.byWidgetPredicate(
           (widget) =>
@@ -514,10 +519,10 @@ void main() {
       expect(service.saving, isNull);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsNothing);
+      expect(find.byType(flapp.SideSheetScaffold), findsNothing);
       expect(
         tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+            .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
             .controller
             .text,
         draft,
@@ -532,134 +537,121 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  testWidgets(
-    'raw and visual modes share one draft and save it once',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+  testWidgets('raw and visual modes share one draft and save it once', (
+    tester,
+  ) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
 
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final editorFinder = find.byType(ui.CommonCodeEditor);
-      expect(editorFinder, findsOneWidget);
-      final rawBounds = tester.getRect(
-        find.byKey(const ValueKey('goldberg-editor-fade')),
-      );
-      final fileBounds = tester.getRect(
-        find.byKey(const ValueKey('goldberg-file-selector')),
-      );
-      final modeBounds = tester.getRect(
-        find.byWidgetPredicate((widget) => widget is ui.SegmentedControl<bool>),
-      );
-      expect(rawBounds.left, closeTo(fileBounds.left, .5));
-      expect(rawBounds.right, closeTo(modeBounds.right, .5));
-      final rawSurface = find.byKey(const ValueKey('goldberg-raw-surface'));
-      expect(
-        tester.widget<ClipRSuperellipse>(rawSurface).borderRadius,
-        ui.AppRadius.xl,
-      );
-      expect(
-        tester.widget<ClipRSuperellipse>(rawSurface).clipBehavior,
-        Clip.antiAlias,
-      );
-      expect(tester.getRect(rawSurface), rawBounds);
-      final editor = tester
-          .widget<ui.CommonCodeEditor>(editorFinder)
-          .controller;
-      editor.text = '[main::general]\nsteam_deck=1\n';
-      await tester.pump();
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final editorFinder = find.byType(flapp.CommonCodeEditor);
+    expect(editorFinder, findsOneWidget);
+    final rawBounds = tester.getRect(
+      find.byKey(const ValueKey('goldberg-editor-fade')),
+    );
+    final fileBounds = tester.getRect(
+      find.byKey(const ValueKey('goldberg-file-selector')),
+    );
+    final modeBounds = tester.getRect(
+      find.byWidgetPredicate((widget) => widget is ui.SegmentedControl<bool>),
+    );
+    expect(rawBounds.left, closeTo(fileBounds.left, .5));
+    expect(rawBounds.right, closeTo(modeBounds.right, .5));
+    final rawSurface = find.byKey(const ValueKey('goldberg-raw-surface'));
+    expect(
+      tester.widget<ClipRSuperellipse>(rawSurface).borderRadius,
+      ui.AppRadius.xl,
+    );
+    expect(
+      tester.widget<ClipRSuperellipse>(rawSurface).clipBehavior,
+      Clip.antiAlias,
+    );
+    expect(tester.getRect(rawSurface), rawBounds);
+    final editor = tester
+        .widget<flapp.CommonCodeEditor>(editorFinder)
+        .controller;
+    editor.text = '[main::general]\nsteam_deck=1\n';
+    await tester.pump();
 
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
-      expect(
-        Directory(p.join(game.path, 'steam_settings')).existsSync(),
-        isFalse,
-      );
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
+    expect(
+      Directory(p.join(game.path, 'steam_settings')).existsSync(),
+      isFalse,
+    );
 
-      await tester.tap(find.text('Visual'));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(
-          const ValueKey('goldberg-field-main::general\u0000steam_deck'),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
+    await tester.tap(find.text('Visual'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(
+        const ValueKey('goldberg-field-main::general\u0000steam_deck'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
 
-      await save(tester);
-      final saved = File(
-        p.join(game.path, 'steam_settings', 'configs.main.ini'),
-      ).readAsStringSync(encoding: utf8);
-      expect(saved, contains('steam_deck=1'));
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await save(tester);
+    final saved = File(p.join(game.path, 'steam_settings', 'configs.main.ini'))
+        .readAsStringSync(encoding: utf8);
+    expect(saved, contains('steam_deck=1'));
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets(
-    'local account picker stages name and Steam64 before saving',
-    (tester) async {
-      const account = SteamLocalAccount(
-        steamId: '76561198000000000',
-        accountName: 'local_user',
-        personaName: 'Local Persona',
-      );
-      await openPage(tester, accounts: const [account]);
-      await chooseCategory(tester, 'user');
+  testWidgets('local account picker stages name and Steam64 before saving', (
+    tester,
+  ) async {
+    const account = SteamLocalAccount(
+      steamId: '76561198000000000',
+      accountName: 'local_user',
+      personaName: 'Local Persona',
+    );
+    await openPage(tester, accounts: const [account]);
+    await chooseCategory(tester, 'user');
 
-      await tester.tap(
-        find.byKey(
-          const ValueKey('goldberg-select-local-account-account_name'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final accountId = account.accountId;
-      await tester.tap(find.byKey(ValueKey('steam-account-option-$accountId')));
-      await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('goldberg-select-local-account-account_name')),
+    );
+    await tester.pumpAndSettle();
+    final accountId = account.accountId;
+    await tester.tap(find.byKey(ValueKey('steam-account-option-$accountId')));
+    await tester.pumpAndSettle();
 
-      final settingsDirectory = Directory(p.join(game.path, 'steam_settings'));
-      expect(settingsDirectory.existsSync(), isFalse);
-      await save(tester);
-      final saved = File(
-        p.join(settingsDirectory.path, 'configs.user.ini'),
-      ).readAsStringSync(encoding: utf8);
-      expect(saved, contains('account_name=Local Persona'));
-      expect(saved, contains('account_steamid=76561198000000000'));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    final settingsDirectory = Directory(p.join(game.path, 'steam_settings'));
+    expect(settingsDirectory.existsSync(), isFalse);
+    await save(tester);
+    final saved = File(p.join(settingsDirectory.path, 'configs.user.ini'))
+        .readAsStringSync(encoding: utf8);
+    expect(saved, contains('account_name=Local Persona'));
+    expect(saved, contains('account_steamid=76561198000000000'));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets(
-    'AppID shortcut updates the visible draft and persists on save',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await chooseCategory(tester, 'metadata');
-      await chooseFile(tester, 'steam_appid.txt');
+  testWidgets('AppID shortcut updates the visible draft and persists on save', (
+    tester,
+  ) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await chooseCategory(tester, 'metadata');
+    await chooseFile(tester, 'steam_appid.txt');
 
-      await tester.tap(
-        find.byKey(const ValueKey('goldberg-fill-current-app-id')),
-      );
-      await tester.pump();
-      final appIdField = tester.widget<ui.FormRowTextField>(
-        find.byKey(const ValueKey('goldberg-app-id-value')),
-      );
-      expect(appIdField.controller?.text, '440');
-      expect(
-        File(
-          p.join(game.path, 'steam_settings', 'steam_appid.txt'),
-        ).existsSync(),
-        isFalse,
-      );
+    await tester.tap(
+      find.byKey(const ValueKey('goldberg-fill-current-app-id')),
+    );
+    await tester.pump();
+    final appIdField = tester.widget<flapp.FormRowTextField>(
+      find.byKey(const ValueKey('goldberg-app-id-value')),
+    );
+    expect(appIdField.controller?.text, '440');
+    expect(
+      File(p.join(game.path, 'steam_settings', 'steam_appid.txt')).existsSync(),
+      isFalse,
+    );
 
-      await save(tester);
-      expect(
-        File(
-          p.join(game.path, 'steam_settings', 'steam_appid.txt'),
-        ).readAsStringSync(encoding: utf8),
-        '440\n',
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await save(tester);
+    expect(
+      File(p.join(game.path, 'steam_settings', 'steam_appid.txt'))
+          .readAsStringSync(encoding: utf8),
+      '440\n',
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'tool and Steam language shortcuts stage and save the selection',
@@ -677,15 +669,14 @@ void main() {
         'schinese',
       );
       expect(
-        File(
-          p.join(game.path, 'steam_settings', 'configs.user.ini'),
-        ).existsSync(),
+        File(p.join(game.path, 'steam_settings', 'configs.user.ini'))
+            .existsSync(),
         isFalse,
       );
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
-      final editor = tester.widget<ui.CommonCodeEditor>(
-        find.byType(ui.CommonCodeEditor),
+      final editor = tester.widget<flapp.CommonCodeEditor>(
+        find.byType(flapp.CommonCodeEditor),
       );
       expect(editor.controller.text, contains('language=schinese'));
 
@@ -702,315 +693,296 @@ void main() {
       ).readAsStringSync(encoding: utf8);
       expect(saved, contains('language=english'));
       expect(
-        tester.widget<ui.FormRowSelect<String>>(languageRow()).value,
+        tester.widget<flapp.FormRowSelect<String>>(languageRow()).value,
         'english',
       );
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  testWidgets(
-    'category and toolbar search filter settings and file choices',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      expect(
-        find.byKey(const ValueKey('goldberg-current-file')),
-        findsOneWidget,
-      );
-      await chooseCategory(tester, 'user');
-      final userName = tester
-          .widget<Text>(find.byKey(const ValueKey('goldberg-current-file')))
-          .data!;
+  testWidgets('category and toolbar search filter settings and file choices', (
+    tester,
+  ) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    expect(find.byKey(const ValueKey('goldberg-current-file')), findsOneWidget);
+    await chooseCategory(tester, 'user');
+    final userName = tester
+        .widget<Text>(find.byKey(const ValueKey('goldberg-current-file')))
+        .data!;
 
-      await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'configs.user');
-      await tester.pumpAndSettle();
-      expectFileNameVisible(tester, userName);
-      final navigation = tester
-          .widget<ui.SidebarNavigationList<GoldbergSettingsCategory>>(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is ui.SidebarNavigationList<GoldbergSettingsCategory>,
-            ),
-          );
-      expect(navigation.items.map((item) => item.value), [
-        GoldbergSettingsCategory.user,
-      ]);
-      await tester.enterText(find.byType(TextField).last, 'no-matching-file');
-      await tester.pumpAndSettle();
-      expect(find.text('No matching settings files'), findsWidgets);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
-
-  testWidgets(
-    'close asks before discarding a dirty draft',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final editor = tester.widget<ui.CommonCodeEditor>(
-        find.byType(ui.CommonCodeEditor),
-      );
-      editor.controller.text = '[main::general]\nsteam_deck=1\n';
-      await tester.pump();
-
-      await tester.tap(find.byKey(const ValueKey('goldberg-manager-close')));
-      await tester.pumpAndSettle();
-      expect(find.text('Discard unsaved changes?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byType(GoldbergGameSettingsPage), findsOneWidget);
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
-
-      await tester.tap(find.byKey(const ValueKey('goldberg-manager-close')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Discard and continue'));
-      await tester.pumpAndSettle();
-      expect(find.byType(GoldbergGameSettingsPage), findsNothing);
-      expect(
-        Directory(p.join(game.path, 'steam_settings')).existsSync(),
-        isFalse,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
-
-  testWidgets(
-    'invalid raw INI stays editable and cannot be saved',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final controller = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
-          .controller;
-      controller.text = '[main::general\nsteam_deck=1\n';
-      await tester.pump();
-
-      await tester.tap(find.text('Visual'));
-      await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonCodeEditor), findsOneWidget);
-      expect(controller.text, '[main::general\nsteam_deck=1\n');
-
-      await tester.tap(saveButton());
-      await tester.pumpAndSettle();
-      expect(service.saving, isNull);
-      expect(
-        Directory(p.join(game.path, 'steam_settings')).existsSync(),
-        isFalse,
-      );
-      expect(
-        find.textContaining('The text is not valid for this setting.'),
-        findsOneWidget,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
-
-  testWidgets(
-    'location selector saves raw edits only to nested settings',
-    (tester) async {
-      final nested = Directory(p.join(game.path, 'Game_Data', 'Plugins'))
-        ..createSync(recursive: true);
-      File(p.join(game.path, 'steam_api.dll')).writeAsBytesSync([0]);
-      File(p.join(nested.path, 'steam_api.dll')).writeAsBytesSync([0]);
-      final rootSettings = File(
-        p.join(game.path, 'steam_settings', 'configs.user.ini'),
-      );
-      rootSettings.parent.createSync(recursive: true);
-      const rootText = '[user::general]\naccount_name=Root User\n';
-      rootSettings.writeAsStringSync(rootText, encoding: utf8);
-      final nestedSettings = File(
-        p.join(nested.path, 'steam_settings', 'configs.user.ini'),
-      );
-      nestedSettings.parent.createSync(recursive: true);
-      const nestedText =
-          '[user::general]\naccount_name=Nested User\nunknown_key=keep\n';
-      nestedSettings.writeAsStringSync(nestedText, encoding: utf8);
-      await tester.runAsync(() async {
-        await service.prepare(game.path);
-        await service.prepare(nested.path);
-        await service.prepareLocations(game.path);
-      });
-
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await chooseCategory(tester, 'user');
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
-            .controller
-            .text,
-        rootText,
-      );
-
-      await tester.tap(
-        find.byKey(const ValueKey('goldberg-location-selector')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(p.relative(nested.path, from: game.path)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final controller = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
-          .controller;
-      expect(controller.text, nestedText);
-      final changedText = nestedText.replaceFirst(
-        'Nested User',
-        'Nested Edited User',
-      );
-      controller.text = changedText;
-      await tester.pump();
-      expect(nestedSettings.readAsStringSync(encoding: utf8), nestedText);
-
-      await save(tester);
-      expect(nestedSettings.readAsStringSync(encoding: utf8), changedText);
-      expect(rootSettings.readAsStringSync(encoding: utf8), rootText);
-      expect(
-        File(
-          p.join(nested.path, 'steam_settings', 'configs.main.ini'),
-        ).existsSync(),
-        isFalse,
-      );
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
-
-  testWidgets(
-    'INI entry form adds and deletes a DLC after correcting port',
-    (tester) async {
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await chooseCategory(tester, 'app');
-      await tester.tap(find.byKey(const ValueKey('goldberg-add-ini-entry')));
-      await tester.pumpAndSettle();
-      final form = find.byType(ui.FormPage);
-      expect(form, findsOneWidget);
-      Finder entryInput(String label) => find.descendant(
-        of: find.descendant(
-          of: form,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is ui.FormRow && widget.title == label,
+    await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'configs.user');
+    await tester.pumpAndSettle();
+    expectFileNameVisible(tester, userName);
+    final navigation = tester
+        .widget<flapp.SidebarNavigationList<GoldbergSettingsCategory>>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is flapp.SidebarNavigationList<GoldbergSettingsCategory>,
           ),
-        ),
-        matching: find.byType(TextFormField),
-      );
-      await tester.enterText(entryInput('Section'), 'app::dlcs');
-      await tester.enterText(entryInput('Key'), '12345');
-      await tester.enterText(entryInput('Value'), 'My DLC');
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
-      await tester.pumpAndSettle();
-      expect(form, findsNothing);
-      final dlcRow = find.byKey(
-        const ValueKey('goldberg-field-app::dlcs\u000012345'),
-      );
-      await tester.ensureVisible(dlcRow);
-      expect(dlcRow, findsOneWidget);
-      final dlcValue = find.descendant(
-        of: dlcRow,
-        matching: find.byType(TextFormField),
-      );
-      expect(tester.widget<TextFormField>(dlcValue).controller?.text, 'My DLC');
-      final appSettings = File(
-        p.join(game.path, 'steam_settings', 'configs.app.ini'),
-      );
-      expect(appSettings.existsSync(), isFalse);
+        );
+    expect(navigation.items.map((item) => item.value), [
+      GoldbergSettingsCategory.user,
+    ]);
+    await tester.enterText(find.byType(TextField).last, 'no-matching-file');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching settings files'), findsWidgets);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final raw = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+  testWidgets('close asks before discarding a dirty draft', (tester) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final editor = tester.widget<flapp.CommonCodeEditor>(
+      find.byType(flapp.CommonCodeEditor),
+    );
+    editor.controller.text = '[main::general]\nsteam_deck=1\n';
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('goldberg-manager-close')));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoldbergGameSettingsPage), findsOneWidget);
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const ValueKey('goldberg-manager-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Discard and continue'));
+    await tester.pumpAndSettle();
+    expect(find.byType(GoldbergGameSettingsPage), findsNothing);
+    expect(
+      Directory(p.join(game.path, 'steam_settings')).existsSync(),
+      isFalse,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('invalid raw INI stays editable and cannot be saved', (
+    tester,
+  ) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
+        .controller;
+    controller.text = '[main::general\nsteam_deck=1\n';
+    await tester.pump();
+
+    await tester.tap(find.text('Visual'));
+    await tester.pumpAndSettle();
+    expect(find.byType(flapp.CommonCodeEditor), findsOneWidget);
+    expect(controller.text, '[main::general\nsteam_deck=1\n');
+
+    await tester.tap(saveButton());
+    await tester.pumpAndSettle();
+    expect(service.saving, isNull);
+    expect(
+      Directory(p.join(game.path, 'steam_settings')).existsSync(),
+      isFalse,
+    );
+    expect(
+      find.textContaining('The text is not valid for this setting.'),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('location selector saves raw edits only to nested settings', (
+    tester,
+  ) async {
+    final nested = Directory(p.join(game.path, 'Game_Data', 'Plugins'))
+      ..createSync(recursive: true);
+    File(p.join(game.path, 'steam_api.dll')).writeAsBytesSync([0]);
+    File(p.join(nested.path, 'steam_api.dll')).writeAsBytesSync([0]);
+    final rootSettings = File(
+      p.join(game.path, 'steam_settings', 'configs.user.ini'),
+    );
+    rootSettings.parent.createSync(recursive: true);
+    const rootText = '[user::general]\naccount_name=Root User\n';
+    rootSettings.writeAsStringSync(rootText, encoding: utf8);
+    final nestedSettings = File(
+      p.join(nested.path, 'steam_settings', 'configs.user.ini'),
+    );
+    nestedSettings.parent.createSync(recursive: true);
+    const nestedText =
+        '[user::general]\naccount_name=Nested User\nunknown_key=keep\n';
+    nestedSettings.writeAsStringSync(nestedText, encoding: utf8);
+    await tester.runAsync(() async {
+      await service.prepare(game.path);
+      await service.prepare(nested.path);
+      await service.prepareLocations(game.path);
+    });
+
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await chooseCategory(tester, 'user');
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller
-          .text;
-      expect(raw, contains('[app::dlcs]'));
-      expect(
-        RegExp(r'^12345=My DLC$', multiLine: true).allMatches(raw),
-        hasLength(1),
-      );
-      await tester.tap(find.text('Visual'));
-      await tester.pumpAndSettle();
+          .text,
+      rootText,
+    );
 
-      await chooseCategory(tester, 'main');
-      final port = find.byKey(
-        const ValueKey('goldberg-value-main::connectivity\u0000listen_port'),
-      );
-      await tester.scrollUntilVisible(
-        port,
-        400,
-        scrollable: find
-            .descendant(
-              of: find.byKey(
-                const ValueKey(('goldberg-visual', 'configs.main.ini')),
-              ),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      final portInput = find.descendant(
-        of: port,
-        matching: find.byType(TextFormField),
-      );
-      await tester.enterText(portInput, '70000');
-      await tester.pump();
-      await tester.tap(saveButton());
-      await tester.pumpAndSettle();
-      expect(service.saving, isNull);
-      expect(appSettings.existsSync(), isFalse);
-      expect(
-        find.textContaining('The text is not valid for this setting.'),
-        findsOneWidget,
-      );
+    await tester.tap(find.byKey(const ValueKey('goldberg-location-selector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(p.relative(nested.path, from: game.path)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final controller = tester
+        .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
+        .controller;
+    expect(controller.text, nestedText);
+    final changedText = nestedText.replaceFirst(
+      'Nested User',
+      'Nested Edited User',
+    );
+    controller.text = changedText;
+    await tester.pump();
+    expect(nestedSettings.readAsStringSync(encoding: utf8), nestedText);
 
-      await tester.ensureVisible(port);
-      await tester.enterText(portInput, '47585');
-      await tester.pump();
-      await save(tester);
-      final saved = appSettings.readAsStringSync(encoding: utf8);
-      expect(saved, contains('[app::dlcs]'));
-      expect(
-        RegExp(r'^12345=My DLC$', multiLine: true).allMatches(saved),
-        hasLength(1),
-      );
-      expect(
-        File(
-          p.join(game.path, 'steam_settings', 'configs.main.ini'),
-        ).readAsStringSync(encoding: utf8),
-        contains('listen_port=47585'),
-      );
-      await chooseCategory(tester, 'app');
-      await tester.ensureVisible(dlcRow);
-      expect(tester.widget<TextFormField>(dlcValue).controller?.text, 'My DLC');
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
-      await tester.tap(
-        find.descendant(of: dlcRow, matching: find.byTooltip('Delete')),
-      );
-      await tester.pumpAndSettle();
-      expect(dlcRow, findsNothing);
-      expect(appSettings.readAsStringSync(encoding: utf8), saved);
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
-            .controller
-            .text,
-        isNot(contains('12345=')),
-      );
-      await save(tester);
-      expect(
-        appSettings.readAsStringSync(encoding: utf8),
-        isNot(contains('12345=')),
-      );
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await save(tester);
+    expect(nestedSettings.readAsStringSync(encoding: utf8), changedText);
+    expect(rootSettings.readAsStringSync(encoding: utf8), rootText);
+    expect(
+      File(p.join(nested.path, 'steam_settings', 'configs.main.ini'))
+          .existsSync(),
+      isFalse,
+    );
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('INI entry form adds and deletes a DLC after correcting port', (
+    tester,
+  ) async {
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await chooseCategory(tester, 'app');
+    await tester.tap(find.byKey(const ValueKey('goldberg-add-ini-entry')));
+    await tester.pumpAndSettle();
+    final form = find.byType(flapp.FormPage);
+    expect(form, findsOneWidget);
+    Finder entryInput(String label) => find.descendant(
+      of: find.descendant(
+        of: form,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is flapp.FormRow && widget.title == label,
+        ),
+      ),
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(entryInput('Section'), 'app::dlcs');
+    await tester.enterText(entryInput('Key'), '12345');
+    await tester.enterText(entryInput('Value'), 'My DLC');
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(form, findsNothing);
+    final dlcRow = find.byKey(
+      const ValueKey('goldberg-field-app::dlcs\u000012345'),
+    );
+    await tester.ensureVisible(dlcRow);
+    expect(dlcRow, findsOneWidget);
+    final dlcValue = find.descendant(
+      of: dlcRow,
+      matching: find.byType(TextFormField),
+    );
+    expect(tester.widget<TextFormField>(dlcValue).controller?.text, 'My DLC');
+    final appSettings = File(
+      p.join(game.path, 'steam_settings', 'configs.app.ini'),
+    );
+    expect(appSettings.existsSync(), isFalse);
+
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final raw = tester
+        .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
+        .controller
+        .text;
+    expect(raw, contains('[app::dlcs]'));
+    expect(
+      RegExp(r'^12345=My DLC$', multiLine: true).allMatches(raw),
+      hasLength(1),
+    );
+    await tester.tap(find.text('Visual'));
+    await tester.pumpAndSettle();
+
+    await chooseCategory(tester, 'main');
+    final port = find.byKey(
+      const ValueKey('goldberg-value-main::connectivity\u0000listen_port'),
+    );
+    await tester.scrollUntilVisible(
+      port,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byKey(
+              const ValueKey(('goldberg-visual', 'configs.main.ini')),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final portInput = find.descendant(
+      of: port,
+      matching: find.byType(TextFormField),
+    );
+    await tester.enterText(portInput, '70000');
+    await tester.pump();
+    await tester.tap(saveButton());
+    await tester.pumpAndSettle();
+    expect(service.saving, isNull);
+    expect(appSettings.existsSync(), isFalse);
+    expect(
+      find.textContaining('The text is not valid for this setting.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(port);
+    await tester.enterText(portInput, '47585');
+    await tester.pump();
+    await save(tester);
+    final saved = appSettings.readAsStringSync(encoding: utf8);
+    expect(saved, contains('[app::dlcs]'));
+    expect(
+      RegExp(r'^12345=My DLC$', multiLine: true).allMatches(saved),
+      hasLength(1),
+    );
+    expect(
+      File(p.join(game.path, 'steam_settings', 'configs.main.ini'))
+          .readAsStringSync(encoding: utf8),
+      contains('listen_port=47585'),
+    );
+    await chooseCategory(tester, 'app');
+    await tester.ensureVisible(dlcRow);
+    expect(tester.widget<TextFormField>(dlcValue).controller?.text, 'My DLC');
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+    await tester.tap(
+      find.descendant(of: dlcRow, matching: find.byTooltip('Delete')),
+    );
+    await tester.pumpAndSettle();
+    expect(dlcRow, findsNothing);
+    expect(appSettings.readAsStringSync(encoding: utf8), saved);
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
+          .controller
+          .text,
+      isNot(contains('12345=')),
+    );
+    await save(tester);
+    expect(
+      appSettings.readAsStringSync(encoding: utf8),
+      isNot(contains('12345=')),
+    );
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets(
     'single-player settings keep disabled categories visible and reject raw and dynamic LAN edits',
@@ -1023,7 +995,7 @@ void main() {
       );
       final texts = localizationsFor('en');
       final navigation = tester
-          .widget<ui.SidebarNavigationList<GoldbergSettingsCategory>>(
+          .widget<flapp.SidebarNavigationList<GoldbergSettingsCategory>>(
             find.byKey(const ValueKey('goldberg-category-navigation')),
           );
       for (final category in [
@@ -1045,7 +1017,7 @@ void main() {
             .data,
         'Main configuration',
       );
-      Tooltip.dismissAllToolTips();
+      RawTooltip.dismissAllToolTips();
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
@@ -1058,10 +1030,10 @@ void main() {
       await tester.ensureVisible(port);
       expect(
         tester
-            .widget<ui.FormRowTextField>(
+            .widget<flapp.FormRowTextField>(
               find.descendant(
                 of: port,
-                matching: find.byType(ui.FormRowTextField),
+                matching: find.byType(flapp.FormRowTextField),
               ),
             )
             .enabled,
@@ -1072,11 +1044,8 @@ void main() {
       );
       expect(
         tester
-            .widget<ui.CommonSwitch>(
-              find.descendant(
-                of: offline,
-                matching: find.byType(ui.CommonSwitch),
-              ),
+            .widget<ui.Switch>(
+              find.descendant(of: offline, matching: find.byType(ui.Switch)),
             )
             .onChanged,
         isNotNull,
@@ -1094,12 +1063,12 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('goldberg-add-ini-entry')));
       await tester.pumpAndSettle();
-      final form = find.byType(ui.FormPage);
+      final form = find.byType(flapp.FormPage);
       Finder entryInput(String label) => find.descendant(
         of: find.descendant(
           of: form,
           matching: find.byWidgetPredicate(
-            (widget) => widget is ui.FormRow && widget.title == label,
+            (widget) => widget is flapp.FormRow && widget.title == label,
           ),
         ),
         matching: find.byType(TextFormField),
@@ -1118,7 +1087,7 @@ void main() {
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final editor = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       const restrictedDraft =
           '[main::general]\nsteam_deck=1\n'
@@ -1141,15 +1110,14 @@ void main() {
 
       await tester.tap(find.text('Visual'));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonCodeEditor), findsOneWidget);
+      expect(find.byType(flapp.CommonCodeEditor), findsOneWidget);
       expect(editor.text, restrictedDraft);
       editor.text = '[main::general]\nsteam_deck=1\n';
       await tester.pump();
       await save(tester);
       expect(
-        File(
-          p.join(game.path, 'steam_settings', 'configs.main.ini'),
-        ).readAsStringSync(encoding: utf8),
+        File(p.join(game.path, 'steam_settings', 'configs.main.ini'))
+            .readAsStringSync(encoding: utf8),
         '[main::general]\nsteam_deck=1\n',
       );
       expect(tester.takeException(), isNull);
@@ -1181,16 +1149,14 @@ void main() {
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final editor = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       expect(editor.text, rootText);
       await tester.tap(
         find.byKey(const ValueKey('goldberg-location-selector')),
       );
       await tester.pumpAndSettle();
-      final menu = tester.widget<ui.CommonPopupMenu>(
-        find.byType(ui.CommonPopupMenu),
-      );
+      final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
       expect(menu.items.first.label, game.path);
       expect(menu.items.first.checked, isTrue);
       expect(menu.items.length, 2);
@@ -1199,7 +1165,7 @@ void main() {
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final nestedEditor = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       expect(nestedEditor.text, isEmpty);
       nestedEditor.text = '[main::general]\nsteam_deck=1\n';
@@ -1207,9 +1173,8 @@ void main() {
       await save(tester);
       expect(rootFile.readAsStringSync(encoding: utf8), rootText);
       expect(
-        File(
-          p.join(nested.path, 'steam_settings', 'configs.main.ini'),
-        ).readAsStringSync(encoding: utf8),
+        File(p.join(nested.path, 'steam_settings', 'configs.main.ini'))
+            .readAsStringSync(encoding: utf8),
         '[main::general]\nsteam_deck=1\n',
       );
       expect(tester.takeException(), isNull);
@@ -1230,15 +1195,12 @@ void main() {
       late File avatar;
       await tester.runAsync(() async {
         await settingsDirectory.create(recursive: true);
-        await File(
-          p.join(settingsDirectory.path, 'configs.main.ini'),
-        ).writeAsString(mainText);
-        await File(
-          p.join(settingsDirectory.path, 'configs.user.ini'),
-        ).writeAsString(userText);
-        avatar = await File(
-          p.join(fixtureRoot.path, 'selected-avatar.png'),
-        ).writeAsBytes(png);
+        await File(p.join(settingsDirectory.path, 'configs.main.ini'))
+            .writeAsString(mainText);
+        await File(p.join(settingsDirectory.path, 'configs.user.ini'))
+            .writeAsString(userText);
+        avatar = await File(p.join(fixtureRoot.path, 'selected-avatar.png'))
+            .writeAsBytes(png);
         service = _ObservedSettingsService(
           packageTemplateDirectory: templates.path,
           backupDirectory: game.path,
@@ -1266,11 +1228,8 @@ void main() {
           'goldberg-field-main::general\u0000enable_account_avatar',
         ),
       );
-      final toggle = find.descendant(
-        of: row,
-        matching: find.byType(ui.CommonSwitch),
-      );
-      expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+      final toggle = find.descendant(of: row, matching: find.byType(ui.Switch));
+      expect(tester.widget<ui.Switch>(toggle).value, isFalse);
 
       await tester.tap(choose);
       await tester.pumpAndSettle();
@@ -1315,34 +1274,30 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(tester.widget<IconButton>(saveButton()).onPressed, isNotNull);
-      expect(tester.widget<ui.CommonSwitch>(toggle).value, isFalse);
+      expect(tester.widget<ui.Switch>(toggle).value, isFalse);
       expect(
         File(p.join(settingsDirectory.path, 'account_avatar.png')).existsSync(),
         isFalse,
       );
       expect(
-        File(
-          p.join(settingsDirectory.path, 'configs.user.ini'),
-        ).readAsStringSync(),
+        File(p.join(settingsDirectory.path, 'configs.user.ini'))
+            .readAsStringSync(),
         userText,
       );
       await save(tester);
       expect(
-        File(
-          p.join(settingsDirectory.path, 'account_avatar.png'),
-        ).readAsBytesSync(),
+        File(p.join(settingsDirectory.path, 'account_avatar.png'))
+            .readAsBytesSync(),
         png,
       );
       expect(
-        File(
-          p.join(settingsDirectory.path, 'configs.main.ini'),
-        ).readAsStringSync(),
+        File(p.join(settingsDirectory.path, 'configs.main.ini'))
+            .readAsStringSync(),
         mainText,
       );
       expect(
-        File(
-          p.join(settingsDirectory.path, 'configs.user.ini'),
-        ).readAsStringSync(),
+        File(p.join(settingsDirectory.path, 'configs.user.ini'))
+            .readAsStringSync(),
         userText,
       );
       expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
@@ -1366,14 +1321,14 @@ void main() {
             onPressed: () async {
               if (await confirmDiscard()) hostActions++;
             },
-            icon: const ui.GlyphIcon(ui.AppGlyphs.settings),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.settings),
           ),
         ],
       );
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
       final editor = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
+          .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
           .controller;
       const draft = '[main::general]\nsteam_deck=1\n';
       editor.text = draft;
@@ -1425,8 +1380,10 @@ void main() {
       );
       await tester.tap(find.text('Text'));
       await tester.pumpAndSettle();
-      final editor = find.byType(ui.CommonCodeEditor);
-      final controller = tester.widget<ui.CommonCodeEditor>(editor).controller;
+      final editor = find.byType(flapp.CommonCodeEditor);
+      final controller = tester
+          .widget<flapp.CommonCodeEditor>(editor)
+          .controller;
       const draft = '[main::general]\nsteam_deck=1\n';
       controller.text = draft;
       controller.selection = TextSelection.collapsed(offset: draft.length);
@@ -1449,7 +1406,7 @@ void main() {
 
       busy.value = true;
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonCodeEditor>(editor).readOnly, isTrue);
+      expect(tester.widget<flapp.CommonCodeEditor>(editor).readOnly, isTrue);
       final lockedFocus = tester
           .widget<CodeForge>(find.byType(CodeForge))
           .focusNode!;
@@ -1471,7 +1428,7 @@ void main() {
       changeModeBeforeBusy(false);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonCodeEditor), findsOneWidget);
+      expect(find.byType(flapp.CommonCodeEditor), findsOneWidget);
       expect(controller.text, draft);
       expect(service.saving, isNull);
       expect(backs, 0);
@@ -1483,7 +1440,7 @@ void main() {
 
       busy.value = false;
       await tester.pumpAndSettle();
-      expect(tester.widget<ui.CommonCodeEditor>(editor).readOnly, isFalse);
+      expect(tester.widget<flapp.CommonCodeEditor>(editor).readOnly, isFalse);
       controller.selection = TextSelection.collapsed(offset: draft.length);
       controller.requestFocus();
       await tester.pump();
@@ -1505,80 +1462,76 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
-  testWidgets(
-    'empty branches array accepts a visual object entry',
-    (tester) async {
-      final branches = File(
-        p.join(game.path, 'steam_settings', 'branches.json'),
-      );
-      branches.parent.createSync(recursive: true);
-      branches.writeAsStringSync('[]\n', encoding: utf8);
-      await tester.runAsync(() => service.prepare(game.path));
-      await openPage(tester, preferredLanguage: null, steamLanguage: null);
-      await chooseCategory(tester, 'app');
-      await chooseFile(tester, 'branches.json');
-      expect(
-        tester
-            .widget<ui.CommonJsonEditor>(find.byType(ui.CommonJsonEditor))
-            .value,
-        isEmpty,
-      );
-      await tester.tap(find.byKey(const ValueKey('json-add:')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const ValueKey('json-field-type')),
-          matching: find.byType(TextButton),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Object').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('json-add:/0')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const ValueKey('json-field-key')),
-          matching: find.byType(TextFormField),
-        ),
-        'name',
-      );
-      await tester.enterText(
-        find.descendant(
-          of: find.byKey(const ValueKey('json-field-value:string')),
-          matching: find.byType(TextFormField),
-        ),
-        'public',
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Save'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ui.CommonJsonEditor>(find.byType(ui.CommonJsonEditor))
-            .value,
-        [
-          {'name': 'public'},
-        ],
-      );
-      expect(branches.readAsStringSync(encoding: utf8), '[]\n');
-      await tester.tap(find.text('Text'));
-      await tester.pumpAndSettle();
-      final raw = tester
-          .widget<ui.CommonCodeEditor>(find.byType(ui.CommonCodeEditor))
-          .controller
-          .text;
-      expect(jsonDecode(raw), [
+  testWidgets('empty branches array accepts a visual object entry', (
+    tester,
+  ) async {
+    final branches = File(p.join(game.path, 'steam_settings', 'branches.json'));
+    branches.parent.createSync(recursive: true);
+    branches.writeAsStringSync('[]\n', encoding: utf8);
+    await tester.runAsync(() => service.prepare(game.path));
+    await openPage(tester, preferredLanguage: null, steamLanguage: null);
+    await chooseCategory(tester, 'app');
+    await chooseFile(tester, 'branches.json');
+    expect(
+      tester
+          .widget<flapp.CommonJsonEditor>(find.byType(flapp.CommonJsonEditor))
+          .value,
+      isEmpty,
+    );
+    await tester.tap(find.byKey(const ValueKey('json-add:')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('json-field-type')),
+        matching: find.byType(TextButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Object').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('json-add:/0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('json-field-key')),
+        matching: find.byType(TextFormField),
+      ),
+      'name',
+    );
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('json-field-value:string')),
+        matching: find.byType(TextFormField),
+      ),
+      'public',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<flapp.CommonJsonEditor>(find.byType(flapp.CommonJsonEditor))
+          .value,
+      [
         {'name': 'public'},
-      ]);
-      await save(tester);
-      expect(jsonDecode(branches.readAsStringSync(encoding: utf8)), [
-        {'name': 'public'},
-      ]);
-      expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
-      expect(tester.takeException(), isNull);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+      ],
+    );
+    expect(branches.readAsStringSync(encoding: utf8), '[]\n');
+    await tester.tap(find.text('Text'));
+    await tester.pumpAndSettle();
+    final raw = tester
+        .widget<flapp.CommonCodeEditor>(find.byType(flapp.CommonCodeEditor))
+        .controller
+        .text;
+    expect(jsonDecode(raw), [
+      {'name': 'public'},
+    ]);
+    await save(tester);
+    expect(jsonDecode(branches.readAsStringSync(encoding: utf8)), [
+      {'name': 'public'},
+    ]);
+    expect(tester.widget<IconButton>(saveButton()).onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

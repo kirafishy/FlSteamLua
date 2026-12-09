@@ -1,11 +1,15 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
 // Sorting layout adapted from FlClash's ReorderableProfilesSheet at
 // 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7. SPDX-License-Identifier: GPL-3.0-only
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:file_picker/file_picker.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'lua_directories.dart';
 
 class LuaDirectoriesPage extends StatefulWidget {
@@ -39,7 +43,7 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
       _paths = List.of(_config.customPaths());
     } catch (error) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ui.showAppError(context, error);
+        if (mounted) appui.showAppError(context, error);
       });
     }
   }
@@ -75,7 +79,9 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
       await _config.save(next);
       if (mounted) setState(() => _paths = List.of(_config.customPaths()));
       await widget.onSaved();
-      if (mounted) ui.showAppSuccess(context, context.l10n.luaDirectoriesSaved);
+      if (mounted) {
+        appui.showAppSuccess(context, context.l10n.luaDirectoriesSaved);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -86,10 +92,10 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
     try {
       await _persist([..._paths]..removeAt(index));
       if (!mounted) return;
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         context.l10n.luaDirectoryRemoved,
-        actionState: ui.MessageActionState(
+        actionState: flapp.MessageActionState(
           actionText: context.l10n.undo,
           action: () async {
             try {
@@ -97,13 +103,13 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
               next.insert(index.clamp(0, next.length), path);
               await _persist(next);
             } catch (error) {
-              if (mounted) ui.showAppError(context, error);
+              if (mounted) appui.showAppError(context, error);
             }
           },
         ),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -112,19 +118,19 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
     title: Text(_paths[index]),
     subtitle: index == 0 ? Text(context.l10n.defaultLuaWriteDirectory) : null,
     onPressed: _saving ? null : () => _edit(index),
-    trailing: ui.CommonPopupBox(
+    trailing: ui.PopupAnchor(
       targetBuilder: (open) => IconButton(
         tooltip: context.l10n.manage,
         onPressed: _saving ? null : open,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.more),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.more),
       ),
-      popupBuilder: (_) => ui.CommonPopupMenu(
+      popupBuilder: (_) => ui.PopupMenu(
         items: [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.edit,
             onPressed: () => _edit(index),
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.remove,
             onPressed: () => _remove(index),
           ),
@@ -142,12 +148,12 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
     try {
       await _persist(sorted);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.luaDirectories,
     isLoading: _saving,
     actions: [
@@ -155,20 +161,19 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
         key: const ValueKey('add-lua-directory'),
         tooltip: context.l10n.addLuaDirectory,
         onPressed: _saving ? null : () => _edit(),
-        icon: const ui.GlyphIcon(ui.AppGlyphs.add),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.add),
       ),
       IconButton(
         key: const ValueKey('sort-lua-directories'),
         tooltip: context.l10n.sort,
         onPressed: _saving || _paths.length < 2 ? null : _showSort,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.sort),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.sort),
       ),
     ],
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
+      padding: ui.Scrollbar.pageContentPadding(
         context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
+        top: flapp.pageContentTopInset,
         bottom: 32,
       ),
       children: [
@@ -177,7 +182,7 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
           items: [
             ui.DecorationListItem(
               key: const ValueKey('core-lua-directory'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
               title: Text(_config.coreDefault),
               subtitle: _paths.isEmpty
                   ? Text(context.l10n.defaultLuaWriteDirectory)
@@ -194,7 +199,7 @@ class _LuaDirectoriesPageState extends State<LuaDirectoriesPage> {
           ui.NullStatus(
             scrollable: false,
             label: context.l10n.noCustomLuaDirectories,
-            illustration: ui.NullStatusIllustration.data,
+            illustration: flapp.AppIllustration.data,
           ),
       ],
     ),
@@ -211,7 +216,7 @@ class _LuaDirectorySortSheet extends StatefulWidget {
 class _LuaDirectorySortSheetState extends State<_LuaDirectorySortSheet> {
   late final _paths = List<String>.of(widget.initial);
 
-  Widget _row(int index) => ReorderableDelayedDragStartListener(
+  Widget _row(int index) => ui.ReorderDragStartListener(
     key: ValueKey(_paths[index]),
     index: index,
     child: ui.ItemPositionProvider(
@@ -227,21 +232,20 @@ class _LuaDirectorySortSheetState extends State<_LuaDirectorySortSheet> {
   );
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.luaDirectoriesSort,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         key: const ValueKey('save-lua-directory-order'),
         tooltip: context.l10n.save,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
         onPressed: () => Navigator.of(context).pop(_paths),
       ),
     ],
-    body: ReorderableListView.builder(
-      buildDefaultDragHandles: false,
+    body: ui.PrismReorderableListView(
       padding: EdgeInsets.fromLTRB(
         16,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         16,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
@@ -292,14 +296,14 @@ class _LuaDirectoryFormState extends State<_LuaDirectoryForm> {
       await widget.onSave(path);
       if (mounted) Navigator.pop(context);
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted) setState(() => _error = appui.appErrorText(context, error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: widget.title,
     saving: _saving,
     error: _error,
@@ -307,9 +311,9 @@ class _LuaDirectoryFormState extends State<_LuaDirectoryForm> {
     children: [
       ui.generateSection(
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.luaFolder,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               key: const ValueKey('lua-directory-input'),
               controller: _controller,
               enabled: !_saving,
@@ -317,7 +321,7 @@ class _LuaDirectoryFormState extends State<_LuaDirectoryForm> {
             ),
           ),
           ui.DecorationListItem(
-            leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
             title: Text(context.l10n.chooseAFolder),
             onPressed: _saving
                 ? null

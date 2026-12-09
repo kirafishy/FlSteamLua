@@ -1,8 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'goldberg_game_settings.dart';
 import 'goldberg_settings_schema.dart';
 
@@ -89,7 +92,7 @@ class GoldbergTextEditor extends StatelessWidget {
               ui.DecorationListItem(
                 key: const ValueKey('goldberg-text-add'),
                 title: Text(context.l10n.goldbergManagerAddEntry),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.add),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.add),
                 onPressed: () => _edit(context, kind, lines),
               ),
               for (final (index, entry) in entries)
@@ -106,7 +109,7 @@ class GoldbergTextEditor extends StatelessWidget {
                   trailing: IconButton(
                     key: ValueKey('goldberg-text-delete:$index'),
                     tooltip: context.l10n.goldbergManagerDelete,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.delete, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.delete, size: 18),
                     onPressed: () => _updateLines([...lines]..removeAt(index)),
                   ),
                 ),
@@ -118,7 +121,7 @@ class GoldbergTextEditor extends StatelessWidget {
       return ui.NullStatus(
         label: context.l10n.goldbergManagerInvalidText,
         description: error.message,
-        illustration: ui.NullStatusIllustration.error,
+        illustration: flapp.AppIllustration.error,
       );
     }
   }
@@ -229,9 +232,8 @@ class _TextEntryFormState extends State<_TextEntryForm> {
           _primary.text,
         ]),
       };
-      Navigator.of(
-        context,
-      ).pop(GoldbergSettingsSchema.textLines(encoded).single);
+      Navigator.of(context)
+          .pop(GoldbergSettingsSchema.textLines(encoded).single);
     } on FormatException {
       setState(() => _error = context.l10n.goldbergManagerInvalidText);
     }
@@ -243,9 +245,9 @@ class _TextEntryFormState extends State<_TextEntryForm> {
     String key, {
     bool autofocus = false,
     TextInputType? keyboardType,
-  }) => ui.FormRow(
+  }) => flapp.FormRow(
     title: label,
-    trailing: ui.FormRowTextField(
+    trailing: flapp.FormRowTextField(
       key: ValueKey(key),
       controller: controller,
       autofocus: autofocus,
@@ -260,7 +262,7 @@ class _TextEntryFormState extends State<_TextEntryForm> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ui.FormPage(
+    return flapp.FormPage(
       key: const ValueKey('goldberg-text-entry-form'),
       title: widget.entry == null ? texts.add : texts.edit,
       onSave: _save,
@@ -283,7 +285,7 @@ class _TextEntryFormState extends State<_TextEntryForm> {
                   : null,
             ),
             if (widget.kind == _TextKind.leaderboard) ...[
-              ui.FormRowSelect<int>(
+              flapp.FormRowSelect<int>(
                 key: const ValueKey('goldberg-text-sort-method'),
                 title: texts.goldbergLeaderboardSortMethod,
                 value: _sortMethod,
@@ -294,7 +296,7 @@ class _TextEntryFormState extends State<_TextEntryForm> {
                   if (value != null) setState(() => _sortMethod = value);
                 },
               ),
-              ui.FormRowSelect<int>(
+              flapp.FormRowSelect<int>(
                 key: const ValueKey('goldberg-text-display-type'),
                 title: texts.goldbergLeaderboardDisplayType,
                 value: _displayType,

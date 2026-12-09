@@ -1,3 +1,6 @@
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -8,11 +11,11 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('closing a transfer page does not cancel its session', (
@@ -63,14 +66,14 @@ void main() {
 
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
+            builder: (context) => TestPage(
+              child: TextButton(
                 onPressed: () => unawaited(
                   openLanTransferSessionPage(
                     context,
@@ -103,7 +106,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byType(LanTransferSessionPage), findsNothing);
@@ -153,11 +156,11 @@ void main() {
 
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(seedColor: Colors.blue),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
           home: LanTransferSessionPage(
             service: service,
             settings: settings,

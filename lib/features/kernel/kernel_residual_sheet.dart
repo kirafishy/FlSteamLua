@@ -1,11 +1,15 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam/steam_close_action.dart';
 import 'kernel_service.dart';
 import 'kernel_recovery_sheet.dart';
@@ -126,14 +130,14 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
         );
         return;
       }
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         localeText.kernelResidualCleanupCompleted(result.deletedCount),
       );
       Navigator.of(context).pop(true);
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, localeText.operationCancelled);
+        appui.showAppFeedback(context, localeText.operationCancelled);
       }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -166,11 +170,11 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
 
   ui.Glyph _categoryGlyph(KernelResidualCategory category) =>
       switch (category) {
-        KernelResidualCategory.openSteamTool => ui.AppGlyphs.wrench,
-        KernelResidualCategory.steamTools => ui.AppGlyphs.resources,
-        KernelResidualCategory.keySteam => ui.AppGlyphs.warning,
-        KernelResidualCategory.tbBiao => ui.AppGlyphs.warning,
-        KernelResidualCategory.steamConfig => ui.AppGlyphs.settings,
+        KernelResidualCategory.openSteamTool => flapp.AppGlyphs.wrench,
+        KernelResidualCategory.steamTools => flapp.AppGlyphs.resources,
+        KernelResidualCategory.keySteam => flapp.AppGlyphs.warning,
+        KernelResidualCategory.tbBiao => flapp.AppGlyphs.warning,
+        KernelResidualCategory.steamConfig => flapp.AppGlyphs.settings,
       };
 
   String _categoryDescription(
@@ -232,14 +236,14 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
   Widget build(BuildContext context) {
     final result = _result;
     final cleanable = result?.cleanableCount ?? 0;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       fadeBottom: false,
       title: context.l10n.kernelScanTitle,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('kernel-residual-recovery'),
           tooltip: context.l10n.kernelRecoveryHistory,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.clock),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.clock),
           onPressed: _cleaning
               ? null
               : () async {
@@ -256,21 +260,21 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
         IconButton(
           tooltip: context.l10n.kernelResidualRescan,
           onPressed: _scanning || _cleaning ? null : _scan,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         ),
       ],
       body: Column(
         children: [
           Expanded(
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.bottom,
+            child: flapp.FadeEdge(
+              side: flapp.FadeEdgeSide.bottom,
               extent: 24,
               child: ui.NullStatusSwitcher(
                 isLoading: _scanning,
                 isEmpty: result?.hasResiduals != true,
                 nullStatus: ui.NullStatus(
                   label: context.l10n.kernelResidualNoResults,
-                  illustration: ui.NullStatusIllustration.data,
+                  illustration: flapp.AppIllustration.data,
                 ),
                 child: ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -343,7 +347,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
                                       ? () => _toggle(item)
                                       : null,
                                   trailing: item.canClean
-                                      ? ui.CommonCheckBox(
+                                      ? ui.Checkbox(
                                           value: _selected.contains(item.id),
                                           isCircle: true,
                                           onChanged: (_) => _toggle(item),
@@ -353,7 +357,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
                                               .l10n
                                               .kernelResidualReportOnly,
                                           child: const ui.GlyphIcon(
-                                            ui.AppGlyphs.lock,
+                                            flapp.AppGlyphs.lock,
                                             size: 20,
                                           ),
                                         ),
@@ -410,7 +414,7 @@ class _KernelResidualSheetState extends State<_KernelResidualSheet> {
                         ? _clean
                         : null,
                     child: _cleaning
-                        ? const ui.CommonCircleLoading(size: 18)
+                        ? const ui.ActivityIndicator(size: 18)
                         : Text(
                             '${context.l10n.kernelResidualBackupAndClean} '
                             '(${_selected.length})',

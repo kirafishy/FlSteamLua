@@ -1,11 +1,19 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+
 import '../features/library/game_picker_sheet.dart';
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../core/game_entry.dart';
@@ -36,7 +44,6 @@ import '../features/content_sources/content_import_dialog.dart';
 import '../features/content_sources/direct_content_entry_dialog.dart';
 import '../features/content_sources/content_sources_page.dart';
 import '../platform/desktop/update_service.dart';
-import '../ui/ui.dart' as ui;
 import 'app_services.dart';
 import 'app_window_header.dart';
 import 'dashboard_page.dart';
@@ -45,7 +52,8 @@ import 'library_page.dart';
 import 'settings_page.dart';
 import 'task_panel.dart';
 import 'widgets.dart';
-import '../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 enum _ShellTab {
   dashboard,
@@ -82,17 +90,14 @@ class _AppShellState extends State<AppShell> {
     _navigators.length,
     (index) => Navigator(
       key: _navigators[index],
-      onGenerateRoute: (_) => MaterialPageRoute(
-        builder: (context) => ui.SheetCoverSnapshot(
-          cover: ui.sheetCoverOf(context),
-          child: ListenableBuilder(
-            listenable: Listenable.merge([
-              services.settings,
-              services.library,
-              if (index == 1) _libraryRequests,
-            ]),
-            builder: (_, _) => _page(index),
-          ),
+      onGenerateRoute: (_) => ui.HomeRoute<void>(
+        builder: (context) => ListenableBuilder(
+          listenable: Listenable.merge([
+            services.settings,
+            services.library,
+            if (index == 1) _libraryRequests,
+          ]),
+          builder: (_, _) => _page(index),
         ),
       ),
     ),
@@ -100,7 +105,8 @@ class _AppShellState extends State<AppShell> {
   late int _index;
   late bool _rememberLastTab;
   int _navigationDirection = 1;
-  int _navigationNonce = 0;
+  List<int>? _pageOrder;
+  int _pageSwitch = 0;
   int _libraryTab = 0;
   int _libraryTabRequest = 0;
   late bool _sidebarExpanded;
@@ -158,7 +164,7 @@ class _AppShellState extends State<AppShell> {
           }
         })
         .catchError((Object error) {
-          if (mounted) ui.showAppError(context, error);
+          if (mounted) appui.showAppError(context, error);
         });
   }
 
@@ -166,13 +172,13 @@ class _AppShellState extends State<AppShell> {
     final errors = List<String>.of(services.startupErrors);
     if (errors.isEmpty) return;
     services.startupErrors.clear();
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       context.l10n.startupConfigurationIncomplete(errors.length.toString()),
-      level: ui.MessageLevel.error,
-      actionState: ui.MessageActionState(
+      level: flapp.MessageLevel.error,
+      actionState: flapp.MessageActionState(
         actionText: context.l10n.details,
-        action: () => ui.AppDialogs.alert(
+        action: () => appui.AppDialogs.alert(
           context,
           title: context.l10n.startupConfiguration,
           message: errors.join('\n'),
@@ -261,11 +267,11 @@ class _AppShellState extends State<AppShell> {
     if (!_promptedUpdates.add(key)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         message,
-        level: ui.MessageLevel.warning,
-        actionState: ui.MessageActionState(
+        level: flapp.MessageLevel.warning,
+        actionState: flapp.MessageActionState(
           actionText: actionText,
           action: action,
         ),
@@ -311,46 +317,83 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  void _select(int index) => setState(() {
-    if (_index != index) {
+  void _select(int index) {
+    if (_index == index) return;
+    setState(() {
       _navigationDirection = index > _index ? 1 : -1;
-      _navigationNonce++;
-    }
-    _index = index;
+      _index = index;
+    });
     _activePage.value = index;
-    _pages.jumpToPage(index);
-  });
+    unawaited(_switchPage(index));
+  }
 
-  void _openLibrary(int tab) => setState(() {
-    _libraryTab = tab;
-    _libraryTabRequest++;
-    _libraryRequests.value = _libraryTabRequest;
-    _index = 1;
-    _navigationDirection = 1;
-    _navigationNonce++;
-    _activePage.value = 1;
-    _pages.jumpToPage(1);
-  });
+  Future<void> _switchPage(int index) async {
+    final request = ++_pageSwitch;
+    final page = _pages.page!.round();
+    final current = _pageOrder?[page] ?? page;
+    if (_pageOrder != null) {
+      setState(() => _pageOrder = null);
+      _pages.jumpToPage(current);
+    }
+    final motion = appui.AppPageMotionScope.of(context);
+    if (MediaQuery.disableAnimationsOf(context) ||
+        motion == appui.AppPageMotion.none ||
+        motion == appui.AppPageMotion.slide) {
+      _pages.jumpToPage(index);
+      return;
+    }
+    // FlClash keeps a distant destination next to the page it replaces, so
+    // pages between them are neither built nor painted during the switch.
+    if ((index - current).abs() > 1) {
+      final adjacent = index > current ? index - 1 : index + 1;
+      setState(() {
+        _pageOrder = List.generate(_navigators.length, (item) => item)
+          ..[adjacent] = current
+          ..[current] = adjacent;
+      });
+      _pages.jumpToPage(adjacent);
+    }
+    await _pages.animateToPage(
+      index,
+      duration: ui.fadeTabDuration,
+      curve: ui.fadeTabCurve,
+    );
+    if (mounted && request == _pageSwitch && _pageOrder != null) {
+      setState(() => _pageOrder = null);
+    }
+  }
+
+  void _openLibrary(int tab) {
+    setState(() {
+      _libraryTab = tab;
+      _libraryTabRequest++;
+      _libraryRequests.value = _libraryTabRequest;
+    });
+    _select(1);
+  }
 
   Future<void> _push(Widget page, {bool useRootNavigator = false}) async =>
       (useRootNavigator
               ? Navigator.of(context, rootNavigator: true)
               : _navigators[_index].currentState!)
           .push(
-            ui.buildAppPageRoute<void>(
+            appui.buildAppPageRoute<void>(
+              context: context,
               builder: (_) => page,
               reduceMotion: MediaQuery.disableAnimationsOf(context),
             ),
           );
 
-  Widget _secondary(String title, Widget page) => Scaffold(body: page);
+  Widget _secondary(String title, Widget page) =>
+      ui.Surface(color: Theme.of(context).scaffoldBackgroundColor, child: page);
 
   Widget _detail(GameEntry game) => GameDetailPage(
     services: services,
     game: game,
     onDestination: _destination,
     onOpenGame: (context, game) => Navigator.of(context).push(
-      ui.buildAppPageRoute<void>(
+      appui.buildAppPageRoute<void>(
+        context: context,
         builder: (_) => _detail(game),
         reduceMotion: MediaQuery.disableAnimationsOf(context),
       ),
@@ -450,19 +493,19 @@ class _AppShellState extends State<AppShell> {
       );
       if (!mounted) return;
       if (!result.success) {
-        ui.showAppError(context, result.message);
+        appui.showAppError(context, result.message);
         return;
       }
-      ui.showAppSuccess(context, result.message);
+      appui.showAppSuccess(context, result.message);
       try {
         await services.kernel.checkForUpdate();
       } catch (_) {}
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, context.l10n.operationCancelled);
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -552,7 +595,7 @@ class _AppShellState extends State<AppShell> {
       final type = await FileSystemEntity.type(path);
       if (type == FileSystemEntityType.notFound) {
         if (mounted) {
-          ui.showAppError(context, context.l10n.outputDirectoryDoesNotExist);
+          appui.showAppError(context, context.l10n.outputDirectoryDoesNotExist);
         }
         return;
       }
@@ -566,7 +609,7 @@ class _AppShellState extends State<AppShell> {
         ], mode: ProcessStartMode.detached);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -738,17 +781,17 @@ class _AppShellState extends State<AppShell> {
       try {
         resolvedDetails = await services.store.details(game.appId);
       } catch (error) {
-        if (mounted) ui.showAppError(context, error);
+        if (mounted) appui.showAppError(context, error);
         return;
       }
       if (!mounted) return;
       if (resolvedDetails.isDlc) {
         final parent = resolvedDetails.parentGame;
         if (parent == null) {
-          ui.showAppError(context, context.l10n.baseGameUnavailable);
+          appui.showAppError(context, context.l10n.baseGameUnavailable);
           return;
         }
-        ui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
+        appui.showAppFeedback(context, context.l10n.dlcAddRedirectedToBaseGame);
         await _push(
           _detail(parent.toGameEntry()),
           useRootNavigator: useRootNavigator,
@@ -814,7 +857,10 @@ class _AppShellState extends State<AppShell> {
       service: services.store,
       language: services.settings.language,
       onOpenGame: (game) => _navigators[2].currentState?.push(
-        ui.buildAppPageRoute<void>(builder: (_) => _detail(game)),
+        appui.buildAppPageRoute<void>(
+          context: context,
+          builder: (_) => _detail(game),
+        ),
       ),
       onAddGame: _addStoreGame,
       onDirectEntry: _directContentEntry,
@@ -865,16 +911,16 @@ class _AppShellState extends State<AppShell> {
   Widget _taskFooter(double progress) {
     final count = services.tasks.runningCount;
     return _FooterButton(
-      icon: Icons.download_outlined,
-      glyph: ui.AppGlyphs.logs,
+      glyph: flapp.AppGlyphs.logs,
       label: context.l10n.tasks,
       progress: progress,
       compactBadgeCount: count == 0 ? null : count,
       trailing: count == 0
           ? null
-          : Badge(
-              label: Text('$count'),
-              child: const SizedBox.square(dimension: 20),
+          : ui.TonalChip(
+              label: '$count',
+              color: context.colorScheme.errorContainer,
+              foregroundColor: context.colorScheme.onErrorContainer,
             ),
       onTap: _showTasks,
     );
@@ -892,39 +938,40 @@ class _AppShellState extends State<AppShell> {
           (hasKernelUpdate ? 1 : 0) +
           (cloud == null ? 0 : 1);
       if (count == 0) return const SizedBox.shrink();
-      return ui.CommonPopupBox(
-        popupBuilder: (_) => ui.CommonPopupMenu(
+      return ui.PopupAnchor(
+        popupBuilder: (_) => ui.PopupMenu(
           items: [
             if (release != null)
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: context.l10n.applicationUpdateAvailable(release.version),
-                glyph: ui.AppGlyphs.export,
+                glyph: flapp.AppGlyphs.export,
                 onPressed: () => unawaited(_showApplicationUpdate(release)),
               ),
             if (hasKernelUpdate)
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: context.l10n.kernelUpdateNotification(
                   kernel!.package.version,
                 ),
-                glyph: ui.AppGlyphs.memory,
+                glyph: flapp.AppGlyphs.memory,
                 onPressed: () => unawaited(_showKernelUpdate()),
               ),
             if (cloud != null)
-              ui.CommonPopupMenuItem(
+              ui.PopupMenuItem(
                 label: context.l10n.cloudPluginUpdateNotification(cloud.tag),
-                glyph: ui.AppGlyphs.cloudSync,
+                glyph: flapp.AppGlyphs.cloudSync,
                 onPressed: () => unawaited(_showCloudPluginUpdate(cloud)),
               ),
           ],
         ),
-        targetBuilder: (open) => ui.SidebarFooterButton(
-          icon: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload, size: 20),
+        targetBuilder: (open) => flapp.SidebarFooterButton(
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload, size: 20),
           label: context.l10n.availableUpdates,
           progress: progress,
           compactBadgeCount: count,
-          trailing: Badge(
-            label: Text('$count'),
-            child: const SizedBox.square(dimension: 20),
+          trailing: ui.TonalChip(
+            label: '$count',
+            color: context.colorScheme.primaryContainer,
+            foregroundColor: context.colorScheme.onPrimaryContainer,
           ),
           onTap: open,
         ),
@@ -945,11 +992,11 @@ class _AppShellState extends State<AppShell> {
       path: current == null ? null : services.library.avatarPath(current),
       size: 20,
     );
-    return (progress) => ui.CommonPopupBox(
-      popupBuilder: (_) => ui.CommonPopupMenu(
+    return (progress) => ui.PopupAnchor(
+      popupBuilder: (_) => ui.PopupMenu(
         items: [
           for (final account in services.library.accounts)
-            ui.CommonPopupMenuItem(
+            ui.PopupMenuItem(
               label: account.personaName.isEmpty
                   ? account.accountName
                   : account.personaName,
@@ -964,27 +1011,27 @@ class _AppShellState extends State<AppShell> {
                 () => services.library.switchAccount(account.accountName),
               ),
             ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.accountManagement,
             section: services.library.accounts.isEmpty
                 ? null
-                : const ui.CommonPopupMenuSection(),
+                : const ui.PopupMenuSection(),
             onPressed: () =>
                 _push(SteamAccountManagerPage(library: services.library)),
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: context.l10n.addSteamAccount,
             onPressed: () =>
                 showAction(context, () => services.library.openSteamLogin()),
           ),
         ],
       ),
-      targetBuilder: (open) => ui.SidebarFooterButton(
+      targetBuilder: (open) => flapp.SidebarFooterButton(
         icon: avatar,
         label: label,
         progress: progress,
         onTap: open,
-        trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+        trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
       ),
     );
   }
@@ -998,38 +1045,32 @@ class _AppShellState extends State<AppShell> {
       services.tasks,
     ]),
     builder: (context, _) {
-      final scheme = Theme.of(context).colorScheme;
+      final scheme = context.colorScheme;
       final expanded =
           _sidebarExpanded && MediaQuery.sizeOf(context).width >= 900;
       final destinations = [
         ui.SidebarDestination(
-          icon: Icons.space_dashboard_outlined,
-          glyph: ui.AppGlyphs.dashboard,
+          glyph: flapp.AppGlyphs.dashboard,
           label: context.l10n.dashboard,
         ),
         ui.SidebarDestination(
-          icon: Icons.grid_view_outlined,
-          glyph: ui.AppGlyphs.profiles,
+          glyph: flapp.AppGlyphs.profiles,
           label: context.l10n.library,
         ),
         ui.SidebarDestination(
-          icon: Icons.storefront_outlined,
-          glyph: ui.AppGlyphs.resources,
+          glyph: flapp.AppGlyphs.resources,
           label: context.l10n.store,
         ),
         ui.SidebarDestination(
-          icon: Icons.emoji_events_outlined,
-          glyph: ui.AppGlyphs.star,
+          glyph: flapp.AppGlyphs.star,
           label: context.l10n.achievements,
         ),
         ui.SidebarDestination(
-          icon: Icons.cloud_outlined,
-          glyph: ui.AppGlyphs.cloudSync,
+          glyph: flapp.AppGlyphs.cloudSync,
           label: context.l10n.cloudSaves,
         ),
         ui.SidebarDestination(
-          icon: Icons.groups_outlined,
-          selectedIcon: Icons.groups,
+          glyph: flapp.AppGlyphs.account,
           label: context.l10n.familySharing,
         ),
       ];
@@ -1057,8 +1098,9 @@ class _AppShellState extends State<AppShell> {
               },
             ),
           },
-          child: Scaffold(
-            body: Column(
+          child: ui.Surface(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: Column(
               children: [
                 AppWindowHeader(services: services, onOpenPage: _push),
                 Expanded(
@@ -1081,12 +1123,7 @@ class _AppShellState extends State<AppShell> {
                         ),
                       Row(
                         children: [
-                          _buildSidebar(
-                            context,
-                            scheme,
-                            expanded,
-                            destinations,
-                          ),
+                          _buildSidebar(context, expanded, destinations),
                           Expanded(child: _buildPageArea(context)),
                         ],
                       ),
@@ -1103,34 +1140,42 @@ class _AppShellState extends State<AppShell> {
 
   Widget _buildSidebar(
     BuildContext context,
-    ColorScheme scheme,
     bool expanded,
     List<ui.SidebarDestination> destinations,
   ) {
+    final scheme = context.colorScheme;
     final floating = services.settingsController.sidebarFloating.value;
     final blur = services.settingsController.sidebarBlur.value;
-    final radius = BorderRadius.circular(floating ? 20 : 0);
+    final sidebarExpanded = floating ? false : expanded;
+    final pageColor = ui.SurfaceLevel.page.colorOf(scheme);
+    final radius = floating ? ui.AppRadius.lg : ui.AppRadius.none;
     final accountFooter = _accountFooterBuilder();
-    Widget pane = Material(
-      color: blur
+    final shape = floating
+        ? ui.AppShape.lg
+        : BorderDirectional(end: BorderSide(color: scheme.outlineVariant));
+    Widget pane = ui.Surface(
+      color: floating
+          ? (blur ? pageColor.withValues(alpha: .72) : pageColor)
+          : blur
           ? scheme.chromeSurface.withValues(alpha: .78)
           : scheme.chromeSurface,
-      shape: floating
-          ? RoundedSuperellipseBorder(borderRadius: radius)
-          : BorderDirectional(end: Divider.createBorderSide(context)),
+      shape: shape,
       clipBehavior: Clip.antiAlias,
       child: ui.NavigationSidebar(
         destinations: destinations,
         selectedIndex: _index < destinations.length ? _index : -1,
-        expanded: expanded,
+        expanded: sidebarExpanded,
         onSelected: _select,
         onToggle: _toggleSidebar,
         footerBuilder: (progress) => _sidebarFooter(progress, accountFooter),
-        reduceMotion: MediaQuery.disableAnimationsOf(context),
+        showToggle: !floating,
+        reduceMotion:
+            MediaQuery.disableAnimationsOf(context) ||
+            services.settingsController.tabAnimation.value == 'none',
       ),
     );
     if (blur) {
-      pane = ClipRRect(
+      pane = ClipRSuperellipse(
         borderRadius: radius,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
@@ -1154,16 +1199,14 @@ class _AppShellState extends State<AppShell> {
     mainAxisSize: MainAxisSize.min,
     children: [
       _FooterButton(
-        icon: Icons.rss_feed,
-        glyph: ui.AppGlyphs.link,
+        glyph: flapp.AppGlyphs.link,
         label: context.l10n.contentSources,
         progress: progress,
         selected: _index == _ShellTab.contentSources.index,
         onTap: _openManifestSources,
       ),
       _FooterButton(
-        icon: Icons.widgets_outlined,
-        glyph: ui.AppGlyphs.tools,
+        glyph: flapp.AppGlyphs.tools,
         label: context.l10n.tools2,
         progress: progress,
         selected: _index == _ShellTab.tools.index,
@@ -1172,8 +1215,7 @@ class _AppShellState extends State<AppShell> {
       _taskFooter(progress),
       _updateFooter(progress),
       _FooterButton(
-        icon: Icons.settings_outlined,
-        glyph: ui.AppGlyphs.settings,
+        glyph: flapp.AppGlyphs.settings,
         label: context.l10n.settings,
         progress: progress,
         selected: _index == _ShellTab.settings.index,
@@ -1184,68 +1226,182 @@ class _AppShellState extends State<AppShell> {
     ],
   );
 
-  Widget _buildPageArea(BuildContext context) => _buildAnimatedPages(context);
+  Widget _buildPageArea(BuildContext context) {
+    final pages = _buildAnimatedPages(context);
+    if (!services.settingsController.sidebarFloating.value) return pages;
+    return ClipRSuperellipse(
+      borderRadius: const BorderRadiusDirectional.only(
+        topStart: Radius.circular(ui.AppCorner.xl),
+        bottomStart: Radius.circular(ui.AppCorner.xl),
+      ).resolve(Directionality.of(context)),
+      child: pages,
+    );
+  }
 
   Widget _buildAnimatedPages(BuildContext context) {
+    final motion = appui.AppPageMotionScope.of(context);
     final reduceMotion =
         MediaQuery.disableAnimationsOf(context) ||
-        services.settingsController.tabAnimation.value == 'none';
-    // FlClash HomePage uses a PageView with kept-alive navigation stacks.
-    // Offstage still lays out every hidden page on each sidebar width tick.
+        motion == appui.AppPageMotion.none;
     return PageView.builder(
       controller: _pages,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: _navigators.length,
-      itemBuilder: (context, index) => ui.KeepScope(
-        key: ValueKey(index),
-        child: ColoredBox(
-          key: ValueKey('shell-page-surface-$index'),
-          color: ui.SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
-          child: ClipRect(
-            child: ValueListenableBuilder<int>(
-              valueListenable: _activePage,
-              builder: (context, selected, child) => TickerMode(
-                enabled: selected == index,
-                child: ExcludeFocus(
-                  excluding: selected != index,
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey('page-$index-$_navigationNonce'),
-                    tween: Tween(begin: 0, end: 1),
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    builder: (context, value, child) {
-                      final slide =
-                          services.settingsController.tabAnimation.value ==
-                          'slide';
-                      return Opacity(
-                        opacity: slide ? .82 + .18 * value : value,
-                        child: Transform.translate(
-                          offset: slide
-                              ? Offset(
-                                  18 * _navigationDirection * (1 - value),
-                                  0,
-                                )
-                              : Offset.zero,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _PageSizeHold(
-                      active: selected == index,
-                      child: child!,
-                    ),
-                  ),
+      findChildIndexCallback: (key) {
+        final index = (key as ValueKey<int>).value;
+        return _pageOrder?.indexOf(index) ?? index;
+      },
+      itemBuilder: (context, position) {
+        final index = _pageOrder?[position] ?? position;
+        return ui.KeepScope(
+          key: ValueKey(index),
+          child: ColoredBox(
+            key: ValueKey('shell-page-surface-$index'),
+            color: ui.SurfaceLevel.page.colorOf(Theme.of(context).colorScheme),
+            child: ClipRect(
+              child: _HomeTabPage(
+                controller: _pages,
+                activePage: _activePage,
+                index: index,
+                position: position,
+                slide: motion == appui.AppPageMotion.slide,
+                direction: _navigationDirection,
+                reduceMotion: reduceMotion,
+                child: _pageNavigators[index],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _HomeTabPage extends StatefulWidget {
+  const _HomeTabPage({
+    required this.controller,
+    required this.activePage,
+    required this.index,
+    required this.position,
+    required this.slide,
+    required this.direction,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final PageController controller;
+  final ValueListenable<int> activePage;
+  final int index;
+  final int position;
+  final bool slide;
+  final int direction;
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  State<_HomeTabPage> createState() => _HomeTabPageState();
+}
+
+class _HomeTabPageState extends State<_HomeTabPage>
+    with SingleTickerProviderStateMixin {
+  final _snapshot = SnapshotController();
+  late final AnimationController _entrance;
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+      value: 1,
+    );
+    widget.activePage.addListener(_activePageChanged);
+    _activePageChanged();
+  }
+
+  void _activePageChanged() {
+    if (widget.activePage.value == widget.index &&
+        widget.slide &&
+        !widget.reduceMotion) {
+      _entrance.forward(from: 0);
+    } else {
+      _entrance.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_HomeTabPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion || !widget.slide) _entrance.value = 1;
+  }
+
+  @override
+  void dispose() {
+    widget.activePage.removeListener(_activePageChanged);
+    _entrance.dispose();
+    _snapshot.dispose();
+    super.dispose();
+  }
+
+  double get _delta {
+    final controller = widget.controller;
+    if (!controller.hasClients) return 0;
+    final metrics = controller.position;
+    if (!metrics.hasContentDimensions || metrics.viewportDimension == 0) {
+      return 0;
+    }
+    return (widget.position - metrics.pixels / metrics.viewportDimension).clamp(
+      -1.0,
+      1.0,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: widget.activePage,
+    builder: (context, selected, _) => AnimatedBuilder(
+      animation: Listenable.merge([widget.controller, _entrance]),
+      builder: (context, child) {
+        final delta = _delta;
+        _snapshot.allowSnapshotting = !widget.slide && delta.abs() > .001;
+        if (widget.slide) {
+          final progress = Curves.easeOutCubic.transform(_entrance.value);
+          return Opacity(
+            opacity: .82 + .18 * progress,
+            child: Transform.translate(
+              offset: Offset(18 * widget.direction * (1 - progress), 0),
+              child: child,
+            ),
+          );
+        }
+        return FractionalTranslation(
+          translation: Offset(-delta, 0),
+          child: Opacity(opacity: 1 - delta.abs(), child: child),
+        );
+      },
+      child: TickerMode(
+        enabled: selected == widget.index,
+        child: ExcludeFocus(
+          excluding: selected != widget.index,
+          child: _PageSizeHold(
+            active: selected == widget.index,
+            child: ui.PageActivityScope(
+              isActive: selected == widget.index,
+              child: SnapshotWidget(
+                controller: _snapshot,
+                mode: SnapshotMode.permissive,
+                autoresize: true,
+                child: ui.LiquidGlassHost(
+                  enabled: ui.LiquidGlassScope.of(context),
+                  child: widget.child,
                 ),
               ),
-              child: _pageNavigators[index],
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 // Adapted from FlClash KeyboardInsetHold: a retained desktop tab does not need
@@ -1278,36 +1434,34 @@ class _NavigateIntent extends Intent {
 
 class _FooterButton extends StatelessWidget {
   const _FooterButton({
-    required this.icon,
     required this.label,
+    required this.glyph,
     required this.progress,
     required this.onTap,
-    this.glyph,
     this.trailing,
     this.compactBadgeCount,
     this.selected = false,
   });
 
-  final IconData icon;
-  final ui.Glyph? glyph;
   final String label;
+  final ui.Glyph glyph;
   final double progress;
   final VoidCallback onTap;
   final Widget? trailing;
   final int? compactBadgeCount;
   final bool selected;
 
-  Widget get _icon =>
-      glyph == null ? Icon(icon, size: 20) : ui.GlyphIcon(glyph!, size: 20);
-
   @override
-  Widget build(BuildContext context) => ui.SidebarFooterButton(
-    icon: _icon,
+  Widget build(BuildContext context) => flapp.SidebarFooterButton(
+    icon: ui.GlyphIcon(glyph, size: 20),
     label: label,
     progress: progress,
     onTap: onTap,
     trailing: trailing,
     compactBadgeCount: compactBadgeCount,
     selected: selected,
+    reduceMotion:
+        MediaQuery.disableAnimationsOf(context) ||
+        appui.AppPageMotionScope.of(context) == appui.AppPageMotion.none,
   );
 }

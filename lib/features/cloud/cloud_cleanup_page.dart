@@ -1,14 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/process_observer.dart';
 import '../network/network_cover_image.dart';
 import 'cloud_local_cleanup.dart';
@@ -39,7 +45,7 @@ class CloudCleanupPage extends StatefulWidget {
 
 class _CloudCleanupPageState extends State<CloudCleanupPage> {
   final _scroll = ScrollController();
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
   final _expanded = <int>{};
@@ -194,7 +200,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
       final backup = await cleanup.clean(scan, selection, context: task);
       if (mounted) {
         setState(() => _backup = backup);
-        ui.showAppSuccess(
+        appui.showAppSuccess(
           context,
           context.l10n.cloudCleanupBackupAt(backup.path),
         );
@@ -215,14 +221,13 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
       if (!mounted) return;
       final backup = await ui.showModalSideSheet<CloudCleanupBackup>(
         context: context,
-        builder: (sheet) => ui.SideSheetScaffold(
+        builder: (sheet) => flapp.SideSheetScaffold(
           title: sheet.l10n.cloudCleanupRestoreBackup,
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              16,
-              ui.SideSheetScaffold.headerHeight + 16,
-              16,
-              24,
+            padding: ui.Scrollbar.pageContentPadding(
+              context,
+              top: flapp.SideSheetScaffold.headerHeight + 16,
+              bottom: 24,
             ),
             children: [
               if (backups.isEmpty)
@@ -231,6 +236,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                   child: ui.NullStatus(
                     label: sheet.l10n.noBackupsYet,
                     scrollable: false,
+                    illustration: flapp.AppIllustration.data,
                   ),
                 ),
               ui.generateSection(
@@ -251,7 +257,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
       );
       if (backup != null && mounted) await _restore(backup);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -277,7 +283,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
       await cleanup.restore(backup, context: task);
       if (mounted) {
         setState(_reset);
-        ui.showAppSuccess(context, context.l10n.completed2);
+        appui.showAppSuccess(context, context.l10n.completed2);
       }
     }, mutation: true);
   }
@@ -314,7 +320,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
     ),
     onPressed: _busy || !item.removable ? null : () => _toggle(item),
     trailing: item.removable
-        ? ui.CommonCheckBox(
+        ? ui.Checkbox(
             value: _selected.contains(item.id),
             isCircle: true,
             onChanged: _busy ? null : (_) => _toggle(item),
@@ -378,8 +384,8 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                   ? context.l10n.cloudCleanupCollapse
                   : context.l10n.cloudCleanupViewFiles,
               glyph: expanded
-                  ? ui.AppGlyphs.chevronUp
-                  : ui.AppGlyphs.chevronDown,
+                  ? flapp.AppGlyphs.chevronUp
+                  : flapp.AppGlyphs.chevronDown,
               onPressed: toggle,
             ),
             onPressed: toggle,
@@ -390,7 +396,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
               ui.DecorationListItem(
                 key: ValueKey('cloud-cleanup-game-clean-$id'),
                 title: Text(context.l10n.cloudCleanupCleanSelected),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                 onPressed: _busy
                     ? null
                     : () => _clean(
@@ -412,42 +418,37 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
     final suspects = _suspects;
     final games = _scan?.items.map((item) => item.appId).toSet().length ?? 0;
     final affected = suspects.map((item) => item.appId).toSet().length;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.cloudCleanupTitle,
       searchState: _search,
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: _busy,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-cleanup-scan'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: context.l10n.cloudCleanupRefresh,
           onPressed: _busy ? null : _scanNow,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('cloud-cleanup-backups'),
-          glyph: ui.AppGlyphs.undo,
+          glyph: flapp.AppGlyphs.undo,
           tooltip: context.l10n.cloudCleanupRestoreBackup,
           onPressed: _busy ? null : _backups,
         ),
         if (_selected.isNotEmpty)
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('cloud-cleanup-execute'),
-            glyph: ui.AppGlyphs.delete,
+            glyph: flapp.AppGlyphs.delete,
             tooltip: context.l10n.cloudCleanupCleanSelected,
             onPressed: _busy ? null : () => _clean({..._selected}),
           ),
       ],
-      body: ui.CommonScrollBar(
+      body: ui.Scrollbar(
         controller: _scroll,
         child: ListView(
           controller: _scroll,
-          padding: ui.CommonScrollBar.pageContentPadding(
-            context,
-            horizontal: 16,
-            top: ui.pageContentTopInset,
-            bottom: 24,
-          ),
+          padding: EdgeInsets.fromLTRB(16, flapp.pageContentTopInset, 16, 24),
           children: [
             if (_scan != null)
               ui.generateSection(
@@ -467,7 +468,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                   if (suspects.isNotEmpty)
                     ui.DecorationListItem(
                       key: const ValueKey('cloud-cleanup-clean-all'),
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                       title: Text(
                         context.l10n.cloudCleanupCleanAll,
                         style: TextStyle(
@@ -485,7 +486,9 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                           ),
                         ),
                       ),
-                      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                      trailing: const ui.GlyphIcon(
+                        flapp.AppGlyphs.chevronForward,
+                      ),
                       onPressed: _busy
                           ? null
                           : () =>
@@ -499,7 +502,7 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                   ui.DecorationListItem(
                     title: Text(context.l10n.cloudCleanupBackupVerified),
                     subtitle: SelectableText(_backup!.path),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                     onPressed: _busy ? null : () => _restore(_backup!),
                   ),
                 ],
@@ -526,13 +529,13 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
                       ? context.l10n.cloudCleanupScanHint
                       : null,
                   illustration: _query.isNotEmpty
-                      ? ui.NullStatusIllustration.search
-                      : ui.NullStatusIllustration.data,
+                      ? flapp.AppIllustration.search
+                      : flapp.AppIllustration.data,
                   action: _scan != null
                       ? null
                       : ui.TonalButton(
                           label: context.l10n.cloudCleanupRefresh,
-                          glyph: ui.AppGlyphs.refresh,
+                          glyph: flapp.AppGlyphs.refresh,
                           onPressed: _scanNow,
                         ),
                 ),

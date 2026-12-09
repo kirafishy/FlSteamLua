@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -13,12 +18,11 @@ import 'package:fl_steam_lua/features/tools/conversion_page.dart';
 import 'package:fl_steam_lua/features/tools/ks_lua_converter.dart';
 import 'package:fl_steam_lua/features/tools/lua_vdf_converter.dart';
 import 'package:fl_steam_lua/features/tools/tools_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _Picker extends FilePicker {
   List<String> files = [];
@@ -141,16 +145,16 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         theme: desktopScrollbars
-            ? ui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
-            : ui.buildAppTheme(),
+            ? appui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
+            : appui.buildAppTheme(),
         scrollBehavior: desktopScrollbars
             ? const ui.BaseScrollBehavior()
             : null,
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: page,
       ),
     );
@@ -170,8 +174,8 @@ void main() {
       desktopScrollbars: true,
     );
 
-    final pageRect = tester.getRect(find.byType(ui.CommonScaffold));
-    final cards = find.byType(ui.CommonCard).evaluate().toList();
+    final pageRect = tester.getRect(find.byType(flapp.AppScaffold));
+    final cards = find.byType(ui.Card).evaluate().toList();
     expect(cards.length, greaterThanOrEqualTo(2));
     final contentRect = cards
         .map(
@@ -237,7 +241,7 @@ void main() {
     });
     await mount(tester, ToolConverterPage(service: service, tasks: tasks));
     expect(find.byType(ui.SegmentedControl<bool>), findsNothing);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(flapp.AppScaffold), findsOneWidget);
     expect(find.byType(AppIdPickerField), findsOneWidget);
     expect(action('pick-files'), findsOneWidget);
     expect(action('pick-folder'), findsOneWidget);
@@ -478,14 +482,8 @@ void main() {
       expect(find.text('KS to Lua'), findsOneWidget);
       expect(find.byType(AppIdPickerField), findsNothing);
       expect(find.byType(ui.SegmentedControl<bool>), findsNothing);
-      expect(
-        tester.widget<ui.CommonSwitch>(action('delete-source')).value,
-        isFalse,
-      );
-      expect(
-        tester.widget<ui.CommonSwitch>(action('overwrite')).value,
-        isFalse,
-      );
+      expect(tester.widget<ui.Switch>(action('delete-source')).value, isFalse);
+      expect(tester.widget<ui.Switch>(action('overwrite')).value, isFalse);
       picker.directory = source.parent.path;
       await tap(tester, action('pick-folder'));
       await settleUntil(tester, () => row(nested.path).evaluate().isNotEmpty);
@@ -522,11 +520,8 @@ void main() {
       expect(find.text('ignored.lua'), findsNothing);
       await tap(tester, action('delete-source'));
       await tap(tester, action('overwrite'));
-      expect(
-        tester.widget<ui.CommonSwitch>(action('delete-source')).value,
-        isTrue,
-      );
-      expect(tester.widget<ui.CommonSwitch>(action('overwrite')).value, isTrue);
+      expect(tester.widget<ui.Switch>(action('delete-source')).value, isTrue);
+      expect(tester.widget<ui.Switch>(action('overwrite')).value, isTrue);
       await tap(tester, action('convert'));
       await tester.pump();
       expect(
@@ -541,13 +536,10 @@ void main() {
         isFalse,
       );
       expect(
-        tester.widget<ui.CommonSwitch>(action('delete-source')).onChanged,
+        tester.widget<ui.Switch>(action('delete-source')).onChanged,
         isNull,
       );
-      expect(
-        tester.widget<ui.CommonSwitch>(action('overwrite')).onChanged,
-        isNull,
-      );
+      expect(tester.widget<ui.Switch>(action('overwrite')).onChanged, isNull);
       converter.completed.complete([
         for (final input in converter.inputs!)
           ConversionResult(

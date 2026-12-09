@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -9,11 +13,10 @@ import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_page.dart';
 import 'package:fl_steam_lua/platform/desktop/startup_registration.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _IdleTimer implements Timer {
   bool _active = true;
@@ -107,11 +110,11 @@ void main() {
     await tester.pumpWidget(
       ListenableBuilder(
         listenable: settings,
-        builder: (_, _) => MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        builder: (_, _) => TestApp(
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: resolveAppLocale(settings.language),
-          builder: (_, child) => ui.StatusManager(child: child!),
+          builder: (_, child) => flapp.StatusManager(child: child!),
           home: PreferencesPage(controller: controller, settings: settings),
         ),
       ),
@@ -135,8 +138,8 @@ void main() {
   Future<void> changeSwitch(WidgetTester tester, String key, bool value) async {
     final finder = find.byKey(ValueKey(key));
     await reveal(tester, finder);
-    final toggle = tester.widget<ui.CommonSwitch>(
-      find.descendant(of: finder, matching: find.byType(ui.CommonSwitch)),
+    final toggle = tester.widget<ui.Switch>(
+      find.descendant(of: finder, matching: find.byType(ui.Switch)),
     );
     await tester.runAsync(() async {
       await (toggle.onChanged as dynamic)(value);
@@ -151,10 +154,10 @@ void main() {
       final gate = Completer<void>();
       settings.gate = gate;
       settings.failNextKey = 'autoLibraryRefresh';
-      ui.CommonSwitch toggle(String key) => tester.widget<ui.CommonSwitch>(
+      ui.Switch toggle(String key) => tester.widget<ui.Switch>(
         find.descendant(
           of: find.byKey(ValueKey(key)),
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         ),
       );
       final control = toggle('auto-library-refresh');
@@ -177,7 +180,7 @@ void main() {
         expect(controller.autoRefresh, isTrue);
         expect(controller.autoKeyCacheUpdate, isFalse);
         expect(toggle('auto-update-check').onChanged, isNotNull);
-        expect(find.byType(ui.CommonProgressBar), findsNothing);
+        expect(find.byType(ui.LinearProgressIndicator), findsNothing);
       } finally {
         await tester.runAsync(() async {
           if (!gate.isCompleted) gate.complete();
@@ -218,6 +221,9 @@ void main() {
         findsOneWidget,
       );
       await changeSwitch(tester, 'auto-key-cache-update', true);
+      expect(settings.minimizeToTray, isTrue);
+      await changeSwitch(tester, 'tray-switch', false);
+      expect(settings.minimizeToTray, isFalse);
       await changeSwitch(tester, 'startup-switch', true);
       expect(settings.rememberLastTab, isFalse);
       await changeSwitch(tester, 'remember-last-tab', true);
@@ -228,6 +234,7 @@ void main() {
       expect(loaded.get<bool>('autoCheckKernelUpdate', true), isFalse);
       expect(loaded.get<bool>('autoCheckCloudPluginUpdate', true), isFalse);
       expect(loaded.get<bool>('autoUpdateKeyCache', false), isTrue);
+      expect(loaded.minimizeToTray, isFalse);
       expect(loaded.rememberLastTab, isTrue);
       loaded.dispose();
       expect(controller.startupEnabled, isTrue);
@@ -283,8 +290,8 @@ void main() {
       await reveal(tester, interval);
       await tester.tap(interval);
       await tester.pumpAndSettle();
-      final menuFinder = find.byType(ui.CommonPopupMenu);
-      final menu = tester.widget<ui.CommonPopupMenu>(menuFinder);
+      final menuFinder = find.byType(ui.PopupMenu);
+      final menu = tester.widget<ui.PopupMenu>(menuFinder);
       final choice = menu.items.singleWhere(
         (item) => item.label == localizationsFor('zh').everyHours('6'),
       );
@@ -315,7 +322,7 @@ void main() {
       expect(tester.widget<ui.DecorationListItem>(row).onPressed, isNull);
       await tester.tap(interval);
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.PopupMenu), findsNothing);
 
       final loaded = SettingsStore(paths);
       await tester.runAsync(loaded.load);
@@ -371,10 +378,10 @@ void main() {
       );
       final card = find.ancestor(
         of: find.textContaining('Update unavailable'),
-        matching: find.byType(ui.CommonCard),
+        matching: find.byType(ui.Card),
       );
       expect(tester.getTopLeft(card).dy - tester.getBottomLeft(lastRow).dy, 12);
-      expect(tester.widget<ui.CommonCard>(card).inert, isTrue);
+      expect(tester.widget<ui.Card>(card).inert, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

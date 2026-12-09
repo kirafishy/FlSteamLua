@@ -1,15 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/tools/online/spacewar_setup_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../../helpers/prism_test_app.dart';
 
 class _LanguageLibrary extends LibraryService {
   _LanguageLibrary(AppPaths paths, SettingsStore settings)
@@ -79,20 +84,20 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
             disableAnimations: disableAnimations,
           ),
-          child: ui.StatusManager(child: child!),
+          child: flapp.StatusManager(child: child!),
         ),
-        home: Scaffold(
-          body: Center(
+        home: TestPage(
+          child: Center(
             child: SizedBox(
               width: 600,
               child: SpacewarSetupSheet(library: library),
@@ -149,9 +154,7 @@ void main() {
       findsOneWidget,
     );
     await openLanguages(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(
       menu.items
           .singleWhere((item) => item.label == 'Simplified Chinese')
@@ -228,7 +231,7 @@ void main() {
     await tester.ensureVisible(languageRow);
     await tester.tap(languageRow);
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonPopupMenu), findsNothing);
+    expect(find.byType(ui.PopupMenu), findsNothing);
     expect(library.actions, isEmpty);
     final buttons = tester.widgetList<TextButton>(
       find.descendant(of: languageRow, matching: find.byType(TextButton)),
@@ -276,7 +279,7 @@ void main() {
     await tester.ensureVisible(languageRow);
     await tester.tap(languageRow);
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonPopupMenu), findsNothing);
+    expect(find.byType(ui.PopupMenu), findsNothing);
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });

@@ -1,13 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
 import 'package:path/path.dart' as p;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/library_service.dart' show SteamLocalAccount;
 import '../library/steam_account_picker.dart'
     show
@@ -76,8 +81,8 @@ class GoldbergGameSettingsPage extends StatefulWidget {
 
 class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   static const _edgeFadeExtent = 16.0;
-  final _rawEditor = ui.CodeEditorController();
-  late final _search = ui.AppBarSearchState(onSearch: _handleSearch);
+  final _rawEditor = flapp.CodeEditorController();
+  late final _search = flapp.AppBarSearchState(onSearch: _handleSearch);
   GoldbergGameSettings? _profile;
   GoldbergSettingsCategory _category = GoldbergSettingsCategory.main;
   String? _selectedPath = 'configs.main.ini';
@@ -159,7 +164,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       );
       if (mounted) setState(() => _locations = _orderedLocations(locations));
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -279,7 +284,10 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         ? widget.gameAppId
         : int.tryParse(configuredAppId);
     if (appId == null || appId <= 0) {
-      ui.showAppError(context, context.l10n.offlinePatchInvalidConfiguration);
+      appui.showAppError(
+        context,
+        context.l10n.offlinePatchInvalidConfiguration,
+      );
       return;
     }
     final generator = widget.infoGenerator!;
@@ -373,7 +381,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     } on TaskCancelled {
       // The generation sheet and task center retain the cancelled result.
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _generating = false);
     }
@@ -524,7 +532,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         _profile = saved;
         _saving = false;
       });
-      ui.showAppSuccess(context, context.l10n.goldbergManagerSaved);
+      appui.showAppSuccess(context, context.l10n.goldbergManagerSaved);
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -543,7 +551,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   }) async {
     if (_pageExitBlocked || (_generating && !allowGeneration)) return false;
     if (_dirty) {
-      final discard = await ui.AppDialogs.confirm(
+      final discard = await appui.AppDialogs.confirm(
         context,
         title: context.l10n.discardUnsavedChanges,
         message: context.l10n.goldbergManagerDiscardMessage,
@@ -581,7 +589,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final definitions = GoldbergSettingsSchema.categories(texts);
-    return ui.CommonPopScope(
+    return ui.PopGuard(
       onPop: _handlePop,
       child: ExcludeFocus(
         excluding: widget.busy || _saving,
@@ -592,7 +600,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
               const SingleActivator(LogicalKeyboardKey.keyS, control: true):
                   _save,
             },
-            child: ui.CommonScaffold(
+            child: flapp.AppScaffold(
               title: widget.gameName.isEmpty
                   ? texts.goldbergSettings
                   : widget.gameName,
@@ -607,25 +615,25 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                     onPressed: _loading || widget.busy || _saving
                         ? null
                         : _generateInfo,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.sparkle),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.sparkle),
                   ),
                 ...(widget.toolbarActionsBuilder?.call(
                       () => _canClose(context),
                     ) ??
                     widget.toolbarActions),
                 if (_locations.length > 1)
-                  ui.CommonPopupBox(
+                  ui.PopupAnchor(
                     key: const ValueKey('goldberg-location-selector'),
                     targetBuilder: (open) => IconButton(
                       tooltip:
                           '${texts.goldbergConfigurationLocation} · $_location',
                       onPressed: _loading || _inputBlocked ? null : open,
-                      icon: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                      icon: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                     ),
-                    popupBuilder: (_) => ui.CommonPopupMenu(
+                    popupBuilder: (_) => ui.PopupMenu(
                       items: [
                         for (final location in _locations)
-                          ui.CommonPopupMenuItem(
+                          ui.PopupMenuItem(
                             label: p.equals(location, widget.gameDirectory)
                                 ? location
                                 : p.relative(
@@ -642,15 +650,15 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                   key: const ValueKey('goldberg-manager-close'),
                   tooltip: texts.cancel,
                   onPressed: _pageExitBlocked ? null : _close,
-                  icon: const ui.GlyphIcon(ui.AppGlyphs.close),
+                  icon: const ui.GlyphIcon(flapp.AppGlyphs.close),
                 ),
                 IconButton(
                   key: const ValueKey('goldberg-manager-save'),
                   tooltip: texts.goldbergManagerSave,
                   onPressed: _inputBlocked || !_dirty ? null : _save,
                   icon: _saving
-                      ? const ui.CommonCircleLoading(size: 20)
-                      : const ui.GlyphIcon(ui.AppGlyphs.check),
+                      ? const ui.ActivityIndicator(size: 20)
+                      : const ui.GlyphIcon(flapp.AppGlyphs.check),
                 ),
               ],
               body: Stack(
@@ -668,7 +676,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                                   16,
                                   constraints.maxWidth >= 860
                                       ? ui.pageToolbarHeight
-                                      : ui.pageContentTopInset,
+                                      : flapp.pageContentTopInset,
                                   16,
                                   24,
                                 ),
@@ -676,7 +684,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                                     ? ui.NullStatus(
                                         label: texts.goldbergManagerLoading,
                                         illustration:
-                                            ui.NullStatusIllustration.data,
+                                            flapp.AppIllustration.data,
                                         scrollable: false,
                                       )
                                     : _error != null && _profile == null
@@ -684,7 +692,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                                         label: texts.operationFailed,
                                         description: _error,
                                         illustration:
-                                            ui.NullStatusIllustration.error,
+                                            flapp.AppIllustration.error,
                                         scrollable: false,
                                       )
                                     : constraints.maxWidth >= 860
@@ -722,7 +730,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                   ),
                   if (_generating)
                     Positioned.fill(
-                      child: ui.FileDropOverlay(
+                      child: flapp.FileDropOverlay(
                         key: const ValueKey('goldberg-generating-overlay'),
                         message: texts.goldbergGeneratingInfo,
                         description: texts.goldbergGenerationLeavePageWarning,
@@ -750,8 +758,8 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     if (horizontal) {
       return SizedBox(
         height: ui.TonalButtonSize.section.button,
-        child: ui.FadeEdge(
-          side: ui.FadeEdgeSide.right,
+        child: flapp.FadeEdge(
+          side: flapp.FadeEdgeSide.right,
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
@@ -765,11 +773,11 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         ),
       );
     }
-    return ui.CommonScrollBar(
+    return ui.Scrollbar(
       controller: null,
-      child: ui.FadeEdge(
+      child: flapp.FadeEdge(
         key: const ValueKey('goldberg-navigation-fade'),
-        side: ui.FadeEdgeSide.both,
+        side: flapp.FadeEdgeSide.both,
         extent: _edgeFadeExtent,
         child: SingleChildScrollView(
           key: const ValueKey('goldberg-navigation-scroll'),
@@ -777,14 +785,14 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
           child: matches.isEmpty
               ? ui.NullStatus(
                   label: context.l10n.goldbergManagerNoSearchResults,
-                  illustration: ui.NullStatusIllustration.search,
+                  illustration: flapp.AppIllustration.search,
                   scrollable: false,
                 )
-              : ui.SidebarNavigationList<GoldbergSettingsCategory>(
+              : flapp.SidebarNavigationList<GoldbergSettingsCategory>(
                   key: const ValueKey('goldberg-category-navigation'),
                   items: [
                     for (final definition in categories)
-                      ui.SidebarNavigationItem(
+                      flapp.SidebarNavigationItem(
                         key: ValueKey(
                           'goldberg-category-${definition.category.name}',
                         ),
@@ -808,7 +816,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
 
   Widget _categoryChip(GoldbergSettingsCategoryDefinition definition) {
     final enabled = widget.capabilities.supportsCategory(definition.category);
-    final chip = ui.CommonCard(
+    final chip = ui.Card(
       key: ValueKey('goldberg-category-${definition.category.name}'),
       isSelected: definition.category == _category,
       fillsSelection: true,
@@ -819,40 +827,36 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     );
     return enabled
         ? chip
-        : TooltipTheme(
-            data: TooltipTheme.of(
-              context,
-            ).copyWith(triggerMode: TooltipTriggerMode.tap),
-            child: ui.CommonTooltip(
-              message: context.l10n.offlinePatchUnsupportedFeature,
-              child: chip,
-            ),
+        : ui.Tooltip(
+            message: context.l10n.offlinePatchUnsupportedFeature,
+            triggerMode: TooltipTriggerMode.tap,
+            child: chip,
           );
   }
 
   ui.Glyph _categoryGlyph(GoldbergSettingsCategory category) =>
       switch (category) {
-        GoldbergSettingsCategory.main => ui.AppGlyphs.sliders,
-        GoldbergSettingsCategory.user => ui.AppGlyphs.account,
-        GoldbergSettingsCategory.app => ui.AppGlyphs.appsList,
-        GoldbergSettingsCategory.overlay => ui.AppGlyphs.layers,
-        GoldbergSettingsCategory.achievements => ui.AppGlyphs.star,
-        GoldbergSettingsCategory.stats => ui.AppGlyphs.dataUsage,
-        GoldbergSettingsCategory.items => ui.AppGlyphs.resources,
-        GoldbergSettingsCategory.mods => ui.AppGlyphs.puzzle,
-        GoldbergSettingsCategory.leaderboards => ui.AppGlyphs.sort,
-        GoldbergSettingsCategory.controller => ui.AppGlyphs.keyboard,
-        GoldbergSettingsCategory.network => ui.AppGlyphs.wifi,
-        GoldbergSettingsCategory.metadata => ui.AppGlyphs.profiles,
+        GoldbergSettingsCategory.main => flapp.AppGlyphs.sliders,
+        GoldbergSettingsCategory.user => flapp.AppGlyphs.account,
+        GoldbergSettingsCategory.app => flapp.AppGlyphs.appsList,
+        GoldbergSettingsCategory.overlay => flapp.AppGlyphs.layers,
+        GoldbergSettingsCategory.achievements => flapp.AppGlyphs.star,
+        GoldbergSettingsCategory.stats => flapp.AppGlyphs.dataUsage,
+        GoldbergSettingsCategory.items => flapp.AppGlyphs.resources,
+        GoldbergSettingsCategory.mods => flapp.AppGlyphs.puzzle,
+        GoldbergSettingsCategory.leaderboards => flapp.AppGlyphs.sort,
+        GoldbergSettingsCategory.controller => flapp.AppGlyphs.keyboard,
+        GoldbergSettingsCategory.network => flapp.AppGlyphs.wifi,
+        GoldbergSettingsCategory.metadata => flapp.AppGlyphs.profiles,
       };
 
   // Align the toolbar with the sidebar button's surface inside its 2px gap.
-  Widget _editorPane({double topInset = ui.pageHeaderOverhang + 2}) {
+  Widget _editorPane({double topInset = ui.appBarContentGap + 2}) {
     final document = _document;
     if (document == null) {
       return ui.NullStatus(
         label: context.l10n.goldbergManagerNoFiles,
-        illustration: ui.NullStatusIllustration.data,
+        illustration: flapp.AppIllustration.data,
         scrollable: false,
       );
     }
@@ -861,7 +865,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     if (_query.isNotEmpty && !selectedIsVisible) {
       return ui.NullStatus(
         label: context.l10n.goldbergManagerNoSearchResults,
-        illustration: ui.NullStatusIllustration.search,
+        illustration: flapp.AppIllustration.search,
         scrollable: false,
       );
     }
@@ -874,7 +878,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         Padding(
           padding: EdgeInsetsDirectional.only(
             top: topInset,
-            end: ui.CommonScrollBar.gutterOf(context),
+            end: ui.Scrollbar.gutterOf(context),
           ),
           child: Row(
             children: [
@@ -894,22 +898,31 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                         ),
                       ),
                     ),
-                    ui.InfoTooltip(
+                    ui.Tooltip(
                       key: const ValueKey('goldberg-document-info'),
                       message:
                           '${help.summary}\n\n${document.path}\n${help.format}',
+                      triggerMode: TooltipTriggerMode.tap,
+                      preferBelow: false,
+                      child: const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
+                      ),
                     ),
-                    ui.CommonPopupBox(
+                    ui.PopupAnchor(
                       targetBuilder: (open) => IconButton(
                         key: const ValueKey('goldberg-file-choose'),
                         tooltip: context.l10n.select,
                         onPressed: _inputBlocked ? null : open,
-                        icon: const ui.GlyphIcon(ui.AppGlyphs.picker, size: 20),
+                        icon: const ui.GlyphIcon(
+                          flapp.AppGlyphs.picker,
+                          size: 20,
+                        ),
                       ),
-                      popupBuilder: (_) => ui.CommonPopupMenu(
+                      popupBuilder: (_) => ui.PopupMenu(
                         items: [
                           for (final file in files)
-                            ui.CommonPopupMenuItem(
+                            ui.PopupMenuItem(
                               label: goldbergDocumentLabel(
                                 context.l10n,
                                 file.path,
@@ -931,7 +944,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                 onPressed: _inputBlocked
                     ? null
                     : () => _showDocumentHelp(document),
-                icon: const ui.GlyphIcon(ui.AppGlyphs.code, size: 20),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.code, size: 20),
               ),
               const SizedBox(width: 12),
               SizedBox(
@@ -954,7 +967,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: ui.CommonNotice(
+            child: flapp.CommonNotice(
               message: '${context.l10n.goldbergManagerInvalidText}\n$_error',
             ),
           ),
@@ -974,26 +987,26 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                 child: _textMode
                     ? Padding(
                         padding: EdgeInsetsDirectional.only(
-                          end: ui.CommonScrollBar.gutterOf(context),
+                          end: ui.Scrollbar.gutterOf(context),
                         ),
                         child: ClipRSuperellipse(
                           key: const ValueKey('goldberg-raw-surface'),
                           borderRadius: ui.AppRadius.xl,
-                          child: ui.FadeEdge(
+                          child: flapp.FadeEdge(
                             key: const ValueKey('goldberg-editor-fade'),
-                            side: ui.FadeEdgeSide.both,
+                            side: flapp.FadeEdgeSide.both,
                             extent: _edgeFadeExtent,
-                            child: ui.CommonCodeEditor(
+                            child: flapp.CommonCodeEditor(
                               key: ValueKey(('goldberg-raw', document.path)),
                               controller: _rawEditor,
                               readOnly: _inputBlocked,
                               language: switch (document.format) {
                                 GoldbergSettingsFormat.ini =>
-                                  ui.CodeEditorLanguage.ini,
+                                  flapp.CodeEditorLanguage.ini,
                                 GoldbergSettingsFormat.json =>
-                                  ui.CodeEditorLanguage.json,
+                                  flapp.CodeEditorLanguage.json,
                                 GoldbergSettingsFormat.text =>
-                                  ui.CodeEditorLanguage.plainText,
+                                  flapp.CodeEditorLanguage.plainText,
                               },
                               topInset: _edgeFadeExtent,
                             ),
@@ -1038,15 +1051,15 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     final help = goldbergDocumentHelp(texts, document);
     ui.showModalSideSheet<void>(
       context: context,
-      builder: (_) => ui.SideSheetScaffold(
+      builder: (_) => flapp.SideSheetScaffold(
         key: const ValueKey('goldberg-format-help-sheet'),
         title: texts.goldbergFormatHelpTitle,
-        body: ui.CommonScrollBar(
+        body: ui.Scrollbar(
           controller: null,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24,
             ),
@@ -1057,7 +1070,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                   ui.DecorationListItem(
                     title: Text(help.summary),
                     subtitle: SelectableText(document.path),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.info, size: 20),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.info, size: 20),
                   ),
                   ui.DecorationListItem(title: SelectableText(help.format)),
                 ],
@@ -1084,11 +1097,11 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     );
   }
 
-  Widget _visualEditor(GoldbergSettingsDocument document) => ui.CommonScrollBar(
+  Widget _visualEditor(GoldbergSettingsDocument document) => ui.Scrollbar(
     controller: null,
-    child: ui.FadeEdge(
+    child: flapp.FadeEdge(
       key: const ValueKey('goldberg-editor-fade'),
-      side: ui.FadeEdgeSide.both,
+      side: flapp.FadeEdgeSide.both,
       extent: _edgeFadeExtent,
       child: switch (document.format) {
         GoldbergSettingsFormat.ini => _iniEditor(document),
@@ -1114,7 +1127,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
           ui.DecorationListItem(
             key: const ValueKey('goldberg-add-ini-entry'),
             title: Text(texts.goldbergManagerAddEntry),
-            leading: const ui.GlyphIcon(ui.AppGlyphs.add),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.add),
             onPressed: () => _addIniEntry(document),
           ),
         ]),
@@ -1162,7 +1175,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     switch (field.kind) {
       case GoldbergIniFieldKind.boolean:
         final enabled = value == '1';
-        return ui.FormRow(
+        return flapp.FormRow(
           key: ValueKey('goldberg-field-${field.identity}'),
           title: field.label,
           titleStyle: supported ? null : disabledStyle,
@@ -1187,7 +1200,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                       widget.steamAccounts.isNotEmpty,
                   onSelected: _importAccountAvatar,
                 ),
-              ui.CommonSwitch(
+              ui.Switch(
                 value: enabled,
                 onChanged: supported
                     ? (next) => _setIni(document, field, next ? '1' : '0')
@@ -1198,7 +1211,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
         );
       case GoldbergIniFieldKind.selection:
         final options = field.options;
-        return ui.FormRowSelect<String>(
+        return flapp.FormRowSelect<String>(
           key: ValueKey('goldberg-field-${field.identity}'),
           title: field.label,
           help: _fieldHelp(document, field),
@@ -1211,8 +1224,8 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                   field.key == 'language'
               ? [
                   if (options.contains(widget.preferredLanguage))
-                    ui.CommonPopupMenuItem(
-                      glyph: ui.AppGlyphs.language,
+                    ui.PopupMenuItem(
+                      glyph: flapp.AppGlyphs.language,
                       label:
                           context.l10n.goldbergManagerUseConfiguredToolLanguage,
                       subtitle: widget.preferredLanguage,
@@ -1220,8 +1233,8 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                           _setIni(document, field, widget.preferredLanguage!),
                     ),
                   if (options.contains(widget.steamLanguage))
-                    ui.CommonPopupMenuItem(
-                      glyph: ui.AppGlyphs.language,
+                    ui.PopupMenuItem(
+                      glyph: flapp.AppGlyphs.language,
                       label: context.l10n.goldbergManagerUseGameLanguage,
                       subtitle: widget.steamLanguage,
                       onPressed: () =>
@@ -1242,7 +1255,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
             field.section == 'user::general' &&
             (field.key == 'account_name' || field.key == 'account_steamid') &&
             widget.steamAccounts.isNotEmpty;
-        return ui.FormRow(
+        return flapp.FormRow(
           key: ValueKey('goldberg-field-${field.identity}'),
           title: field.label,
           titleStyle: supported ? null : disabledStyle,
@@ -1273,7 +1286,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                     onPressed: supported
                         ? () => _selectLocalAccount(document)
                         : null,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.account, size: 20),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.account, size: 20),
                   ),
                 if (field.dynamic)
                   IconButton(
@@ -1281,7 +1294,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
                     onPressed: supported
                         ? () => _deleteIniEntry(document, field)
                         : null,
-                    icon: const ui.GlyphIcon(ui.AppGlyphs.delete, size: 18),
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.delete, size: 18),
                   ),
               ],
             ),
@@ -1411,7 +1424,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
     );
     final path = account.avatarPath;
     if (path == null) {
-      ui.showAppError(context, context.l10n.goldbergAvatarUnavailable);
+      appui.showAppError(context, context.l10n.goldbergAvatarUnavailable);
       return;
     }
     setState(() => _loadingAvatar = true);
@@ -1426,10 +1439,10 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       });
     } on GoldbergAccountAvatarException {
       if (mounted) {
-        ui.showAppError(context, context.l10n.goldbergAvatarInvalidImage);
+        appui.showAppError(context, context.l10n.goldbergAvatarInvalidImage);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _loadingAvatar = false);
     }
@@ -1444,7 +1457,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       return ListView(
         padding: const EdgeInsets.symmetric(vertical: _edgeFadeExtent),
         children: [
-          ui.CommonJsonEditor(
+          flapp.CommonJsonEditor(
             value: value,
             title: context.l10n.goldbergManagerEntries,
             fieldLabelBuilder: context.l10n.goldbergConfigField,
@@ -1471,7 +1484,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
       ui.generateSection(
         title: context.l10n.offlinePatchAppId,
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.offlinePatchAppId,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1497,7 +1510,7 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
   Widget _invalidVisual(String message) => ui.NullStatus(
     label: context.l10n.goldbergManagerInvalidText,
     description: message,
-    illustration: ui.NullStatusIllustration.error,
+    illustration: flapp.AppIllustration.error,
     scrollable: false,
   );
 }
@@ -1541,7 +1554,7 @@ class _GoldbergValueFieldState extends State<_GoldbergValueField> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormRowTextField(
+  Widget build(BuildContext context) => flapp.FormRowTextField(
     controller: _controller,
     enabled: widget.enabled,
     keyboardType: widget.keyboardType,
@@ -1623,34 +1636,36 @@ class _GoldbergIniEntryFormState extends State<_GoldbergIniEntryForm> {
       widget.document.path,
       texts,
     );
-    return ui.FormPage(
+    return flapp.FormPage(
       title: texts.goldbergManagerAddEntry,
       onSave: _save,
       error: _error,
       children: [
         ui.generateSection(
           items: [
-            ui.FormRow(
+            flapp.FormRow(
               title: texts.goldbergManagerSection,
               trailing: SizedBox(
                 width: 300,
                 child: Row(
                   children: [
-                    Expanded(child: ui.FormRowTextField(controller: _section)),
+                    Expanded(
+                      child: flapp.FormRowTextField(controller: _section),
+                    ),
                     if (sections.isNotEmpty)
-                      ui.CommonPopupBox(
+                      ui.PopupAnchor(
                         targetBuilder: (open) => IconButton(
                           tooltip: texts.select,
                           onPressed: open,
                           icon: const ui.GlyphIcon(
-                            ui.AppGlyphs.picker,
+                            flapp.AppGlyphs.picker,
                             size: 20,
                           ),
                         ),
-                        popupBuilder: (_) => ui.CommonPopupMenu(
+                        popupBuilder: (_) => ui.PopupMenu(
                           items: [
                             for (final section in sections)
-                              ui.CommonPopupMenuItem(
+                              ui.PopupMenuItem(
                                 label: GoldbergSettingsSchema.sectionLabel(
                                   texts,
                                   section,
@@ -1665,18 +1680,18 @@ class _GoldbergIniEntryFormState extends State<_GoldbergIniEntryForm> {
                 ),
               ),
             ),
-            ui.FormRow(
+            flapp.FormRow(
               title: texts.goldbergManagerKey,
               trailing: SizedBox(
                 width: 300,
-                child: ui.FormRowTextField(controller: _key),
+                child: flapp.FormRowTextField(controller: _key),
               ),
             ),
-            ui.FormRow(
+            flapp.FormRow(
               title: texts.goldbergManagerValue,
               trailing: SizedBox(
                 width: 300,
-                child: ui.FormRowTextField(controller: _value),
+                child: flapp.FormRowTextField(controller: _value),
               ),
             ),
           ],
@@ -1726,7 +1741,7 @@ class _GoldbergAppIdFieldState extends State<_GoldbergAppIdField> {
     mainAxisSize: MainAxisSize.min,
     children: [
       Expanded(
-        child: ui.FormRowTextField(
+        child: flapp.FormRowTextField(
           key: const ValueKey('goldberg-app-id-value'),
           controller: _controller,
           keyboardType: TextInputType.number,
@@ -1737,7 +1752,7 @@ class _GoldbergAppIdFieldState extends State<_GoldbergAppIdField> {
         key: const ValueKey('goldberg-fill-current-app-id'),
         tooltip: context.l10n.goldbergManagerFillCurrentAppId,
         onPressed: widget.onFill,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.addCircle, size: 20),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.addCircle, size: 20),
       ),
     ],
   );

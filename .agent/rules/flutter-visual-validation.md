@@ -1,12 +1,12 @@
 ---
-description: 对 lib 下的 Flutter 界面改动执行受影响场景的 Windows Release 视觉验证。
+description: 对应用及本地 UI 包的 Flutter 界面改动执行受影响场景的 Windows Release 视觉验证。
 trigger: glob
 globs: "**/lib/**/*.dart"
 ---
 
 # Flutter 界面视觉验证
 
-修改布局、样式、动画或界面交互后，遵循 [Windows 界面视觉验证](../../docs/VISUAL_VALIDATION.md)。
+修改应用或 `packages/prism_ui`、`packages/flapp_ui` 的布局、样式、动画或界面交互后，遵循 [Windows 界面视觉验证](../../docs/VISUAL_VALIDATION.md)。
 纯注释、格式或不影响界面的逻辑改动无需运行视觉场景。
 
 1. 复用或补充 `tool/visual_validation/` 中覆盖本次改动的场景，通过

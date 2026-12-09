@@ -46,8 +46,8 @@ test/app/shell_test.dart
 test/app/app_activity_test.dart
 test/app/background_idle_test.dart
 test/platform/desktop_activity_test.dart
-test/ui/image_test.dart
-test/ui/liquid_glass_lifecycle_test.dart
+packages/flapp_ui/test/widgets/image_test.dart
+packages/prism_ui/test/widgets/liquid_glass_host_test.dart
 test/network/network_cover_image_test.dart
 test/key_cache/key_cache_service_test.dart
 test/content_sources/subscription_content_source_test.dart

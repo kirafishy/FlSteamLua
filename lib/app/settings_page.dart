@@ -1,9 +1,20 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/license_page.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/release_notes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
@@ -25,9 +36,9 @@ import '../features/preferences/settings_controller.dart';
 import '../features/steam/steam_close_action.dart';
 import '../features/store/steam_store_integration_page.dart';
 import '../platform/desktop/update_service.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
-import '../ui/context.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'app_services.dart';
 import 'data_management_page.dart';
 import 'kernel_installation_page.dart';
@@ -62,7 +73,7 @@ Future<void> showApplicationUpdateFlow({
     final installer =
         Platform.isWindows && p.extension(file.path).toLowerCase() == '.exe';
     if (installer) {
-      final install = await ui.AppDialogs.confirm(
+      final install = await appui.AppDialogs.confirm(
         root,
         title: root.l10n.updateReadyTitle,
         message: root.l10n.updateReadyDescription,
@@ -79,11 +90,11 @@ Future<void> showApplicationUpdateFlow({
         return;
       }
     }
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       root,
       root.l10n.updateDownloaded(file.path),
-      level: ui.MessageLevel.success,
-      actionState: ui.MessageActionState(
+      level: flapp.MessageLevel.success,
+      actionState: flapp.MessageActionState(
         actionText: root.l10n.openFolder2,
         action: () => Process.start('explorer.exe', [
           file.parent.path,
@@ -91,7 +102,7 @@ Future<void> showApplicationUpdateFlow({
       ),
     );
   } catch (error) {
-    if (root.mounted) ui.showAppError(root, error);
+    if (root.mounted) appui.showAppError(root, error);
   } finally {
     _activeUpdateFlows.remove(root);
   }
@@ -118,13 +129,12 @@ class SettingsPage extends StatelessWidget {
     final values = SettingsController.forStore(settings);
     final locale = resolveAppLocale(values.setting('language', 'zh').value);
     final kernel = services.kernel.installed;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: context.l10n.settings,
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 20 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
@@ -133,13 +143,13 @@ class SettingsPage extends StatelessWidget {
             items: [
               _SettingsRow(
                 key: const ValueKey('quick-start-settings'),
-                glyph: ui.AppGlyphs.layers,
+                glyph: flapp.AppGlyphs.layers,
                 title: context.l10n.quickStart,
                 onPressed: () => onOpenPage(QuickStartPage(services: services)),
               ),
-              ui.ListItem<Locale>.options(
+              flapp.ListItem<Locale>.options(
                 key: const ValueKey('language-selector'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.language, size: 20),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.language, size: 20),
                 title: Text(context.l10n.displayLanguage),
                 options: AppLocalizations.supportedLocales,
                 value: locale,
@@ -153,28 +163,21 @@ class SettingsPage extends StatelessWidget {
               ),
               _SettingsRow(
                 key: const ValueKey('theme-settings'),
-                glyph: ui.AppGlyphs.paintbrush,
+                glyph: flapp.AppGlyphs.paintbrush,
                 title: context.l10n.theme,
                 subtitle: Text(_themeValue(context, values.theme.value)),
                 onPressed: () =>
                     onOpenPage(ThemeSettingsPage(settings: settings)),
               ),
               _SettingsRow(
-                key: const ValueKey('general-settings'),
-                glyph: ui.AppGlyphs.settings,
-                title: context.l10n.general,
-                onPressed: () =>
-                    onOpenPage(_GeneralSettingsPage(settings: settings)),
-              ),
-              _SettingsRow(
                 key: const ValueKey('steam-file-settings'),
-                glyph: ui.AppGlyphs.resources,
+                glyph: flapp.AppGlyphs.resources,
                 title: context.l10n.steamClientSettings,
                 onPressed: () => onOpenPage(SteamFilesPage(services: services)),
               ),
               _SettingsRow(
                 key: const ValueKey('lua-directories-settings'),
-                glyph: ui.AppGlyphs.code,
+                glyph: flapp.AppGlyphs.code,
                 title: context.l10n.luaDirectories,
                 onPressed: settings.steamPath.isEmpty
                     ? null
@@ -191,7 +194,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _SettingsRow(
                 key: const ValueKey('steam-store-integration-settings'),
-                glyph: ui.AppGlyphs.link,
+                glyph: flapp.AppGlyphs.link,
                 title: context.l10n.steamStoreIntegration,
                 onPressed: () => onOpenPage(
                   SteamStoreIntegrationPage(
@@ -201,7 +204,7 @@ class SettingsPage extends StatelessWidget {
               ),
               _SettingsRow(
                 key: const ValueKey('data-management-settings'),
-                glyph: ui.AppGlyphs.broom,
+                glyph: flapp.AppGlyphs.broom,
                 title: context.l10n.dataManagement,
                 onPressed: () =>
                     onOpenPage(DataManagementPage(services: services)),
@@ -213,7 +216,7 @@ class SettingsPage extends StatelessWidget {
             items: [
               _SettingsRow(
                 key: const ValueKey('kernel-installation-settings'),
-                glyph: ui.AppGlyphs.layers,
+                glyph: flapp.AppGlyphs.layers,
                 title: context.l10n.installationMode,
                 subtitle: Text(
                   services.kernel.installMode ==
@@ -225,7 +228,7 @@ class SettingsPage extends StatelessWidget {
                     onOpenPage(KernelInstallationPage(services: services)),
               ),
               _SettingsRow(
-                glyph: ui.AppGlyphs.memory,
+                glyph: flapp.AppGlyphs.memory,
                 title: context.l10n.openSteamtoolCore,
                 subtitle: Text(
                   kernel.installed
@@ -242,7 +245,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               _SettingsRow(
-                glyph: ui.AppGlyphs.cloudSync,
+                glyph: flapp.AppGlyphs.cloudSync,
                 title: context.l10n.cloudRedirectPlugin,
                 subtitle: Text(
                   services.cloud.status.enabled
@@ -263,7 +266,7 @@ class SettingsPage extends StatelessWidget {
             title: context.l10n.downloadsAndNetwork,
             items: [
               _SettingsRow(
-                glyph: ui.AppGlyphs.vpn,
+                glyph: flapp.AppGlyphs.vpn,
                 title: context.l10n.networkAndDownloadSources,
                 onPressed: () => onOpenPage(
                   NetworkSettingsPage(
@@ -273,7 +276,8 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               _SettingsRow(
-                glyph: ui.AppGlyphs.sliders,
+                key: const ValueKey('background-startup-settings'),
+                glyph: flapp.AppGlyphs.sliders,
                 title: context.l10n.backgroundAndStartupPreferences,
                 onPressed: () => onOpenPage(
                   PreferencesPage(
@@ -289,7 +293,7 @@ class SettingsPage extends StatelessWidget {
             items: [
               _SettingsRow(
                 key: const ValueKey('about-settings'),
-                glyph: ui.AppGlyphs.info,
+                glyph: flapp.AppGlyphs.info,
                 title: context.l10n.aboutFlsteamlua,
                 subtitle: Text('v$appVersion'),
                 onPressed: () => onOpenPage(AboutPage(services: services)),
@@ -317,68 +321,15 @@ class _SettingsRow extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => ui.ListItem<void>(
+  Widget build(BuildContext context) => ui.DecorationListItem(
     leading: ui.GlyphIcon(glyph, size: 20),
     title: Text(title),
     subtitle: subtitle,
-    onTap: onPressed,
+    onPressed: onPressed,
     trailing: ui.GlyphIcon(
-      ui.AppGlyphs.chevronForward,
+      flapp.AppGlyphs.chevronForward,
       size: 18,
       color: context.colorScheme.onSurfaceVariant,
-    ),
-  );
-}
-
-class _GeneralSettingsPage extends StatelessWidget {
-  const _GeneralSettingsPage({required this.settings});
-
-  final SettingsStore settings;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: SettingsController.forStore(settings),
-    builder: (context, _) => ui.CommonScaffold(
-      title: context.l10n.general,
-      body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
-          context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
-          bottom: 20 + MediaQuery.paddingOf(context).bottom,
-        ),
-        children: [
-          ui.generateSection(
-            title: context.l10n.appearanceAndInteraction,
-            items: [
-              ui.ListItem<bool>.toggle(
-                key: const ValueKey('sidebar-switch'),
-                title: Text(context.l10n.expandedSidebar),
-                value: SettingsController.forStore(settings)
-                    .setting('sidebarExpanded', false)
-                    .value,
-                onChanged: (value) => showAction(context, () async {
-                  await SettingsController.forStore(settings)
-                      .setting('sidebarExpanded', false)
-                      .set(value);
-                }),
-              ),
-              ui.ListItem<bool>.toggle(
-                key: const ValueKey('tray-switch'),
-                title: Text(context.l10n.keepRunningInTheTray),
-                value: SettingsController.forStore(settings)
-                    .setting('minimizeToTray', true)
-                    .value,
-                onChanged: (value) => showAction(context, () async {
-                  await SettingsController.forStore(settings)
-                      .setting('minimizeToTray', true)
-                      .set(value);
-                }),
-              ),
-            ],
-          ),
-        ],
-      ),
     ),
   );
 }
@@ -443,10 +394,15 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     String title,
     String hint,
   ) async {
-    final value = await ui.showFlDialog<String>(
+    final value = await ui.showFloatingDialog<String>(
       context: context,
-      builder: (context) =>
-          ui.InputDialog(title: title, value: controller.text, hintText: hint),
+      child: Builder(
+        builder: (context) => ui.InputDialog(
+          title: title,
+          value: controller.text,
+          hintText: hint,
+        ),
+      ),
     );
     if (value != null && mounted) {
       setState(() => controller.text = value.trim());
@@ -476,7 +432,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
       await widget.services.preferences.refreshPlatformState();
       await _loadUpdateControl();
       if (mounted) {
-        ui.showAppSuccess(
+        appui.showAppSuccess(
           context,
           localeText.pathsSavedAndGameLibraryRefreshed,
         );
@@ -492,7 +448,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     try {
       await widget.services.library.readSteamUpdateControl();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -516,9 +472,9 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         await updates.disableForcedUpdate.set(disableForcedUpdate!);
       }
       if (!mounted) return;
-      ui.showAppSuccess(context, context.l10n.operationCompleted);
+      appui.showAppSuccess(context, context.l10n.operationCompleted);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -526,7 +482,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     try {
       await preferences.refreshPlatformState();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -534,18 +490,18 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
     try {
       await preferences.setOfflineMode(value);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.steamClientSettings,
     isLoading: _saving || preferences.isRefreshingPlatform,
     actions: [
-      ui.DashboardIconButton(
+      flapp.DashboardIconButton(
         key: const ValueKey('refresh-steam-state'),
-        glyph: ui.AppGlyphs.refresh,
+        glyph: flapp.AppGlyphs.refresh,
         tooltip: context.l10n.refreshSteamState,
         onPressed: preferences.isRefreshingPlatform
             ? null
@@ -553,28 +509,27 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
       ),
     ],
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
+      padding: ui.Scrollbar.pageContentPadding(
         context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
+        top: flapp.pageContentTopInset,
         bottom: 20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
         ui.generateSection(
           title: context.l10n.steamInstallationFolder,
           items: [
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('steam-path-row'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
               title: Text(context.l10n.steamInstallationFolder),
               subtitle: Text(
                 _steamPath.text.isEmpty
                     ? context.l10n.notConfigured
                     : _steamPath.text,
               ),
-              onTap: () =>
+              onPressed: () =>
                   showAction(context, () => _pickDirectory(_steamPath)),
-              trailing: IconButton(
+              trailing: ui.IconButton(
                 key: const ValueKey('steam-path-field'),
                 tooltip: context.l10n.edit,
                 onPressed: () => _editPath(
@@ -582,20 +537,23 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
                   context.l10n.steamInstallationFolder,
                   context.l10n.theFolderContainingSteamExe,
                 ),
-                icon: const ui.GlyphIcon(ui.AppGlyphs.edit, size: 18),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.edit, size: 18),
               ),
             ),
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('save-paths'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.checkCircle),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.checkCircle),
               title: Text(context.l10n.saveAndRefreshLibrary),
-              onTap: _saving ? null : _savePaths,
+              onPressed: _saving ? null : _savePaths,
               trailing: _saving
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: ui.CommonCircleLoading(size: 18),
+                      child: ui.ActivityIndicator(size: 18),
                     )
-                  : const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+                  : const ui.GlyphIcon(
+                      flapp.AppGlyphs.chevronForward,
+                      size: 18,
+                    ),
             ),
           ],
           footer:
@@ -604,7 +562,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         if (_pathError != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: ui.CommonCard(
+            child: ui.Card(
               isError: true,
               inert: true,
               padding: const EdgeInsets.all(16),
@@ -616,18 +574,18 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
           items: [
             ui.DecorationListItem(
               key: const ValueKey('open-steam-console'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
               title: Text(context.l10n.openSteamConsole),
               onPressed: () =>
                   showAction(context, widget.services.library.openSteamConsole),
               trailing: const ui.GlyphIcon(
-                ui.AppGlyphs.chevronForward,
+                flapp.AppGlyphs.chevronForward,
                 size: 18,
               ),
             ),
-            ui.ListItem<bool>.toggle(
+            flapp.ListItem<bool>.toggle(
               key: const ValueKey('steam-offline-switch'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.vpn),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.vpn),
               title: Text(context.l10n.steamOfflineMode),
               value: preferences.offlineSetting.value ?? false,
               onChanged: preferences.offlineEnabled == null
@@ -635,8 +593,8 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
                   : _setOfflineMode,
             ),
             if (preferences.offlineEnabled == null)
-              ui.ListItem<void>(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.info),
+              ui.DecorationListItem(
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.info),
                 title: Text(
                   context
                       .l10n
@@ -648,7 +606,7 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         if (preferences.platformError != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: ui.CommonCard(
+            child: ui.Card(
               isError: true,
               inert: true,
               padding: const EdgeInsets.all(16),
@@ -658,9 +616,9 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
         ui.generateSection(
           title: context.l10n.steamUpdateControl,
           items: [
-            ui.ListItem<bool>.toggle(
+            flapp.ListItem<bool>.toggle(
               key: const ValueKey('disable-steam-update-check'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
               title: Text(context.l10n.steamUpdateChecks),
               subtitle: Text(
                 (_updates.disableUpdateCheck.value ?? false)
@@ -672,9 +630,9 @@ class _SteamFilesPageState extends State<SteamFilesPage> {
                   ? null
                   : (value) => _setUpdateControl(disableUpdateCheck: !value),
             ),
-            ui.ListItem<bool>.toggle(
+            flapp.ListItem<bool>.toggle(
               key: const ValueKey('disable-steam-forced-update'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
               title: Text(context.l10n.steamForcedUpdates),
               subtitle: Text(
                 (_updates.disableForcedUpdate.value ?? false)
@@ -743,16 +701,16 @@ class _AboutPageState extends State<AboutPage> {
       final release = await preferences.checkUpdates();
       if (!mounted) return;
       if (release == null) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           context.l10n.youAreUsingTheLatestPublishedVersion,
-          level: ui.MessageLevel.success,
+          level: flapp.MessageLevel.success,
         );
       } else {
         await _showRelease(release);
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -774,14 +732,13 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.CommonScaffold(
+  Widget build(BuildContext context) => flapp.AppScaffold(
     title: context.l10n.aboutFlsteamlua,
     isLoading: _checking || preferences.isCheckingUpdate,
     body: ListView(
-      padding: ui.CommonScrollBar.pageContentPadding(
+      padding: ui.Scrollbar.pageContentPadding(
         context,
-        horizontal: 16,
-        top: ui.pageContentTopInset,
+        top: flapp.pageContentTopInset,
         bottom: 20 + MediaQuery.paddingOf(context).bottom,
       ),
       children: [
@@ -796,7 +753,7 @@ class _AboutPageState extends State<AboutPage> {
                 fit: BoxFit.contain,
                 errorBuilder: (_, _, _) => const SizedBox.square(
                   dimension: 96,
-                  child: ui.GlyphIcon(ui.AppGlyphs.appsList, size: 40),
+                  child: ui.GlyphIcon(flapp.AppGlyphs.appsList, size: 40),
                 ),
               ),
               const SizedBox(height: 16),
@@ -809,11 +766,11 @@ class _AboutPageState extends State<AboutPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  ui.DashboardChip(
+                  flapp.DashboardChip(
                     label: 'v$appVersion',
-                    tone: ui.DashboardChipTone.ok,
+                    tone: flapp.DashboardChipTone.ok,
                   ),
-                  const ui.DashboardChip(label: 'GPL-3.0'),
+                  const flapp.DashboardChip(label: 'GPL-3.0'),
                 ],
               ),
               const SizedBox(height: 16),
@@ -838,9 +795,9 @@ class _AboutPageState extends State<AboutPage> {
         ui.generateSection(
           title: context.l10n.applicationUpdates,
           items: [
-            ui.ListItem<RepositoryHost>.options(
+            flapp.ListItem<RepositoryHost>.options(
               key: const ValueKey('app-update-source'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
               title: Text(context.l10n.appUpdateSource),
               options: RepositoryHost.values,
               value: settings.appUpdateSource,
@@ -854,28 +811,28 @@ class _AboutPageState extends State<AboutPage> {
                       () => settings.set('appUpdateSource', source.name),
                     ),
             ),
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('check-update'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
               title: Text(context.l10n.checkForUpdates),
               subtitle: Text('v$appVersion'),
-              onTap: _checking || preferences.isCheckingUpdate
+              onPressed: _checking || preferences.isCheckingUpdate
                   ? null
                   : _checkUpdate,
               trailing: _checking || preferences.isCheckingUpdate
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: ui.CommonCircleLoading(size: 18),
+                      child: ui.ActivityIndicator(size: 18),
                     )
-                  : const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 18),
+                  : const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 18),
             ),
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('view-changelog-history'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.clock),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.clock),
               title: Text(context.l10n.viewChangelogHistory),
-              onTap: _changelogs.isEmpty ? null : _showChangelogHistory,
+              onPressed: _changelogs.isEmpty ? null : _showChangelogHistory,
               trailing: const ui.GlyphIcon(
-                ui.AppGlyphs.chevronForward,
+                flapp.AppGlyphs.chevronForward,
                 size: 18,
               ),
             ),
@@ -884,7 +841,7 @@ class _AboutPageState extends State<AboutPage> {
         if (preferences.updateError != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: ui.CommonCard(
+            child: ui.Card(
               isError: true,
               inert: true,
               padding: const EdgeInsets.all(16),
@@ -894,45 +851,46 @@ class _AboutPageState extends State<AboutPage> {
         ui.generateSection(
           title: context.l10n.other,
           items: [
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('feedback-group-entry'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.send),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.send),
               title: Text(context.l10n.feedbackGroup),
               subtitle: const Text('QQ $feedbackGroupNumber'),
-              onTap: () => showFeedbackGroupSheet(context),
+              onPressed: () => showFeedbackGroupSheet(context),
               trailing: const ui.GlyphIcon(
-                ui.AppGlyphs.chevronForward,
+                flapp.AppGlyphs.chevronForward,
                 size: 18,
               ),
             ),
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('support-author-entry'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.coffee),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.coffee),
               title: Text(context.l10n.supportAuthor),
-              onTap: () => showSupportAuthorSheet(context),
+              onPressed: () => showSupportAuthorSheet(context),
               trailing: const ui.GlyphIcon(
-                ui.AppGlyphs.chevronForward,
+                flapp.AppGlyphs.chevronForward,
                 size: 18,
               ),
             ),
-            ui.ListItem<void>(
+            ui.DecorationListItem(
               key: const ValueKey('open-licenses'),
-              leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
               title: Text(context.l10n.openSourceLicenses),
-              onTap: () => Navigator.of(context).push(
-                ui.buildAppPageRoute<void>(
-                  builder: (_) => const ui.AppLicensePage(),
+              onPressed: () => Navigator.of(context).push(
+                appui.buildAppPageRoute<void>(
+                  context: context,
+                  builder: (_) => const appui.AppLicensePage(),
                 ),
               ),
               trailing: const ui.GlyphIcon(
-                ui.AppGlyphs.chevronForward,
+                flapp.AppGlyphs.chevronForward,
                 size: 18,
               ),
             ),
-            ui.ListItem<void>(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+            ui.DecorationListItem(
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
               title: const Text('FlClash'),
-              onTap: () => showAction(context, () async {
+              onPressed: () => showAction(context, () async {
                 if (!await launchUrl(
                   Uri.parse('https://github.com/chen08209/FlClash'),
                   mode: LaunchMode.externalApplication,
@@ -940,12 +898,15 @@ class _AboutPageState extends State<AboutPage> {
                   throw StateError('Cannot open FlClash');
                 }
               }),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 18),
+              trailing: const ui.GlyphIcon(
+                flapp.AppGlyphs.openExternal,
+                size: 18,
+              ),
             ),
-            ui.ListItem<void>(
-              leading: const ui.GlyphIcon(ui.AppGlyphs.clock),
+            ui.DecorationListItem(
+              leading: const ui.GlyphIcon(flapp.AppGlyphs.clock),
               title: const Text('Fluent-Steam-Lua'),
-              onTap: () => showAction(context, () async {
+              onPressed: () => showAction(context, () async {
                 if (!await launchUrl(
                   Uri.parse('https://github.com/huanyuejue/Fluent-Steam-Lua'),
                   mode: LaunchMode.externalApplication,
@@ -953,7 +914,10 @@ class _AboutPageState extends State<AboutPage> {
                   throw StateError('Cannot open Fluent-Steam-Lua');
                 }
               }),
-              trailing: const ui.GlyphIcon(ui.AppGlyphs.openExternal, size: 18),
+              trailing: const ui.GlyphIcon(
+                flapp.AppGlyphs.openExternal,
+                size: 18,
+              ),
             ),
           ],
         ),
@@ -968,17 +932,17 @@ class ChangelogHistorySheet extends StatelessWidget {
   final List<AppChangelog> changelogs;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.viewChangelogHistory,
     body: ListView.separated(
       padding: EdgeInsets.fromLTRB(
         24,
-        ui.SideSheetScaffold.headerHeight + 16,
+        flapp.SideSheetScaffold.headerHeight + 16,
         24,
         24 + MediaQuery.paddingOf(context).bottom,
       ),
       itemCount: changelogs.length,
-      separatorBuilder: (_, _) => const Divider(height: 28),
+      separatorBuilder: (_, _) => const ui.Divider(height: 28),
       itemBuilder: (context, index) {
         final changelog = changelogs[index];
         return Column(
@@ -1010,7 +974,7 @@ class ReleaseSheet extends StatelessWidget {
   final ApplicationRelease release;
 
   @override
-  Widget build(BuildContext context) => ui.UpdateReleaseSheet(
+  Widget build(BuildContext context) => appui.UpdateReleaseSheet(
     title: 'FlSteamLua',
     version: release.version,
     currentVersion: appVersion,
@@ -1034,7 +998,7 @@ class LocalReleaseNotes extends StatelessWidget {
     final displayMarkdown = language == 'zh'
         ? _localizedSection(changelog.markdown, '中文', 'English')
         : _localizedSection(changelog.markdown, 'English');
-    return ui.ReleaseNotes(
+    return appui.ReleaseNotes(
       data: displayMarkdown,
       baseUrl: Uri.https(
         'github.com',

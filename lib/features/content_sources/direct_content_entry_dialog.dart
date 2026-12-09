@@ -1,9 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../core/game_entry.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/local_game_picker.dart';
 
 class DirectContentEntryResult {
@@ -73,7 +76,7 @@ class _DirectContentEntryDialogState extends State<DirectContentEntryDialog> {
   @override
   Widget build(BuildContext context) {
     final appId = _appId(_input.text);
-    return ui.FormPage(
+    return flapp.FormPage(
       title: context.l10n.directContentEntry,
       onSave: _submit,
       saveLabel: context.l10n.directContentEntry,
@@ -81,7 +84,7 @@ class _DirectContentEntryDialogState extends State<DirectContentEntryDialog> {
       children: [
         ui.generateSection(
           items: [
-            ui.FormRow(
+            flapp.FormRow(
               title: context.l10n.appIdOrStoreLink,
               trailing: AppIdPickerField(
                 key: const ValueKey('direct-content-input'),

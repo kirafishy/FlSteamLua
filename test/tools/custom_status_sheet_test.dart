@@ -1,14 +1,18 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
 import 'package:fl_steam_lua/features/tools/custom_status_sheet.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _StatusService extends SteamProtocolService {
   _StatusService(SettingsStore settings)
@@ -80,15 +84,15 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late BuildContext host;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: Builder(
           builder: (context) {
             host = context;
-            return const Scaffold();
+            return const TestPage(child: SizedBox.expand());
           },
         ),
       ),
@@ -109,7 +113,7 @@ void main() {
       expect(service.connects, 0);
       expect(service.sends, 0);
       expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).canSave,
         isFalse,
       );
       await tester.ensureVisible(
@@ -149,7 +153,7 @@ void main() {
       service.active = const SteamCustomStatus(appId: 0, text: 'Before');
       await mount(tester);
       tester
-          .widget<ui.FormRowSelect<bool>>(
+          .widget<flapp.FormRowSelect<bool>>(
             find.byKey(const ValueKey('custom-status-mode')),
           )
           .onChanged!(true);
@@ -165,9 +169,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          lookupAppLocalizations(
-            const Locale('en'),
-          ).customStatusPlayingElsewhere,
+          lookupAppLocalizations(const Locale('en'))
+              .customStatusPlayingElsewhere,
         ),
         findsOneWidget,
       );
@@ -175,7 +178,7 @@ void main() {
       service.setBlocked(true);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<ui.FormPage>(find.byType(ui.FormPage)).canSave,
+        tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).canSave,
         isFalse,
       );
       await tester.tap(find.byTooltip('Stop status'));

@@ -5,7 +5,9 @@ import 'package:path/path.dart' as p;
 
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../content_sources/content_resolver.dart';
 import '../content_sources/content_source_registry.dart';
 import '../manifests/manifest_models.dart';

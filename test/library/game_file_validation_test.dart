@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -6,11 +11,11 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/library/game_file_validation.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library()
@@ -53,15 +58,15 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1000, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: ui.StatusManager(
+        home: flapp.StatusManager(
           child: Builder(
-            builder: (context) => Scaffold(
-              body: Center(
+            builder: (context) => TestPage(
+              child: Center(
                 child: TextButton(
                   key: const ValueKey('request-validation'),
                   onPressed: () => requestGameFileValidation(
@@ -85,7 +90,7 @@ void main() {
 
   Future<void> confirmRequest(WidgetTester tester) async {
     await tester.tap(
-      find.widgetWithText(ui.CommonDialogAction, texts.validateGameFiles),
+      find.widgetWithText(ui.TextButton, texts.validateGameFiles),
     );
     await tester.pumpAndSettle();
   }
@@ -95,7 +100,7 @@ void main() {
   ) async {
     await openRequest(tester);
 
-    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(find.byType(ui.AlertDialog), findsOneWidget);
     expect(
       find.text(texts.gameValidationConfirmation(game.name)),
       findsOneWidget,
@@ -116,12 +121,12 @@ void main() {
     tester,
   ) async {
     await openRequest(tester);
-    await tester.tap(find.widgetWithText(ui.CommonDialogAction, texts.cancel));
+    await tester.tap(find.widgetWithText(ui.TextButton, texts.cancel));
     await tester.pumpAndSettle();
 
     expect(library.requests, isEmpty);
     expect(tasks.tasks, isEmpty);
-    expect(find.byType(ui.CommonDialog), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
     expect(find.text(texts.gameValidationRequested(game.name)), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -131,7 +136,7 @@ void main() {
   ) async {
     await openRequest(tester, target: game.copyWith(isRunning: true));
 
-    expect(find.byType(ui.CommonDialog), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
     expect(find.text(texts.gameValidationExitFirst(game.name)), findsOneWidget);
     expect(library.requests, isEmpty);
     expect(tasks.tasks, isEmpty);

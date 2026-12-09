@@ -1,11 +1,16 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../features/kernel/kernel_recovery_sheet.dart';
 import '../features/kernel/kernel_service.dart';
 import '../features/steam/steam_close_action.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'app_services.dart';
 import 'widgets.dart';
 
@@ -72,12 +77,12 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
       );
       if (!mounted) return;
       setState(() => _shortcutPath = path);
-      ui.showAppSuccess(
+      appui.showAppSuccess(
         context,
         context.l10n.kernelLaunchShortcutCreated(path),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -89,14 +94,14 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
     builder: (context, _) {
       final selected = services.kernel.installMode;
       final dedicated = selected == KernelInstallMode.dedicatedDirectory;
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: context.l10n.installationMode,
         isLoading: _busy,
         actions: [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('kernel-installation-recovery'),
             tooltip: context.l10n.kernelRecoveryHistory,
-            glyph: ui.AppGlyphs.clock,
+            glyph: flapp.AppGlyphs.clock,
             onPressed: _busy
                 ? null
                 : () async {
@@ -112,10 +117,9 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
           ),
         ],
         body: ListView(
-          padding: ui.CommonScrollBar.pageContentPadding(
+          padding: ui.Scrollbar.pageContentPadding(
             context,
-            horizontal: 16,
-            top: ui.pageContentTopInset,
+            top: flapp.pageContentTopInset,
             bottom: 20 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
@@ -124,17 +128,17 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
               footer: dedicated ? context.l10n.dedicatedLaunchRequired : null,
               items: [
                 for (final mode in KernelInstallMode.values)
-                  ui.ListItem<void>(
+                  ui.DecorationListItem(
                     key: ValueKey('kernel-install-${mode.name}'),
                     leading: ui.GlyphIcon(
                       mode == KernelInstallMode.steamDirectory
-                          ? ui.AppGlyphs.resources
-                          : ui.AppGlyphs.memory,
+                          ? flapp.AppGlyphs.resources
+                          : flapp.AppGlyphs.memory,
                       size: 20,
                     ),
                     title: Text(_modeTitle(context, mode)),
                     subtitle: Text(_modeDescription(context, mode)),
-                    onTap: _busy || selected == mode
+                    onPressed: _busy || selected == mode
                         ? null
                         : () => _setMode(mode),
                     trailing: selected == mode
@@ -147,7 +151,7 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
               title: context.l10n.kernelInstallationDirectory,
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
                   title: Text(context.l10n.kernelInstallationDirectory),
                   subtitle: services.kernel.installRoot.isEmpty
                       ? Text(context.l10n.selectYourSteamFolderInSettingsFirst)
@@ -162,7 +166,7 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
                 items: [
                   ui.DecorationListItem(
                     key: const ValueKey('create-kernel-launch-shortcut'),
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.openExternal),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.openExternal),
                     title: Text(context.l10n.createKernelLaunchShortcut),
                     subtitle: _shortcutPath == null
                         ? Text(
@@ -171,7 +175,7 @@ class _KernelInstallationPageState extends State<KernelInstallationPage> {
                         : SelectableText(_shortcutPath!),
                     onPressed: _busy ? null : _createShortcut,
                     trailing: const ui.GlyphIcon(
-                      ui.AppGlyphs.chevronForward,
+                      flapp.AppGlyphs.chevronForward,
                       size: 18,
                     ),
                   ),

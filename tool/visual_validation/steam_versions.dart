@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline Windows rendering of Steam client version action availability.
 import 'dart:async';
 import 'dart:convert';
@@ -13,14 +19,14 @@ import 'package:fl_steam_lua/features/library/kv1.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_version_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_versions_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -58,7 +64,7 @@ List<Element> _elements([Element? root]) {
 }
 
 Element get _sheet => _elements().singleWhere(
-  (element) => element.widget is ui.SideSheetScaffold,
+  (element) => element.widget is flapp.SideSheetScaffold,
 );
 
 Element _row(String label) => _elements(_sheet).singleWhere((element) {
@@ -138,41 +144,38 @@ Future<void> _capture(String name, {Rect? disabledBottomRow}) async {
 }
 
 bool _masked(Element row) {
-  return _elements(row)
-      .map((element) => element.widget)
-      .whereType<ui.DisabledMask>()
-      .single
-      .disabled;
+  ui.DisabledMask? mask;
+  row.visitAncestorElements((element) {
+    if (element.widget case final ui.DisabledMask found) {
+      mask = found;
+      return false;
+    }
+    return true;
+  });
+  return mask!.status;
 }
 
 void _checkAction(String label, bool enabled, String name) {
   final row = _row(label);
   final action = row.widget as ui.DecorationListItem;
-  final button = _elements(
-    row,
-  ).map((element) => element.widget).whereType<FilledButton>().single;
-  _require(action.enabled == enabled, '$name-row-enabled');
-  _require((button.onPressed != null) == enabled, '$name-callback');
+  _require((action.onPressed != null) == enabled, '$name-row-enabled');
+  final surface = _elements(row)
+      .map((element) => element.widget)
+      .whereType<ui.PressSurface>()
+      .single;
+  _require((surface.onPressed != null) == enabled, '$name-callback');
   _require(_masked(row) == !enabled, '$name-shared-disabled-mask');
-  var maskClippedByButton = false;
-  _elements(row)
-      .singleWhere((element) => element.widget is ui.DisabledMask)
-      .visitAncestorElements((ancestor) {
-        if (identical(ancestor.widget, button)) {
-          maskClippedByButton = button.clipBehavior != Clip.none;
-          return false;
-        }
-        return true;
-      });
-  _require(maskClippedByButton, '$name-mask-within-button-clip');
+  _require(
+    surface.shape is RoundedSuperellipseBorder,
+    '$name-shared-row-shape',
+  );
 }
 
 void _checkNoInlineFeedback(String name) {
   _require(
     !_elements().any(
       (element) =>
-          element.widget is ui.CommonCard &&
-          (element.widget as ui.CommonCard).isError,
+          element.widget is ui.Card && (element.widget as ui.Card).isError,
     ),
     '$name-no-inline-error-card',
   );
@@ -186,13 +189,11 @@ void _checkNoInlineFeedback(String name) {
   );
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -201,18 +202,18 @@ Widget _app() => MaterialApp(
       data: MediaQuery.of(
         context,
       ).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
-      child: ui.StatusManager(
-        topOffset: ui.windowHeaderHeight + ui.pageToolbarHeight,
+      child: flapp.StatusManager(
+        topOffset: appui.windowHeaderHeight + ui.pageToolbarHeight,
         child: child!,
       ),
     ),
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
             child: SteamVersionsPage(service: _service, tasks: _tasks),
           ),
@@ -262,7 +263,7 @@ Future<void> _openDetails() async {
 
 Element _taskCard(TaskProgress task) => _elements().singleWhere(
   (element) =>
-      element.widget is ui.CommonCard &&
+      element.widget is ui.Card &&
       _elements(element).any(
         (child) =>
             child.widget is Text && (child.widget as Text).data == task.title,
@@ -293,7 +294,8 @@ void _checkRetry(TaskProgress task, String name) {
         buttonRect.right <= cardRect.right &&
         buttonRect.top >= cardRect.top &&
         buttonRect.bottom <= cardRect.bottom &&
-        buttonRect.top >= sheetRect.top + ui.SideSheetScaffold.headerHeight &&
+        buttonRect.top >=
+            sheetRect.top + flapp.SideSheetScaffold.headerHeight &&
         buttonRect.bottom <= sheetRect.bottom,
     '$name-retry-fits-card-and-visible-sheet',
   );
@@ -386,9 +388,8 @@ Future<void> _runRetryScenario() async {
   );
   _checkRetry(cancelled, 'other-cancelled-task-still-retryable');
   _require(
-    _elements(
-      _taskCard(failed),
-    ).any((element) => element.widget is ui.CommonProgressBar),
+    _elements(_taskCard(failed))
+        .any((element) => element.widget is ui.LinearProgressIndicator),
     'retried-running-task-restores-production-progress-bar',
   );
   await _capture('10-steam-version-task-retrying-large-text-760');
@@ -419,7 +420,7 @@ Future<void> _runScenario() async {
   _recordRect('absent-verify', before);
   _require(
     _rect(_row(texts.steamVersionDownload)).top >=
-        _rect(_sheet).top + ui.SideSheetScaffold.headerHeight,
+        _rect(_sheet).top + flapp.SideSheetScaffold.headerHeight,
     'details-content-clears-floating-header',
   );
   await _capture(
@@ -468,12 +469,11 @@ Future<void> _runScenario() async {
   _checkAction(texts.steamVersionInstall, false, 'busy-install');
   _checkAction(texts.openFolder, false, 'busy-open-folder');
   _checkAction(texts.delete, false, 'busy-delete');
-  final mask = _elements(
-    _row(texts.steamVersionVerify),
-  ).singleWhere((element) => element.widget is ui.DisabledMask);
-  final maskFades = _elements(
-    mask,
-  ).map((element) => element.widget).whereType<FadeTransition>();
+  final mask = _elements(_row(texts.steamVersionVerify))
+      .singleWhere((element) => element.widget is ui.DisabledMask);
+  final maskFades = _elements(mask)
+      .map((element) => element.widget)
+      .whereType<FadeTransition>();
   _require(
     maskFades.any((fade) => fade.opacity.value > 0 && fade.opacity.value < 1),
     'disabled-mask-intermediate-frame-sampled',
@@ -504,7 +504,7 @@ Future<void> _runScenario() async {
   _require(
     openRect.left >= sheetRect.left &&
         openRect.right <= sheetRect.right &&
-        openRect.top >= sheetRect.top + ui.SideSheetScaffold.headerHeight &&
+        openRect.top >= sheetRect.top + flapp.SideSheetScaffold.headerHeight &&
         openRect.bottom <= sheetRect.bottom,
     'large-text-action-row-fits-sheet-and-header',
   );

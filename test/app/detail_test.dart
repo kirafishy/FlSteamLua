@@ -1,4 +1,8 @@
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -15,10 +19,11 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/store/store_screenshot.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library(AppPaths paths, SettingsStore settings)
@@ -194,11 +199,11 @@ void main() {
     await temp.delete(recursive: true);
   });
 
-  Widget app(Widget page, {String language = 'en'}) => MaterialApp(
+  Widget app(Widget page, {String language = 'en'}) => TestApp(
     locale: Locale(language),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    builder: (_, child) => ui.StatusManager(child: child!),
+    localizationsDelegates: appLocalizationsDelegates,
+    builder: (_, child) => flapp.StatusManager(child: child!),
     home: page,
   );
 
@@ -217,6 +222,7 @@ void main() {
       game.copyWith(
         name: '小黑盒名称',
         coverUrl: 'https://example.invalid/heybox.jpg',
+        installPath: 'C:/FixtureGame',
       ),
     );
     await tester.pumpWidget(
@@ -237,6 +243,22 @@ void main() {
       'https://example.invalid/heybox.jpg',
     );
     expect(find.text('A real fixture description.'), findsOneWidget);
+    final cover = tester.widget<ClipRRect>(
+      find.byKey(const ValueKey('game-detail-cover')),
+    );
+    expect(
+      cover.borderRadius,
+      const BorderRadius.only(
+        topLeft: Radius.circular(ui.AppCorner.xxl),
+        bottomLeft: Radius.circular(ui.AppCorner.xxl),
+      ),
+    );
+    expect(
+      (tester.widget<Wrap>(
+        find.byKey(const ValueKey('game-detail-actions')),
+      )).crossAxisAlignment,
+      WrapCrossAlignment.center,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -269,7 +291,8 @@ void main() {
           onOpenGame: (context, parent) {
             openedApps.add(parent.appId);
             Navigator.of(context).push(
-              ui.buildAppPageRoute<void>(
+              appui.buildAppPageRoute<void>(
+                context: context,
                 builder: (_) => GameDetailPage(
                   services: services,
                   game: parent,
@@ -535,7 +558,7 @@ void main() {
     expect(services.fakeKeys.requestedIds, containsAll([440, 441, 443]));
     expect(services.fakeStore.requestedIds, [440]);
     expect(
-      find.descendant(of: section, matching: find.byType(ui.CommonSwitch)),
+      find.descendant(of: section, matching: find.byType(ui.Switch)),
       findsNothing,
     );
     expect(find.text('Account owns this game'), findsNothing);
@@ -574,8 +597,8 @@ void main() {
     var settingsOpened = 0;
     await tester.pumpWidget(
       app(
-        Scaffold(
-          body: DashboardPage(
+        TestPage(
+          child: DashboardPage(
             services: services,
             onNavigate: (_) {},
             detailBuilder: (_) => const SizedBox(),

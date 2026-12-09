@@ -1,14 +1,16 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
 // Entrance timing adapted from FlClash ui/null_status.dart at
 // 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7. SPDX-License-Identifier: GPL-3.0-only
 import 'dart:math' as math;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../ui/steam_logo.dart';
-import '../ui/theme_preview.dart';
-import '../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/app/presentation/steam_logo.dart';
+import 'package:flapp_ui/theme_preview.dart';
 
 /// Four setup illustrations on a fixed canvas, using shared FlClash motion.
 class QuickStartIllustration extends StatefulWidget {
@@ -156,12 +158,12 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
       offset: const Offset(74, 69),
       delay: .16,
       rotation: .1,
-      child: ui.ShapeBadge(
-        shape: MaterialShapes.cookie4Sided,
+      child: flapp.ShapeBadge(
+        shape: flapp.ShapeBadgeKind.cookie4Sided,
         color: colors.primaryContainer,
         size: 96,
         child: ui.GlyphIcon(
-          ui.AppGlyphs.language,
+          flapp.AppGlyphs.language,
           size: 48,
           color: colors.onPrimaryContainer,
         ),
@@ -171,12 +173,12 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
       'palette',
       offset: const Offset(-85, 78),
       delay: .25,
-      child: ui.ShapeBadge(
-        shape: MaterialShapes.flower,
+      child: flapp.ShapeBadge(
+        shape: flapp.ShapeBadgeKind.flower,
         color: colors.tertiaryContainer,
         size: 56,
         child: ui.GlyphIcon(
-          ui.AppGlyphs.palette,
+          flapp.AppGlyphs.palette,
           size: 28,
           color: colors.onTertiaryContainer,
         ),
@@ -188,12 +190,12 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
     _piece(
       'cloud',
       offset: const Offset(28, -58),
-      child: ui.ShapeBadge(
-        shape: MaterialShapes.puffy,
+      child: flapp.ShapeBadge(
+        shape: flapp.ShapeBadgeKind.puffy,
         color: colors.secondaryContainer,
         size: 144,
         child: ui.GlyphIcon(
-          ui.AppGlyphs.cloudDownload,
+          flapp.AppGlyphs.cloudDownload,
           size: 64,
           color: colors.onSecondaryContainer,
         ),
@@ -205,7 +207,7 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
       delay: .12,
       slide: true,
       child: ui.GlyphIcon(
-        ui.AppGlyphs.arrowDown,
+        flapp.AppGlyphs.arrowDown,
         size: 32,
         color: colors.primary,
       ),
@@ -233,7 +235,7 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
               color: colors.primary.withValues(alpha: .25),
             ),
             ui.GlyphIcon(
-              ui.AppGlyphs.resources,
+              flapp.AppGlyphs.resources,
               size: 34,
               color: colors.onPrimaryContainer,
             ),
@@ -245,7 +247,11 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
       'connection',
       offset: const Offset(-91, -31),
       delay: .28,
-      child: ui.GlyphIcon(ui.AppGlyphs.link, size: 34, color: colors.tertiary),
+      child: ui.GlyphIcon(
+        flapp.AppGlyphs.link,
+        size: 34,
+        color: colors.tertiary,
+      ),
     ),
   ];
 
@@ -253,28 +259,28 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
     for (final (index, glyph, offset, color, ink) in [
       (
         0,
-        ui.AppGlyphs.memory,
+        flapp.AppGlyphs.memory,
         const Offset(-55, -55),
         colors.primaryContainer,
         colors.onPrimaryContainer,
       ),
       (
         1,
-        ui.AppGlyphs.puzzle,
+        flapp.AppGlyphs.puzzle,
         const Offset(55, -55),
         colors.tertiaryContainer,
         colors.onTertiaryContainer,
       ),
       (
         2,
-        ui.AppGlyphs.cloudSync,
+        flapp.AppGlyphs.cloudSync,
         const Offset(-55, 55),
         colors.secondaryContainer,
         colors.onSecondaryContainer,
       ),
       (
         3,
-        ui.AppGlyphs.bolt,
+        flapp.AppGlyphs.bolt,
         const Offset(55, 55),
         colors.surfaceContainerHighest,
         colors.primary,
@@ -307,7 +313,7 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
         child: Align(
           alignment: const Alignment(0, -.65),
           child: ui.GlyphIcon(
-            ui.AppGlyphs.link,
+            flapp.AppGlyphs.link,
             size: 38,
             color: colors.onSecondaryContainer,
           ),
@@ -327,7 +333,7 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
         child: Align(
           alignment: const Alignment(0, -.65),
           child: ui.GlyphIcon(
-            ui.AppGlyphs.appsList,
+            flapp.AppGlyphs.appsList,
             size: 38,
             color: colors.onTertiaryContainer,
           ),
@@ -345,7 +351,7 @@ class _QuickStartIllustrationState extends State<QuickStartIllustration>
         color: colors.primaryContainer,
         border: colors.primary.withValues(alpha: .16),
         child: ui.GlyphIcon(
-          ui.AppGlyphs.code,
+          flapp.AppGlyphs.code,
           size: 60,
           color: colors.onPrimaryContainer,
         ),

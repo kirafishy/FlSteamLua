@@ -1,16 +1,23 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../core/settings_store.dart';
 import '../core/steam_client_status.dart';
 import '../features/cloud/cloud_models.dart';
 import '../features/kernel/kernel_models.dart';
 import '../features/preferences/settings_controller.dart';
-import '../ui/localization.dart';
-import '../ui/steam_logo.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:fl_steam_lua/app/presentation/steam_logo.dart';
+
 import 'app_services.dart';
 import 'kernel_setup_sheet.dart';
 
@@ -100,7 +107,7 @@ class _AppWindowHeaderState extends State<AppWindowHeader> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.WindowHeader(
+  Widget build(BuildContext context) => appui.WindowHeader(
     actions: [ThemeModeButton(settings: widget.services.settings)],
     leading: KernelPluginStatusIndicator(
       kernel: widget.services.kernel.installed,
@@ -143,13 +150,13 @@ class _ThemeModeButtonState extends State<ThemeModeButton> {
         : 'dark';
     setState(() => _switching = true);
     try {
-      await ui.ThemeCrossFade.revealFrom(
+      await flapp.ThemeTransition.revealFrom(
         context,
         origin: origin,
         change: () async => unawaited(_saveTheme(mode)),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _switching = false);
     }
@@ -159,7 +166,7 @@ class _ThemeModeButtonState extends State<ThemeModeButton> {
     try {
       await SettingsController.forStore(widget.settings).theme.set(mode);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -170,14 +177,14 @@ class _ThemeModeButtonState extends State<ThemeModeButton> {
       onPointerDown: (event) => _pointerOrigin = event.position,
       onPointerUp: (_) => scheduleMicrotask(() => _pointerOrigin = null),
       onPointerCancel: (_) => _pointerOrigin = null,
-      child: ui.WindowHeaderButton(
+      child: appui.WindowHeaderButton(
         key: _buttonKey,
         tooltip: dark
             ? context.l10n.switchToLightTheme
             : context.l10n.switchToDarkTheme,
         onPressed: _switching ? null : _toggle,
         icon: ui.GlyphIcon(
-          dark ? ui.AppGlyphs.sun : ui.AppGlyphs.moon,
+          dark ? flapp.AppGlyphs.sun : flapp.AppGlyphs.moon,
           key: const ValueKey('caption-theme-icon'),
           size: 16,
         ),
@@ -267,14 +274,15 @@ class KernelPluginStatusIndicator extends StatelessWidget {
         children: [
           Tooltip(
             message: kernelDetails,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                key: const ValueKey('caption-kernel-status'),
-                customBorder: const CircleBorder(),
-                onTap: onSetup,
+            child: ui.PressRegion(
+              key: const ValueKey('caption-kernel-status'),
+              shape: ui.AppShape.circle,
+              overlay: ui.PressRegion.hoverOverlay,
+              onTap: onSetup,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
                 child: ui.GlyphIcon(
-                  ui.AppGlyphs.memory,
+                  flapp.AppGlyphs.memory,
                   key: const ValueKey('caption-kernel-status-icon'),
                   size: 16,
                   color: kernelColor,
@@ -284,14 +292,15 @@ class KernelPluginStatusIndicator extends StatelessWidget {
           ),
           Tooltip(
             message: cloudDetails,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                key: const ValueKey('caption-cloud-status'),
-                customBorder: const CircleBorder(),
-                onTap: onSetup,
+            child: ui.PressRegion(
+              key: const ValueKey('caption-cloud-status'),
+              shape: ui.AppShape.circle,
+              overlay: ui.PressRegion.hoverOverlay,
+              onTap: onSetup,
+              child: Padding(
+                padding: const EdgeInsets.all(4),
                 child: ui.GlyphIcon(
-                  ui.AppGlyphs.cloudSync,
+                  flapp.AppGlyphs.cloudSync,
                   key: const ValueKey('caption-cloud-status-icon'),
                   size: 16,
                   color: cloudColor,
@@ -316,7 +325,7 @@ class SteamClientStatusButton extends StatelessWidget {
     try {
       await status.activate();
     } catch (error) {
-      if (context.mounted) ui.showAppError(context, error);
+      if (context.mounted) appui.showAppError(context, error);
     }
   }
 
@@ -349,8 +358,12 @@ class SteamClientStatusButton extends StatelessWidget {
         child: IconButton(
           key: const ValueKey('caption-steam-status'),
           tooltip: tooltip,
-          padding: const EdgeInsets.all(4),
-          constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+          style: const ButtonStyle(
+            padding: EdgeInsets.all(4),
+            minimumSize: Size.square(26),
+            fixedSize: Size.square(26),
+            tapTargetSize: TapTargetSize.shrinkWrap,
+          ),
           onPressed: status.busy ? null : () => _activate(context),
           icon: SteamLogo(
             key: const ValueKey('caption-steam-status-icon'),

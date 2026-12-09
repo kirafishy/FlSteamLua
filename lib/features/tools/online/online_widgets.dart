@@ -1,6 +1,5 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-import '../../../ui/ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
 class OnlineCover extends StatelessWidget {
   const OnlineCover({
@@ -14,11 +13,11 @@ class OnlineCover extends StatelessWidget {
   final BoxFit fit;
   @override
   Widget build(BuildContext context) {
-    return ui.AppImage(
+    return flapp.AppImage(
       url: url,
       height: height,
       fit: fit,
-      placeholderGlyph: ui.AppGlyphs.photos,
+      placeholderGlyph: flapp.AppGlyphs.photos,
     );
   }
 }

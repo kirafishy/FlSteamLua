@@ -1,8 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'cloud_service.dart';
 
 class CloudSaveDiagnosticsSheet extends StatefulWidget {
@@ -29,12 +32,12 @@ class _CloudSaveDiagnosticsSheetState extends State<CloudSaveDiagnosticsSheet> {
   };
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.diagnostics,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh),
         onPressed: () => setState(
           () => _metadata = widget.service.inspectSaveMetadata(widget.save),
         ),
@@ -44,7 +47,7 @@ class _CloudSaveDiagnosticsSheetState extends State<CloudSaveDiagnosticsSheet> {
       future: _metadata,
       builder: (context, snapshot) => Padding(
         padding: const EdgeInsets.only(
-          top: ui.SideSheetScaffold.headerHeight + 16,
+          top: flapp.SideSheetScaffold.headerHeight + 16,
           bottom: 24,
         ),
         child: ui.NullStatusSwitcher(
@@ -55,6 +58,7 @@ class _CloudSaveDiagnosticsSheetState extends State<CloudSaveDiagnosticsSheet> {
                 ? context.l10n.failed
                 : context.l10n.noDiagnosticsFound,
             description: snapshot.hasError ? '${snapshot.error}' : null,
+            illustration: flapp.AppIllustration.data,
           ),
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16),

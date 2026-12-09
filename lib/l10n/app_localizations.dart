@@ -8593,6 +8593,12 @@ abstract class AppLocalizations {
   /// **'Color'**
   String get color;
 
+  /// No description provided for @opacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Opacity'**
+  String get opacity;
+
   /// No description provided for @edit.
   ///
   /// In en, this message translates to:
@@ -16176,6 +16182,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Start unpacking'**
   String get steamlessStartUnpack;
+
+  /// No description provided for @uiCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get uiCopy;
+
+  /// No description provided for @uiCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut'**
+  String get uiCut;
+
+  /// No description provided for @uiPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get uiPaste;
 }
 
 class _AppLocalizationsDelegate

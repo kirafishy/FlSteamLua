@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline rendering of the production cloud-plugin settings feedback.
 import 'dart:async';
 import 'dart:convert';
@@ -11,15 +17,14 @@ import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_redirect_plugin_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _assertions = <String, bool>{};
@@ -112,16 +117,16 @@ Element _keyed(String key) =>
 
 Element _settingRow(String title) => _elements().singleWhere(
   (element) =>
-      element.widget is ui.FormRowSwitch &&
-      (element.widget as ui.FormRowSwitch).title == title,
+      element.widget is flapp.FormRowSwitch &&
+      (element.widget as flapp.FormRowSwitch).title == title,
 );
 
-ui.FormRowSwitch _setting(String title) =>
-    _settingRow(title).widget as ui.FormRowSwitch;
+flapp.FormRowSwitch _setting(String title) =>
+    _settingRow(title).widget as flapp.FormRowSwitch;
 
 Element _switchElement(String title) =>
     _elements(_settingRow(title))
-        .singleWhere((element) => element.widget is ui.CommonSwitch);
+        .singleWhere((element) => element.widget is ui.Switch);
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -165,19 +170,17 @@ Future<void> _capture(String name) async {
   }
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
-  builder: (_, child) => ui.StatusManager(child: child!),
-  home: Scaffold(
-    body: Column(
+  builder: (_, child) => flapp.StatusManager(child: child!),
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(child: CloudRedirectPluginPage(service: _cloud)),
       ],
     ),
@@ -229,8 +232,8 @@ Future<void> _save({required bool fail}) async {
   _require(
     !_elements().any(
       (element) =>
-          element.widget is ui.CommonProgressBar ||
-          element.widget is ui.CommonCircleLoading,
+          element.widget is ui.LinearProgressIndicator ||
+          element.widget is ui.ActivityIndicator,
     ),
     '$prefix-has-no-page-loading-indicator',
   );

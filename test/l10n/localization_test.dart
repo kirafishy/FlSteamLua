@@ -1,10 +1,12 @@
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:fl_steam_lua/ui/localization.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 /// Reads argument heads and nested branch messages, excluding ICU selectors.
 Set<String> _messagePlaceholders(String message) =>
@@ -98,19 +100,17 @@ void main() {
     'all generated languages have complete ARB messages and placeholders',
     () {
       final directory = Directory('lib/l10n');
-      final template =
-          jsonDecode(File('${directory.path}/app_en.arb').readAsStringSync())
-              as Map<String, dynamic>;
+      final template = jsonDecode(
+        File('${directory.path}/app_en.arb').readAsStringSync(),
+      ) as Map<String, dynamic>;
       final messageKeys = template.keys
           .where((key) => !key.startsWith('@'))
           .toSet();
       for (final locale in AppLocalizations.supportedLocales) {
         final tag = locale.toString();
-        final resource =
-            jsonDecode(
-                  File('${directory.path}/app_$tag.arb').readAsStringSync(),
-                )
-                as Map<String, dynamic>;
+        final resource = jsonDecode(
+          File('${directory.path}/app_$tag.arb').readAsStringSync(),
+        ) as Map<String, dynamic>;
         expect(
           resource.keys.where((key) => !key.startsWith('@')).toSet(),
           messageKeys,
@@ -172,31 +172,30 @@ void main() {
     },
   );
 
-  testWidgets(
-    'changing MaterialApp locale rebuilds typed application messages',
-    (tester) async {
-      final selected = ValueNotifier(const Locale('zh'));
-      addTearDown(selected.dispose);
-      await tester.pumpWidget(
-        ValueListenableBuilder<Locale>(
-          valueListenable: selected,
-          builder: (context, locale, child) => MaterialApp(
-            locale: locale,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Builder(
-              builder: (context) =>
-                  Scaffold(body: Text(context.l10n.couldNotLoadAchievements)),
-            ),
+  testWidgets('changing the app locale rebuilds typed application messages', (
+    tester,
+  ) async {
+    final selected = ValueNotifier(const Locale('zh'));
+    addTearDown(selected.dispose);
+    await tester.pumpWidget(
+      ValueListenableBuilder<Locale>(
+        valueListenable: selected,
+        builder: (context, locale, child) => TestApp(
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) =>
+                TestPage(child: Text(context.l10n.couldNotLoadAchievements)),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('未能读取成就'), findsOneWidget);
-      selected.value = const Locale('en');
-      await tester.pumpAndSettle();
-      expect(find.text('Could not load achievements'), findsOneWidget);
-      expect(find.text('未能读取成就'), findsNothing);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('未能读取成就'), findsOneWidget);
+    selected.value = const Locale('en');
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load achievements'), findsOneWidget);
+    expect(find.text('未能读取成就'), findsNothing);
+  });
 }

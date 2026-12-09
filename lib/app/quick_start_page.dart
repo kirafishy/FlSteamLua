@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:animations/animations.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-
+import 'package:flapp_ui/content_transition.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/routes.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
 import 'package:path/path.dart' as p;
 
 import '../features/content_sources/content_sources_page.dart';
@@ -17,8 +20,8 @@ import '../features/library/lua_directories.dart';
 import '../features/library/lua_directories_page.dart';
 import '../features/network/network_preferences.dart';
 import '../features/network/network_settings_page.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+import '../l10n/localization.dart';
+import 'feedback.dart' as appui;
 import 'app_services.dart';
 import 'quick_start_illustration.dart';
 import 'app_window_header.dart';
@@ -41,13 +44,15 @@ class _QuickStartWindowState extends State<QuickStartWindow> {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Column(
+  Widget build(BuildContext context) => Surface(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    child: Column(
       children: [
         AppWindowHeader(
           services: widget.services,
           onOpenPage: (page) => _navigator.currentState!.push(
-            ui.buildAppPageRoute<void>(
+            buildAppPageRoute<void>(
+              context: context,
               builder: (_) => page,
               reduceMotion: MediaQuery.disableAnimationsOf(context),
             ),
@@ -56,9 +61,10 @@ class _QuickStartWindowState extends State<QuickStartWindow> {
         Expanded(
           child: Navigator(
             key: _navigator,
-            onGenerateRoute: (_) => MaterialPageRoute<void>(
+            onGenerateRoute: (_) => FadePageRoute<void>(
               builder: (_) =>
                   QuickStartPage(services: widget.services, firstRun: true),
+              reduceMotion: MediaQuery.disableAnimationsOf(context),
             ),
           ),
         ),
@@ -119,7 +125,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
         _steamAvailable = available;
       });
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _reading = false);
     }
@@ -127,7 +133,8 @@ class _QuickStartPageState extends State<QuickStartPage> {
 
   Future<void> _open(Widget page) async {
     await Navigator.of(context).push(
-      ui.buildAppPageRoute<void>(
+      buildAppPageRoute<void>(
+        context: context,
         builder: (_) => page,
         reduceMotion: MediaQuery.disableAnimationsOf(context),
       ),
@@ -153,7 +160,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
       await services.settings.set('quickStartDismissed', true);
       if (mounted && !widget.firstRun) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _leaving = false);
     }
@@ -219,7 +226,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           subtitle: services.settings.steamPath.isEmpty
               ? texts.notConfigured
               : services.settings.steamPath,
-          glyph: ui.AppGlyphs.resources,
+          glyph: flapp.AppGlyphs.resources,
           onPressed: () => _open(SteamFilesPage(services: services)),
         ),
         _link(
@@ -229,7 +236,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
               services.kernel.installMode == KernelInstallMode.steamDirectory
               ? texts.steamDirectoryInstallation
               : texts.flSteamLuaDirectoryInstallation,
-          glyph: ui.AppGlyphs.memory,
+          glyph: flapp.AppGlyphs.memory,
           onPressed: !_steamAvailable
               ? null
               : () => _open(KernelInstallationPage(services: services)),
@@ -238,7 +245,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           id: 'lua',
           title: texts.luaDirectories,
           subtitle: _luaDirectory ?? texts.notConfigured,
-          glyph: ui.AppGlyphs.code,
+          glyph: flapp.AppGlyphs.code,
           onPressed: !_steamAvailable
               ? null
               : () => _open(
@@ -256,7 +263,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           id: 'network',
           title: texts.githubDownloads,
           subtitle: mirror,
-          glyph: ui.AppGlyphs.cloudDownload,
+          glyph: flapp.AppGlyphs.cloudDownload,
           onPressed: () => _open(
             NetworkSettingsPage(
               settings: services.settings,
@@ -282,7 +289,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           _link(
             id: 'kernel',
             title: context.l10n.kernelManagement,
-            glyph: ui.AppGlyphs.wrench,
+            glyph: flapp.AppGlyphs.wrench,
             onPressed: () => _open(
               KernelSettingsPage(
                 service: services.kernel,
@@ -308,7 +315,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
           id: 'sources',
           title: texts.contentSources,
           subtitle: texts.quickStartSources(sourceCount),
-          glyph: ui.AppGlyphs.link,
+          glyph: flapp.AppGlyphs.link,
           onPressed: () => _open(
             ContentSourcesPage(
               registry: services.contentSources,
@@ -320,7 +327,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
         _link(
           id: 'import',
           title: texts.importLuaAndManifests,
-          glyph: ui.AppGlyphs.upload,
+          glyph: flapp.AppGlyphs.upload,
           onPressed: !_steamAvailable
               ? null
               : () => importLibraryFiles(context, services),
@@ -333,8 +340,8 @@ class _QuickStartPageState extends State<QuickStartPage> {
             services.kernelSetup.stepCount,
           ),
           glyph: services.kernelSetup.complete
-              ? ui.AppGlyphs.checkCircle
-              : ui.AppGlyphs.layers,
+              ? flapp.AppGlyphs.checkCircle
+              : flapp.AppGlyphs.layers,
           onPressed: () => _goToStep(2),
         ),
       ],
@@ -353,7 +360,7 @@ class _QuickStartPageState extends State<QuickStartPage> {
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle),
     onPressed: _busy ? null : onPressed,
-    trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+    trailing: const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
   );
 
   Widget _stepProgress(List<String> titles) {
@@ -366,11 +373,14 @@ class _QuickStartPageState extends State<QuickStartPage> {
               padding: EdgeInsetsDirectional.only(
                 end: index == titles.length - 1 ? 0 : 12,
               ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
+              child: Semantics(
+                button: true,
+                enabled: !_busy && index < _step,
+                label: titles[index],
+                child: PressRegion(
                   key: ValueKey('quick-start-progress-action-$index'),
-                  customBorder: ui.AppShape.sm,
+                  shape: AppShape.sm,
+                  canRequestFocus: !_busy && index < _step,
                   onTap: !_busy && index < _step
                       ? () => _goToStep(index)
                       : null,
@@ -425,11 +435,11 @@ class _QuickStartPageState extends State<QuickStartPage> {
   }) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      ui.CommonToolbarGroup(
+      ui.TonalButtonGroup(
         children: [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('quick-start-back'),
-            glyph: ui.AppGlyphs.chevronBack,
+            glyph: flapp.AppGlyphs.chevronBack,
             tooltip: texts.quickStartBack,
             onPressed: onBack,
           ),
@@ -497,20 +507,20 @@ class _QuickStartPageState extends State<QuickStartPage> {
       ];
       return PopScope(
         canPop: !services.kernelSetup.busy,
-        child: ui.CommonScaffold(
+        child: flapp.AppScaffold(
           titleWidget: _quickStartToolbarTitle(
             texts,
             onBack: _busy || _step == 0 ? null : () => _goToStep(_step - 1),
           ),
           isLoading: _reading,
           actions: [
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: ValueKey(
                 _step == 3 ? 'quick-start-finish' : 'quick-start-next',
               ),
               glyph: _step == 3
-                  ? ui.AppGlyphs.check
-                  : ui.AppGlyphs.chevronForward,
+                  ? flapp.AppGlyphs.check
+                  : flapp.AppGlyphs.chevronForward,
               tooltip: _step == 3
                   ? (widget.firstRun ? texts.quickStartEnter : texts.done)
                   : texts.quickStartNext,
@@ -520,15 +530,15 @@ class _QuickStartPageState extends State<QuickStartPage> {
                   ? _finish
                   : () => _goToStep(_step + 1),
             ),
-            ui.DashboardIconButton(
+            flapp.DashboardIconButton(
               key: const ValueKey('quick-start-skip'),
-              glyph: ui.AppGlyphs.skipForward,
+              glyph: flapp.AppGlyphs.skipForward,
               tooltip: texts.quickStartSkip,
               onPressed: _busy ? null : _finish,
             ),
           ],
           body: Padding(
-            padding: const EdgeInsets.only(top: ui.pageContentTopInset),
+            padding: EdgeInsets.only(top: context.contentTopPadding),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1160),
@@ -540,11 +550,11 @@ class _QuickStartPageState extends State<QuickStartPage> {
                         reverse: _reverse,
                         duration: MediaQuery.disableAnimationsOf(context)
                             ? Duration.zero
-                            : ui.SharedXPageTransition.duration,
+                            : commonDuration,
                         layoutBuilder: (entries) =>
                             Stack(fit: StackFit.expand, children: entries),
                         transitionBuilder: (child, animation, secondary) =>
-                            ui.SharedXContentTransition(
+                            SharedXContentTransition(
                               animation: animation,
                               secondaryAnimation: secondary,
                               child: child,
@@ -557,11 +567,11 @@ class _QuickStartPageState extends State<QuickStartPage> {
                             final wide =
                                 constraints.maxWidth >=
                                 math.max(1000, 600 * textScale + 384);
-                            return ui.CommonScrollBar(
+                            return ui.Scrollbar(
                               controller: null,
                               child: SingleChildScrollView(
                                 primary: true,
-                                padding: ui.CommonScrollBar.pageContentPadding(
+                                padding: ui.Scrollbar.pageContentPadding(
                                   context,
                                   horizontal: 32,
                                   top: 8,

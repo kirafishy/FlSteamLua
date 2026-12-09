@@ -1,10 +1,16 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'shortcut_icon_service.dart';
 
 class ShortcutIconPage extends StatefulWidget {
@@ -29,7 +35,7 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
   bool _busy = false;
   String? _taskId;
   String _query = '';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (query) => setState(() => _query = query.toLowerCase().trim()),
   );
 
@@ -56,7 +62,7 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
     } on TaskCancelled {
       // The task panel already records cancellation.
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       _taskId = null;
       if (mounted) setState(() => _busy = false);
@@ -95,26 +101,26 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
       }
       _failures.addAll(result.failed);
     });
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       context.l10n.shortcutIconComplete(
         '${result.repaired.length}',
         '${result.failed.length}',
       ),
       level: result.failed.isEmpty
-          ? ui.MessageLevel.success
-          : ui.MessageLevel.warning,
+          ? flapp.MessageLevel.success
+          : flapp.MessageLevel.warning,
     );
     if (result.refreshError case final error?) {
       final navigator = Navigator.of(context, rootNavigator: true);
       final texts = context.l10n;
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
         texts.shortcutIconRefreshFailed,
-        level: ui.MessageLevel.warning,
-        actionState: ui.MessageActionState(
+        level: flapp.MessageLevel.warning,
+        actionState: flapp.MessageActionState(
           actionText: texts.details,
-          action: () => ui.AppDialogs.alert(
+          action: () => appui.AppDialogs.alert(
             navigator.context,
             title: texts.shortcutIconTitle,
             message: '$error',
@@ -124,13 +130,14 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
     }
   });
 
-  Future<void> _refreshCache() =>
-      _run(context.l10n.shortcutIconRefreshCache, (_) async {
-        await widget.service.refreshIcons();
-        if (mounted) {
-          ui.showAppSuccess(context, context.l10n.shortcutIconCacheRefreshed);
-        }
-      });
+  Future<void> _refreshCache() => _run(context.l10n.shortcutIconRefreshCache, (
+    _,
+  ) async {
+    await widget.service.refreshIcons();
+    if (mounted) {
+      appui.showAppSuccess(context, context.l10n.shortcutIconCacheRefreshed);
+    }
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -148,34 +155,34 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
     final available =
         scan?.items.where((item) => !_repaired.contains(item.path)).toList() ??
         const <ShortcutIconCandidate>[];
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: texts.shortcutIconTitle,
       isLoading: _busy,
       searchState: _search,
       searchHint: texts.searchGamesOrAppid,
       actions: [
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('shortcut-icon-refresh-cache'),
-          glyph: ui.AppGlyphs.sync,
+          glyph: flapp.AppGlyphs.sync,
           tooltip: texts.shortcutIconRefreshCache,
           onPressed: _busy ? null : _refreshCache,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('shortcut-icon-folder'),
-          glyph: ui.AppGlyphs.resources,
+          glyph: flapp.AppGlyphs.resources,
           tooltip: texts.shortcutIconChooseFolder,
           onPressed: _busy ? null : _pickDirectory,
         ),
-        ui.DashboardIconButton(
+        flapp.DashboardIconButton(
           key: const ValueKey('shortcut-icon-scan'),
-          glyph: ui.AppGlyphs.refresh,
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: texts.shortcutIconScan,
           onPressed: _busy ? null : _scanDirectory,
         ),
         if (available.isNotEmpty)
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('shortcut-icon-select-all'),
-            glyph: ui.AppGlyphs.checkDouble,
+            glyph: flapp.AppGlyphs.checkDouble,
             tooltip: _selected.length == available.length
                 ? texts.clearSelection
                 : texts.selectAll,
@@ -190,22 +197,25 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                   }),
           ),
         if (_busy)
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.close,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.close,
             tooltip: texts.cancel,
             onPressed: _taskId == null
                 ? null
                 : () => widget.tasks.cancel(_taskId!),
           ),
       ],
-      trailingAction: ui.DashboardIconButton(
+      trailingAction: flapp.DashboardIconButton(
         key: const ValueKey('shortcut-icon-repair'),
-        glyph: ui.AppGlyphs.tools,
+        glyph: flapp.AppGlyphs.tools,
         tooltip: texts.shortcutIconRepair,
         onPressed: _busy || _selected.isEmpty ? null : _repair,
       ),
       body: Padding(
-        padding: const EdgeInsets.only(top: ui.pageContentTopInset, bottom: 24),
+        padding: const EdgeInsets.only(
+          top: flapp.pageContentTopInset,
+          bottom: 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -214,7 +224,7 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: ui.generateGroup([
                   ui.DecorationListItem(
-                    leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                    leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                     title: Text(
                       scan.directory,
                       maxLines: 2,
@@ -240,23 +250,24 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                   label: scan == null
                       ? texts.shortcutIconInitial
                       : texts.shortcutIconNoIssues,
-                  illustration: ui.NullStatusIllustration.data,
+                  illustration: flapp.AppIllustration.data,
                   action: scan == null
                       ? ui.TonalButton(
                           label: texts.shortcutIconScan,
-                          glyph: ui.AppGlyphs.refresh,
+                          glyph: flapp.AppGlyphs.refresh,
                           onPressed: _busy ? null : _scanDirectory,
                         )
                       : null,
                 ),
                 searchStatus: ui.NullStatus(
                   label: texts.noSearchResults,
-                  illustration: ui.NullStatusIllustration.search,
+                  illustration: flapp.AppIllustration.search,
                 ),
                 child: ListView.builder(
-                  padding: ui.CommonScrollBar.pageContentPadding(
+                  padding: ui.Scrollbar.pageContentPadding(
                     context,
-                    horizontal: 16,
+                    top: 0,
+                    bottom: 0,
                   ),
                   itemCount: items.length,
                   itemBuilder: (context, index) {
@@ -276,8 +287,8 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                         ),
                         leading: ui.GlyphIcon(
                           repaired
-                              ? ui.AppGlyphs.checkCircle
-                              : ui.AppGlyphs.photos,
+                              ? flapp.AppGlyphs.checkCircle
+                              : flapp.AppGlyphs.photos,
                         ),
                         title: Text(item.name),
                         subtitle: Text(
@@ -294,14 +305,16 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
                             if (error != null)
                               IconButton(
                                 tooltip: texts.details,
-                                icon: const ui.GlyphIcon(ui.AppGlyphs.warning),
-                                onPressed: () => ui.AppDialogs.alert(
+                                icon: const ui.GlyphIcon(
+                                  flapp.AppGlyphs.warning,
+                                ),
+                                onPressed: () => appui.AppDialogs.alert(
                                   context,
                                   title: item.name,
                                   message: error,
                                 ),
                               ),
-                            ui.CommonCheckBox(
+                            ui.Checkbox(
                               key: ValueKey(
                                 'shortcut-icon-select-${item.path}',
                               ),

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:re_highlight/re_highlight.dart';
 
 /// This class provides styling options for code selection in the code editor.
@@ -17,7 +17,7 @@ class CodeSelectionStyle {
   CodeSelectionStyle({
     this.cursorColor,
     this.selectionColor = const Color(0x6E2195F3),
-    this.cursorBubbleColor = Colors.blue,
+    this.cursorBubbleColor = const Color(0xff2196f3),
   });
 }
 
@@ -29,10 +29,10 @@ class GutterStyle {
   /// The background color of the gutter bar.
   final Color? backgroundColor;
 
-  /// The color for the folded line folding indicator icon in the gutter. Defaults to [Colors.grey].
+  /// The color for folded indicators, or the line number color when null.
   final Color? foldedIconColor;
 
-  /// The color for the unfolded line folding indicator icon in the gutter. Defaults to [Colors.grey].
+  /// The color for unfolded indicators, or the line number color when null.
   final Color? unfoldedIconColor;
 
   /// The width of the gutter. Dynamic by default, which means it can adapt best width based on line number. So recommended to leave it null.
@@ -43,15 +43,11 @@ class GutterStyle {
   /// /// Recommended to leave it null, because the default value is dynamic based on editor fontSize.
   final double? foldingIconSize;
 
-  /// The icon used for the folded line folding indicator in the gutter.
-  ///
-  /// Defaults to [Icons.chevron_right_outlined] for folded lines.
-  final IconData unfoldedIcon;
+  /// The icon for an unfolded line, or a downward chevron when null.
+  final IconData? unfoldedIcon;
 
-  /// The icon used for the unfolded line folding indicator in the gutter.
-  ///
-  /// Defaults to [Icons.keyboard_arrow_down_outlined] for unfolded lines.
-  final IconData foldedIcon;
+  /// The icon for a folded line, or a rightward chevron when null.
+  final IconData? foldedIcon;
 
   /// The color used to highlight the current line number in the gutter.
   /// If null, the line number will use the default text color.
@@ -77,8 +73,8 @@ class GutterStyle {
     this.lineNumberStyle,
     this.backgroundColor,
     this.gutterWidth,
-    this.foldedIcon = Icons.chevron_right_outlined,
-    this.unfoldedIcon = Icons.keyboard_arrow_down_outlined,
+    this.foldedIcon,
+    this.unfoldedIcon,
     this.foldingIconSize,
     this.foldedIconColor,
     this.unfoldedIconColor,
@@ -446,7 +442,7 @@ enum GutterDecorationType {
 ///   endLine: 25,
 ///   type: GutterDecorationType.icon,
 ///   color: Colors.red,
-///   icon: Icons.circle,
+///   icon: breakpointGlyph, // IconData supplied by the host's glyph system.
 /// ));
 /// ```
 class GutterDecoration {

@@ -1,14 +1,19 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/features/content_sources/lua_import_summary.dart';
 import 'package:fl_steam_lua/features/content_sources/lua_structure_page.dart';
 import 'package:fl_steam_lua/features/steam_protocol/app_info.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_dlc_catalog.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 SteamDlcCatalog catalogFor(
   Map<int, SteamDlcInfo> dlcs, {
@@ -35,13 +40,13 @@ Future<void> openAnalysis(
   await tester.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
-    MaterialApp(
+    TestApp(
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      theme: ui.buildAppTheme(),
-      home: Scaffold(
-        body: ui.StatusManager(
+      localizationsDelegates: appLocalizationsDelegates,
+      theme: appui.buildAppTheme(),
+      home: TestPage(
+        child: flapp.StatusManager(
           child: Builder(
             builder: (context) => TextButton(
               onPressed: () => showLuaStructureSheet(
@@ -86,13 +91,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final sheet = find.byType(ui.SideSheetScaffold);
+    final sheet = find.byType(flapp.SideSheetScaffold);
     final scroll = find.byKey(const ValueKey('lua-structure-scroll'));
     final scrim = find.byKey(const ValueKey('side-sheet-header-scrim'));
     final viewport = tester.getRect(scroll);
     final header = tester.getRect(scrim);
     expect(viewport.top, tester.getTopLeft(sheet).dy);
-    expect(tester.getTopLeft(find.byType(ui.CommonScrollBar)).dy, viewport.top);
+    expect(tester.getTopLeft(find.byType(ui.Scrollbar)).dy, viewport.top);
     expect(
       tester.getTopLeft(row('target', 440)).dy,
       greaterThan(header.bottom),
@@ -145,14 +150,14 @@ addappid(900)
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('Unconfigured DLC'), findsOneWidget);
       expect(rowText('missing-dlc', 442, 'Missing expansion'), findsOneWidget);
       expect(rowText('missing-dlc', 442, 'AppID 442'), findsOneWidget);
-      final cover = tester.widget<ui.AppImage>(
+      final cover = tester.widget<flapp.AppImage>(
         find.descendant(
           of: row('missing-dlc', 442),
-          matching: find.byType(ui.AppImage),
+          matching: find.byType(flapp.AppImage),
         ),
       );
       expect(cover.url, 'https://example.test/442/header.jpg');
@@ -236,9 +241,8 @@ addappid(302, 1, "${'b' * 64}")
         matching: find.byKey(const ValueKey('lua-dlc-missing-keys-441')),
       );
       final missingChip = tester.widget<ui.TonalChip>(missingChipFinder);
-      final colorScheme = Theme.of(
-        tester.element(missingChipFinder),
-      ).colorScheme;
+      final colorScheme = Theme.of(tester.element(missingChipFinder))
+          .colorScheme;
       expect(missingChip.color, colorScheme.errorContainer);
       expect(missingChip.foregroundColor, colorScheme.onErrorContainer);
       final context = tester.element(row('dlc', 441));
@@ -352,7 +356,7 @@ addappid(301)
       );
       expect(row('other', 441), findsOneWidget);
       expect(row('other', 100), findsOneWidget);
-      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
       expect(find.byKey(const ValueKey('lua-structure-refresh')), findsNothing);
 
       pending.complete(
@@ -380,7 +384,7 @@ addappid(301)
         rowText('missing-dlc', 442, 'Resolved missing expansion'),
         findsOneWidget,
       );
-      expect(find.byType(ui.CommonCircleLoading), findsNothing);
+      expect(find.byType(ui.ActivityIndicator), findsNothing);
       expect(summary.commands, same(commands));
       expect(summary.commands.map((command) => command.luaCall), originalCalls);
       expect(

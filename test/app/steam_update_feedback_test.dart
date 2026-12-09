@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,12 +11,11 @@ import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/resource_coordinator.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _Library extends LibraryService {
   _Library(AppPaths paths, SettingsStore settings)
@@ -75,11 +78,11 @@ void main() {
       try {
         await tester.runAsync(() async {
           await tester.pumpWidget(
-            MaterialApp(
+            TestApp(
               locale: const Locale('en'),
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              builder: (_, child) => ui.StatusManager(child: child!),
+              builder: (_, child) => flapp.StatusManager(child: child!),
               home: SteamFilesPage(services: services),
             ),
           );
@@ -91,7 +94,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 300));
         Finder control(String key) => find.descendant(
           of: find.byKey(ValueKey(key)),
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         );
         final checks = control('disable-steam-update-check');
         final forced = control('disable-steam-forced-update');
@@ -100,18 +103,18 @@ void main() {
           blocker = services.library.operations.run([
             ResourceAccess.write(ResourceScope.file(config.path)),
           ], () => gate.future);
-          tester.widget<ui.CommonSwitch>(checks).onChanged!(false);
+          tester.widget<ui.Switch>(checks).onChanged!(false);
           await Future<void>.delayed(Duration.zero);
         });
         await tester.pump();
 
         expect(gate.isCompleted, isFalse);
-        expect(tester.widget<ui.CommonSwitch>(checks).value, isFalse);
+        expect(tester.widget<ui.Switch>(checks).value, isFalse);
         expect(tester.state(checks), same(originalState));
-        expect(tester.widget<ui.CommonSwitch>(forced).onChanged, isNotNull);
+        expect(tester.widget<ui.Switch>(forced).onChanged, isNotNull);
         expect(
           tester
-              .widget<ui.CommonScaffold>(find.byType(ui.CommonScaffold))
+              .widget<flapp.AppScaffold>(find.byType(flapp.AppScaffold))
               .isLoading,
           isFalse,
         );
@@ -121,11 +124,11 @@ void main() {
         );
 
         await tester.runAsync(() async {
-          tester.widget<ui.CommonSwitch>(forced).onChanged!(false);
+          tester.widget<ui.Switch>(forced).onChanged!(false);
           await Future<void>.delayed(Duration.zero);
         });
         await tester.pump();
-        expect(tester.widget<ui.CommonSwitch>(forced).value, isFalse);
+        expect(tester.widget<ui.Switch>(forced).value, isFalse);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.runAsync(() async {
           gate.complete();

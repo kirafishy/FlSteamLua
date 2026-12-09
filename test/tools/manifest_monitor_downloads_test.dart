@@ -9,7 +9,7 @@ import 'package:fl_steam_lua/features/manifests/manifest_models.dart';
 import 'package:fl_steam_lua/features/steam_protocol/manifest/depot_manifest.dart';
 import 'package:fl_steam_lua/features/tools/manifest_monitor.dart';
 import 'package:fl_steam_lua/features/tools/manifest_monitor_downloads.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

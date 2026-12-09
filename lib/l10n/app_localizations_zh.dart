@@ -4610,6 +4610,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get color => '颜色';
 
   @override
+  String get opacity => '不透明度';
+
+  @override
   String get edit => '编辑';
 
   @override
@@ -9100,4 +9103,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get steamlessStartUnpack => '开始脱壳';
+
+  @override
+  String get uiCopy => '复制';
+
+  @override
+  String get uiCut => '剪切';
+
+  @override
+  String get uiPaste => '粘贴';
 }

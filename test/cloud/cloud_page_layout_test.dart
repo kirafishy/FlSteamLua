@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,14 +17,14 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 const _listedGame = GameEntry(
   appId: 440,
@@ -152,11 +157,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      TestApp(
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
-        theme: ui.buildAppTheme(),
+        theme: appui.buildAppTheme(),
         home: CloudPage(
           service: service,
           game: game,
@@ -188,9 +193,9 @@ void main() {
       ];
       for (final group in groups) {
         expect(group, findsOneWidget);
-        expect(tester.widget(group), isA<ui.CommonToolbarGroup>());
+        expect(tester.widget(group), isA<ui.TonalButtonGroup>());
       }
-      expect(find.byType(ui.CommonToolbarGroup), findsNWidgets(3));
+      expect(find.byType(ui.TonalButtonGroup), findsNWidgets(3));
       expect(
         tester.getTopRight(groups[0]).dx,
         lessThan(tester.getTopLeft(groups[1]).dx),
@@ -200,7 +205,7 @@ void main() {
         lessThan(tester.getTopLeft(groups[2]).dx),
       );
       final plugin = find.byKey(const ValueKey('cloud-plugin-management'));
-      expect(tester.widget(plugin), isA<ui.DashboardIconButton>());
+      expect(tester.widget(plugin), isA<flapp.DashboardIconButton>());
       expect(find.descendant(of: groups[2], matching: plugin), findsOneWidget);
       expect(find.byTooltip('CloudRedirect save plugin'), findsOneWidget);
       expect(find.text('CloudRedirect save plugin'), findsNothing);
@@ -243,7 +248,7 @@ void main() {
       FocusManager.instance.primaryFocus?.unfocus();
       await tester.pumpAndSettle();
       expect(find.byType(GameCoverImage), findsOneWidget);
-      expect(find.byType(ui.CommonToolbarGroup), findsNWidgets(3));
+      expect(find.byType(ui.TonalButtonGroup), findsNWidgets(3));
 
       await tester.runAsync(() async {
         await tester.tap(plugin);

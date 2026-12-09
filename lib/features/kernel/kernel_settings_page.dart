@@ -1,17 +1,27 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/release_notes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../../core/release_repository.dart';
 
 import '../../core/settings_store.dart';
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/context.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../preferences/friend_presence_controller.dart';
 import '../preferences/friend_presence_settings.dart';
 import '../steam/steam_close_action.dart';
@@ -47,7 +57,7 @@ Future<bool?> showKernelUpdateSheet(
       normalized(info.localVersion!) == normalized(package.version);
   return ui.showModalSideSheet<bool>(
     context: context,
-    builder: (sheetContext) => ui.UpdateReleaseSheet(
+    builder: (sheetContext) => appui.UpdateReleaseSheet(
       title: sheetContext.l10n.openSteamtoolCore,
       version: package.version,
       currentVersion: info.localVersion,
@@ -70,45 +80,47 @@ Future<bool> showKernelSwitchConfirmation(
   KernelPackage package,
   String title,
 ) async =>
-    await ui.showFlDialog<bool>(
+    await ui.showFloatingDialog<bool>(
       context: context,
-      builder: (context) => ui.CommonDialog(
-        title: title,
-        actions: [
-          ui.CommonDialogAction(
-            label: context.l10n.cancel,
-            onPressed: () => Navigator.pop(context, false),
-          ),
-          ui.CommonDialogAction(
-            label: context.l10n.continueLabel,
-            onPressed: () => Navigator.pop(context, true),
-          ),
-        ],
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.l10n
-                    .currentKernelFilesWillBeBackedUpBeforeInstallingCloseSteamFirst(
-                      package.displayName,
-                    ),
-              ),
-              if (package.releaseNotes.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
+      child: Builder(
+        builder: (context) => ui.AlertDialog(
+          title: title,
+          actions: [
+            ui.TextButton(
+              child: Text(context.l10n.cancel),
+              onPressed: () => Navigator.pop(context, false),
+            ),
+            ui.TextButton(
+              child: Text(context.l10n.continueLabel),
+              onPressed: () => Navigator.pop(context, true),
+            ),
+          ],
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  context.l10n.releaseAnnouncement,
-                  style: ui.AppTextStyle.headline.of(context),
+                  context.l10n
+                      .currentKernelFilesWillBeBackedUpBeforeInstallingCloseSteamFirst(
+                        package.displayName,
+                      ),
                 ),
-                const SizedBox(height: 12),
-                ui.ReleaseNotes(
-                  data: package.releaseNotes,
-                  baseUrl: package.releaseUrl == null
-                      ? null
-                      : Uri.tryParse(package.releaseUrl!),
-                ),
+                if (package.releaseNotes.trim().isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    context.l10n.releaseAnnouncement,
+                    style: ui.AppTextStyle.headline.of(context),
+                  ),
+                  const SizedBox(height: 12),
+                  appui.ReleaseNotes(
+                    data: package.releaseNotes,
+                    baseUrl: package.releaseUrl == null
+                        ? null
+                        : Uri.tryParse(package.releaseUrl!),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -180,11 +192,11 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     setState(() {});
     final error = _friendPresence.error;
     if (error != null && !identical(error, _reportedPresenceError)) {
-      ui.showAppFeedback(
+      appui.showAppFeedback(
         context,
-        ui.appErrorText(context, error),
-        level: ui.MessageLevel.error,
-        actionState: ui.MessageActionState(
+        appui.appErrorText(context, error),
+        level: flapp.MessageLevel.error,
+        actionState: flapp.MessageActionState(
           actionText: context.l10n.retry,
           action: () =>
               unawaited(_friendPresence.load(service.installRoot, force: true)),
@@ -220,7 +232,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     try {
       final result = await invoke();
       if (mounted && announce) {
-        ui.showAppSuccess(context, localeText.operationCompleted);
+        appui.showAppSuccess(context, localeText.operationCompleted);
       }
       return result;
     } on SteamRunningException {
@@ -233,19 +245,19 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
         if (!await confirmAndStopSteam(context, steam)) return null;
         final result = await invoke();
         if (mounted && announce) {
-          ui.showAppSuccess(context, localeText.operationCompleted);
+          appui.showAppSuccess(context, localeText.operationCompleted);
         }
         return result;
       } on TaskCancelled {
         if (mounted) {
-          ui.showAppFeedback(context, localeText.operationCancelled);
+          appui.showAppFeedback(context, localeText.operationCancelled);
         }
       } catch (error) {
         _showError(error);
       }
     } on TaskCancelled {
       if (mounted) {
-        ui.showAppFeedback(context, localeText.operationCancelled);
+        appui.showAppFeedback(context, localeText.operationCancelled);
       }
     } catch (error) {
       _showError(error);
@@ -256,7 +268,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   }
 
   Future<bool> _confirm(String title, String message) async =>
-      await ui.AppDialogs.confirm(
+      await appui.AppDialogs.confirm(
         context,
         title: title,
         message: message,
@@ -319,7 +331,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
 
   Future<void> _checkForUpdate() async {
     if (service.sourceMode == KernelSourceMode.local) {
-      ui.showAppFeedback(context, context.l10n.kernelLocalNoUpdates);
+      appui.showAppFeedback(context, context.l10n.kernelLocalNoUpdates);
       return;
     }
     final info = await _run(
@@ -361,7 +373,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
     );
     if (!mounted || result == null) return;
     if (result.success) {
-      ui.showAppSuccess(context, result.message);
+      appui.showAppSuccess(context, result.message);
       await _load();
     } else {
       _showError(result.message);
@@ -439,7 +451,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
       final files = await service.previewUninstall();
       if (!mounted) return;
       if (files.isEmpty) {
-        ui.showAppError(context, localeText.noInstalledKernelFilesFound);
+        appui.showAppError(context, localeText.noInstalledKernelFilesFound);
         return;
       }
       if (!await _confirm(
@@ -461,7 +473,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
   void _showError(Object error) {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     });
   }
 
@@ -571,34 +583,34 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
         installed.installed &&
         !_busy &&
         service.installMode == KernelInstallMode.steamDirectory;
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: localeText.kernelManagement,
       isLoading: _busy,
       actionGroups: [
         [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             glyph: service.sourceMode == KernelSourceMode.repository
-                ? ui.AppGlyphs.cloudDownload
-                : ui.AppGlyphs.upload,
+                ? flapp.AppGlyphs.cloudDownload
+                : flapp.AppGlyphs.upload,
             tooltip: service.sourceMode == KernelSourceMode.repository
                 ? localeText.installOrUpdateKernel
                 : localeText.importKernelPackage,
             onPressed: _busy ? null : _installOrUpdate,
           ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.appsList,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.appsList,
             tooltip: localeText.availablePackages,
             onPressed: _busy ? null : _showAvailablePackages,
           ),
         ],
         [
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.undo,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.undo,
             tooltip: localeText.switchAndRecoveryBackups,
             onPressed: _busy ? null : _showRecoveryBackups,
           ),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.refresh,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: service.sourceMode == KernelSourceMode.repository
                 ? localeText.refreshKernelReleases
                 : localeText.refresh,
@@ -607,10 +619,9 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
         ],
       ],
       body: ListView(
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
-          horizontal: 16,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 28,
         ),
         children: [
@@ -618,22 +629,22 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
             title: localeText.kernelOverview,
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.wrench),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.wrench),
                 title: Text(localeText.currentKernel),
                 trailing: _stateChip(context),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.verified),
                 title: Text(localeText.kernelVersion),
                 subtitle: Text(installed.version ?? localeText.unknownVersion),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.target),
                 title: Text(localeText.injectionEntry),
                 subtitle: Text(_entryLabel(context)),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
                 title: Text(localeText.localFolder),
                 subtitle: SelectableText(
                   service.installRoot.isEmpty
@@ -646,7 +657,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
           ui.generateSection(
             footer: localeText.luaPresenceDescription,
             items: [
-              ui.ListItem<bool>.toggle(
+              flapp.ListItem<bool>.toggle(
                 key: const ValueKey('friend-broadcast-switch'),
                 title: Text(localeText.broadcastPlayStatusToFriends),
                 value: _friendPresence.enabled ?? false,
@@ -666,7 +677,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
               title: localeText.injectionEntry,
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.target),
                   title: const Text('dwmapi.dll'),
                   subtitle: Text(localeText.kernelEntryDwmapiDescription),
                   onPressed:
@@ -679,7 +690,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                       : null,
                 ),
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.target),
                   title: const Text('version.dll'),
                   subtitle: Text(localeText.kernelEntryVersionDescription),
                   onPressed:
@@ -698,7 +709,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
               title: localeText.injectionEntry,
               items: [
                 ui.DecorationListItem(
-                  leading: const ui.GlyphIcon(ui.AppGlyphs.target),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.target),
                   title: Text(localeText.flSteamLuaDedicatedLaunch),
                   subtitle: Text(
                     localeText.flSteamLuaDedicatedLaunchDescription,
@@ -733,19 +744,21 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                   items: [
                     if (service.sourceMode == KernelSourceMode.repository) ...[
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.code),
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.code),
                         title: Text(localeText.kernelRepository),
                         subtitle: Text(service.repositorySlug),
                         onPressed: _busy ? null : _editRepository,
                         trailing: service.repositoryInfo == null
                             ? const ui.GlyphIcon(
-                                ui.AppGlyphs.chevronForward,
+                                flapp.AppGlyphs.chevronForward,
                                 size: 18,
                               )
                             : _repositoryKindChip(context),
                       ),
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.connections),
+                        leading: const ui.GlyphIcon(
+                          flapp.AppGlyphs.connections,
+                        ),
                         title: Text(localeText.defaultBranch),
                         subtitle: Text(
                           [
@@ -763,28 +776,30 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                         ),
                       ),
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                        leading: const ui.GlyphIcon(
+                          flapp.AppGlyphs.cloudDownload,
+                        ),
                         title: Text(localeText.installOrUpdateKernel),
                         subtitle: Text(localeText.checkKernelUpdate),
                         onPressed: _busy ? null : _installOrUpdate,
                         trailing: const ui.GlyphIcon(
-                          ui.AppGlyphs.chevronForward,
+                          flapp.AppGlyphs.chevronForward,
                           size: 18,
                         ),
                       ),
                     ] else
                       ui.DecorationListItem(
-                        leading: const ui.GlyphIcon(ui.AppGlyphs.upload),
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.upload),
                         title: Text(localeText.importKernelPackage),
                         subtitle: Text(localeText.kernelLocalNoUpdates),
                         onPressed: _busy ? null : _import,
                         trailing: const ui.GlyphIcon(
-                          ui.AppGlyphs.chevronForward,
+                          flapp.AppGlyphs.chevronForward,
                           size: 18,
                         ),
                       ),
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.appsList),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.appsList),
                       title: Text(localeText.availablePackages),
                       subtitle: Text(
                         service.sourceMode == KernelSourceMode.repository
@@ -794,7 +809,7 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                       ),
                       onPressed: _busy ? null : _showAvailablePackages,
                       trailing: const ui.GlyphIcon(
-                        ui.AppGlyphs.chevronForward,
+                        flapp.AppGlyphs.chevronForward,
                         size: 18,
                       ),
                     ),
@@ -806,8 +821,8 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
           ui.generateSection(
             title: localeText.installAndRuntime,
             items: [
-              ui.ListItem<bool>.toggle(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.settings),
+              flapp.ListItem<bool>.toggle(
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.settings),
                 title: Text(
                   installed.enabled
                       ? localeText.disableKernel
@@ -824,14 +839,15 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
             title: localeText.maintenance,
             items: [
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
                 title: Text(localeText.manifestSettings),
                 subtitle: Text(_manifestSummary(context)),
                 onPressed: _busy
                     ? null
                     : () async {
                         await Navigator.of(context).push(
-                          ui.buildAppPageRoute<void>(
+                          appui.buildAppPageRoute<void>(
+                            context: context,
                             builder: (_) =>
                                 KernelManifestSettingsPage(service: service),
                           ),
@@ -839,13 +855,13 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                         if (mounted) setState(() {});
                       },
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
                 key: const ValueKey('steam-compatibility'),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.connections),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.connections),
                 title: Text(localeText.steamClientDataChannel),
                 subtitle: Text(
                   '${service.tomlChannelSettings.repository} · '
@@ -854,7 +870,8 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                 onPressed: _busy
                     ? null
                     : () => Navigator.of(context).push(
-                        ui.buildAppPageRoute<void>(
+                        appui.buildAppPageRoute<void>(
+                          context: context,
                           builder: (_) => KernelTomlChannelPage(
                             service: service,
                             tasks: widget.tasks,
@@ -863,34 +880,34 @@ class _KernelSettingsPageState extends State<KernelSettingsPage> {
                         ),
                       ),
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.search),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.search),
                 title: Text(localeText.kernelResidualScan),
                 subtitle: Text(localeText.kernelResidualScanDescription),
                 onPressed: _busy ? null : _scanResiduals,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                 title: Text(localeText.switchAndRecoveryBackups),
                 subtitle: Text(
                   '${service.backups.length} · ${localeText.backups}',
                 ),
                 onPressed: _busy ? null : _showRecoveryBackups,
                 trailing: const ui.GlyphIcon(
-                  ui.AppGlyphs.chevronForward,
+                  flapp.AppGlyphs.chevronForward,
                   size: 18,
                 ),
               ),
               ui.DecorationListItem(
-                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
+                leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
                 title: Text(
                   localeText.uninstallKernel,
                   style: TextStyle(color: context.colorScheme.error),
@@ -1019,7 +1036,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
       );
       if (!mounted) return;
       if (result.success) {
-        ui.showAppSuccess(context, result.message);
+        appui.showAppSuccess(context, result.message);
       } else {
         setState(() => _error = result.message);
       }
@@ -1038,7 +1055,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
   );
 
   Future<void> _delete(KernelPackage package) async {
-    final confirmed = await ui.AppDialogs.confirm(
+    final confirmed = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.deleteCache,
       message: context.l10n.deleteTheCachedPackageBackupsArePreserved(
@@ -1092,37 +1109,37 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     title: context.l10n.availablePackages,
     actions: [
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.refresh,
         onPressed: _busy ? null : _pull,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.refresh, size: 22),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 22),
       ),
-      ui.SideSheetHeaderButton(
+      flapp.SideSheetHeaderButton(
         tooltip: context.l10n.importKernelPackage,
         onPressed: _busy ? null : _import,
-        icon: const ui.GlyphIcon(ui.AppGlyphs.upload, size: 22),
+        icon: const ui.GlyphIcon(flapp.AppGlyphs.upload, size: 22),
       ),
     ],
     body: _error != null
         ? ui.NullStatus(
             label: context.l10n.operationFailed,
             description: _error!,
-            illustration: ui.NullStatusIllustration.error,
+            illustration: flapp.AppIllustration.error,
             action: ui.TonalButton(
-              glyph: ui.AppGlyphs.refresh,
+              glyph: flapp.AppGlyphs.refresh,
               label: context.l10n.refresh,
               onPressed: _pull,
             ),
           )
         : _busy && service.visiblePackages.isEmpty
-        ? const Center(child: ui.CommonCircleLoading.page())
+        ? const Center(child: ui.ActivityIndicator.page())
         : ListView(
             padding: EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               20 + MediaQuery.paddingOf(context).bottom,
             ),
@@ -1136,9 +1153,9 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
                       : context
                             .l10n
                             .refreshToLoadOfficialReleasesOrImportALocalKernelZip,
-                  illustration: ui.NullStatusIllustration.lua,
+                  illustration: flapp.AppIllustration.lua,
                   action: ui.TonalButton(
-                    glyph: ui.AppGlyphs.upload,
+                    glyph: flapp.AppGlyphs.upload,
                     label: context.l10n.importKernelPackage,
                     onPressed: _import,
                   ),
@@ -1151,8 +1168,8 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
                       ui.DecorationListItem(
                         leading: ui.GlyphIcon(
                           package.source == KernelSource.local
-                              ? ui.AppGlyphs.resources
-                              : ui.AppGlyphs.cloudDownload,
+                              ? flapp.AppGlyphs.resources
+                              : flapp.AppGlyphs.cloudDownload,
                         ),
                         title: Row(
                           children: [
@@ -1196,7 +1213,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
                                     ? null
                                     : () => _download(package),
                                 icon: const ui.GlyphIcon(
-                                  ui.AppGlyphs.cloudDownload,
+                                  flapp.AppGlyphs.cloudDownload,
                                   size: 20,
                                 ),
                               ),
@@ -1208,7 +1225,7 @@ class _KernelPackagesSheetState extends State<_KernelPackagesSheet> {
                                     ? null
                                     : () => _delete(package),
                                 icon: const ui.GlyphIcon(
-                                  ui.AppGlyphs.delete,
+                                  flapp.AppGlyphs.delete,
                                   size: 20,
                                 ),
                               ),
@@ -1274,16 +1291,16 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.kernelRepository,
     onSave: _save,
     error: _error,
     children: [
       ui.generateSection(
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.kernelRepository,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _controller,
               autofocus: true,
               hintText: context.l10n.kernelRepositoryHint,
@@ -1297,7 +1314,7 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
         title: context.l10n.repositoryShortcuts,
         items: [
           ui.DecorationListItem(
-            leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
             title: const Text(kernelMaintainedRepository),
             subtitle: Text(
               _repositorySubtitle(
@@ -1314,7 +1331,7 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
             ),
           ),
           ui.DecorationListItem(
-            leading: const ui.GlyphIcon(ui.AppGlyphs.link),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.link),
             title: const Text(kernelCommunityRepository),
             subtitle: Text(
               _repositorySubtitle(
@@ -1331,7 +1348,7 @@ class _KernelRepositoryFormState extends State<_KernelRepositoryForm> {
             ),
           ),
           ui.DecorationListItem(
-            leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
+            leading: const ui.GlyphIcon(flapp.AppGlyphs.verified),
             title: const Text(kernelArchivedOfficialRepository),
             subtitle: Text(
               _repositorySubtitle(

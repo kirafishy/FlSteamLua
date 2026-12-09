@@ -1,14 +1,16 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_panel.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_setup_service.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Backend implements KernelSetupBackend {
   final completed = <KernelSetupStep>{};
@@ -63,12 +65,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await service.refresh();
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: SingleChildScrollView(
+        home: TestPage(
+          child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -163,7 +165,9 @@ void main() {
       );
       expect(
         tester
-            .widget<ui.CommonProgressBar>(find.byType(ui.CommonProgressBar))
+            .widget<ui.LinearProgressIndicator>(
+              find.byType(ui.LinearProgressIndicator),
+            )
             .value,
         1,
       );
@@ -310,10 +314,10 @@ void main() {
     expect(find.text(texts.selectYourSteamFolderInSettingsFirst), findsNothing);
     final hint = find.ancestor(
       of: find.byKey(const ValueKey('kernel-setup-all')),
-      matching: find.byType(ui.CommonTooltip),
+      matching: find.byType(ui.Tooltip),
     );
     expect(
-      tester.widget<ui.CommonTooltip>(hint).message,
+      tester.widget<ui.Tooltip>(hint).message,
       texts.selectYourSteamFolderInSettingsFirst,
     );
   });
@@ -341,11 +345,8 @@ void main() {
         findsNothing,
       );
       final all = find.byKey(const ValueKey('kernel-setup-all'));
-      final hint = find.ancestor(
-        of: all,
-        matching: find.byType(ui.CommonTooltip),
-      );
-      expect(tester.widget<ui.CommonTooltip>(hint).message, isEmpty);
+      final hint = find.ancestor(of: all, matching: find.byType(ui.Tooltip));
+      expect(tester.widget<ui.Tooltip>(hint).message, isEmpty);
       expect(tester.widget<ui.TonalButton>(all).onPressed, isNotNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

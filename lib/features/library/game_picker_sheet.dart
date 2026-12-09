@@ -1,9 +1,11 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
 import '../../core/game_entry.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 Future<GameEntry?> showGamePickerSheet(
   BuildContext context,
@@ -39,7 +41,7 @@ class _GamePicker extends StatefulWidget {
 class _GamePickerState extends State<_GamePicker> {
   final _scroll = ScrollController();
   String _query = '';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (value) => setState(() => _query = value.trim().toLowerCase()),
   );
 
@@ -56,13 +58,13 @@ class _GamePickerState extends State<_GamePicker> {
           (game) => '${game.name} ${game.appId}'.toLowerCase().contains(_query),
         )
         .toList();
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: widget.title ?? context.l10n.chooseAGame,
       searchState: _search,
       body: Padding(
         padding: games.isEmpty
             ? const EdgeInsets.only(
-                top: ui.SideSheetScaffold.headerHeight + 16,
+                top: flapp.SideSheetScaffold.headerHeight + 16,
                 bottom: 24,
               )
             : EdgeInsets.zero,
@@ -71,19 +73,19 @@ class _GamePickerState extends State<_GamePicker> {
           isSearching: _query.isNotEmpty,
           nullStatus: ui.NullStatus(
             label: widget.emptyLabel ?? context.l10n.yourLibraryHasNoGamesYet,
-            illustration: ui.NullStatusIllustration.steam,
+            illustration: flapp.AppIllustration.steam,
           ),
           searchStatus: ui.NullStatus(
             label: context.l10n.noSearchResults,
-            illustration: ui.NullStatusIllustration.search,
+            illustration: flapp.AppIllustration.search,
           ),
-          child: ui.CommonScrollBar(
+          child: ui.Scrollbar(
             controller: _scroll,
             child: ListView.builder(
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -104,7 +106,7 @@ class _GamePickerState extends State<_GamePicker> {
                     ),
                     trailing: game.appId == widget.selectedAppId
                         ? const ui.SelectionCheck()
-                        : const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
+                        : const ui.GlyphIcon(flapp.AppGlyphs.chevronForward),
                     onPressed: () => Navigator.pop(context, game),
                   ),
                 );

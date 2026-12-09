@@ -1,3 +1,6 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
 // Isolated Windows rendering driven by callbacks and native window events.
 import 'dart:async';
 import 'dart:convert';
@@ -11,10 +14,8 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/platform/desktop/desktop_integration.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -113,9 +114,11 @@ StatefulElement get _library =>
     _elements().singleWhere((element) => element.widget is LibraryPage)
         as StatefulElement;
 
-ui.CommonScaffold get _libraryScaffold => _elements(
-  _library,
-).map((element) => element.widget).whereType<ui.CommonScaffold>().single;
+flapp.AppScaffold get _libraryScaffold =>
+    _elements(_library)
+        .map((element) => element.widget)
+        .whereType<flapp.AppScaffold>()
+        .single;
 
 void _require(bool value, String name) {
   _assertions[name] = value;

@@ -1,7 +1,8 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-
-import '../../ui/ui.dart' as ui;
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 const _steamImageHeaders = {
   'User-Agent': 'Mozilla/5.0',
@@ -26,7 +27,7 @@ class StoreScreenshot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ui.AppImage(
+    return flapp.AppImage(
       url: url,
       width: width,
       height: height,
@@ -52,7 +53,7 @@ class StoreScreenshotPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ui.AppImagePreview(
+    return flapp.AppImagePreview(
       sheetKey: const ValueKey('store-screenshot-preview'),
       urls: urls,
       initialIndex: initialIndex,
@@ -95,11 +96,10 @@ class _ScreenshotPlaceholder extends StatelessWidget {
         ),
         child: Center(
           child: ui.GlyphIcon(
-            ui.AppGlyphs.photos,
+            flapp.AppGlyphs.photos,
             size: 32,
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurfaceVariant.withValues(alpha: .55),
+            color: Theme.of(context).colorScheme.onSurfaceVariant
+                .withValues(alpha: .55),
           ),
         ),
       );
@@ -109,7 +109,7 @@ class _ScreenshotPlaceholder extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
         child: ui.GlyphIcon(
-          ui.AppGlyphs.photos,
+          flapp.AppGlyphs.photos,
           size: 32,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),

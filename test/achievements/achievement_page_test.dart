@@ -1,10 +1,13 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/achievements/achievement_models.dart';
@@ -16,11 +19,12 @@ import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/achievements/worker_session.dart';
 import 'package:fl_steam_lua/features/network/network_cover_image.dart';
-import 'package:fl_steam_lua/ui/theme.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/app/presentation/theme.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Worker implements AchievementWorkerSession {
   _Worker(this.appId);
@@ -202,13 +206,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         theme: buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: AchievementsPage(
+        localizationsDelegates: appLocalizationsDelegates,
+        home: TestPage(
+          child: AchievementsPage(
             service: service,
             games: games,
             steamPath: steamPath,
@@ -251,7 +255,7 @@ void main() {
       final grid = tester.widget<GridView>(find.byType(GridView));
       expect(
         grid.padding!.resolve(TextDirection.ltr).top,
-        ui.pageContentTopInset,
+        flapp.pageContentTopInset,
       );
       expect(gameCover(games.first.imageUrl), findsOneWidget);
       await tester.tap(find.byTooltip('List view'));
@@ -260,8 +264,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('AppID descending'));
       await tester.pumpAndSettle();
-      final firstRow = tester.widget<ListTile>(find.byType(ListTile).first);
-      expect((firstRow.title! as Text).data, 'Beta Builder');
+      final firstRow = find.byKey(const ValueKey('achievement-game-20'));
+      expect(firstRow, findsOneWidget);
+      expect(
+        find.descendant(of: firstRow, matching: find.text('Beta Builder')),
+        findsOneWidget,
+      );
       await search(tester, '20');
       expect(find.text('Alpha Adventure'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('achievement-game-20')));
@@ -281,7 +289,7 @@ void main() {
             .first,
       );
       expect(achievementList.padding!.resolve(TextDirection.ltr).top, 24);
-      final save = tester.widget<ui.DashboardIconButton>(
+      final save = tester.widget<flapp.DashboardIconButton>(
         find.byKey(const ValueKey('achievement-save')),
       );
       expect(save.onPressed, isNull);
@@ -297,7 +305,7 @@ void main() {
       final protected = tester.widget<ui.DecorationListItem>(
         find.byKey(const ValueKey('achievement-toggle-server')),
       );
-      expect((protected.trailing! as ui.CommonSwitch).onChanged, isNull);
+      expect((protected.trailing! as ui.Switch).onChanged, isNull);
       expect(
         imageUrl('https://example.invalid/first-locked.png'),
         findsOneWidget,
@@ -337,7 +345,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Score'));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(find.byType(flapp.FormPage), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await tester.enterText(statEditorField(), '22');
       await tester.tap(find.text('Stage change'));
@@ -403,7 +411,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('achievement-unlock-all')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Continue editing Alpha Adventure'), findsOneWidget);
       expect(
@@ -420,7 +428,7 @@ void main() {
       await tester.tap(find.text('Continue editing Alpha Adventure'));
       await tester.pumpAndSettle();
       expect(service.pending, {'first': true});
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('achievement-game-20')));
       await tester.pumpAndSettle();
@@ -435,7 +443,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.game!.appId, 20);
       expect(service.hasChanges, false);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('achievement-continue-editing')),
@@ -451,7 +459,8 @@ void main() {
       failFirstLoad = true;
       await mount(tester, selectedGame: games.first);
       expect(service.data, isNull);
-      final reload = tester.widget<ui.DashboardIconButton>(
+      expect(find.textContaining('Fixture: Steam is not running'), findsNothing);
+      final reload = tester.widget<flapp.DashboardIconButton>(
         find.byKey(const ValueKey('achievement-reload')),
       );
       expect(reload.onPressed, isNotNull);
@@ -540,9 +549,8 @@ void main() {
           ]),
         ]),
       );
-      await File(
-        '${stats.path}/UserGameStats_42_10.bin',
-      ).writeAsBytes(document.encode());
+      await File('${stats.path}/UserGameStats_42_10.bin')
+          .writeAsBytes(document.encode());
     }
   }
 
@@ -561,9 +569,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('scaffold-title-menu')));
     await tester.pumpAndSettle();
     final text = lookupAppLocalizations(const Locale('en'));
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     final option = menu.items.singleWhere(
       (item) =>
           item.label ==
@@ -571,7 +577,7 @@ void main() {
               ? text.achievementOfflineMode
               : text.achievementOnlineMode),
     );
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       option.onPressed!();
@@ -666,7 +672,7 @@ void main() {
       expect(service.game, isNull);
       await tester.tap(find.byKey(const ValueKey('achievement-account-menu')));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('All accounts'), findsNothing);
       await tester.tap(find.text('Local account 43'));
       await tester.pumpAndSettle();
@@ -737,7 +743,7 @@ void main() {
       await tester.enterText(field('achievement-time-date'), '2200-02-28');
       await tester.tap(find.text('Stage change'));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.FormPage), findsOneWidget);
+      expect(find.byType(flapp.FormPage), findsOneWidget);
       expect(find.text(texts.achievementInvalidTime), findsOneWidget);
       await tester.enterText(field('achievement-time-date'), '2026-02-28');
       await tester.tap(find.text('Stage change'));
@@ -783,7 +789,7 @@ void main() {
         service.data!.achievements.every((item) => !item.stateKnown),
         isTrue,
       );
-      expect(find.byType(ui.CommonSwitch), findsNothing);
+      expect(find.byType(ui.Switch), findsNothing);
       await tester.tap(find.byTooltip('Filter'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Locked'));
@@ -858,6 +864,6 @@ void main() {
 }
 
 Finder statEditorField() => find.descendant(
-  of: find.byType(ui.FormPage),
+  of: find.byType(flapp.FormPage),
   matching: find.byType(TextField),
 );

@@ -1,9 +1,8 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/settings_store.dart';
-import '../../ui/ui.dart' as ui;
 import '../network/cover_cache.dart';
 
 /// Loads only when a visible achievement row mounts, retaining the disk cache.
@@ -60,8 +59,8 @@ class _AchievementIconState extends State<AchievementIcon> {
     super.dispose();
   }
 
-  Widget _placeholder({bool error = false}) => ui.AppImagePlaceholder(
-    glyph: widget.achieved ? ui.AppGlyphs.star : ui.AppGlyphs.lock,
+  Widget _placeholder({bool error = false}) => flapp.AppImagePlaceholder(
+    glyph: widget.achieved ? flapp.AppGlyphs.star : flapp.AppGlyphs.lock,
     width: 48,
     height: 48,
     error: error,
@@ -75,15 +74,15 @@ class _AchievementIconState extends State<AchievementIcon> {
           ? snapshot.data
           : null;
       if (cached == null) return _placeholder(error: snapshot.hasError);
-      return ui.AppImage(
+      return flapp.AppImage(
         url: cached.url,
         file: cached.file,
         width: 48,
         height: 48,
         borderRadius: BorderRadius.circular(6),
         placeholderGlyph: widget.achieved
-            ? ui.AppGlyphs.star
-            : ui.AppGlyphs.lock,
+            ? flapp.AppGlyphs.star
+            : flapp.AppGlyphs.lock,
         errorBuilder: (_, _, _) => _placeholder(error: true),
       );
     },

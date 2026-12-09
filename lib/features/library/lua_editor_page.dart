@@ -1,10 +1,14 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/ui.dart' as ui;
 import '../content_sources/lua_import_summary.dart';
 import '../content_sources/lua_structure_page.dart';
 import '../editor/editor_development_guide.dart';
@@ -12,7 +16,8 @@ import '../steam_protocol/steam_dlc_catalog.dart';
 import 'library_service.dart';
 import 'file_recovery_sheet.dart';
 import 'manifest_validation_feedback.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 class LuaEditorPage extends StatefulWidget {
   const LuaEditorPage({
@@ -33,7 +38,7 @@ class LuaEditorPage extends StatefulWidget {
 }
 
 class _LuaEditorPageState extends State<LuaEditorPage> {
-  final _editor = ui.CodeEditorController();
+  final _editor = flapp.CodeEditorController();
   String _saved = '';
   String? _error;
   bool _loading = true;
@@ -46,7 +51,9 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
   void initState() {
     super.initState();
     _editor.addListener(_changed);
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   void _changed() {
@@ -91,7 +98,10 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
         validation,
         gameName: widget.game.name,
       )) {
-        ui.showAppSuccess(context, localeText.luaSavedTheOriginalWasBackedUp);
+        appui.showAppSuccess(
+          context,
+          localeText.luaSavedTheOriginalWasBackedUp,
+        );
       }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
@@ -102,7 +112,7 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
 
   Future<void> _backups() async {
     if (_dirty) {
-      final discard = await ui.AppDialogs.confirm(
+      final discard = await appui.AppDialogs.confirm(
         context,
         title: context.l10n.discardUnsavedChanges,
         message: context.l10n.theseChangesHaveNotBeenSavedToTheLuaFile,
@@ -124,22 +134,24 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
     final localeText = context.l10n;
     if (_saving) return;
     if (_dirty) {
-      final discard = await ui.showFlDialog<bool>(
+      final discard = await ui.showFloatingDialog<bool>(
         context: context,
-        builder: (context) => ui.CommonDialog(
-          title: localeText.discardUnsavedChanges,
-          destructive: true,
-          actions: [
-            ui.CommonDialogAction(
-              label: localeText.keepEditing,
-              onPressed: () => Navigator.pop(context, false),
-            ),
-            ui.CommonDialogAction(
-              label: localeText.discard,
-              onPressed: () => Navigator.pop(context, true),
-            ),
-          ],
-          child: Text(localeText.theseChangesHaveNotBeenSavedToTheLuaFile),
+        child: Builder(
+          builder: (context) => ui.AlertDialog(
+            title: localeText.discardUnsavedChanges,
+            destructive: true,
+            actions: [
+              ui.TextButton(
+                child: Text(localeText.keepEditing),
+                onPressed: () => Navigator.pop(context, false),
+              ),
+              ui.TextButton(
+                child: Text(localeText.discard),
+                onPressed: () => Navigator.pop(context, true),
+              ),
+            ],
+            child: Text(localeText.theseChangesHaveNotBeenSavedToTheLuaFile),
+          ),
         ),
       );
       if (discard != true || !mounted) return;
@@ -173,7 +185,7 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
       },
     );
     _editor.replaceRange(0, _editor.text.length, text);
-    ui.showAppFeedback(
+    appui.showAppFeedback(
       context,
       context.l10n.manifestPinsSaveToApply(
         (changed).toString(),
@@ -209,75 +221,75 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
       },
-      child: ui.CommonScaffold(
+      child: flapp.AppScaffold(
         isLoading: _saving,
         title:
             '${context.l10n.editLua} · ${widget.game.name}${_dirty ? ' *' : ''}',
         backAction: _close,
         actions: [
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-editor-inspect'),
             tooltip: context.l10n.contentImportLuaStructure,
-            glyph: ui.AppGlyphs.info,
+            glyph: flapp.AppGlyphs.info,
             onPressed: _loading || _saving || !_loaded ? null : _inspect,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-editor-search'),
             tooltip: context.l10n.search,
-            glyph: ui.AppGlyphs.search,
+            glyph: flapp.AppGlyphs.search,
             onPressed: _loading || _saving || !_loaded ? null : _editor.search,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('lua-editor-backups'),
-            glyph: ui.AppGlyphs.undo,
+            glyph: flapp.AppGlyphs.undo,
             tooltip: context.l10n.fileRecoveryTitle,
             onPressed: _loading || _saving ? null : _backups,
           ),
-          ui.CommonPopupBox(
+          ui.PopupAnchor(
             key: const ValueKey('lua-editor-tools'),
             targetBuilder: (open) => IconButton(
               tooltip: context.l10n.more,
               onPressed: _loading || _saving ? null : open,
-              style: IconButton.styleFrom(
+              style: ButtonStyle.from(
                 minimumSize: const Size.square(40),
                 fixedSize: const Size.square(40),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                tapTargetSize: TapTargetSize.shrinkWrap,
                 shape: const CircleBorder(),
               ),
-              icon: const ui.GlyphIcon(ui.AppGlyphs.more, size: 20),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.more, size: 20),
             ),
-            popupBuilder: (_) => ui.CommonPopupMenu(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 ..._editor.menuItems(
                   context,
                   enabled: !_loading && !_saving && _loaded,
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.info,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.info,
                   label: context.l10n.editorDevelopmentGuide,
-                  section: const ui.CommonPopupMenuSection(),
+                  section: const ui.PopupMenuSection(),
                   onPressed: () => showEditorDevelopmentGuide(
                     context,
                     kind: EditorGuideKind.lua,
                   ),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.code,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.code,
                   label: 'addappid(AppID)',
-                  section: const ui.CommonPopupMenuSection(),
+                  section: const ui.PopupMenuSection(),
                   onPressed: _loading || _saving
                       ? null
                       : () => _insert('addappid(${widget.game.appId})\n'),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.code,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.code,
                   label: 'addappid(DepotID, 1, "key")',
                   onPressed: _loading || _saving
                       ? null
                       : () => _insert('addappid(DepotID, 1, "key")\n'),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.code,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.code,
                   label: 'addtoken(AppID, "token")',
                   onPressed: _loading || _saving
                       ? null
@@ -285,8 +297,8 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
                           'addtoken(${widget.game.appId}, "token")\n',
                         ),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.code,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.code,
                   label: 'setManifestid',
                   onPressed: _loading || _saving
                       ? null
@@ -294,14 +306,14 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
                           'setManifestid(DepotID, "manifestId", 0)\n',
                         ),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.pin,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.pin,
                   label: context.l10n.enablePins,
-                  section: const ui.CommonPopupMenuSection(),
+                  section: const ui.PopupMenuSection(),
                   onPressed: _loading || _saving ? null : () => _setPins(true),
                 ),
-                ui.CommonPopupMenuItem(
-                  glyph: ui.AppGlyphs.lockOpen,
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.lockOpen,
                   label: context.l10n.disablePins,
                   onPressed: _loading || _saving ? null : () => _setPins(false),
                 ),
@@ -313,13 +325,7 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
           key: const ValueKey('lua-editor-save'),
           tooltip: context.l10n.save,
           onPressed: _loading || _saving || !_dirty || !_loaded ? null : _save,
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(40),
-            fixedSize: const Size.square(40),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            shape: const CircleBorder(),
-          ),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.check, size: 20),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.check, size: 20),
         ),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -328,11 +334,11 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.pageContentTopInset,
+                  flapp.pageContentTopInset,
                   16,
                   8,
                 ),
-                child: ui.CommonCard(
+                child: ui.Card(
                   isError: true,
                   inert: true,
                   padding: const EdgeInsets.all(14),
@@ -349,13 +355,13 @@ class _LuaEditorPageState extends State<LuaEditorPage> {
               ),
             Expanded(
               child: _loading
-                  ? const Center(child: ui.CommonCircleLoading.page())
-                  : ui.CommonCodeEditor(
+                  ? const Center(child: ui.ActivityIndicator.page())
+                  : flapp.CommonCodeEditor(
                       key: const ValueKey('lua-editor-content'),
                       controller: _editor,
-                      language: ui.CodeEditorLanguage.lua,
+                      language: flapp.CodeEditorLanguage.lua,
                       readOnly: _saving || !_loaded,
-                      topInset: _error == null ? ui.pageContentTopInset : 8,
+                      topInset: _error == null ? flapp.pageContentTopInset : 8,
                     ),
             ),
             Padding(

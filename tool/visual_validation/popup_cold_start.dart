@@ -7,8 +7,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as graphics;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_steam_lua/app/app_services.dart';
@@ -19,11 +19,15 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _navigatorKey = GlobalKey<NavigatorState>();
@@ -109,6 +113,25 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
     _require(
       !_elements().any((element) => element.widget is ui.NavigationSidebar),
       'production-shell-held-before-glass-preparation',
+    );
+    _require(
+      _elements().any((element) {
+        final widget = element.widget;
+        return widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName ==
+                'assets/branding/app.png' &&
+            widget.width == 88 &&
+            widget.height == 88;
+      }),
+      'production-startup-logo-visible',
+    );
+    _require(
+      _elements().any((element) {
+        final widget = element.widget;
+        return widget is ui.ActivityIndicator && widget.size == 32;
+      }),
+      'production-startup-compact-indicator-visible',
     );
     await preparationStarted.future.timeout(const Duration(seconds: 5));
     _require(
@@ -199,14 +222,14 @@ class _OfflineOverrides extends HttpOverrides {
   }
 }
 
-List<Element> _elements() {
+List<Element> _elements([Element? root]) {
   final result = <Element>[];
   void visit(Element element) {
     result.add(element);
     element.visitChildren(visit);
   }
 
-  visit(_captureKey.currentContext! as Element);
+  visit(root ?? _captureKey.currentContext! as Element);
   return result;
 }
 
@@ -215,89 +238,85 @@ void _require(bool value, String name) {
   if (!value) throw StateError(name);
 }
 
-List<ui.CommonPopupMenuItem> _items(BuildContext context, String host) {
+List<ui.PopupMenuItem> _items(BuildContext context, String host) {
   final texts = context.l10n;
   return host == 'library'
       ? [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.launchGame,
-            glyph: ui.AppGlyphs.appsList,
+            glyph: flapp.AppGlyphs.appsList,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.editScript,
-            glyph: ui.AppGlyphs.code,
+            glyph: flapp.AppGlyphs.code,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.openFolder2,
-            glyph: ui.AppGlyphs.resources,
+            glyph: flapp.AppGlyphs.resources,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.settings,
-            glyph: ui.AppGlyphs.settings,
+            glyph: flapp.AppGlyphs.settings,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.deleteSource,
             danger: true,
             onPressed: () {},
           ),
         ]
       : [
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.editScript,
-            glyph: ui.AppGlyphs.code,
+            glyph: flapp.AppGlyphs.code,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.configureSource,
-            glyph: ui.AppGlyphs.settings,
+            glyph: flapp.AppGlyphs.settings,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.validateScript,
-            glyph: ui.AppGlyphs.verified,
+            glyph: flapp.AppGlyphs.verified,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(
+          ui.PopupMenuItem(
             label: texts.restoreBuiltInScript,
-            glyph: ui.AppGlyphs.undo,
+            glyph: flapp.AppGlyphs.undo,
             onPressed: () {},
           ),
-          ui.CommonPopupMenuItem(label: texts.disableSource, onPressed: () {}),
+          ui.PopupMenuItem(label: texts.disableSource, onPressed: () {}),
         ];
 }
 
 Widget _app() => ValueListenableBuilder<ui.LiquidGlassQuality>(
   valueListenable: _quality,
-  builder: (_, quality, child) =>
-      ui.LiquidGlassScope(enabled: true, quality: quality, child: child!),
-  child: MaterialApp(
+  builder: (_, quality, _) => TestApp(
+    liquidGlass: quality,
     navigatorKey: _navigatorKey,
     locale: const Locale('zh'),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    theme: ui.buildAppTheme(),
+    localizationsDelegates: appLocalizationsDelegates,
+    theme: appui.buildAppTheme(),
     scrollBehavior: const ui.BaseScrollBehavior(),
-    builder: (_, child) => ui.LiquidGlassHost(
-      enabled: true,
-      child: Stack(
-        children: [
-          Positioned.fill(child: child!),
-          Positioned(
-            left: 24,
-            right: 24,
-            bottom: 4,
-            child: ValueListenableBuilder<int>(
-              valueListenable: _beats,
-              builder: (_, beat, _) =>
-                  ui.CommonProgressBar(value: (beat % 100) / 100),
-            ),
+    builder: (_, child) => Stack(
+      children: [
+        Positioned.fill(child: child!),
+        Positioned(
+          left: 24,
+          right: 24,
+          bottom: 4,
+          child: ValueListenableBuilder<int>(
+            valueListenable: _beats,
+            builder: (_, beat, _) =>
+                ui.LinearProgressIndicator(value: (beat % 100) / 100),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
     home: ValueListenableBuilder<String>(
       valueListenable: _host,
@@ -307,7 +326,7 @@ Widget _app() => ValueListenableBuilder<ui.LiquidGlassQuality>(
               tasks: _tasks,
               settings: _settings,
             )
-          : ui.CommonScaffold(
+          : flapp.AppScaffold(
               title: host == 'library'
                   ? context.l10n.library
                   : context.l10n.contentSources,
@@ -363,16 +382,35 @@ int _queueMicroseconds(graphics.FrameTiming frame) =>
     frame.timestampInMicroseconds(graphics.FramePhase.rasterStart) -
     frame.timestampInMicroseconds(graphics.FramePhase.buildFinish);
 
+GestureTapUpCallback _menuTrigger() {
+  final region = _elements().singleWhere(
+    (element) => element.widget is ui.ContextMenuRegion,
+  );
+  final detector = _elements(region)
+      .map((element) => element.widget)
+      .whereType<RawGestureDetector>()
+      .firstWhere(
+        (widget) => widget.gestures.containsKey(TapGestureRecognizer),
+      );
+  final factory =
+      detector.gestures[TapGestureRecognizer]!
+          as GestureRecognizerFactory<TapGestureRecognizer>;
+  final recognizer = factory.constructor();
+  try {
+    factory.initializer(recognizer);
+    return recognizer.onSecondaryTapUp!;
+  } finally {
+    recognizer.dispose();
+  }
+}
+
 Future<void> _open(String host, String name) async {
   _host.value = host;
   await _settle(1100);
-  final trigger = _elements()
-      .map((element) => element.widget)
-      .whereType<GestureDetector>()
-      .singleWhere((widget) => widget.onSecondaryTapUp != null);
+  final trigger = _menuTrigger();
   final started = developer.Timeline.now;
   final timer = Stopwatch()..start();
-  trigger.onSecondaryTapUp!(
+  trigger(
     TapUpDetails(
       kind: graphics.PointerDeviceKind.mouse,
       globalPosition: const Offset(170, 150),
@@ -427,20 +465,20 @@ Future<void> _open(String host, String name) async {
   });
   _checkFrames(name, frames, started: started, ended: ended);
   _require(
-    _elements().any((element) => element.widget is ui.CommonPopupMenu),
+    _elements().any((element) => element.widget is ui.PopupMenu),
     '$name-menu-visible',
   );
   await _capture('$name-open');
   _navigatorKey.currentState!.pop();
   await _settle();
   _require(
-    !_elements().any((element) => element.widget is ui.CommonPopupMenu),
+    !_elements().any((element) => element.widget is ui.PopupMenu),
     '$name-dismissed',
   );
 
   // Capturing and PNG encoding can stall the raster thread. Observe the cold
   // operation first, then replay it only to illustrate its intermediate state.
-  trigger.onSecondaryTapUp!(
+  trigger(
     TapUpDetails(
       kind: graphics.PointerDeviceKind.mouse,
       globalPosition: const Offset(170, 150),
@@ -587,11 +625,8 @@ Future<void> _switchToStandard() async {
   await _settle();
   _quality.value = ui.LiquidGlassQuality.standard;
   await _settle();
-  final trigger = _elements()
-      .map((element) => element.widget)
-      .whereType<GestureDetector>()
-      .singleWhere((widget) => widget.onSecondaryTapUp != null);
-  trigger.onSecondaryTapUp!(
+  final trigger = _menuTrigger();
+  trigger(
     TapUpDetails(
       kind: graphics.PointerDeviceKind.mouse,
       globalPosition: const Offset(170, 150),
@@ -599,7 +634,7 @@ Future<void> _switchToStandard() async {
   );
   await _settle();
   _require(
-    _elements().any((element) => element.widget is ui.CommonPopupMenu),
+    _elements().any((element) => element.widget is ui.PopupMenu),
     'standard-menu-visible',
   );
   await _capture('06-standard-menu-open');

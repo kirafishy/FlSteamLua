@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline rendering of the production Goldberg page while generation is pending.
 import 'dart:async';
 import 'dart:convert';
@@ -14,14 +20,14 @@ import 'package:fl_steam_lua/features/patching/goldberg_generation_sheet.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_local_context.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_settings_page.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _textScale = ValueNotifier<double>(1);
@@ -162,28 +168,25 @@ Future<void> _capture(String name) async {
   _captures.add('$name.png');
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
     child: child,
     builder: (context, scale, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(scale)),
-      child: ui.StatusManager(child: child!),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(scale)),
+      child: flapp.StatusManager(child: child!),
     ),
   ),
-  home: Scaffold(
-    body: Column(
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(
           child: GoldbergGameSettingsPage(
             service: _service,
@@ -214,7 +217,7 @@ void _checkOverlay(String prefix) {
   final content = _elements(element);
   final texts = localizationsFor('zh');
   final spinner = content.singleWhere(
-    (entry) => entry.widget is ui.CommonCircleLoading,
+    (entry) => entry.widget is ui.ActivityIndicator,
   );
   final paragraphs = [
     for (final label in [
@@ -226,7 +229,7 @@ void _checkOverlay(String prefix) {
       ),
   ];
   _require(
-    element.widget is ui.FileDropOverlay,
+    element.widget is flapp.FileDropOverlay,
     '$prefix-reuses-shared-overlay',
   );
   for (var index = 0; index < paragraphs.length; index++) {
@@ -268,10 +271,11 @@ void _checkOverlay(String prefix) {
 
 void _checkCategory(String category, String prefix, {required bool selected}) {
   final element = _keyed('goldberg-category-$category');
-  final card = element.widget as ui.CommonCard;
-  final button = _elements(
-    element,
-  ).map((entry) => entry.widget).whereType<FilledButton>().single;
+  final card = element.widget as ui.Card;
+  final button = _elements(element)
+      .map((entry) => entry.widget)
+      .whereType<FilledButton>()
+      .single;
   final colors = Theme.of(element).colorScheme;
   final background = selected
       ? colors.primary
@@ -300,11 +304,12 @@ Element _categoryList() =>
           (element.widget as ListView).scrollDirection == Axis.horizontal,
     );
 
-ScrollableState _categoryScroll() => _elements(_categoryList())
-    .whereType<StatefulElement>()
-    .map((element) => element.state)
-    .whereType<ScrollableState>()
-    .first;
+ScrollableState _categoryScroll() =>
+    _elements(_categoryList())
+        .whereType<StatefulElement>()
+        .map((element) => element.state)
+        .whereType<ScrollableState>()
+        .first;
 
 Future<void> _scenario() async {
   await _until(
@@ -363,13 +368,14 @@ Future<void> _scenario() async {
   _checkCategory('user', 'large-text-760', selected: false);
   await _capture('03-goldberg-generation-completed-760');
 
-  (_keyed('goldberg-category-user').widget as ui.CommonCard).onPressed!();
+  (_keyed('goldberg-category-user').widget as ui.Card).onPressed!();
   await _settle();
   _checkCategory('user', 'large-text-760-user', selected: true);
   _checkCategory('main', 'large-text-760-user', selected: false);
   _require(
-    (_keyed('goldberg-document-info').widget as ui.InfoTooltip).message
-        .contains('\nconfigs.user.ini\n'),
+    (_keyed('goldberg-document-info').widget as ui.Tooltip).message.contains(
+      '\nconfigs.user.ini\n',
+    ),
     'category-press-opens-the-corresponding-user-document',
   );
 
@@ -386,22 +392,20 @@ Future<void> _scenario() async {
     scroll.position.pixels > 0,
     'category-list-scrolls-to-later-categories',
   );
-  (_keyed('goldberg-category-metadata').widget as ui.CommonCard).onPressed!();
+  (_keyed('goldberg-category-metadata').widget as ui.Card).onPressed!();
   await _settle();
   _checkCategory('metadata', 'normal-text-760', selected: true);
   _checkCategory('network', 'normal-text-760', selected: false);
   _require(
-    _rect(
-          _categoryList(),
-        ).contains(_rect(_keyed('goldberg-category-metadata')).center) &&
-        (_keyed('goldberg-document-info').widget as ui.InfoTooltip).message
+    _rect(_categoryList())
+            .contains(_rect(_keyed('goldberg-category-metadata')).center) &&
+        (_keyed('goldberg-document-info').widget as ui.Tooltip).message
             .contains('\nsupported_languages.txt\n'),
     'scrolled-category-remains-visible-and-opens-its-generated-document',
   );
   _require(
-    !await File(
-          p.join(_game.path, 'steam_settings', _generatedFile),
-        ).exists() &&
+    !await File(p.join(_game.path, 'steam_settings', _generatedFile))
+            .exists() &&
         (_keyed('goldberg-manager-save').widget as IconButton).onPressed !=
             null,
     'category-navigation-preserves-the-unsaved-generated-draft',
@@ -432,21 +436,18 @@ Future<void> main() async {
     await paths.initialize();
     settings = SettingsStore(paths);
     await settings.set('language', 'zh');
-    _game = await Directory(
-      p.join(_output.path, 'fixture', 'game'),
-    ).create(recursive: true);
-    final config = await Directory(
-      p.join(_game.path, 'steam_settings'),
-    ).create();
+    _game = await Directory(p.join(_output.path, 'fixture', 'game'))
+        .create(recursive: true);
+    final config = await Directory(p.join(_game.path, 'steam_settings'))
+        .create();
     for (final entry in {
       'steam_appid.txt': '$_appId\n',
       'configs.main.ini': '[main::general]\nsteam_deck=0\n',
       'configs.user.ini':
           '[user::general]\naccount_name=本机玩家\nlanguage=english\n',
     }.entries) {
-      await File(
-        p.join(config.path, entry.key),
-      ).writeAsString(entry.value, encoding: utf8);
+      await File(p.join(config.path, entry.key))
+          .writeAsString(entry.value, encoding: utf8);
     }
     _service = GoldbergGameSettingsService(
       packageTemplateDirectory: p.join(_output.path, 'fixture', 'templates'),

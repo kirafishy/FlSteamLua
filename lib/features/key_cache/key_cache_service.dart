@@ -15,7 +15,9 @@ import '../../core/download_manager.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
 import '../../platform/windows/dpapi.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../steam_protocol/app_info.dart';
 import '../steam_protocol/steam_protocol_service.dart'
     show SteamProtocolService;
@@ -61,8 +63,10 @@ async function download(ctx) {
 
 const steamToolboxName = 'SteamToolbox';
 
-typedef KeyCacheMetadataLoader =
-    Future<SteamAppInfo> Function(int appId, String? accessToken);
+typedef KeyCacheMetadataLoader = Future<SteamAppInfo> Function(
+  int appId,
+  String? accessToken,
+);
 
 class KeyCacheService extends ChangeNotifier {
   KeyCacheService({
@@ -593,9 +597,8 @@ class KeyCacheService extends ChangeNotifier {
     }
     switch (source.addressMode) {
       case KeySubscriptionAddressMode.script:
-        if (!RegExp(
-          r'\bfunction\s+download\s*\(',
-        ).hasMatch(source.dynamicScript)) {
+        if (!RegExp(r'\bfunction\s+download\s*\(')
+            .hasMatch(source.dynamicScript)) {
           throw const FormatException(
             'Dynamic address script must define async function download(ctx)',
           );

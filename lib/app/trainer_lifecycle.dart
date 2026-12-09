@@ -6,7 +6,8 @@ import '../core/settings_store.dart';
 import '../core/task_center.dart';
 import '../features/library/library_service.dart';
 import '../features/tools/online/online_services.dart';
-import '../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 /// One application-lifetime owner for trainer start/stop transitions. Pages do
 /// not launch trainers: observed Steam starts and direct starts use this path.

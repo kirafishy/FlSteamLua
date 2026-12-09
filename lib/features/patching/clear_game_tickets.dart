@@ -1,11 +1,14 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/routes.dart' as appui;
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/game_entry.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/library_service.dart';
 import 'ticket_authorization.dart';
 import 'ticket_clear_sheet.dart';
@@ -32,7 +35,7 @@ Future<void> clearGameTickets(
   }
   if (!context.mounted) return;
   if (!plan.hasChanges) {
-    ui.showAppFeedback(context, texts.ticketNothingToClear);
+    appui.showAppFeedback(context, texts.ticketNothingToClear);
     return;
   }
   final stopSteam =
@@ -56,14 +59,15 @@ Future<void> clearGameTickets(
     await store.clear(plan);
   }, appId: game.appId);
   if (!context.mounted) return;
-  ui.showAppFeedback(
+  appui.showAppFeedback(
     context,
     texts.ticketCleared,
-    level: ui.MessageLevel.success,
-    actionState: ui.MessageActionState(
+    level: flapp.MessageLevel.success,
+    actionState: flapp.MessageActionState(
       actionText: texts.ticketRecovery,
       action: () => Navigator.of(context).push(
-        ui.buildAppPageRoute<void>(
+        appui.buildAppPageRoute<void>(
+          context: context,
           builder: (_) => TicketPage(
             library: library,
             paths: library.paths,

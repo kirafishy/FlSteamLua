@@ -1,9 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'goldberg_game_info_service.dart';
 import 'goldberg_generation_session.dart';
 
@@ -22,13 +25,19 @@ class GoldbergGenerationSheet extends StatelessWidget {
   final TaskProgress task;
 
   @override
-  Widget build(BuildContext context) => ui.SideSheetScaffold(
+  Widget build(BuildContext context) => flapp.SideSheetScaffold(
     key: const ValueKey('goldberg-generation-sheet'),
     title: context.l10n.goldbergGenerateInfo,
     actions: [
-      ui.InfoTooltip(
+      ui.Tooltip(
         key: const ValueKey('goldberg-generation-info'),
         message: context.l10n.goldbergGenerateHint,
+        triggerMode: TooltipTriggerMode.tap,
+        preferBelow: false,
+        child: const Padding(
+          padding: EdgeInsets.all(10),
+          child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
+        ),
       ),
     ],
     body: FutureBuilder<GoldbergGenerationReport>(
@@ -49,17 +58,17 @@ class GoldbergGenerationSheet extends StatelessWidget {
                   : task.message.isEmpty
                   ? texts.goldbergGenerateInfo
                   : task.message;
-              return ui.CommonScrollBar(
+              return ui.Scrollbar(
                 controller: null,
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(
                     16,
-                    ui.SideSheetScaffold.headerHeight + 16,
+                    flapp.SideSheetScaffold.headerHeight + 16,
                     16,
                     24,
                   ),
                   children: [
-                    ui.CommonCard(
+                    ui.Card(
                       key: const ValueKey('goldberg-generation-progress-panel'),
                       shape: ui.AppShape.xl,
                       inert: true,
@@ -69,7 +78,7 @@ class GoldbergGenerationSheet extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              const ui.CommonCircleLoading(
+                              const ui.ActivityIndicator(
                                 key: ValueKey('goldberg-generation-loading'),
                                 size: 20,
                               ),
@@ -101,12 +110,12 @@ class GoldbergGenerationSheet extends StatelessWidget {
                           Semantics(
                             label: message,
                             value: percent == null ? null : '$percent%',
-                            child: ui.CommonProgressBar(
+                            child: ui.LinearProgressIndicator(
                               key: const ValueKey(
                                 'goldberg-generation-progress',
                               ),
                               value: task.progress,
-                              height: 6,
+                              minHeight: 6,
                             ),
                           ),
                         ],
@@ -135,16 +144,16 @@ class GoldbergGenerationSheet extends StatelessWidget {
                 ? texts.operationCancelled
                 : texts.operationFailed,
             illustration: snapshot.error is TaskCancelled
-                ? ui.NullStatusIllustration.data
-                : ui.NullStatusIllustration.error,
+                ? flapp.AppIllustration.data
+                : flapp.AppIllustration.error,
           );
         }
-        return ui.CommonScrollBar(
+        return ui.Scrollbar(
           controller: null,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               24,
             ),
@@ -164,7 +173,7 @@ class GoldbergGenerationSheet extends StatelessWidget {
                             child: Text(goldbergInfoLabel(texts, part.kind)),
                           ),
                           if (part.issue != GoldbergInfoIssue.none)
-                            ui.InfoTooltip(
+                            ui.Tooltip(
                               key: ValueKey(
                                 'goldberg-generation-${part.kind.name}-info',
                               ),
@@ -177,6 +186,15 @@ class GoldbergGenerationSheet extends StatelessWidget {
                                   texts.goldbergGenerateUnavailable,
                                 GoldbergInfoIssue.none => '',
                               },
+                              triggerMode: TooltipTriggerMode.tap,
+                              preferBelow: false,
+                              child: const Padding(
+                                padding: EdgeInsets.all(10),
+                                child: ui.GlyphIcon(
+                                  flapp.AppGlyphs.info,
+                                  size: 18,
+                                ),
+                              ),
                             ),
                         ],
                       ),

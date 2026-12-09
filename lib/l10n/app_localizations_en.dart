@@ -4748,6 +4748,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get color => 'Color';
 
   @override
+  String get opacity => 'Opacity';
+
+  @override
   String get edit => 'Edit';
 
   @override
@@ -9489,4 +9492,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get steamlessStartUnpack => 'Start unpacking';
+
+  @override
+  String get uiCopy => 'Copy';
+
+  @override
+  String get uiCut => 'Cut';
+
+  @override
+  String get uiPaste => 'Paste';
 }

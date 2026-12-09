@@ -1,0 +1,12 @@
+{
+  "captures": [
+    "01-editor-wide.png",
+    "02-editor-development-guide.png",
+    "03-editor-color-alpha-confirm.png",
+    "04-editor-color-alpha-cancel.png",
+    "05-editor-narrow-large-text.png",
+    "06-editor-glass-disabled.png",
+    "07-editor-glass-enabled.png"
+  ],
+  "timeout_seconds": 40
+}

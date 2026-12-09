@@ -28,7 +28,9 @@
     "26-generation-progress-entering-1280.png",
     "27-generation-progress-advanced-1280.png",
     "28-account-avatar-picker-1280.png",
-    "29-account-avatar-large-text-760.png"
+    "29-account-avatar-large-text-760.png",
+    "30-json-empty-value-caret-1280.png",
+    "31-json-multiline-value-caret-1280.png"
   ],
   "timeout_seconds": 120
 }

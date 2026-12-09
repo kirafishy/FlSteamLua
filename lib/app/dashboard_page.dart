@@ -1,9 +1,13 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+
 import 'dart:async';
 import 'dart:math' as math;
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
 import '../core/game_entry.dart';
 import '../core/task_center.dart';
@@ -11,9 +15,9 @@ import '../features/cloud/cloud_workflows.dart';
 import '../features/content_sources/content_models.dart';
 import '../features/kernel/kernel_models.dart';
 import '../features/network/network_cover_image.dart';
-import '../ui/context.dart';
-import '../ui/localization.dart';
-import '../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'app_services.dart';
 import 'support_sheet.dart';
 import 'task_panel.dart';
@@ -162,12 +166,17 @@ class _DashboardPageState extends State<DashboardPage> {
         ),
       );
       if (mounted) {
-        ui.showAppSuccess(context, context.l10n.cloudConfigurationSavedRestart);
+        appui.showAppSuccess(
+          context,
+          context.l10n.cloudConfigurationSavedRestart,
+        );
       }
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _cloudBusy = false);
     }
@@ -194,17 +203,19 @@ class _DashboardPageState extends State<DashboardPage> {
         ..sort((a, b) => b.lastPlayed!.compareTo(a.lastPlayed!));
       final playable = [...running, ...recent.where((game) => !game.isRunning)];
       final sources = services.contentSources.sources;
-      return ui.CommonScaffold(
+      return flapp.AppScaffold(
         title: context.l10n.dashboard,
         actions: [
           const SupportAuthorButton(),
-          ui.DashboardIconButton(
-            glyph: ui.AppGlyphs.refresh,
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.refresh,
             tooltip: context.l10n.refreshLibrary,
             onPressed: services.library.isScanning ? null : _refreshLibrary,
           ),
-          ui.DashboardIconButton(
-            glyph: _editingPanels ? ui.AppGlyphs.check : ui.AppGlyphs.settings,
+          flapp.DashboardIconButton(
+            glyph: _editingPanels
+                ? flapp.AppGlyphs.check
+                : flapp.AppGlyphs.settings,
             tooltip: _editingPanels
                 ? context.l10n.done
                 : context.l10n.dashboardEditPanels,
@@ -213,8 +224,8 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
         body: LayoutBuilder(
-          builder: (context, constraints) => ui.DashboardDensityScope(
-            density: ui.DashboardDensity.of(
+          builder: (context, constraints) => flapp.DashboardDensityScope(
+            density: flapp.DashboardDensity.of(
               constraints.maxWidth,
               height: constraints.maxHeight,
             ),
@@ -289,53 +300,34 @@ class _PanelVisibilityButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final duration = context.motionDuration(const Duration(milliseconds: 220));
-    return Tooltip(
-      message: tooltip,
-      child: ui.ElasticPress(
-        child: AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOutCubic,
-          width: 40,
-          height: 40,
-          decoration: ShapeDecoration(
-            color: hidden
-                ? colorScheme.primary
-                : colorScheme.surfaceContainerHighest,
-            shape: ui.AppShape.circle,
-            shadows: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: .12),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              child: Center(
-                child: AnimatedSwitcher(
-                  duration: duration,
-                  switchInCurve: Curves.easeOutBack,
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(scale: animation, child: child),
-                  ),
-                  child: ui.GlyphIcon(
-                    hidden ? ui.AppGlyphs.eye : ui.AppGlyphs.eyeOff,
-                    key: ValueKey(hidden),
-                    size: 18,
-                    color: hidden
-                        ? colorScheme.onPrimary
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          ),
+    return ui.IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: ui.ButtonStyle.from(
+        minimumSize: const Size.square(40),
+        fixedSize: const Size.square(40),
+        padding: EdgeInsets.zero,
+        shape: ui.AppShape.circle,
+        backgroundColor: hidden
+            ? colorScheme.primary
+            : colorScheme.surfaceContainerHighest,
+        foregroundColor: hidden
+            ? colorScheme.onPrimary
+            : colorScheme.onSurfaceVariant,
+      ),
+      icon: AnimatedSwitcher(
+        duration: duration,
+        switchInCurve: Curves.easeOutBack,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: ScaleTransition(scale: animation, child: child),
+        ),
+        child: ui.GlyphIcon(
+          hidden ? flapp.AppGlyphs.eye : flapp.AppGlyphs.eyeOff,
+          key: ValueKey(hidden),
+          size: 18,
+          color: hidden ? colorScheme.onPrimary : colorScheme.onSurfaceVariant,
         ),
       ),
     );
@@ -434,9 +426,9 @@ class _SteamClientCardState extends State<_SteamClientCard> {
         ? context.l10n.stopSteam
         : context.l10n.startSteam;
     final actionGlyph = !widget.connected
-        ? ui.AppGlyphs.settings
-        : ui.AppGlyphs.playPause(running ? 1 : 0);
-    return ui.DashboardCard(
+        ? flapp.AppGlyphs.settings
+        : flapp.AppGlyphs.playPause(running ? 1 : 0);
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-steam-launcher'),
       semanticLabel: context.l10n.steamClient,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -450,13 +442,13 @@ class _SteamClientCardState extends State<_SteamClientCard> {
               children: [
                 Text(
                   context.l10n.steamClient,
-                  style: ui.DashboardText.rowTitle(context),
+                  style: flapp.DashboardText.rowTitle(context),
                 ),
                 Text(
                   status,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ui.DashboardText.label(context),
+                  style: flapp.DashboardText.label(context),
                 ),
                 if (widget.connected) ...[
                   const SizedBox(height: 8),
@@ -466,7 +458,7 @@ class _SteamClientCardState extends State<_SteamClientCard> {
                       widget.services.library.steamPath ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ui.DashboardText.label(context),
+                      style: flapp.DashboardText.label(context),
                     ),
                   ),
                 ],
@@ -478,9 +470,9 @@ class _SteamClientCardState extends State<_SteamClientCard> {
             label: actionLabel,
             onPressed: widget.connected && checking ? null : _toggleSteam,
           ),
-          ui.DashboardIconButton(
+          flapp.DashboardIconButton(
             key: const ValueKey('dashboard-settings'),
-            glyph: ui.AppGlyphs.settings,
+            glyph: flapp.AppGlyphs.settings,
             tooltip: context.l10n.steamInstallationFolder,
             onPressed: widget.onSettings,
           ),
@@ -563,7 +555,7 @@ class _DashboardContent {
   Widget build(double width) {
     final compact = width >= 600;
     final horizontal = compact ? 16.0 : 12.0;
-    final edge = math.max(horizontal, ui.CommonScrollBar.gutterOf(context));
+    final edge = math.max(horizontal, ui.Scrollbar.gutterOf(context));
     final available = math.max(0.0, width - edge * 2);
     final columns = available >= 960
         ? 4
@@ -573,15 +565,15 @@ class _DashboardContent {
     final panels = _panels().where((panel) => visible(panel.id)).toList();
     final ids = panels.map((panel) => panel.id).join('-');
     final duration = context.motionDuration(const Duration(milliseconds: 320));
-    return ui.CommonScrollBar(
+    return ui.Scrollbar(
       controller: scrollController,
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: ui.CommonScrollBar.pageContentPadding(
+        padding: ui.Scrollbar.pageContentPadding(
           context,
           horizontal: horizontal,
-          top: ui.pageContentTopInset,
+          top: flapp.pageContentTopInset,
           bottom: 24,
         ),
         child: AnimatedSize(
@@ -827,8 +819,8 @@ class _DashboardContent {
         : game.isRunning
         ? context.l10n.stopGame2
         : context.l10n.launchGame;
-    final compact = ui.DashboardDensityScope.of(context).isCompact;
-    return ui.DashboardCard(
+    final compact = flapp.DashboardDensityScope.of(context).isCompact;
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-status'),
       semanticLabel: context.l10n.status,
       padding: EdgeInsets.zero,
@@ -838,32 +830,32 @@ class _DashboardContent {
           PositionedDirectional(
             end: -60,
             top: -95,
-            child: ui.ShapeBadge(
-              shape: MaterialShapes.cookie12Sided,
+            child: flapp.ShapeBadge(
+              shape: flapp.ShapeBadgeKind.cookie12Sided,
               color: colorScheme.primary.withValues(alpha: .07),
               size: 280,
             ),
           ),
           Padding(
-            padding: ui.dashboardCardPadding(
-              ui.DashboardDensityScope.of(context),
+            padding: flapp.dashboardCardPadding(
+              flapp.DashboardDensityScope.of(context),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 14,
               children: [
-                ui.DashboardCardHeader(
-                  glyph: ui.AppGlyphs.status,
+                flapp.DashboardCardHeader(
+                  glyph: flapp.AppGlyphs.status,
                   title: context.l10n.steamGames,
                   trailing: [
-                    ui.DashboardChip(
+                    flapp.DashboardChip(
                       label: connected
                           ? context.l10n.connectedToSteam
                           : context.l10n.steamIsNotConnected,
                       tone: connected
-                          ? ui.DashboardChipTone.ok
-                          : ui.DashboardChipTone.warn,
+                          ? flapp.DashboardChipTone.ok
+                          : flapp.DashboardChipTone.warn,
                       dot: connected,
                     ),
                   ],
@@ -899,7 +891,7 @@ class _DashboardContent {
                                 : context.l10n.recentlyPlayed,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: ui.DashboardText.label(context),
+                            style: flapp.DashboardText.label(context),
                           ),
                         ],
                       ),
@@ -909,30 +901,28 @@ class _DashboardContent {
                       child: Semantics(
                         button: true,
                         label: actionLabel,
-                        child: Material(
-                          color: colorScheme.primary,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            key: game == null
-                                ? null
-                                : ValueKey('dashboard-game-${game.appId}'),
-                            customBorder: const CircleBorder(),
-                            onTap: action,
-                            child: SizedBox.square(
-                              dimension: compact ? 64 : 76,
-                              child: Center(
-                                child: ui.GlyphIcon(
-                                  !connected
-                                      ? ui.AppGlyphs.settings
-                                      : game == null
-                                      ? ui.AppGlyphs.profiles
-                                      : ui.AppGlyphs.playPause(
-                                          game.isRunning ? 1 : 0,
-                                        ),
-                                  size: 30,
-                                  color: colorScheme.onPrimary,
-                                ),
-                              ),
+                        child: ui.PressSurface(
+                          key: game == null
+                              ? null
+                              : ValueKey('dashboard-game-${game.appId}'),
+                          fill: colorScheme.primary,
+                          shape: ui.AppShape.circle,
+                          minimum: BoxConstraints.tightFor(
+                            width: compact ? 64 : 76,
+                            height: compact ? 64 : 76,
+                          ),
+                          onPressed: action,
+                          child: Center(
+                            child: ui.GlyphIcon(
+                              !connected
+                                  ? flapp.AppGlyphs.settings
+                                  : game == null
+                                  ? flapp.AppGlyphs.profiles
+                                  : flapp.AppGlyphs.playPause(
+                                      game.isRunning ? 1 : 0,
+                                    ),
+                              size: 30,
+                              color: colorScheme.onPrimary,
                             ),
                           ),
                         ),
@@ -948,13 +938,13 @@ class _DashboardContent {
                       ui.MetaChip(
                         label: context.l10n.dashboardAppId('${game.appId}'),
                       ),
-                      ui.DashboardChip(
+                      flapp.DashboardChip(
                         label: game.isInstalled
                             ? context.l10n.installed
                             : context.l10n.notInstalled,
                         tone: game.isInstalled
-                            ? ui.DashboardChipTone.ok
-                            : ui.DashboardChipTone.idle,
+                            ? flapp.DashboardChipTone.ok
+                            : flapp.DashboardChipTone.idle,
                       ),
                     ],
                   ),
@@ -966,7 +956,7 @@ class _DashboardContent {
     );
   }
 
-  Widget _libraryOverviewCard() => ui.DashboardCard(
+  Widget _libraryOverviewCard() => flapp.DashboardCard(
     key: const ValueKey('dashboard-library-overview'),
     semanticLabel: context.l10n.gameLibraries,
     child: Column(
@@ -974,8 +964,8 @@ class _DashboardContent {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 16,
       children: [
-        ui.DashboardCardHeader(
-          glyph: ui.AppGlyphs.profiles,
+        flapp.DashboardCardHeader(
+          glyph: flapp.AppGlyphs.profiles,
           title: context.l10n.gameLibraries,
         ),
         Row(
@@ -1012,7 +1002,7 @@ class _DashboardContent {
     required int count,
     required String detail,
     required VoidCallback onTap,
-  }) => ui.DashboardBlock(
+  }) => flapp.DashboardBlock(
     key: key,
     radius: 16,
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -1027,17 +1017,17 @@ class _DashboardContent {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: ui.DashboardText.label(context),
+          style: flapp.DashboardText.label(context),
         ),
         Text(
-          ui.dashboardCount(count),
-          style: ui.DashboardText.figure(context, ui.AppTextStyle.title1),
+          flapp.dashboardCount(count),
+          style: flapp.DashboardText.figure(context, ui.AppTextStyle.title1),
         ),
         Text(
           detail,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: ui.DashboardText.label(context),
+          style: flapp.DashboardText.label(context),
         ),
       ],
     ),
@@ -1065,12 +1055,12 @@ class _DashboardContent {
         : value
         ? context.l10n.configurationEnabled
         : context.l10n.disabled;
-    return ui.DashboardCard(
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-kernel'),
       padding: EdgeInsets.zero,
       child: Center(
-        child: ui.DashboardSwitchRow(
-          glyph: ui.AppGlyphs.wrench,
+        child: flapp.DashboardSwitchRow(
+          glyph: flapp.AppGlyphs.wrench,
           title: context.l10n.kernel,
           subtitle: kernel.installed
               ? '${kernel.version ?? context.l10n.unknownVersion} · $status'
@@ -1092,12 +1082,12 @@ class _DashboardContent {
   Widget _cloudTile() {
     final status = services.cloud.status;
     final enabled = status.pluginInstalled && status.enabled;
-    return ui.DashboardCard(
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-cloud'),
       padding: EdgeInsets.zero,
       child: Center(
-        child: ui.DashboardSwitchRow(
-          glyph: ui.AppGlyphs.cloudSync,
+        child: flapp.DashboardSwitchRow(
+          glyph: flapp.AppGlyphs.cloudSync,
           title: context.l10n.cloudSaves,
           subtitle: !status.pluginInstalled
               ? context.l10n.notInstalled
@@ -1130,7 +1120,7 @@ class _DashboardContent {
     final pending = sources
         .where((source) => source.enabled && !source.configurationComplete)
         .length;
-    return ui.DashboardCard(
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-content-sources'),
       onTap: () => onFeature('content_sources'),
       child: Column(
@@ -1138,14 +1128,14 @@ class _DashboardContent {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 14,
         children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.link,
+          flapp.DashboardCardHeader(
+            glyph: flapp.AppGlyphs.link,
             title: context.l10n.contentSources,
             chevron: true,
             trailing: [
               if (subscriptions.isNotEmpty)
-                ui.DashboardIconButton(
-                  glyph: ui.AppGlyphs.refresh,
+                flapp.DashboardIconButton(
+                  glyph: flapp.AppGlyphs.refresh,
                   tooltip: context.l10n.updateCaches,
                   onPressed: onUpdateSources,
                 ),
@@ -1156,13 +1146,16 @@ class _DashboardContent {
             spacing: 12,
             children: [
               Text(
-                ui.dashboardCount(sources.length),
-                style: ui.DashboardText.figure(context, ui.AppTextStyle.title1),
+                flapp.dashboardCount(sources.length),
+                style: flapp.DashboardText.figure(
+                  context,
+                  ui.AppTextStyle.title1,
+                ),
               ),
               Expanded(
                 child: Text(
                   context.l10n.enabled4('$enabledSources'),
-                  style: ui.DashboardText.label(context),
+                  style: flapp.DashboardText.label(context),
                 ),
               ),
             ],
@@ -1172,23 +1165,23 @@ class _DashboardContent {
             runSpacing: 6,
             children: [
               if (errors > 0)
-                ui.DashboardChip(
+                flapp.DashboardChip(
                   label: context.l10n.dashboardSourceErrors(errors),
-                  tone: ui.DashboardChipTone.warn,
+                  tone: flapp.DashboardChipTone.warn,
                 ),
               if (pending > 0)
-                ui.DashboardChip(
+                flapp.DashboardChip(
                   label: context.l10n.dashboardSourcesPending(pending),
-                  tone: ui.DashboardChipTone.warn,
+                  tone: flapp.DashboardChipTone.warn,
                 ),
               if (errors == 0 && pending == 0)
-                ui.DashboardChip(
+                flapp.DashboardChip(
                   label: enabledSources > 0
                       ? context.l10n.enabled
                       : context.l10n.disabled,
                   tone: enabledSources > 0
-                      ? ui.DashboardChipTone.ok
-                      : ui.DashboardChipTone.idle,
+                      ? flapp.DashboardChipTone.ok
+                      : flapp.DashboardChipTone.idle,
                 ),
             ],
           ),
@@ -1197,19 +1190,19 @@ class _DashboardContent {
     );
   }
 
-  Widget _toolsCard() => ui.DashboardCard(
+  Widget _toolsCard() => flapp.DashboardCard(
     key: const ValueKey('dashboard-tools'),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: [
-        ui.DashboardCardHeader(
-          glyph: ui.AppGlyphs.tools,
+        flapp.DashboardCardHeader(
+          glyph: flapp.AppGlyphs.tools,
           title: context.l10n.gameTools,
           trailing: [
-            ui.DashboardIconButton(
-              glyph: ui.AppGlyphs.chevronForward,
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.chevronForward,
               tooltip: context.l10n.tools2,
               onPressed: () => onFeature('tools'),
             ),
@@ -1220,25 +1213,25 @@ class _DashboardContent {
             final columns = constraints.maxWidth >= 700 ? 4 : 2;
             final items = [
               _toolTile(
-                ui.AppGlyphs.wrench,
+                flapp.AppGlyphs.wrench,
                 context.l10n.trainers,
                 () => onFeature('trainers'),
                 key: const ValueKey('dashboard-trainers'),
               ),
               _toolTile(
-                ui.AppGlyphs.link,
+                flapp.AppGlyphs.link,
                 context.l10n.onlineFixes,
                 () => onFeature('onlinefix'),
                 key: const ValueKey('dashboard-onlinefix'),
               ),
               _toolTile(
-                ui.AppGlyphs.star,
+                flapp.AppGlyphs.star,
                 context.l10n.achievements,
                 () => onFeature('achievements'),
                 key: const ValueKey('dashboard-achievements'),
               ),
               _toolTile(
-                ui.AppGlyphs.settings,
+                flapp.AppGlyphs.settings,
                 context.l10n.settings,
                 () => onFeature('settings'),
                 key: const ValueKey('dashboard-tool-settings'),
@@ -1272,7 +1265,7 @@ class _DashboardContent {
 
   Widget _tasksCard() {
     final task = activeTasks.firstOrNull;
-    return ui.DashboardCard(
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-tasks'),
       onTap: onTasks,
       child: Column(
@@ -1280,23 +1273,25 @@ class _DashboardContent {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.cloudDownload,
+          flapp.DashboardCardHeader(
+            glyph: flapp.AppGlyphs.cloudDownload,
             title: context.l10n.tasks,
             chevron: true,
             leading: [
               if (activeTasks.isNotEmpty)
-                ui.DashboardChip(label: ui.dashboardCount(activeTasks.length)),
+                flapp.DashboardChip(
+                  label: flapp.dashboardCount(activeTasks.length),
+                ),
             ],
           ),
           Text(
             task?.title ?? context.l10n.dashboardNoActiveTasks,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: ui.DashboardText.rowTitle(context),
+            style: flapp.DashboardText.rowTitle(context),
           ),
           if (task != null) ...[
-            ui.CommonProgressBar(
+            ui.LinearProgressIndicator(
               key: const ValueKey('dashboard-task-progress'),
               value: task.progress,
             ),
@@ -1306,11 +1301,11 @@ class _DashboardContent {
                   : task.message,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: ui.DashboardText.label(context),
+              style: flapp.DashboardText.label(context),
             ),
             if (!task.cancellationRequested)
               ui.TonalButton(
-                glyph: ui.AppGlyphs.close,
+                glyph: flapp.AppGlyphs.close,
                 label: context.l10n.cancelTask,
                 onPressed: () => showAction(context, () async {
                   services.tasks.cancel(task.id);
@@ -1322,7 +1317,7 @@ class _DashboardContent {
           ] else
             Text(
               context.l10n.viewTasks,
-              style: ui.DashboardText.label(context),
+              style: flapp.DashboardText.label(context),
             ),
         ],
       ),
@@ -1337,19 +1332,19 @@ class _DashboardContent {
               game.appId != currentGame?.appId,
         )
         .take(3);
-    return ui.DashboardCard(
+    return flapp.DashboardCard(
       key: const ValueKey('dashboard-recent'),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10,
         children: [
-          ui.DashboardCardHeader(
-            glyph: ui.AppGlyphs.clock,
+          flapp.DashboardCardHeader(
+            glyph: flapp.AppGlyphs.clock,
             title: context.l10n.recentlyPlayed,
             trailing: [
-              ui.DashboardIconButton(
-                glyph: ui.AppGlyphs.chevronForward,
+              flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.chevronForward,
                 tooltip: context.l10n.allGames,
                 onPressed: () => onLibrary(1),
               ),
@@ -1357,7 +1352,7 @@ class _DashboardContent {
           ),
           if (recent.isEmpty)
             ui.TonalButton(
-              glyph: ui.AppGlyphs.profiles,
+              glyph: flapp.AppGlyphs.profiles,
               label: context.l10n.openLibrary,
               onPressed: () => onLibrary(1),
             ),
@@ -1369,7 +1364,7 @@ class _DashboardContent {
 
   Widget _recentGame(GameEntry game) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
-    child: ui.DashboardBlock(
+    child: flapp.DashboardBlock(
       key: ValueKey('dashboard-recent-game-${game.appId}'),
       radius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1388,7 +1383,7 @@ class _DashboardContent {
                 url: game.imageUrl,
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
-                    const ui.GlyphIcon(ui.AppGlyphs.profiles, size: 18),
+                    const ui.GlyphIcon(flapp.AppGlyphs.profiles, size: 18),
               ),
             ),
           ),
@@ -1402,7 +1397,7 @@ class _DashboardContent {
             ),
           ),
           ui.GlyphIcon(
-            ui.AppGlyphs.playPause(game.isRunning ? 1 : 0),
+            flapp.AppGlyphs.playPause(game.isRunning ? 1 : 0),
             size: 20,
           ),
         ],

@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -11,15 +17,14 @@ import 'package:fl_steam_lua/features/cloud/cloud_steam760_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_worker.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_workflows.dart';
 import 'package:fl_steam_lua/features/library/process_observer.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
 import 'support/native_inventory_worker.dart';
+import '../helpers/prism_test_app.dart';
 
 class _UiCloudService extends CloudService {
   _UiCloudService({
@@ -60,11 +65,11 @@ class _UiCloudService extends CloudService {
   );
 }
 
-Widget _app(Widget child) => MaterialApp(
+Widget _app(Widget child) => TestApp(
   locale: const Locale('en'),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
-  theme: ui.buildAppTheme(),
+  theme: appui.buildAppTheme(),
   home: child,
 );
 
@@ -225,7 +230,10 @@ void main() {
         });
         await _flush(tester, service);
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('cloud760-expand-440')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('cloud760-expand-440')),
+          findsOneWidget,
+        );
         expect(requests.map((request) => request['operation']), [
           'list',
           'quota',
@@ -264,7 +272,7 @@ void main() {
         await tester.ensureVisible(file);
         await tester.tap(file);
         await tester.pumpAndSettle();
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
         capabilities = const CloudPluginCapabilities();
         await tester.runAsync(() async {
           await File(p.join(settings.steamPath, 'cloud_redirect.dll')).delete();
@@ -272,8 +280,9 @@ void main() {
         });
         await tester.pumpAndSettle();
         expect(find.byType(CloudSteam760Page), findsOneWidget);
-        expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
-        Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+        expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
+        Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold)))
+            .pop();
         await tester.pumpAndSettle();
         final requestsBeforeRefresh = requests.length;
         await tester.runAsync(() async {
@@ -368,7 +377,7 @@ void main() {
       expect(tester.getSize(quotaBar).height, 12);
       expect(
         tester
-            .widget<ui.StorageUsageBar>(quotaBar)
+            .widget<flapp.StorageUsageBar>(quotaBar)
             .segments
             .map((segment) => segment.bytes),
         [2500000000, 17500000000],
@@ -388,8 +397,8 @@ void main() {
       expect(tester.takeException(), isNull);
       tester.view.physicalSize = const Size(1280, 1000);
       await tester.pumpAndSettle();
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold).last,
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold).last,
       );
       final selectAll = find.byKey(const ValueKey('cloud760-select-all'));
       expect(
@@ -408,7 +417,7 @@ void main() {
       expect(find.text('2 selected / 5 visible files'), findsOneWidget);
       expect(
         tester
-            .widget<ui.CommonCheckBox>(
+            .widget<ui.Checkbox>(
               find.byKey(const ValueKey('cloud760-select-game-4400')),
             )
             .value,
@@ -421,7 +430,7 @@ void main() {
       for (final path in ['st/440/slot.sav', 'st/440/second.sav']) {
         expect(
           tester
-              .widget<ui.CommonCheckBox>(
+              .widget<ui.Checkbox>(
                 find.byKey(ValueKey('cloud760-select-$path')),
               )
               .value,
@@ -431,7 +440,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('cloud760-delete-selected')));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('st/440/second.sav\nst/440/slot.sav'), findsOneWidget);
       expect(find.textContaining('st/4400/separate.sav'), findsNothing);
       await tester.tap(find.text('Cancel'));
@@ -439,7 +448,7 @@ void main() {
       await tester.tap(find.text('slot.sav'));
       await tester.pumpAndSettle();
       expect(find.text('st/440/slot.sav'), findsOneWidget);
-      Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+      Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
       await tester.pumpAndSettle();
 
       scaffold.searchState!.onSearch('Fixture Beta');
@@ -450,7 +459,10 @@ void main() {
       await tester.tap(selectAll);
       await tester.pumpAndSettle();
       expect(find.text('3 selected / 1 visible files'), findsOneWidget);
-      expect(tester.widget<ui.DashboardIconButton>(selectAll).selected, isTrue);
+      expect(
+        tester.widget<flapp.DashboardIconButton>(selectAll).selected,
+        isTrue,
+      );
       await tester.tap(selectAll);
       await tester.pumpAndSettle();
       expect(find.text('2 selected / 1 visible files'), findsOneWidget);
@@ -458,7 +470,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<ui.CommonCheckBox>(
+            .widget<ui.Checkbox>(
               find.byKey(const ValueKey('cloud760-select-game-440')),
             )
             .value,
@@ -526,7 +538,7 @@ void main() {
         expect(find.text('1 deleted · 1 failed'), findsOneWidget);
         expect(
           tester
-              .widget<ui.CommonCheckBox>(
+              .widget<ui.Checkbox>(
                 find.byKey(const ValueKey('cloud760-select-st/570/other.sav')),
               )
               .value,
@@ -534,7 +546,7 @@ void main() {
         );
         expect(
           tester
-              .widget<ui.StorageUsageBar>(
+              .widget<flapp.StorageUsageBar>(
                 find.byKey(const ValueKey('cloud760-quota-bar')),
               )
               .segments
@@ -597,7 +609,7 @@ void main() {
             if (operation == 'clear-game') {
               await tester.tap(
                 find.descendant(
-                  of: find.byType(ui.SideSheetScaffold),
+                  of: find.byType(flapp.SideSheetScaffold),
                   matching: find.text('AppID 440'),
                 ),
               );
@@ -678,10 +690,7 @@ void main() {
         await tester.tap(find.text('Browse saves'));
       });
       await _flush(tester, service);
-      final expectedRows = {
-        (440, '123'),
-        (570, '123'),
-      };
+      final expectedRows = {(440, '123'), (570, '123')};
       bool rowsReady() {
         final actualRows = service.saves
             .where((save) => save.storageId == profile.id)

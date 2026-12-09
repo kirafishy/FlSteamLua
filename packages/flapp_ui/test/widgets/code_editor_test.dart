@@ -1,0 +1,210 @@
+import 'package:code_forge/code_forge.dart';
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:re_highlight/languages/lua.dart';
+
+import '../helpers/test_app.dart';
+
+void main() {
+  testWidgets(
+    'search and replace cursors blink while focused and idle off focus',
+    (tester) async {
+      final controller = flapp.CodeEditorController()..text = 'addappid(10)';
+      final outsideFocus = FocusNode();
+      await tester.binding.setSurfaceSize(const Size(900, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      try {
+        await tester.pumpWidget(
+          TestApp(
+            theme: ThemeData().copyWith(platform: TargetPlatform.windows),
+            locale: const Locale('en'),
+            home: flapp.AppScaffold(
+              title: 'Editor',
+              body: Column(
+                children: [
+                  Expanded(
+                    child: flapp.CommonCodeEditor(
+                      controller: controller,
+                      language: flapp.CodeEditorLanguage.lua,
+                    ),
+                  ),
+                  Focus(
+                    focusNode: outsideFocus,
+                    child: const SizedBox(height: 1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        controller.search();
+        await tester.pump();
+
+        Future<void> expectBlinkingCursor(Finder input) async {
+          final textField = find.descendant(
+            of: input,
+            matching: find.byType(TextField),
+          );
+          await tester.tap(textField);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          final editable = find.descendant(
+            of: input,
+            matching: find.byType(EditableText),
+          );
+          final state = tester.state<EditableTextState>(editable);
+          expect(state.widget.controller.text, isEmpty);
+          expect(state.widget.focusNode.hasFocus, isTrue);
+          expect(state.widget.showCursor, isTrue);
+          expect(
+            state.renderEditable.showCursor.value,
+            isTrue,
+            reason: 'A focused empty input must paint its caret.',
+          );
+          final visibleStates = <bool>{state.cursorCurrentlyVisible};
+          for (var frame = 0; frame < 2; frame++) {
+            await tester.pump(state.cursorBlinkInterval);
+            visibleStates.add(state.cursorCurrentlyVisible);
+          }
+          expect(visibleStates, {true, false});
+        }
+
+        final searchInput = find.byKey(const ValueKey('code-editor-find'));
+        await expectBlinkingCursor(searchInput);
+        final l10n = flapp.FlappLocalizations.of(tester.element(searchInput));
+        final matchCase = find.byTooltip(l10n.editorMatchCase);
+        final optionBox = tester.renderObject<RenderBox>(matchCase);
+        final restingBounds = ui.ElasticPress.paintBoundsOf(optionBox);
+        final press = await tester.startGesture(
+          tester.getCenter(matchCase),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+        await press.moveBy(const Offset(35, 8));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 160));
+        final draggedBounds = ui.ElasticPress.paintBoundsOf(optionBox);
+        expect(draggedBounds.width, greaterThan(restingBounds.width));
+        expect(draggedBounds.center.dx, greaterThan(restingBounds.center.dx));
+        await press.up();
+        await press.removePointer();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final releasedBounds = ui.ElasticPress.paintBoundsOf(optionBox);
+        expect(releasedBounds.left, closeTo(restingBounds.left, .1));
+        expect(releasedBounds.width, closeTo(restingBounds.width, .1));
+
+        await tester.tap(find.byTooltip(l10n.editorReplace));
+        await tester.pump();
+        final replaceInput = find.byKey(const ValueKey('code-editor-replace'));
+        await expectBlinkingCursor(replaceInput);
+
+        outsideFocus.requestFocus();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pump();
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+        outsideFocus.dispose();
+      }
+    },
+  );
+
+  testWidgets('code editor finds, replaces and undoes document changes', (
+    tester,
+  ) async {
+    final controller = flapp.CodeEditorController()
+      ..text = 'addappid(10)\naddappid(20)';
+    await tester.binding.setSurfaceSize(const Size(620, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      TestApp(
+        theme: ThemeData(),
+        locale: const Locale('en'),
+        home: flapp.AppScaffold(
+          title: 'Editor',
+          body: flapp.CommonCodeEditor(
+            controller: controller,
+            language: flapp.CodeEditorLanguage.lua,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final code = tester.widget<CodeForge>(find.byType(CodeForge));
+    expect(code.language, same(langLua));
+    expect(code.enableGutter, isTrue);
+    expect(code.innerPadding!.top, ui.pageToolbarHeight);
+    expect(find.byType(TextField), findsNothing);
+
+    controller.search();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final findInput = find.byKey(const ValueKey('code-editor-find'));
+    final findPanel = find.byKey(const ValueKey('code-editor-find-panel'));
+    final inputPane = find.ancestor(
+      of: findInput,
+      matching: find.byType(GooPane),
+    );
+    expect(inputPane, findsOneWidget);
+    expect(tester.getRect(inputPane), tester.getRect(findInput));
+    expect(tester.getSize(inputPane).height, 44);
+    expect(tester.getSize(inputPane).width, greaterThan(300));
+    expect(
+      find.descendant(of: findInput, matching: find.byType(GooPane)),
+      findsNothing,
+      reason: 'Inline search options share the full input background.',
+    );
+    final fieldContext = tester.element(findInput);
+    expect(
+      tester.widget<GooSurface>(find.byType(GooSurface)).color,
+      fieldContext.raisedSurfaceLevel.colorOf(fieldContext.colorScheme),
+    );
+    expect(find.byKey(const ValueKey('code-editor-replace')), findsNothing);
+    expect(tester.getSize(findPanel).height, ui.pageToolbarHeight + 60);
+
+    await tester.tap(
+      find.byTooltip(flapp.FlappLocalizations.of(fieldContext).editorReplace),
+    );
+    await tester.pump();
+    final replaceInput = find.byKey(const ValueKey('code-editor-replace'));
+    expect(replaceInput, findsOneWidget);
+    expect(tester.getSize(replaceInput).height, 44);
+    expect(
+      tester.getRect(replaceInput).top - tester.getRect(findInput).bottom,
+      8,
+    );
+    expect(tester.getSize(findPanel).height, ui.pageToolbarHeight + 112);
+    await tester.enterText(
+      find.descendant(of: findInput, matching: find.byType(TextField)),
+      'addappid',
+    );
+    await tester.enterText(
+      find.descendant(of: replaceInput, matching: find.byType(TextField)),
+      'addtoken',
+    );
+    await tester.tap(find.byKey(const ValueKey('code-editor-replace-all')));
+    await tester.pump();
+    expect(controller.text, 'addtoken(10)\naddtoken(20)');
+
+    final context = tester.element(find.byType(flapp.CommonCodeEditor));
+    controller.menuItems(context, enabled: true).first.onPressed!();
+    await tester.pump();
+    expect(controller.text, 'addappid(10)\naddappid(20)');
+    controller.menuItems(context, enabled: true)[1].onPressed!();
+    await tester.pump();
+    expect(controller.text, 'addtoken(10)\naddtoken(20)');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+}

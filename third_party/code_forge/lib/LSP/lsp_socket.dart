@@ -14,13 +14,14 @@ part of 'lsp.dart';
 ///    serverUrl: "ws://localhost:5656"
 ///),
 ///```
-///Then pass the `lspConfig` instance to the `CodeForge` widget:
+///Then pass `lspConfig` to the editor controller and the host's `presentation`
+///to the `CodeForge` widget:
 ///
 ///```dart
 ///CodeForge(
-///    controller: controller,
-///    theme: anOldHopeTheme,
-///    lspConfig: lspConfig, // Pass the LSP config here
+///    presentation: presentation,
+///    controller: CodeForgeController(lspConfig: lspConfig),
+///    editorTheme: anOldHopeTheme,
 ///),
 ///```
 class LspSocketConfig extends LspConfig {

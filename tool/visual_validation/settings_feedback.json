@@ -9,7 +9,8 @@
     "05-theme-preview-animation-before-confirmation-1280.png",
     "06-theme-confirmed-large-text-760.png",
     "07-standard-glass-pending-1280.png",
-    "08-standard-glass-confirmed-large-text-760.png"
+    "08-standard-glass-confirmed-large-text-760.png",
+    "09-tray-preference-large-text-760.png"
   ],
   "timeout_seconds": 40
 }

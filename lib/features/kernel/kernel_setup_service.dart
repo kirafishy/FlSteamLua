@@ -2,7 +2,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/steam_process_actions.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../cloud/cloud_service.dart';
 import 'kernel_service.dart';
 

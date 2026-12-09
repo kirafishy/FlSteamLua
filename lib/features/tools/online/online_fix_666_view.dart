@@ -1,12 +1,18 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../ui/localization.dart';
-import '../../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'online_fix_666_service.dart';
 import 'online_fix_list_view.dart';
 import 'online_services.dart';
@@ -75,14 +81,14 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
         mode: LaunchMode.externalApplication,
       );
       if (!opened && mounted) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           context.l10n.sourceBrowserOpenFailed,
-          level: ui.MessageLevel.error,
+          level: flapp.MessageLevel.error,
         );
       }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -90,30 +96,30 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
   Widget build(BuildContext context) {
     final detail = _detail;
     final error = _error;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: widget.entry.title,
       actions: [
         IconButton(
           tooltip: context.l10n.sourcePage,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.link),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.link),
           onPressed: () => _open(widget.entry.url),
         ),
       ],
       body: error != null
           ? ui.NullStatus(
               label: context.l10n.operationFailed,
-              illustration: ui.NullStatusIllustration.error,
+              illustration: flapp.AppIllustration.error,
               action: ui.TonalButtonGroup(
                 children: [
                   ui.TonalButton(
                     label: context.l10n.retry,
-                    glyph: ui.AppGlyphs.refresh,
+                    glyph: flapp.AppGlyphs.refresh,
                     onPressed: _load,
                   ),
                   ui.TonalButton(
                     label: context.l10n.details,
-                    glyph: ui.AppGlyphs.info,
-                    onPressed: () => ui.AppDialogs.alert(
+                    glyph: flapp.AppGlyphs.info,
+                    onPressed: () => appui.AppDialogs.alert(
                       context,
                       title: context.l10n.operationFailed,
                       message: '$error',
@@ -123,11 +129,11 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
               ),
             )
           : detail == null
-          ? const Center(child: ui.CommonCircleLoading.page())
+          ? const Center(child: ui.ActivityIndicator.page())
           : ListView(
               padding: const EdgeInsets.fromLTRB(
                 16,
-                ui.SideSheetScaffold.headerHeight + 16,
+                flapp.SideSheetScaffold.headerHeight + 16,
                 16,
                 24,
               ),
@@ -163,7 +169,7 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
                                     'online-fix-666-link-${link.url}',
                                   ),
                                   label: context.l10n.openCloudDrive,
-                                  glyph: ui.AppGlyphs.link,
+                                  glyph: flapp.AppGlyphs.link,
                                   size: ui.TonalButtonSize.compact,
                                   onPressed: () => _open(link.url),
                                 ),
@@ -174,7 +180,7 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
                                     ),
                                     label:
                                         context.l10n.copyCloudDriveAccessCode,
-                                    glyph: ui.AppGlyphs.copy,
+                                    glyph: flapp.AppGlyphs.copy,
                                     size: ui.TonalButtonSize.compact,
                                     onPressed: () => Clipboard.setData(
                                       ClipboardData(text: link.accessCode),
@@ -190,7 +196,7 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
                 if (detail.links.isEmpty)
                   ui.NullStatus(
                     label: context.l10n.noCloudDriveLinks,
-                    illustration: ui.NullStatusIllustration.search,
+                    illustration: flapp.AppIllustration.search,
                   ),
                 if (detail.entry.version.isNotEmpty ||
                     detail.entry.updated.isNotEmpty)
@@ -211,7 +217,7 @@ class _OnlineFix666DetailSheetState extends State<_OnlineFix666DetailSheet> {
                   ),
                 if (detail.instructions.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  ui.ExpandableTextCard(
+                  flapp.ExpandableTextCard(
                     title: context.l10n.instructionsOriginalText,
                     text: detail.instructions,
                     expandLabel: context.l10n.showMore,

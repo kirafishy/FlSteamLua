@@ -139,6 +139,9 @@ flutter pub get
 
 ## Quick Start
 
+This vendored copy requires a host `CodeForgePresentation` for every editor.
+The examples below assume the host provides it as `presentation`.
+
 ### Basic Usage
 
 Import a theme and a language from the [re_highlight](https://pub.dev/packages/re_highlight) package and you are good to go. (Defaults to `langDart` and `vs2015Theme`):
@@ -159,6 +162,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       home: Scaffold(
         body: CodeForge(
+          presentation: presentation,
           language: langPython, // Defaults to langDart
           editorTheme: atomOneDarkTheme, // Defaults to vs2015Theme
         ),
@@ -180,6 +184,7 @@ class _EditorState extends State<Editor> {
   @override
   Widget build(BuildContext context) {
     return CodeForge(
+      presentation: presentation,
       controller: _controller, // Optional controller for more features.
       undoController: _undoController, // Optional undo controller to control the undo-redo operations.
     );
@@ -238,8 +243,9 @@ final _controller = CodeForgeController(
 )
 
 CodeForge(
+    presentation: presentation,
     controller: _controller, // Pass the controller here.
-    theme: anOldHopeTheme,
+    editorTheme: anOldHopeTheme,
     filePath: "/home/athul/Projects/lsp/example.py"
 ),
 ```
@@ -294,6 +300,7 @@ Future<LspConfig?> _initLsp() async {
                 return Center(child: CircularProgressIndicator());
               }
               return CodeForge(
+                presentation: presentation,
                 editorTheme: anOldHopeTheme,
                 controller: CodeForgeController(
                   lspConfig: snapshot.data // Pass the config here.
@@ -337,6 +344,7 @@ Future<LspConfig> setupDartLsp() async {
                 return CircularProgressIndicator();
               }
               return CodeForge(
+                presentation: presentation,
                 language: langDart,
                 textStyle: GoogleFonts.jetBrainsMono(),
                 controller: CodeForgeController(
@@ -364,6 +372,7 @@ CodeForge offers extensive customization options for every aspect of the editor.
 
 ```dart
 CodeForge(
+  presentation: presentation,
   controller: controller,
   language: langDart,
   
@@ -426,6 +435,7 @@ CodeForge(
 
 ```dart
 CodeForge(
+  presentation: presentation,
   // Enable/disable features
   enableFolding: true,        // Code folding
   enableGutter: true,         // Line numbers

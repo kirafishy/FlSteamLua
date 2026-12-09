@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,11 +16,11 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/network/network_preferences.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _WarningLibrary extends LibraryService {
   _WarningLibrary(AppPaths paths, SettingsStore settings)
@@ -85,18 +91,18 @@ void main() {
     final active = ValueNotifier(false);
     addTearDown(active.dispose);
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ValueListenableBuilder<bool>(
+      TestApp(
+        home: TestPage(
+          child: ValueListenableBuilder<bool>(
             valueListenable: active,
             builder: (context, enabled, child) =>
                 TickerMode(enabled: enabled, child: child!),
-            child: ui.ToolbarNotice(
-              color: Colors.red,
+            child: flapp.ToolbarNotice(
+              color: const Color(0xffff0000),
               boundsOf: () => const Rect.fromLTWH(16, 88, 700, 400),
               targetBuilder: (toggle, expanded) => IconButton(
                 onPressed: toggle,
-                icon: const Icon(Icons.warning),
+                icon: const ui.GlyphIcon(flapp.AppGlyphs.error),
               ),
               noticeBuilder: (_, close) => const Padding(
                 padding: EdgeInsets.all(14),
@@ -127,19 +133,19 @@ void main() {
       final visible = ValueNotifier(false);
       addTearDown(visible.dispose);
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ValueListenableBuilder<bool>(
+        TestApp(
+          home: TestPage(
+            child: ValueListenableBuilder<bool>(
               valueListenable: visible,
               builder: (context, shown, child) => opacity
                   ? Opacity(opacity: shown ? 1 : 0, child: child)
                   : Offstage(offstage: !shown, child: child),
-              child: ui.ToolbarNotice(
-                color: Colors.red,
+              child: flapp.ToolbarNotice(
+                color: const Color(0xffff0000),
                 boundsOf: () => const Rect.fromLTWH(16, 88, 700, 400),
                 targetBuilder: (toggle, expanded) => IconButton(
                   onPressed: toggle,
-                  icon: const Icon(Icons.warning),
+                  icon: const ui.GlyphIcon(flapp.AppGlyphs.error),
                 ),
                 noticeBuilder: (_, close) => const Padding(
                   padding: EdgeInsets.all(14),
@@ -192,10 +198,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: LibraryPage(
           services: services,
@@ -213,8 +219,8 @@ void main() {
       await mount(tester);
       final banner = find.byKey(const ValueKey('library-warning-banner'));
       final button = find.byKey(const ValueKey('library-warning-button'));
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold),
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold),
       );
       expect(scaffold.actionGroups!.first, hasLength(1));
       expect(scaffold.actionGroups, hasLength(2));
@@ -223,10 +229,10 @@ void main() {
         ModalRoute.of(tester.element(banner)),
         ModalRoute.of(tester.element(button)),
       );
-      expect(find.byType(ui.CommonPopupMenu), findsNothing);
+      expect(find.byType(ui.PopupMenu), findsNothing);
       expect(button.hitTestable(), findsOneWidget);
       final gameTop = tester.getTopLeft(find.text('Game 01'));
-      expect(tester.getTopLeft(banner).dy, ui.pageContentTopInset);
+      expect(tester.getTopLeft(banner).dy, flapp.pageContentTopInset);
       await tester.pump(const Duration(seconds: 5));
       expect(banner, findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
@@ -290,13 +296,13 @@ void main() {
       await mount(tester);
       await tester.tap(find.text('Details'));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      expect(find.byType(ui.AlertDialog), findsOneWidget);
       expect(
         find.byKey(const ValueKey('library-warning-banner')),
         findsNothing,
       );
       await tester.pump(const Duration(seconds: 7));
-      expect(find.byType(ui.CommonDialog), findsOneWidget);
+      expect(find.byType(ui.AlertDialog), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());

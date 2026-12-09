@@ -1,3 +1,7 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -8,13 +12,13 @@ import 'package:fl_steam_lua/features/kernel/kernel_config.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_service.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_settings_page.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_toml_channel_page.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _CompatibilityKernel extends KernelService {
   _CompatibilityKernel({required super.paths, required super.settings})
@@ -108,11 +112,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1200, 1100));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        theme: ui.buildAppTheme(),
+        localizationsDelegates: appLocalizationsDelegates,
+        theme: appui.buildAppTheme(),
         home: settingsPage
             ? KernelSettingsPage(
                 service: service,
@@ -138,7 +142,7 @@ void main() {
       find.byKey(const ValueKey('steam-compatibility-source-form')),
       findsOneWidget,
     );
-    final repository = tester.widget<ui.FormRowSelect<String>>(
+    final repository = tester.widget<flapp.FormRowSelect<String>>(
       find.byKey(const ValueKey('steam-compatibility-repository')),
     );
     repository.onChanged!(
@@ -195,7 +199,7 @@ void main() {
       expect(service.tomlChannelSettings.urlTemplate, original);
       await tester.tap(find.text(texts.cancel));
       await tester.pumpAndSettle();
-      expect(find.byType(ui.FormPage), findsNothing);
+      expect(find.byType(flapp.FormPage), findsNothing);
       expect(service.savedSources, 0);
       expect(service.tomlChannelSettings.urlTemplate, original);
       expect(
@@ -214,7 +218,7 @@ void main() {
         await service.sourceSave!;
       });
       await tester.pumpAndSettle();
-      expect(find.byType(ui.FormPage), findsNothing);
+      expect(find.byType(flapp.FormPage), findsNothing);
       expect(service.savedSources, 1);
       expect(service.tomlChannelSettings.repository, 'fixture/steam-monitor');
       expect(service.tomlChannelSettings.channel, 'compatibility');
@@ -242,7 +246,7 @@ void main() {
     (tester) async {
       await mount(tester);
       await tapKey(tester, 'steam-compatibility-download');
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text(_CompatibilityKernel.info.clientSha), findsOneWidget);
       expect(service.fetches, 0);
       await tester.tap(find.text(texts.cancel));
@@ -275,7 +279,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(texts.kernelTomlReady), findsOneWidget);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -286,7 +290,7 @@ void main() {
     (tester) async {
       await mount(tester);
       await tapKey(tester, 'steam-compatibility-local-build');
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       expect(find.text('steamclient64.dll'), findsOneWidget);
       expect(find.text('SteamUI.dll'), findsOneWidget);
       expect(find.byTooltip(texts.localBuildStart), findsOneWidget);

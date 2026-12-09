@@ -1,3 +1,7 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/update_release_sheet.dart'
+    as appui;
+
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
@@ -19,9 +23,9 @@ import 'package:fl_steam_lua/features/tools/tool_pages.dart';
 import 'package:fl_steam_lua/features/tools/tools_page.dart';
 import 'package:fl_steam_lua/main.dart';
 import 'package:fl_steam_lua/platform/desktop/update_service.dart';
-import 'package:fl_steam_lua/ui/ui.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,6 +149,10 @@ class _ActivationServices extends _ShellServices {
   }
 }
 
+Finder _tooltip(String message) => find.byWidgetPredicate(
+  (widget) => widget is Tooltip && widget.message == message,
+);
+
 Future<Completer<void>> _realCompleter(WidgetTester tester) async {
   late Completer<void> completer;
   await tester.runAsync(() async {
@@ -206,11 +214,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> tapSidebar(
-    WidgetTester tester,
-    String label, {
-    bool settle = true,
-  }) async {
+  Future<void> tapSidebar(WidgetTester tester, String label) async {
     if (label == '家庭共享') {
       // Complete the real configuration read before the page's fake-time frame.
       await tester.runAsync(() => services.kernel.familySharing.load());
@@ -218,13 +222,108 @@ void main() {
     final target = find
         .descendant(
           of: find.byType(NavigationSidebar),
-          matching: find.byTooltip(label),
+          matching: _tooltip(label),
         )
         .hitTestable();
     expect(target, findsOneWidget);
     await tester.tap(target);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
   }
+
+  testWidgets('desktop slide setting animates the selected home page entry', (
+    tester,
+  ) async {
+    await tester.runAsync(() => services.settings.set('tabAnimation', 'slide'));
+    await mount(tester);
+    final viewport = tester.getRect(find.byType(PageView).first);
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byType(NavigationSidebar),
+            matching: _tooltip('库'),
+          )
+          .hitTestable(),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    final entryLeft = tester.getTopLeft(find.byType(LibraryPage)).dx;
+    expect(entryLeft - viewport.left, inExclusiveRange(0, 18));
+    await tester.pump(const Duration(milliseconds: 80));
+    final intermediateLeft = tester.getTopLeft(find.byType(LibraryPage)).dx;
+    expect(intermediateLeft, lessThan(entryLeft));
+    expect(intermediateLeft, greaterThanOrEqualTo(viewport.left));
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getTopLeft(find.byType(LibraryPage)).dx, viewport.left);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('desktop slide setting applies to pushed pages and their pop', (
+    tester,
+  ) async {
+    await tester.runAsync(() => services.settings.set('tabAnimation', 'slide'));
+    await mount(tester);
+    await tapSidebar(tester, '设置');
+    final pageKey = UniqueKey();
+    final settings = tester.widget<SettingsPage>(find.byType(SettingsPage));
+    settings.onOpenPage(SizedBox.expand(key: pageKey));
+    await tester.pump();
+    final route = ModalRoute.of(tester.element(find.byKey(pageKey)));
+    expect(route, isA<CardPageRoute<void>>());
+    // CardPageRoute lays out its resizable content before the first stable
+    // transition frame; let that measurement and the deferred push tick run.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    final atPush = tester.getRect(find.byKey(pageKey));
+    await tester.pump(const Duration(seconds: 1));
+    final atRest = tester.getRect(find.byKey(pageKey));
+    expect(atPush.left, greaterThan(atRest.left));
+    expect(atPush.left - atRest.left, lessThanOrEqualTo(atRest.width));
+    Navigator.of(tester.element(find.byKey(pageKey))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.getRect(find.byKey(pageKey)).left, greaterThan(atRest.left));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(pageKey), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('background startup failure keeps shell and exposes details', (
+    tester,
+  ) async {
+    final initialization = await _realCompleter(tester);
+    services.applicationLog.setCaptureEnabled(false);
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appServicesProvider.overrideWithValue(services)],
+          child: FlSteamLuaApp(
+            startupInitialization: () => initialization.future,
+          ),
+        ),
+      );
+      await _completeInRealAsync(
+        tester,
+        initialization,
+        error: StateError('Startup fixture error'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      expect(find.byType(NavigationSidebar), findsOneWidget);
+      expect(find.text('启动时有 1 项配置未能完成，可查看详情。'), findsOneWidget);
+      expect(find.textContaining('Startup fixture error'), findsNothing);
+      await tester.tap(find.text('详情'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.textContaining('Startup fixture error'), findsOneWidget);
+    } finally {
+      await _completeInRealAsync(tester, initialization);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
 
   testWidgets(
     'main shell stays navigable while background initialization is pending',
@@ -446,9 +545,9 @@ void main() {
     );
     expect(app.tasks.tasks, isEmpty);
 
-    await tester.tap(find.byTooltip('任务').hitTestable());
+    await tester.tap(_tooltip('任务').hitTestable());
     await tester.pumpAndSettle();
-    final taskContext = tester.element(find.byType(SideSheetScaffold));
+    final taskContext = tester.element(find.byType(flapp.SideSheetScaffold));
     final taskRoute = ModalRoute.of(taskContext)!;
     expect(taskRoute.isCurrent, isTrue);
     await activate(404);
@@ -540,13 +639,13 @@ void main() {
       task = services.tasks.run('Long operation', (_) => release.future);
     });
     try {
-      await tapSidebar(tester, '库', settle: false);
+      await tapSidebar(tester, '库');
       await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.enterText(find.byType(TextField).first, 'query stays');
-      await tapSidebar(tester, '面板主页', settle: false);
+      await tapSidebar(tester, '面板主页');
       expect(services.tasks.runningCount, 1);
-      await tapSidebar(tester, '库', settle: false);
+      await tapSidebar(tester, '库');
       expect(find.text('query stays'), findsOneWidget);
     } finally {
       await tester.runAsync(() async {
@@ -699,14 +798,14 @@ void main() {
     for (final destination in ['工具', '设置']) {
       await tapSidebar(tester, destination);
       expect(find.byType(NavigationSidebar), findsOneWidget);
-      expect(find.byTooltip('任务'), findsOneWidget);
+      expect(_tooltip('任务'), findsOneWidget);
       expect(
         destination == '工具'
             ? find.byType(ToolsPage)
             : find.byType(SettingsPage),
         findsOneWidget,
       );
-      expect(find.byType(BackButton), findsNothing);
+      expect(_tooltip('返回'), findsNothing);
       await tapSidebar(tester, '面板主页');
       expect(find.byType(DashboardPage), findsOneWidget);
       expect(find.byType(ToolsPage), findsNothing);
@@ -737,13 +836,13 @@ void main() {
       );
       services.preferences.notifyListeners();
       await mount(tester);
-      expect(find.byTooltip('可用更新'), findsOneWidget);
+      expect(_tooltip('可用更新'), findsOneWidget);
       final updateCount = find
-          .descendant(of: find.byTooltip('可用更新'), matching: find.text('1'))
+          .descendant(of: _tooltip('可用更新'), matching: find.text('1'))
           .hitTestable();
       expect(updateCount, findsOneWidget);
       final updateIcon = find.descendant(
-        of: find.byTooltip('可用更新'),
+        of: _tooltip('可用更新'),
         matching: find.byType(GlyphIcon),
       );
       expect(
@@ -764,11 +863,11 @@ void main() {
 
       expect(find.byType(ReleaseSheet), findsOneWidget);
       expect(find.byType(AboutPage), findsNothing);
-      final download = tester.widget<SideSheetHeaderButton>(
+      final download = tester.widget<flapp.SideSheetHeaderButton>(
         find.byKey(const ValueKey('download-update-sheet')),
       );
       expect(download.selected, isTrue);
-      expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+      expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('side-sheet-close')));
       await tester.pumpAndSettle();
       expect(services.tasks.tasks, isEmpty);
@@ -796,7 +895,7 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isTrue);
     await tester.pumpAndSettle();
     expect(find.text('云存档插件 v2.6.11 可更新'), findsOneWidget);
-    expect(find.byTooltip('可用更新'), findsOneWidget);
+    expect(_tooltip('可用更新'), findsOneWidget);
     final notificationAction = find.widgetWithText(
       TextButton,
       'CloudRedirect 云存档插件',
@@ -807,9 +906,9 @@ void main() {
       () => Future<void>.delayed(const Duration(milliseconds: 100)),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(UpdateReleaseSheet), findsOneWidget);
+    expect(find.byType(appui.UpdateReleaseSheet), findsOneWidget);
     expect(find.text('Cloud plugin release notes'), findsOneWidget);
-    final download = tester.widget<SideSheetHeaderButton>(
+    final download = tester.widget<flapp.SideSheetHeaderButton>(
       find.byKey(const ValueKey('download-update-sheet')),
     );
     expect(download.onPressed, isNotNull);
@@ -823,12 +922,12 @@ void main() {
     tester,
   ) async {
     await mount(tester);
-    final tasks = find.byTooltip('任务').hitTestable();
+    final tasks = _tooltip('任务').hitTestable();
     expect(tasks, findsOneWidget);
     await tester.tap(tasks);
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(SideSheetScaffold), findsOneWidget);
-    Navigator.of(tester.element(find.byType(SideSheetScaffold))).pop();
+    expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -844,7 +943,7 @@ void main() {
       ),
     );
     final taskButton = find.byWidgetPredicate(
-      (widget) => widget is SidebarFooterButton && widget.label == '任务',
+      (widget) => widget is flapp.SidebarFooterButton && widget.label == '任务',
     );
     try {
       await tester.pump();
@@ -872,7 +971,7 @@ void main() {
       expect(sidebarBounds.contains(countBounds.bottomRight), isTrue);
 
       await tester.runAsync(() async {
-        await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+        await tester.tap(_tooltip('展开'));
         await services.settings.flush();
       });
       await tester.pump();
@@ -892,7 +991,7 @@ void main() {
     }
     await tester.pump();
     expect(
-      find.descendant(of: taskButton, matching: find.byType(Badge)),
+      find.descendant(of: taskButton, matching: find.text('12')),
       findsNothing,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -904,11 +1003,11 @@ void main() {
     await mount(tester);
     final settings = find.descendant(
       of: find.byType(NavigationSidebar),
-      matching: find.byTooltip('设置'),
+      matching: _tooltip('设置'),
     );
     final account = find.descendant(
       of: find.byType(NavigationSidebar),
-      matching: find.byTooltip('Steam 账号'),
+      matching: _tooltip('Steam 账号'),
     );
     expect(settings, findsOneWidget);
     expect(account, findsOneWidget);
@@ -918,7 +1017,7 @@ void main() {
     );
 
     await tester.runAsync(() async {
-      await tester.tap(find.byKey(const ValueKey('sidebar-toggle')));
+      await tester.tap(_tooltip('展开'));
       await services.settings.flush();
     });
     await tester.pump();
@@ -963,8 +1062,8 @@ void main() {
     await tester.tap(find.text('Lua / VDF 转换'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolConverterPage), findsOneWidget);
-    expect(find.byType(BackButton), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    expect(_tooltip('返回'), findsOneWidget);
+    await tester.tap(_tooltip('返回'));
     await tester.pumpAndSettle();
     expect(find.byType(ToolsPage), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -320));
@@ -985,7 +1084,9 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     expect(find.byType(LibraryPage), findsOneWidget);
     expect(
       tester
@@ -996,7 +1097,9 @@ void main() {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
     expect(find.byType(DashboardPage), findsOneWidget);
     expect(
       tester

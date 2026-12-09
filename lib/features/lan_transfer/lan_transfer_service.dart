@@ -8,7 +8,9 @@ import '../../core/app_paths.dart';
 import '../../core/game_entry.dart';
 import '../../core/settings_store.dart';
 import '../../core/task_center.dart';
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/kv1.dart';
 import '../library/library_service.dart';
 import 'lan_transfer_engine_client.dart';
@@ -333,9 +335,9 @@ class LanTransferService extends ChangeNotifier {
   }
 
   Future<BatchActionResult> retryFailedBatch(String batchId) async {
-    final failed = batchSessions(
-      batchId,
-    ).where((session) => session.canRetry).toList(growable: false);
+    final failed = batchSessions(batchId)
+        .where((session) => session.canRetry)
+        .toList(growable: false);
     final errors = <BatchSessionError>[];
     for (final session in failed) {
       try {
@@ -672,9 +674,8 @@ class LanTransferService extends ChangeNotifier {
       ..message =
           session.status == TransferSessionStatus.preparing &&
               session.calculationFile.isNotEmpty
-          ? localizationsFor(
-              settings.language,
-            ).lanCalculatingFileDifferences(session.calculationFile)
+          ? localizationsFor(settings.language)
+                .lanCalculatingFileDifferences(session.calculationFile)
           : session.message.isNotEmpty
           ? session.message
           : switch (session.status) {

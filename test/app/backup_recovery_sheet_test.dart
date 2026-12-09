@@ -1,13 +1,15 @@
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/data_management_page.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('data management exposes file, kernel and cloud recovery', (
@@ -38,11 +40,11 @@ void main() {
 
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: DataManagementPage(services: services),
         ),
       );
@@ -58,9 +60,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('recover-kernel-data')));
       await waitFor(find.text(texts.kernelRecoveryHistory));
-      Navigator.of(
-        tester.element(find.text(texts.kernelRecoveryHistory)),
-      ).pop();
+      Navigator.of(tester.element(find.text(texts.kernelRecoveryHistory)))
+          .pop();
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('recover-cloud-data')));

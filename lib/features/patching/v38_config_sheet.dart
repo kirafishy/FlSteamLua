@@ -1,9 +1,12 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import '../library/library_service.dart' show SteamLocalAccount;
 import 'patching_service.dart';
 import 'patch_language_row.dart';
@@ -100,10 +103,10 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
       );
       if (cleanupPending) await widget.patching.recover(_configuration.target);
       if (!mounted) return;
-      ui.showAppSuccess(context, context.l10n.v38ConfigurationSaved);
+      appui.showAppSuccess(context, context.l10n.v38ConfigurationSaved);
       Navigator.of(context).pop(true);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -115,7 +118,7 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
       final account = await widget.currentAccountReader!();
       if (!mounted) return;
       if (account == null) {
-        ui.showAppFeedback(
+        appui.showAppFeedback(
           context,
           context
               .l10n
@@ -160,9 +163,9 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
           }
         }
       });
-      ui.showAppSuccess(context, context.l10n.v38AccountWritten);
+      appui.showAppSuccess(context, context.l10n.v38AccountWritten);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -178,10 +181,10 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
     String fieldTitle(_ConfigField field) => _translatedFields
         ? v38FieldLabel(texts, field.section, field.key)
         : field.key;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.v38Configuration,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('v38-use-current-account'),
           tooltip: texts.v38UseCurrentAccount,
           onPressed:
@@ -190,9 +193,9 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
                   !_fields.keys.any(isV38UserConfigurationPath)
               ? null
               : _writeAccount,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.account),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.account),
         ),
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('v38-translate-fields'),
           tooltip: _translatedFields
               ? texts.onlineFixShowRawFields
@@ -201,39 +204,40 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
           onPressed: _saving
               ? null
               : () => setState(() => _translatedFields = !_translatedFields),
-          icon: const ui.GlyphIcon(ui.AppGlyphs.language),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.language),
         ),
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('v38-save'),
           tooltip: texts.save,
           onPressed: _saving || selected == null ? null : _save,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.check),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.check),
         ),
       ],
       body: selected == null
           ? Padding(
               padding: const EdgeInsets.only(
-                top: ui.SideSheetScaffold.headerHeight,
+                top: flapp.SideSheetScaffold.headerHeight,
               ),
               child: ui.NullStatus(
                 label: texts.v38NoConfiguration,
                 description: texts.v38NoConfigurationHint,
+                illustration: flapp.AppIllustration.data,
               ),
             )
-          : ui.CommonScrollBar(
+          : ui.Scrollbar(
               controller: _scroll,
               child: ListView(
                 controller: _scroll,
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
                 children: [
                   ui.generateSection(
                     items: [
-                      ui.FormRowSelect<String>(
+                      flapp.FormRowSelect<String>(
                         key: const ValueKey('v38-file'),
                         title: texts.v38ConfigurationFile,
                         value: selected,
@@ -278,9 +282,9 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
                               ),
                             )
                           else if (field.originalBoolean != null)
-                            ui.FormRow(
+                            flapp.FormRow(
                               title: fieldTitle(field),
-                              trailing: ui.CommonSwitch(
+                              trailing: ui.Switch(
                                 key: ValueKey(
                                   'v38-field-$selected-${field.section}-${field.key}',
                                 ),
@@ -294,9 +298,9 @@ class _V38ConfigSheetState extends State<V38ConfigSheet> {
                               ),
                             )
                           else
-                            ui.FormRow(
+                            flapp.FormRow(
                               title: fieldTitle(field),
-                              trailing: ui.FormRowTextField(
+                              trailing: flapp.FormRowTextField(
                                 key: ValueKey(
                                   'v38-field-$selected-${field.section}-${field.key}',
                                 ),

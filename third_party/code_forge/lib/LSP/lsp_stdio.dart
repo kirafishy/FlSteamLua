@@ -13,7 +13,7 @@ part of 'lsp.dart';
 ///    try {
 ///      final config = await LspStdioConfig.start(
 ///        executable: '/home/athul/.nvm/versions/node/v20.19.2/bin/pyright-langserver',
-///        args: ['--stdio']
+///        args: ['--stdio'],
 ///        workspacePath: '/home/athul/Projects/lsp',
 ///        languageId: 'python',
 ///      );
@@ -25,33 +25,29 @@ part of 'lsp.dart';
 ///    }
 ///  }
 ///  ```
-///  Then use a `FutureBuilder` to initialize the LSP configuration and pass it to the `CodeForge` widget:
+/// Then use a `FutureBuilder` to initialize the LSP configuration and pass it to
+/// the editor controller. The host supplies `presentation` and `loadingIndicator`.
 ///```dart
 ///  @override
 ///  Widget build(BuildContext context) {
-///    return MaterialApp(
-///      home: Scaffold(
-///        body: SafeArea(
-///          child: FutureBuilder(
-///            future: _initLsp(), // Call the async method to get the LSP config
-///            builder: (context, snapshot) {
-///              if(snapshot.connectionState == ConnectionState.waiting) {
-///                return Center(child: CircularProgressIndicator());
-///              }
-///              return CodeForge(
-///                wrapLines: true,
-///                editorTheme: anOldHopeTheme,
-///                controller: controller,
-///                filePath: '/home/athul/Projects/lsp/example.py',
-///                textStyle: TextStyle(fontSize: 15, fontFamily: 'monospace'),
-///                lspConfig: snapshot.data, // Pass the LSP config here
-///              );
-///            }
-///          ),
-///        )
-///      ),
+///    return FutureBuilder<LspConfig?>(
+///      future: _initLsp(),
+///      builder: (context, snapshot) {
+///        if (snapshot.connectionState == ConnectionState.waiting) {
+///          return loadingIndicator;
+///        }
+///        return CodeForge(
+///          presentation: presentation,
+///          lineWrap: true,
+///          editorTheme: anOldHopeTheme,
+///          controller: CodeForgeController(lspConfig: snapshot.data),
+///          filePath: '/home/athul/Projects/lsp/example.py',
+///          textStyle: TextStyle(fontSize: 15, fontFamily: 'monospace'),
+///        );
+///      },
 ///    );
 ///  }
+///```
 class LspStdioConfig extends LspConfig {
   /// location of the LSP executable, such as `pyright-langserver`, `rust-analyzer`, etc.
   ///

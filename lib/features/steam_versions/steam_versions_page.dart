@@ -1,13 +1,22 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+
 import 'dart:async';
 import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
+
 import '../../core/storage_manager.dart';
 import '../../core/task_center.dart';
 import '../../platform/desktop/folder_launcher.dart';
-import '../../ui/ui.dart' as ui;
-import '../../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'steam_version_service.dart';
 
 class SteamVersionsPage extends StatefulWidget {
@@ -24,7 +33,7 @@ class SteamVersionsPage extends StatefulWidget {
 
 class _SteamVersionsPageState extends State<SteamVersionsPage> {
   String _arch = 'all', _query = '';
-  late final _search = ui.AppBarSearchState(
+  late final _search = flapp.AppBarSearchState(
     onSearch: (v) => setState(() => _query = v.toLowerCase()),
   );
   SteamVersionService get service => widget.service;
@@ -64,13 +73,15 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
     try {
       await widget.tasks.run(title, action);
       if (mounted && announce) {
-        ui.showAppSuccess(context, success ?? context.l10n.completed2);
+        appui.showAppSuccess(context, success ?? context.l10n.completed2);
       }
       return true;
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
     return false;
   }
@@ -135,14 +146,17 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
       if (!mounted) return;
       final backup = await ui.showModalSideSheet<SteamClientBackup>(
         context: context,
-        builder: (sheet) => ui.SideSheetScaffold(
+        builder: (sheet) => flapp.SideSheetScaffold(
           title: sheet.l10n.steamVersionBackups,
           body: records.isEmpty
-              ? ui.NullStatus(label: sheet.l10n.noBackupsYet)
+              ? ui.NullStatus(
+                  label: sheet.l10n.noBackupsYet,
+                  illustration: flapp.AppIllustration.data,
+                )
               : ListView(
                   padding: const EdgeInsets.fromLTRB(
                     16,
-                    ui.SideSheetScaffold.headerHeight + 16,
+                    flapp.SideSheetScaffold.headerHeight + 16,
                     16,
                     24,
                   ),
@@ -161,7 +175,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                             subtitle: Text(
                               '${item.target}\n${item.files} ${sheet.l10n.files} · ${item.build}',
                             ),
-                            trailing: const ui.GlyphIcon(ui.AppGlyphs.undo),
+                            trailing: const ui.GlyphIcon(flapp.AppGlyphs.undo),
                             onPressed: () => Navigator.of(sheet).pop(item),
                           ),
                       ],
@@ -184,7 +198,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
         (task) => service.restoreBackup(backup, context: task),
       );
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -198,18 +212,18 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
               '${v.arch} ${v.build} ${v.date}'.toLowerCase().contains(_query),
         )
         .toList();
-    return ui.CommonScaffold(
+    return flapp.AppScaffold(
       title: text.steamVersionTitle,
       searchState: _search,
       isLoading: service.busy,
       actions: [
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.settings,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.settings,
           tooltip: text.steamVersionWaybackSettings,
           onPressed: service.busy ? null : _waybackSettings,
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.refresh,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.refresh,
           tooltip: text.steamVersionRefreshCatalog,
           onPressed: service.busy
               ? null
@@ -218,18 +232,18 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                   (task) => service.refreshCatalog(context: task),
                 ),
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.clock,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.clock,
           tooltip: text.steamVersionHistory,
           onPressed: service.busy ? null : _history,
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.upload,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.upload,
           tooltip: text.steamVersionImport,
           onPressed: service.busy ? null : _import,
         ),
-        ui.DashboardIconButton(
-          glyph: ui.AppGlyphs.undo,
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.undo,
           tooltip: text.steamVersionBackups,
           onPressed: service.busy ? null : _backups,
         ),
@@ -237,10 +251,9 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: ui.CommonScrollBar.pageContentPadding(
+            padding: ui.Scrollbar.pageContentPadding(
               context,
-              horizontal: 16,
-              top: ui.pageContentTopInset,
+              top: flapp.pageContentTopInset,
               bottom: 0,
             ),
             sliver: SliverList.list(
@@ -248,7 +261,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                 ui.generateSection(
                   items: [
                     ui.DecorationListItem(
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
+                      leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
                       title: Text(text.steamVersionCurrent),
                       subtitle: Text(
                         service.installed?.build == null
@@ -267,17 +280,23 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                               ),
                       ),
                     ),
-                    ui.DecorationListItem(
-                      enabled: !service.busy,
-                      leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
-                      title: Text(text.steamVersionTarget),
-                      subtitle: Text(
-                        service.settings.steamPath.isEmpty
-                            ? text.steamVersionTargetRequired
-                            : service.settings.steamPath,
+                    ui.DisabledMask(
+                      status: !(!service.busy),
+                      child: ui.DecorationListItem(
+                        leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
+                        title: Text(text.steamVersionTarget),
+                        subtitle: Text(
+                          service.settings.steamPath.isEmpty
+                              ? text.steamVersionTargetRequired
+                              : service.settings.steamPath,
+                        ),
+                        onPressed: (!service.busy)
+                            ? (service.busy ? null : _target)
+                            : null,
+                        trailing: const ui.GlyphIcon(
+                          flapp.AppGlyphs.chevronForward,
+                        ),
                       ),
-                      onPressed: service.busy ? null : _target,
-                      trailing: const ui.GlyphIcon(ui.AppGlyphs.chevronForward),
                     ),
                   ],
                 ),
@@ -305,15 +324,14 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                     ? text.steamVersionEmpty
                     : text.noSearchResults,
                 illustration: _query.isEmpty
-                    ? ui.NullStatusIllustration.data
-                    : ui.NullStatusIllustration.search,
+                    ? flapp.AppIllustration.data
+                    : flapp.AppIllustration.search,
               ),
             )
           else
             SliverPadding(
-              padding: ui.CommonScrollBar.pageContentPadding(
+              padding: ui.Scrollbar.pageContentPadding(
                 context,
-                horizontal: 16,
                 top: 0,
                 bottom: 24,
               ),
@@ -325,7 +343,7 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
                       for (final version in versions)
                         ui.DecorationListItem(
                           key: ValueKey(version.id),
-                          leading: const ui.GlyphIcon(ui.AppGlyphs.layers),
+                          leading: const ui.GlyphIcon(flapp.AppGlyphs.layers),
                           title: Text(_versionTitle(context, version)),
                           subtitle: Text(
                             '${version.date.toLocal().toString().split('.').first} · ${_sourceName(context, version.source)}${version.hasManifest ? '\n${version.files.length} ${text.steamVersionPackages} · ${formatStorageBytes(version.size)}' : ''}',
@@ -418,7 +436,7 @@ class _VersionDetailState extends State<_VersionDetail> {
       );
       if (mounted) setState(() => _version = version);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -431,12 +449,14 @@ class _VersionDetailState extends State<_VersionDetail> {
     try {
       await widget.tasks.run(title, action, retryable: retryable);
       if (mounted) {
-        ui.showAppSuccess(context, success ?? context.l10n.completed2);
+        appui.showAppSuccess(context, success ?? context.l10n.completed2);
       }
     } on TaskCancelled {
-      if (mounted) ui.showAppFeedback(context, context.l10n.operationCancelled);
+      if (mounted) {
+        appui.showAppFeedback(context, context.l10n.operationCancelled);
+      }
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
@@ -462,20 +482,16 @@ class _VersionDetailState extends State<_VersionDetail> {
         version: _version,
       );
       if (accepted != true || !mounted) return;
-      await _run(
-        context.l10n.steamVersionInstall,
-        (task) async {
-          await service.install(_version, context: task);
-        },
-        success: context.l10n.steamVersionInstalled,
-      );
+      await _run(context.l10n.steamVersionInstall, (task) async {
+        await service.install(_version, context: task);
+      }, success: context.l10n.steamVersionInstalled);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     }
   }
 
   Future<void> _delete() async {
-    if (await ui.AppDialogs.confirm(
+    if (await appui.AppDialogs.confirm(
               context,
               title: context.l10n.delete,
               message: context.l10n.steamVersionDeleteDownload,
@@ -510,12 +526,12 @@ class _VersionDetailState extends State<_VersionDetail> {
     final canUsePackages = !service.busy && complete;
     final canUseDirectory =
         !service.busy && service.downloadDirectories.contains(v.id);
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: _versionTitle(context, v),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),
@@ -523,13 +539,17 @@ class _VersionDetailState extends State<_VersionDetail> {
           if (!v.hasManifest)
             ui.generateSection(
               items: [
-                ui.DecorationListItem(
-                  enabled: !service.busy,
-                  title: Text(text.steamVersionLoadManifest),
-                  onPressed: service.busy ? null : _loadManifest,
-                  trailing: service.busy
-                      ? const ui.CommonCircleLoading(size: 18)
-                      : const ui.GlyphIcon(ui.AppGlyphs.refresh),
+                ui.DisabledMask(
+                  status: !(!service.busy),
+                  child: ui.DecorationListItem(
+                    title: Text(text.steamVersionLoadManifest),
+                    onPressed: (!service.busy)
+                        ? (service.busy ? null : _loadManifest)
+                        : null,
+                    trailing: service.busy
+                        ? const ui.ActivityIndicator(size: 18)
+                        : const ui.GlyphIcon(flapp.AppGlyphs.refresh),
+                  ),
                 ),
               ],
             ),
@@ -541,51 +561,71 @@ class _VersionDetailState extends State<_VersionDetail> {
                   v.manifestUrl.isEmpty ? service.directory(v) : v.manifestUrl,
                 ),
               ),
-              ui.DecorationListItem(
-                enabled: canDownload,
-                title: Text(text.steamVersionDownload),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.cloudDownload),
-                subtitle: v.hasManifest
-                    ? Text(formatStorageBytes(v.size))
-                    : null,
-                onPressed: canDownload ? _download : null,
+              ui.DisabledMask(
+                status: !(canDownload),
+                child: ui.DecorationListItem(
+                  title: Text(text.steamVersionDownload),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.cloudDownload),
+                  subtitle: v.hasManifest
+                      ? Text(formatStorageBytes(v.size))
+                      : null,
+                  onPressed: (canDownload)
+                      ? (canDownload ? _download : null)
+                      : null,
+                ),
               ),
-              ui.DecorationListItem(
-                enabled: canUsePackages,
-                title: Text(text.steamVersionVerify),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.verified),
-                onPressed: canUsePackages
-                    ? () => _run(
-                        text.steamVersionVerify,
-                        (task) => service.operation(
-                          () => service.verify(v, context: task),
-                        ),
-                        success: text.steamVersionDownloadedVerified,
-                      )
-                    : null,
+              ui.DisabledMask(
+                status: !(canUsePackages),
+                child: ui.DecorationListItem(
+                  title: Text(text.steamVersionVerify),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.verified),
+                  onPressed: (canUsePackages)
+                      ? (canUsePackages
+                            ? () => _run(
+                                text.steamVersionVerify,
+                                (task) => service.operation(
+                                  () => service.verify(v, context: task),
+                                ),
+                                success: text.steamVersionDownloadedVerified,
+                              )
+                            : null)
+                      : null,
+                ),
               ),
-              ui.DecorationListItem(
-                enabled: canUsePackages,
-                title: Text(text.steamVersionInstall),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.swap),
-                onPressed: canUsePackages ? _install : null,
+              ui.DisabledMask(
+                status: !(canUsePackages),
+                child: ui.DecorationListItem(
+                  title: Text(text.steamVersionInstall),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.swap),
+                  onPressed: (canUsePackages)
+                      ? (canUsePackages ? _install : null)
+                      : null,
+                ),
               ),
-              ui.DecorationListItem(
-                enabled: canUseDirectory,
-                title: Text(text.openFolder),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.resources),
-                onPressed: canUseDirectory ? _openDownloadDirectory : null,
+              ui.DisabledMask(
+                status: !(canUseDirectory),
+                child: ui.DecorationListItem(
+                  title: Text(text.openFolder),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.resources),
+                  onPressed: (canUseDirectory)
+                      ? (canUseDirectory ? _openDownloadDirectory : null)
+                      : null,
+                ),
               ),
-              ui.DecorationListItem(
-                enabled: canUseDirectory,
-                title: Text(text.delete),
-                leading: const ui.GlyphIcon(ui.AppGlyphs.delete),
-                onPressed: canUseDirectory ? _delete : null,
+              ui.DisabledMask(
+                status: !(canUseDirectory),
+                child: ui.DecorationListItem(
+                  title: Text(text.delete),
+                  leading: const ui.GlyphIcon(flapp.AppGlyphs.delete),
+                  onPressed: (canUseDirectory)
+                      ? (canUseDirectory ? _delete : null)
+                      : null,
+                ),
               ),
             ],
           ),
           if (v.hasManifest)
-            ui.CollapsibleSection(
+            flapp.CollapsibleSection(
               label: text.steamVersionPackages,
               itemCount: v.files.length,
               initiallyExpanded: false,
@@ -614,19 +654,19 @@ Future<bool?> _confirmSteamVersion(
   if (!context.mounted) return null;
   final result = await ui.showModalSideSheet<bool>(
     context: context,
-    builder: (sheet) => ui.SideSheetScaffold(
+    builder: (sheet) => flapp.SideSheetScaffold(
       fadeBottom: false,
       title: title,
       body: Column(
         children: [
           Expanded(
-            child: ui.FadeEdge(
-              side: ui.FadeEdgeSide.bottom,
+            child: flapp.FadeEdge(
+              side: flapp.FadeEdgeSide.bottom,
               extent: 24,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(
                   16,
-                  ui.SideSheetScaffold.headerHeight + 16,
+                  flapp.SideSheetScaffold.headerHeight + 16,
                   16,
                   24,
                 ),
@@ -715,7 +755,7 @@ class _HistoryFormState extends State<_HistoryForm> {
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.steamVersionHistory,
     onSave: _save,
     error: _error,
@@ -723,12 +763,12 @@ class _HistoryFormState extends State<_HistoryForm> {
       ui.generateSection(
         footer: context.l10n.steamVersionCacheHint,
         items: [
-          ui.FormRowSwitch(
+          flapp.FormRowSwitch(
             title: context.l10n.steamVersionForceHistory,
             value: _force,
             onChanged: (v) => setState(() => _force = v),
           ),
-          ui.FormRowSelect<String>(
+          flapp.FormRowSelect<String>(
             title: context.l10n.steamVersionArchitecture,
             value: _arch,
             options: const [('win64', 'win64'), ('win32', 'win32')],
@@ -736,21 +776,21 @@ class _HistoryFormState extends State<_HistoryForm> {
               if (v != null) setState(() => _arch = v);
             },
           ),
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.steamVersionStartDate,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _from,
               hintText: 'YYYYMMDD',
             ),
           ),
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.steamVersionEndDate,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               controller: _to,
               hintText: 'YYYYMMDD',
             ),
           ),
-          ui.FormRowSelect<int>(
+          flapp.FormRowSelect<int>(
             title: context.l10n.steamVersionHistoryLimit,
             value: _limit,
             options: [
@@ -796,14 +836,14 @@ class _WaybackSettingsFormState extends State<_WaybackSettingsForm> {
       await widget.service.setWaybackBase(_address.text);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) setState(() => _error = ui.appErrorText(context, error));
+      if (mounted) setState(() => _error = appui.appErrorText(context, error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ui.FormPage(
+  Widget build(BuildContext context) => flapp.FormPage(
     title: context.l10n.steamVersionWaybackSettings,
     onSave: _save,
     saving: _saving,
@@ -812,9 +852,9 @@ class _WaybackSettingsFormState extends State<_WaybackSettingsForm> {
       ui.generateSection(
         footer: context.l10n.steamVersionWaybackHint,
         items: [
-          ui.FormRow(
+          flapp.FormRow(
             title: context.l10n.steamVersionWaybackAddress,
-            trailing: ui.FormRowTextField(
+            trailing: flapp.FormRowTextField(
               key: const ValueKey('steam-wayback-address'),
               controller: _address,
               enabled: !_saving,

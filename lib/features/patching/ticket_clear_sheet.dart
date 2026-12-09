@@ -1,10 +1,14 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../platform/windows/registry_editor.dart';
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'ticket_authorization.dart';
 
 /// Uses the same preview and confirmation frame as ticket application/restores.
@@ -17,13 +21,13 @@ Future<bool?> showTicketClearSheet(
   context: context,
   builder: (context) {
     final texts = context.l10n;
-    return ui.SideSheetScaffold(
+    return flapp.SideSheetScaffold(
       title: texts.clearTicketAuthorization,
       actions: [
-        ui.SideSheetHeaderButton(
+        flapp.SideSheetHeaderButton(
           key: const ValueKey('confirm-ticket-clear'),
           tooltip: texts.clearTicketAuthorization,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.delete),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.delete),
           onPressed: plan.hasChanges
               ? () => Navigator.pop(context, true)
               : null,
@@ -32,7 +36,7 @@ Future<bool?> showTicketClearSheet(
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
           16,
-          ui.SideSheetScaffold.headerHeight + 16,
+          flapp.SideSheetScaffold.headerHeight + 16,
           16,
           24,
         ),

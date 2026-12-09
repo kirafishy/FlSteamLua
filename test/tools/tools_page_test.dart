@@ -1,3 +1,5 @@
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -17,11 +19,11 @@ import 'package:fl_steam_lua/features/tools/custom_status_sheet.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_protocol_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/steam_versions/steam_versions_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('authorization and extraction are sibling tools', (tester) async {
@@ -69,10 +71,10 @@ void main() {
     });
     try {
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           home: ToolsPage(
             appPaths: paths,
             settings: settings,
@@ -95,9 +97,8 @@ void main() {
       expect(find.text(localizationsFor('en').convertAFolder), findsNothing);
       expect(
         find.text(
-          localizationsFor(
-            'en',
-          ).convertLuaVdfAndAcfFilesToASeparateOutputFolder,
+          localizationsFor('en')
+              .convertLuaVdfAndAcfFilesToASeparateOutputFolder,
         ),
         findsOneWidget,
       );

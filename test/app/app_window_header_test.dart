@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -8,13 +15,13 @@ import 'package:fl_steam_lua/core/steam_client_status.dart';
 import 'package:fl_steam_lua/core/steam_process_actions.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_models.dart';
 import 'package:fl_steam_lua/features/kernel/kernel_models.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/steam_logo.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/app/presentation/steam_logo.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _ThemeSettings extends SettingsStore {
   _ThemeSettings() : super(AppPaths('unused-theme-settings'));
@@ -92,15 +99,15 @@ void main() {
     VoidCallback? onSetup,
   }) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: Column(
+        home: TestPage(
+          child: Column(
             children: [
-              ui.WindowHeader(
+              appui.WindowHeader(
                 leading: KernelPluginStatusIndicator(
                   kernel: kernel,
                   cloud: cloudStatus ?? cloud(),
@@ -120,9 +127,9 @@ void main() {
     await tester.pump();
   }
 
-  ColorScheme colors(WidgetTester tester) => Theme.of(
-    tester.element(find.byType(KernelPluginStatusIndicator)),
-  ).colorScheme;
+  ColorScheme colors(WidgetTester tester) =>
+      Theme.of(tester.element(find.byType(KernelPluginStatusIndicator)))
+          .colorScheme;
 
   Color? iconColor(WidgetTester tester, String component) => tester
       .widget<ui.GlyphIcon>(
@@ -134,24 +141,23 @@ void main() {
       tester.pumpWidget(
         ListenableBuilder(
           listenable: settings,
-          builder: (context, _) => MaterialApp(
-            theme: ui.buildAppTheme(),
-            darkTheme: ui.buildAppTheme(brightness: Brightness.dark),
+          builder: (context, _) => TestApp(
+            theme: appui.buildAppTheme(),
+            darkTheme: appui.buildAppTheme(brightness: Brightness.dark),
             themeMode: switch (settings.theme) {
               'light' => ThemeMode.light,
               'dark' => ThemeMode.dark,
               _ => ThemeMode.system,
             },
-            themeAnimationStyle: AnimationStyle.noAnimation,
             locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: ui.ThemeCrossFade(
+            home: flapp.ThemeTransition(
               reduceMotion: true,
-              child: Scaffold(
-                body: Column(
+              child: TestPage(
+                child: Column(
                   children: [
-                    ui.WindowHeader(
+                    appui.WindowHeader(
                       actions: [ThemeModeButton(settings: settings)],
                     ),
                   ],
@@ -178,7 +184,7 @@ void main() {
     );
     final pin = find.byTooltip('Pin window');
     expect(tester.getRect(toggle).right, tester.getRect(pin).left);
-    expect(tester.getSize(toggle), const Size.square(ui.windowHeaderHeight));
+    expect(tester.getSize(toggle), const Size.square(appui.windowHeaderHeight));
     expect(tester.widget<IconButton>(button).tooltip, 'Switch to light theme');
     expect(
       tester
@@ -186,7 +192,7 @@ void main() {
             find.byKey(const ValueKey('caption-theme-icon')),
           )
           .glyph,
-      ui.AppGlyphs.sun,
+      flapp.AppGlyphs.sun,
     );
 
     settings.pendingWrite = Completer<void>();
@@ -206,7 +212,7 @@ void main() {
             find.byKey(const ValueKey('caption-theme-icon')),
           )
           .glyph,
-      ui.AppGlyphs.moon,
+      flapp.AppGlyphs.moon,
     );
 
     settings.pendingWrite = null;
@@ -422,7 +428,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(ui.WindowHeader),
+          of: find.byType(appui.WindowHeader),
           matching: find.byType(Text),
         ),
         findsNothing,
@@ -437,14 +443,14 @@ void main() {
       expect(tips[0].message, contains('1.5.5.5'));
       expect(tips[1].message, isNot(contains('1.5.5.5')));
 
-      final header = tester.getRect(find.byType(ui.WindowHeader));
+      final header = tester.getRect(find.byType(appui.WindowHeader));
       final core = tester.getRect(
         find.byKey(const ValueKey('caption-kernel-status-icon')),
       );
       final plugin = tester.getRect(
         find.byKey(const ValueKey('caption-cloud-status-icon')),
       );
-      expect(header.height, ui.windowHeaderHeight);
+      expect(header.height, appui.windowHeaderHeight);
       expect(core.center.dy, header.center.dy);
       expect(plugin.center.dy, core.center.dy);
       expect(plugin.right, lessThan(70));
@@ -510,7 +516,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(ui.WindowHeader),
+          of: find.byType(appui.WindowHeader),
           matching: find.byType(Text),
         ),
         findsNothing,

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:io';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -5,13 +10,12 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_storage_form.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_storage_page.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 Future<void> _flush(WidgetTester tester, CloudService service) async {
   for (var attempt = 0; attempt < 100; attempt++) {
@@ -31,12 +35,12 @@ Future<void> _mount(WidgetTester tester, CloudService service) async {
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
-    MaterialApp(
+    TestApp(
       locale: const Locale('en'),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: ui.buildAppTheme(),
-      home: ui.StatusManager(child: CloudStoragePage(service: service)),
+      theme: appui.buildAppTheme(),
+      home: flapp.StatusManager(child: CloudStoragePage(service: service)),
     ),
   );
   await tester.pumpAndSettle();
@@ -83,15 +87,17 @@ void main() {
     await _mount(tester, service);
     await tester.tap(find.text('Archive folder'));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonDialog), findsOneWidget);
-    expect(find.byType(ui.SideSheetScaffold), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsOneWidget);
+    expect(find.byType(flapp.SideSheetScaffold), findsNothing);
     expect(find.byType(CloudStorageForm), findsNothing);
     expect(service.activeStorageId, 'current');
-    final dialog = find.byType(ui.CommonDialog);
+    final dialog = find.byType(ui.AlertDialog);
     final surface = find.descendant(
       of: dialog,
       matching: find.byWidgetPredicate(
-        (widget) => widget is Material && widget.type == MaterialType.card,
+        (widget) =>
+            widget is ui.Surface &&
+            widget.shape == ui.AppShape.all(ui.AppCorner.alert),
       ),
     );
     expect(surface, findsOneWidget);
@@ -104,7 +110,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(service.activeStorageId, 'current');
-    expect(find.byType(ui.CommonDialog), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
 
     await tester.tap(find.text('Archive folder'));
     await tester.pumpAndSettle();
@@ -123,7 +129,7 @@ void main() {
 
     await tester.tap(find.text('Archive folder'));
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonDialog), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
     expect(find.byType(CloudStorageForm), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -138,7 +144,7 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ui.CommonPopupMenu), findsOneWidget);
+    expect(find.byType(ui.PopupMenu), findsOneWidget);
     expect(find.text('Edit'), findsOneWidget);
     expect(find.text('Test reading'), findsOneWidget);
     expect(find.text('Test writing and cleanup'), findsOneWidget);

@@ -1,3 +1,9 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline rendering of history removal through the production LAN page/service.
 import 'dart:async';
 import 'dart:convert';
@@ -12,13 +18,12 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_engine_client.da
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _scale = ValueNotifier<double>(1);
@@ -191,7 +196,7 @@ Future<void> _until(bool Function() ready) async {
 }
 
 void _press(String key) =>
-    (_keyed(key).widget as ui.DashboardIconButton).onPressed!();
+    (_keyed(key).widget as flapp.DashboardIconButton).onPressed!();
 
 ScrollPosition _outerPosition() =>
     _elements(
@@ -249,28 +254,25 @@ Future<void> _capture(String name) async {
   }
 }
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _scale,
     child: child,
     builder: (context, scale, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(scale)),
-      child: ui.StatusManager(child: child!),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(scale)),
+      child: flapp.StatusManager(child: child!),
     ),
   ),
-  home: Scaffold(
-    body: Column(
+  home: TestPage(
+    child: Column(
       children: [
-        const ui.WindowHeader(),
+        const appui.WindowHeader(),
         Expanded(
           child: LanTransferPage(
             service: _service,
@@ -345,7 +347,8 @@ Future<void> _scenario(_Engine engine) async {
     'clearing-all-history-shows-the-shared-empty-row',
   );
   _require(
-    (_keyed('lan-clear-history').widget as ui.DashboardIconButton).onPressed ==
+    (_keyed('lan-clear-history').widget as flapp.DashboardIconButton)
+            .onPressed ==
         null,
     'bulk-action-is-disabled-without-removable-history',
   );

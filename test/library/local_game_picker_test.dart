@@ -1,10 +1,13 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:fl_steam_lua/core/game_entry.dart';
 import 'package:fl_steam_lua/features/library/local_game_picker.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 void main() {
   testWidgets('picker scrolls beneath the shared header and bottom fade', (
@@ -24,18 +27,18 @@ void main() {
             isInstalled: true,
           ),
         ),
-        child: MaterialApp(
-          theme: ui.buildAppTheme(),
+        child: TestApp(
+          theme: appui.buildAppTheme(),
           locale: const Locale('en'),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: LocalGamePickerButton(onSelected: (_) {})),
+          home: TestPage(child: LocalGamePickerButton(onSelected: (_) {})),
         ),
       ),
     );
     await tester.tap(find.byTooltip('Choose a local game'));
     await tester.pumpAndSettle();
-    final sheet = find.byType(ui.SideSheetScaffold);
+    final sheet = find.byType(flapp.SideSheetScaffold);
     final panel = tester.getRect(sheet);
     final scroll = find.descendant(
       of: sheet,
@@ -49,7 +52,7 @@ void main() {
     );
     expect(
       first.top,
-      greaterThanOrEqualTo(panel.top + ui.SideSheetScaffold.headerHeight),
+      greaterThanOrEqualTo(panel.top + flapp.SideSheetScaffold.headerHeight),
     );
     final scrollState = tester.state<ScrollableState>(scroll);
     scrollState.position.jumpTo(140);
@@ -97,15 +100,15 @@ void main() {
               luaEnabled: false,
             ),
           ],
-          child: MaterialApp(
-            theme: ui.buildAppTheme(),
+          child: TestApp(
+            theme: appui.buildAppTheme(),
             locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: SizedBox(
+            home: TestPage(
+              child: SizedBox(
                 width: 360,
-                child: ui.FormRow(
+                child: flapp.FormRow(
                   title: 'AppID',
                   trailing: AppIdPickerField(
                     controller: controller,
@@ -128,7 +131,7 @@ void main() {
       await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
       final search = find.descendant(
-        of: find.byType(ui.SideSheetScaffold),
+        of: find.byType(flapp.SideSheetScaffold),
         matching: find.byType(TextField),
       );
       await tester.enterText(search, 'Installed');
@@ -150,7 +153,7 @@ void main() {
       expect(changed, '123456');
       await tester.tap(find.byTooltip('Choose a local game'));
       await tester.pumpAndSettle();
-      Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+      Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
       await tester.pumpAndSettle();
       expect(controller.text, '123456');
       expect(tester.takeException(), isNull);
@@ -170,19 +173,19 @@ void main() {
           valueListenable: games,
           builder: (context, value, child) =>
               LocalGameCatalog(games: value, child: child!),
-          child: MaterialApp(
-            theme: ui.buildAppTheme(),
+          child: TestApp(
+            theme: appui.buildAppTheme(),
             locale: const Locale('en'),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(body: AppIdPickerField(controller: controller)),
+            home: TestPage(child: AppIdPickerField(controller: controller)),
           ),
         ),
       );
       await tester.tap(find.byTooltip('Choose a local game'));
       await tester.pumpAndSettle();
       expect(find.text('No Lua library or installed games'), findsOneWidget);
-      Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+      Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
       await tester.pumpAndSettle();
       games.value = const [
         GameEntry(appId: 50, name: 'Freshly imported', luaPath: '50.lua'),

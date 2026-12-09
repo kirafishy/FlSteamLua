@@ -517,9 +517,15 @@
   "storageMigrationProgress": "{file} · {current}/{total}",
   "@storageMigrationProgress": {
     "placeholders": {
-      "file": { "type": "String" },
-      "current": { "type": "String" },
-      "total": { "type": "String" }
+      "file": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
     }
   },
   "appCache": "缓存",
@@ -1820,6 +1826,7 @@
   "brightness": "亮度",
   "hex": "十六进制",
   "color": "颜色",
+  "opacity": "不透明度",
   "edit": "编辑",
   "installedFonts": "已安装字体",
   "deleteColorTip": "删除这个自定义颜色？",
@@ -3905,15 +3912,23 @@
   "goldbergGenerateTaskTitle": "生成配置 · {game}",
   "@goldbergGenerateTaskTitle": {
     "placeholders": {
-      "game": { "type": "String" }
+      "game": {
+        "type": "String"
+      }
     }
   },
   "goldbergGenerateProgress": "{phase} · {completed}/{total}",
   "@goldbergGenerateProgress": {
     "placeholders": {
-      "phase": { "type": "String" },
-      "completed": { "type": "int" },
-      "total": { "type": "int" }
+      "phase": {
+        "type": "String"
+      },
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
     }
   },
   "goldbergGenerateDlc": "DLC 资料",
@@ -3957,5 +3972,8 @@
   "steamlessRecalculateChecksumHelp": "重新计算脱壳后程序的 PE 文件校验和。",
   "steamlessExperimental": "实验性功能",
   "steamlessExperimentalHelp": "启用当前 Steamless 版本提供的实验性处理。",
-  "steamlessStartUnpack": "开始脱壳"
+  "steamlessStartUnpack": "开始脱壳",
+  "uiCopy": "复制",
+  "uiCut": "剪切",
+  "uiPaste": "粘贴"
 }

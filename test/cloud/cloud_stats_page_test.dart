@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -11,12 +16,11 @@ import 'package:fl_steam_lua/features/cloud/cloud_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_stats_page.dart';
 import 'package:fl_steam_lua/features/library/game_card.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _StatsService extends CloudService {
   _StatsService({
@@ -138,10 +142,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: overview
             ? CloudPage(service: service, games: _games)
@@ -161,7 +165,7 @@ void main() {
         ['list-all-stats', service.provider],
       ]);
       expect(find.text('No cloud statistics found'), findsNothing);
-      expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
+      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
       pending.complete(_result());
       await flush(tester);
       expect(find.byType(GameCard), findsNWidgets(3));
@@ -169,8 +173,8 @@ void main() {
       expect(find.text('Account 456'), findsOneWidget);
       expect(find.text('Sync target'), findsNothing);
       expect(find.byKey(const ValueKey('scaffold-title-menu')), findsNothing);
-      final scaffold = tester.widget<ui.CommonScaffold>(
-        find.byType(ui.CommonScaffold),
+      final scaffold = tester.widget<flapp.AppScaffold>(
+        find.byType(flapp.AppScaffold),
       );
       scaffold.searchState!.onSearch('Beta');
       await flush(tester);
@@ -213,7 +217,7 @@ void main() {
     await flush(tester);
 
     final browser = find.byKey(const ValueKey('cloud-stats-browser'));
-    final scaffold = find.byType(ui.CommonScaffold);
+    final scaffold = find.byType(flapp.AppScaffold);
     final scrim = find.byKey(const ValueKey('common-scaffold-header-scrim'));
     expect(browser, findsOneWidget);
     expect(scrim, findsOneWidget);
@@ -230,7 +234,7 @@ void main() {
     final firstAccount = find.text('Account 123');
     expect(
       tester.getTopLeft(firstAccount).dy,
-      greaterThanOrEqualTo(pageTop + ui.pageContentTopInset),
+      greaterThanOrEqualTo(pageTop + flapp.pageContentTopInset),
     );
     final initialTop = tester.getTopLeft(firstAccount).dy;
     await tester.drag(browser, const Offset(0, -70));
@@ -256,19 +260,19 @@ void main() {
     final browser = find.byKey(const ValueKey('cloud-stats-details-browser'));
     expect(browser, findsOneWidget);
     final scaffold = find
-        .ancestor(of: browser, matching: find.byType(ui.CommonScaffold))
+        .ancestor(of: browser, matching: find.byType(flapp.AppScaffold))
         .first;
     final pageTop = tester.getTopLeft(scaffold).dy;
     expect(tester.getTopLeft(browser).dy, pageTop);
     final summary = find
         .ancestor(
           of: find.text('AppID 440 · 123'),
-          matching: find.byType(ui.CommonCard),
+          matching: find.byType(ui.Card),
         )
         .first;
     expect(
       tester.getTopLeft(summary).dy,
-      greaterThanOrEqualTo(pageTop + ui.pageContentTopInset),
+      greaterThanOrEqualTo(pageTop + flapp.pageContentTopInset),
     );
     expect(
       find.descendant(of: browser, matching: find.text('First steps')),
@@ -279,8 +283,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Last two weeks: 25 minutes'), findsOneWidget);
-    expect(find.byType(ui.CommonSwitch), findsNothing);
-    expect(find.byType(ui.FormPage), findsNothing);
+    expect(find.byType(ui.Switch), findsNothing);
+    expect(find.byType(flapp.FormPage), findsNothing);
     expect(find.byTooltip('Save changes'), findsNothing);
     await tester.tap(find.text('Statistics (1)'));
     await tester.pumpAndSettle();

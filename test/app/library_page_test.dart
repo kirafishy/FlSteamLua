@@ -1,8 +1,12 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:code_forge/code_forge.dart' show CustomIcons;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/app/library_page.dart';
@@ -18,15 +22,15 @@ import 'package:fl_steam_lua/features/network/network_cover_image.dart';
 import 'package:fl_steam_lua/features/patching/cw_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_authorization.dart';
 import 'package:fl_steam_lua/features/patching/ticket_page.dart';
-import 'package:fl_steam_lua/l10n/app_localizations.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
 import 'package:flutter/gestures.dart';
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _FakeLuaLibrary extends LibraryService {
   _FakeLuaLibrary(AppPaths paths, SettingsStore settings)
@@ -126,21 +130,21 @@ class _MenuServices extends AppServices {
   }
 }
 
-class _FeedbackObserver extends ui.StatusManager {
+class _FeedbackObserver extends flapp.StatusManager {
   const _FeedbackObserver({required super.child, required this.onMessage});
 
   final ValueChanged<String> onMessage;
 
   @override
-  ui.StatusManagerState createState() => _FeedbackObserverState();
+  flapp.StatusManagerState createState() => _FeedbackObserverState();
 }
 
-class _FeedbackObserverState extends ui.StatusManagerState {
+class _FeedbackObserverState extends flapp.StatusManagerState {
   @override
   void message(
     String text, {
-    ui.MessageLevel level = ui.MessageLevel.info,
-    ui.MessageActionState? actionState,
+    flapp.MessageLevel level = flapp.MessageLevel.info,
+    flapp.MessageActionState? actionState,
   }) {
     super.message(text, level: level, actionState: actionState);
     (widget as _FeedbackObserver).onMessage(text);
@@ -211,14 +215,14 @@ void main() {
     double textScale = 1,
     AppServices? appServices,
     ValueChanged<String>? onFeedback,
-  }) => MaterialApp(
+  }) => TestApp(
     theme: desktopScrollbars
-        ? ui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
-        : ui.buildAppTheme(),
+        ? appui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
+        : appui.buildAppTheme(),
     scrollBehavior: desktopScrollbars ? const ui.BaseScrollBehavior() : null,
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    localizationsDelegates: appLocalizationsDelegates,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         disableAnimations: true,
@@ -228,15 +232,15 @@ void main() {
           ? child!
           : _FeedbackObserver(onMessage: onFeedback, child: child!),
     ),
-    home: Scaffold(
-      body: LibraryPage(
+    home: TestPage(
+      child: LibraryPage(
         services: appServices ?? services,
         initialTab: initialTab,
         tabRequest: tabRequest,
         onSettings: () {},
         onDestination: (destination, game) =>
             destinations.add((destination, game.appId)),
-        detailBuilder: (game) => Scaffold(body: Text('Detail ${game.appId}')),
+        detailBuilder: (game) => TestPage(child: Text('Detail ${game.appId}')),
       ),
     ),
   );
@@ -279,24 +283,20 @@ void main() {
   Future<void> selectScope(WidgetTester tester, String label) async {
     await tester.tap(find.byKey(const ValueKey('scaffold-title-menu')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items.singleWhere((item) => item.label == label).onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
   }
 
   Future<void> selectView(WidgetTester tester, String label) async {
     await tester.tap(find.byKey(const ValueKey('library-view-menu')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items.singleWhere((item) => item.label == label).onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
   }
 
@@ -344,21 +344,20 @@ void main() {
         );
         final control = find.descendant(
           of: card,
-          matching: find.byType(ui.CommonSwitch),
+          matching: find.byType(ui.Switch),
         );
         final state = tester.state(control);
 
         await tester.runAsync(() async {
-          toggle =
-              (tester.widget<ui.CommonSwitch>(control).onChanged as dynamic)(
-                false,
-              ) as Future<void>;
+          toggle = (tester.widget<ui.Switch>(control).onChanged as dynamic)(
+            false,
+          ) as Future<void>;
         });
         await tester.pump();
 
         expect(gate.isCompleted, isFalse);
         expect(library.games.first.luaEnabled, isTrue);
-        expect(tester.widget<ui.CommonSwitch>(control).value, isFalse);
+        expect(tester.widget<ui.Switch>(control).value, isFalse);
         expect(tester.state(control), same(state));
         expect(library.toggles, [(10, false)]);
         final texts = AppLocalizations.of(tester.element(control));
@@ -393,7 +392,7 @@ void main() {
 
         expect(tester.state(control), same(state));
         expect(library.games.first.luaEnabled, fails);
-        expect(tester.widget<ui.CommonSwitch>(control).value, fails);
+        expect(tester.widget<ui.Switch>(control).value, fails);
         final l10n = AppLocalizations.of(tester.element(control));
         expect(messages, fails ? [l10n.fileOperationFailedHint] : isEmpty);
         if (fails) {
@@ -401,7 +400,7 @@ void main() {
               .widget<TextButton>(find.widgetWithText(TextButton, l10n.details))
               .onPressed!();
           await settle(tester);
-          expect(find.byType(ui.CommonDialog), findsOneWidget);
+          expect(find.byType(ui.AlertDialog), findsOneWidget);
           expect(find.textContaining('Lua move failed'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
@@ -453,13 +452,13 @@ void main() {
       expect(library.deletions, isEmpty);
       expect(library.luaBusy(10), isFalse);
       final confirm = tester
-          .widgetList<ui.CommonDialogAction>(
+          .widgetList<ui.TextButton>(
             find.descendant(
-              of: find.byType(ui.CommonDialog),
-              matching: find.byType(ui.CommonDialogAction),
+              of: find.byType(ui.AlertDialog),
+              matching: find.byType(ui.TextButton),
             ),
           )
-          .singleWhere((action) => action.label == texts.delete);
+          .singleWhere((action) => (action.child as Text).data == texts.delete);
       await tester.runAsync(() async {
         confirm.onPressed!();
         await library.deleteStarted.future;
@@ -486,7 +485,7 @@ void main() {
       final grid = tester.widget<GridView>(find.byType(GridView));
       expect(
         grid.padding!.resolve(TextDirection.ltr).top,
-        ui.pageContentTopInset,
+        flapp.pageContentTopInset,
       );
       expect(find.byTooltip('Set Lua library folder'), findsNothing);
       expect(
@@ -577,7 +576,7 @@ void main() {
         for (final control in [
           identifier,
           find.descendant(of: card, matching: find.byTooltip('Edit Lua')),
-          find.descendant(of: card, matching: find.byType(ui.CommonSwitch)),
+          find.descendant(of: card, matching: find.byType(ui.Switch)),
           find.descendant(
             of: card,
             matching: find.byTooltip('Manage ${game.name}'),
@@ -615,12 +614,10 @@ void main() {
     await mount(tester);
     await tester.tap(find.byKey(const ValueKey('library-more-menu')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
 
     expect(find.text('Selected 0 / 2'), findsOneWidget);
@@ -648,7 +645,7 @@ void main() {
     expect(find.byTooltip('Search'), findsOneWidget);
     expect(find.byTooltip('Edit Lua'), findsNothing);
     expect(find.text('Enable selected'), findsNothing);
-    final done = tester.widget<ui.DashboardIconButton>(
+    final done = tester.widget<flapp.DashboardIconButton>(
       find.byKey(const ValueKey('library-batch-done')),
     );
     expect(done.selected, isTrue);
@@ -662,7 +659,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('library-batch-delete')));
     await settle(tester);
-    final deleteDialog = find.byType(ui.CommonDialog);
+    final deleteDialog = find.byType(ui.AlertDialog);
     expect(deleteDialog, findsOneWidget);
     expect(
       find.descendant(
@@ -701,12 +698,10 @@ void main() {
     await mount(tester);
     await tester.tap(find.byKey(const ValueKey('library-more-menu')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
 
     expect(find.byKey(const ValueKey('library-batch-filter')), findsOneWidget);
@@ -761,9 +756,7 @@ void main() {
     await mount(tester, initialTab: 1);
     await tester.tap(find.byKey(const ValueKey('online-launch-20')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(
       menu.items.map((item) => item.label),
       containsAll([
@@ -820,7 +813,7 @@ void main() {
     final contextItems = tester.widget<ui.ContextMenuRegion>(card).menuBuilder!(
       tester.element(card),
     );
-    Iterable<String> labelsOf(Iterable<ui.CommonPopupMenuItem> items) sync* {
+    Iterable<String> labelsOf(Iterable<ui.PopupMenuItem> items) sync* {
       for (final item in items) {
         yield item.label;
         yield* labelsOf(item.subItems);
@@ -956,16 +949,14 @@ void main() {
     final origin = tester.getTopLeft(sharedCard) + const Offset(70, 60);
     await tester.tapAt(origin, buttons: kSecondaryMouseButton);
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     expect(
       menu.items.map((item) => item.label),
       contextItems.map((item) => item.label),
     );
     final menuScroll = tester.state<ScrollableState>(
       find.descendant(
-        of: find.byType(ui.CommonPopupMenu),
+        of: find.byType(ui.PopupMenu),
         matching: find.byType(Scrollable),
       ),
     );
@@ -1000,13 +991,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: LibraryPage(
+        localizationsDelegates: appLocalizationsDelegates,
+        home: TestPage(
+          child: LibraryPage(
             services: menuServices,
             onSettings: () {},
             detailBuilder: (game) => Text('Detail ${game.appId}'),
@@ -1075,7 +1066,7 @@ void main() {
         },
       );
 
-      List<ui.CommonPopupMenuItem> manifestItems(int appId) {
+      List<ui.PopupMenuItem> manifestItems(int appId) {
         final card = find.byWidgetPredicate(
           (widget) => widget is GameCard && widget.game.appId == appId,
         );
@@ -1195,8 +1186,8 @@ void main() {
     expect(tester.widget<DropTarget>(drop).enable, isTrue);
     final navigator = Navigator.of(tester.element(find.byType(LibraryPage)));
     final closed = navigator.push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: SizedBox.expand()),
+      FadePageRoute<void>(
+        builder: (_) => const TestPage(child: SizedBox.expand()),
       ),
     );
     await settle(tester);
@@ -1246,14 +1237,14 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          theme: ui.buildAppTheme(),
+          localizationsDelegates: appLocalizationsDelegates,
+          theme: appui.buildAppTheme(),
           home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
+            builder: (context) => TestPage(
+              child: TextButton(
                 onPressed: () => importLibraryFiles(
                   context,
                   services,
@@ -1290,21 +1281,19 @@ void main() {
     await mount(tester);
     await tester.tap(find.byKey(const ValueKey('library-view-menu')));
     await settle(tester);
-    final viewMenu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final viewMenu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     viewMenu.items
         .singleWhere((item) => item.label == 'List view')
         .onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
     expect(find.byType(GameCard), findsNothing);
-    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
     expect(find.textContaining('Lua enabled'), findsNothing);
     expect(find.text('AppID 10 · Version pinned'), findsOneWidget);
-    final firstTile = tester.getRect(find.byType(ListTile).at(0));
-    final secondTile = tester.getRect(find.byType(ListTile).at(1));
+    final firstTile = tester.getRect(find.byType(ui.DecorationListItem).at(0));
+    final secondTile = tester.getRect(find.byType(ui.DecorationListItem).at(1));
     expect(secondTile.top - firstTile.bottom, closeTo(12, .1));
 
     await openSearch(tester);
@@ -1312,7 +1301,7 @@ void main() {
     await settle(tester);
     expect(find.text('No matching results'), findsOneWidget);
     expect(find.byType(ui.NullStatus), findsOneWidget);
-    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(ui.DecorationListItem), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1346,13 +1335,13 @@ void main() {
       appServices: tableServices,
     );
     await selectView(tester, 'Table view');
-    expect(find.byType(DataTable), findsNothing);
-    expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+    expect(find.byType(flapp.RecordTableFrame), findsOneWidget);
+    expect(find.byType(flapp.RecordTableRow).evaluate().length, lessThan(80));
     expect(find.text('Bulk game 0000'), findsOneWidget);
     expect(find.text('Bulk game 1499'), findsNothing);
     final header = find.text('Lua file');
     final headerTop = tester.getTopLeft(header).dy;
-    expect(headerTop, greaterThanOrEqualTo(ui.pageContentTopInset));
+    expect(headerTop, greaterThanOrEqualTo(flapp.pageContentTopInset));
     final list = find.byKey(const PageStorageKey('library-0-table'));
     await tester.drag(list, const Offset(0, -500));
     await settle(tester);
@@ -1364,21 +1353,19 @@ void main() {
     await settle(tester);
     expect(find.text('Bulk game 1499'), findsOneWidget);
     expect(find.text('Bulk game 0000'), findsNothing);
-    expect(find.byType(ui.RecordTableRow).evaluate().length, lessThan(80));
+    expect(find.byType(flapp.RecordTableRow).evaluate().length, lessThan(80));
     expect(tester.getTopLeft(header).dy, headerTop);
 
     await tester.tap(find.byKey(const ValueKey('library-more-menu')));
     await settle(tester);
-    final moreMenu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final moreMenu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     moreMenu.items
         .singleWhere((item) => item.label == 'Sort')
         .subItems
         .singleWhere((item) => item.label == 'Name descending')
         .onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     scrollable.position.jumpTo(0);
     await settle(tester);
     expect(find.text('Bulk game 1499'), findsOneWidget);
@@ -1387,10 +1374,10 @@ void main() {
     await openSearch(tester);
     await tester.enterText(find.byType(TextField).first, 'Bulk game 1499');
     await settle(tester);
-    expect(find.byType(ui.RecordTableRow), findsOneWidget);
+    expect(find.byType(flapp.RecordTableRow), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(ui.RecordTableRow),
+        of: find.byType(flapp.RecordTableRow),
         matching: find.text('Bulk game 1499'),
       ),
       findsOneWidget,
@@ -1405,7 +1392,7 @@ void main() {
   ) async {
     await mount(tester, width: 1100, textScale: 1.5, desktopScrollbars: true);
     await selectView(tester, 'Table view');
-    expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+    expect(find.byType(flapp.RecordTableRow), findsNWidgets(2));
     expect(
       find.byWidgetPredicate((widget) => widget is RawScrollbar),
       findsOneWidget,
@@ -1424,12 +1411,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('library-more-menu')));
     await settle(tester);
-    final menu = tester.widget<ui.CommonPopupMenu>(
-      find.byType(ui.CommonPopupMenu),
-    );
+    final menu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     menu.items.singleWhere((item) => item.label == 'Select').onPressed!();
     await tester.pump();
-    Navigator.of(tester.element(find.byType(ui.CommonPopupMenu))).pop();
+    Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
     await tester.tap(find.text('Lua Adventure'));
     await settle(tester);
@@ -1489,12 +1474,12 @@ void main() {
       appServices: tableServices,
     );
     await selectView(tester, 'Table view');
-    expect(find.byType(ui.RecordTableRow), findsNWidgets(2));
+    expect(find.byType(flapp.RecordTableRow), findsNWidgets(2));
     expect(tester.takeException(), isNull);
     tester.view.physicalSize = const Size(650, 1000);
     await settle(tester);
-    expect(find.byType(ui.RecordTableRow), findsNothing);
-    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.byType(flapp.RecordTableRow), findsNothing);
+    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
     expect(find.text('Lua Adventure'), findsOneWidget);
     expect(find.byTooltip('Edit Lua'), findsNWidgets(2));
     expect(find.textContaining(luaPath), findsOneWidget);
@@ -1505,12 +1490,12 @@ void main() {
       findsOneWidget,
     );
     final list = find.byKey(const PageStorageKey('library-0-table-compact'));
-    expect(tester.getTopLeft(list).dy, ui.pageContentTopInset);
+    expect(tester.getTopLeft(list).dy, flapp.pageContentTopInset);
     expect(tester.takeException(), isNull);
 
     await selectScope(tester, 'Steam games');
-    expect(find.byType(ui.RecordTableRow), findsNothing);
-    expect(find.byType(ListTile), findsNWidgets(2));
+    expect(find.byType(flapp.RecordTableRow), findsNothing);
+    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
     expect(find.textContaining(luaPath), findsNothing);
     expect(find.textContaining(texts.playtimeHours('2.5')), findsOneWidget);
     expect(find.textContaining(texts.playtimeHours('1.5')), findsOneWidget);
@@ -1526,7 +1511,7 @@ void main() {
     await mount(tester, initialTab: 1);
     final l10n = lookupAppLocalizations(const Locale('en'));
 
-    List<ui.CommonPopupMenuItem> manifestItems(int appId) {
+    List<ui.PopupMenuItem> manifestItems(int appId) {
       final card = find.byWidgetPredicate(
         (widget) => widget is GameCard && widget.game.appId == appId,
       );
@@ -1552,7 +1537,7 @@ void main() {
         .onPressed!();
     await settle(tester);
 
-    expect(find.byType(ui.CommonDialog), findsOneWidget);
+    expect(find.byType(ui.AlertDialog), findsOneWidget);
     expect(
       find.text(l10n.gameValidationConfirmation('Shared Adventure')),
       findsOneWidget,
@@ -1560,12 +1545,11 @@ void main() {
     await tester.tap(find.text(l10n.cancel));
     await settle(tester);
     expect(services.tasks.tasks, hasLength(before));
-    expect(find.byType(ui.CommonDialog), findsNothing);
+    expect(find.byType(ui.AlertDialog), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Lua editor uses the editor toolbar layout', (tester) async {
-    await tester.runAsync(CustomIcons.loadAllCustomFonts);
     final library = _FakeLuaLibrary(services.paths, services.settings);
     addTearDown(library.dispose);
     tester.view.physicalSize = const Size(1440, 1000);
@@ -1573,11 +1557,11 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ui.buildAppTheme(),
+      TestApp(
+        theme: appui.buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         home: LuaEditorPage(
           library: library,
           game: const GameEntry(appId: 550, name: 'Fixture Lua'),

@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -7,12 +12,12 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_page.dart';
 import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 const _save = CloudSave(
   appId: 440,
@@ -98,12 +103,12 @@ Future<_Fixture> _mount(
     fixture = _Fixture(directory, settings, service);
   });
   await tester.pumpWidget(
-    MaterialApp(
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+    TestApp(
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: const Locale('en'),
-      theme: ui.buildAppTheme(),
-      home: ui.StatusManager(
+      theme: appui.buildAppTheme(),
+      home: flapp.StatusManager(
         child: CloudPage(
           service: fixture.service,
           games: const [GameEntry(appId: 440, name: 'Fixture Game')],
@@ -125,9 +130,8 @@ Future<void> _dispose(WidgetTester tester, _Fixture fixture) async {
   });
 }
 
-Finder get _inlineErrorCard => find.byWidgetPredicate(
-  (widget) => widget is ui.CommonCard && widget.isError,
-);
+Finder get _inlineErrorCard =>
+    find.byWidgetPredicate((widget) => widget is ui.Card && widget.isError);
 
 void main() {
   testWidgets('empty failure uses one status and retry clears it', (
@@ -146,7 +150,7 @@ void main() {
       final status = tester.widget<ui.NullStatus>(find.byType(ui.NullStatus));
       expect(status.label, 'Could not load cloud saves');
       expect(status.description, fixture.service.lastError);
-      expect(status.illustration, ui.NullStatusIllustration.error);
+      expect(status.illustration, flapp.AppIllustration.error);
       expect(
         find.descendant(
           of: find.byType(ui.NullStatus),
@@ -236,7 +240,7 @@ void main() {
       final status = tester.widget<ui.NullStatus>(find.byType(ui.NullStatus));
       expect(status.label, 'No matching results');
       expect(status.description, isNull);
-      expect(status.illustration, ui.NullStatusIllustration.search);
+      expect(status.illustration, flapp.AppIllustration.search);
       expect(find.text('Could not load cloud saves'), findsNothing);
       expect(find.text('Retry'), findsNothing);
       expect(_inlineErrorCard, findsNothing);

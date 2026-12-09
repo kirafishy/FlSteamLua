@@ -1,14 +1,19 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_authorization.dart';
 import 'package:fl_steam_lua/features/content_sources/content_source_authorization_form.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 class _Authorization extends ContentSourceAuthorization {
   bool isAuthorized = false;
@@ -105,14 +110,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        theme: ui.buildAppTheme(),
-        builder: (_, child) => ui.StatusManager(child: child!),
-        home: Scaffold(
-          body: Builder(
+        theme: appui.buildAppTheme(),
+        builder: (_, child) => flapp.StatusManager(child: child!),
+        home: TestPage(
+          child: Builder(
             builder: (context) => TextButton(
               onPressed: () => ui.showFormSheet<void>(
                 context: context,
@@ -183,12 +188,15 @@ void main() {
     expect(find.text(texts.details), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(ui.FormPage),
+        of: find.byType(flapp.FormPage),
         matching: find.text(texts.operationFailedDetails),
       ),
       findsNothing,
     );
-    expect(tester.widget<ui.FormPage>(find.byType(ui.FormPage)).error, isNull);
+    expect(
+      tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).error,
+      isNull,
+    );
     for (final field in tester.widgetList<TextField>(find.byType(TextField))) {
       expect(field.decoration?.errorText, isNull);
     }
@@ -201,19 +209,19 @@ void main() {
     authorization.pendingVerification = first;
     await mount(tester);
     expect(authorization.verificationRequests, 1);
-    expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
-    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(find.byType(ui.ActivityIndicator), findsOneWidget);
+    expect(find.byType(flapp.QrCodeView), findsNothing);
     expect(authorizeButton(tester).onPressed, isNull);
 
     first.complete(authorization.verification);
     await settle(tester);
-    final qr = tester.widget<ui.QrCodeView>(
+    final qr = tester.widget<flapp.QrCodeView>(
       find.byKey(const ValueKey('source-verification-qr')),
     );
     expect(qr.data, authorization.verification.link.toString());
     expect(find.text(authorization.verification.description), findsOneWidget);
     expect(find.text(texts.sourceOpenVerification), findsOneWidget);
-    expect(find.byType(ui.FormRowTextField), findsOneWidget);
+    expect(find.byType(flapp.FormRowTextField), findsOneWidget);
     expect(authorizeButton(tester).onPressed, isNull);
 
     final refreshed = Completer<ContentSourceVerification>();
@@ -221,7 +229,7 @@ void main() {
     await tester.tap(find.byTooltip(texts.sourceRefreshVerification));
     await settle(tester);
     expect(authorization.verificationRequests, 2);
-    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(find.byType(flapp.QrCodeView), findsNothing);
     refreshed.complete(
       ContentSourceVerification(
         link: Uri.parse('https://verification.example.test/refreshed'),
@@ -229,7 +237,7 @@ void main() {
     );
     await settle(tester);
     expect(
-      tester.widget<ui.QrCodeView>(find.byType(ui.QrCodeView)).data,
+      tester.widget<flapp.QrCodeView>(find.byType(flapp.QrCodeView)).data,
       'https://verification.example.test/refreshed',
     );
     expect(find.text(texts.sourceVerificationHint), findsOneWidget);
@@ -252,10 +260,13 @@ void main() {
     await tester.tap(find.text(texts.authorize));
     await settle(tester);
     expect(authorization.submittedCodes, ['246810']);
-    expect(tester.widget<ui.FormPage>(find.byType(ui.FormPage)).saving, isTrue);
+    expect(
+      tester.widget<flapp.FormPage>(find.byType(flapp.FormPage)).saving,
+      isTrue,
+    );
     expect(
       tester
-          .widget<ui.FormRowTextField>(find.byType(ui.FormRowTextField))
+          .widget<flapp.FormRowTextField>(find.byType(flapp.FormRowTextField))
           .enabled,
       isFalse,
     );
@@ -312,14 +323,14 @@ void main() {
     );
     expect(find.text(texts.sourceVerificationUnavailable), findsOneWidget);
     expect(find.byType(ui.NullStatus), findsOneWidget);
-    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(find.byType(flapp.QrCodeView), findsNothing);
     expect(authorizeButton(tester).onPressed, isNull);
 
     authorization.pendingVerification = null;
     await tester.tap(find.text(texts.retry));
     await settle(tester);
     expect(authorization.verificationRequests, 2);
-    expect(find.byType(ui.QrCodeView), findsOneWidget);
+    expect(find.byType(flapp.QrCodeView), findsOneWidget);
     expect(find.text(texts.sourceVerificationUnavailable), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -358,7 +369,7 @@ void main() {
         ),
         isTrue,
       );
-      expect(find.byType(ui.QrCodeView), findsOneWidget);
+      expect(find.byType(flapp.QrCodeView), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -374,14 +385,14 @@ void main() {
       inputType: 'apiKey',
     );
     await mount(tester);
-    expect(find.byType(ui.QrCodeView), findsNothing);
+    expect(find.byType(flapp.QrCodeView), findsNothing);
     expect(
       find.byKey(const ValueKey('source-verification-code')),
       findsNothing,
     );
     expect(find.text(texts.sourceApiKey), findsOneWidget);
     final field = find.descendant(
-      of: find.byType(ui.FormRowSecretTextField),
+      of: find.byType(flapp.FormRowSecretTextField),
       matching: find.byType(TextFormField),
     );
     expect(
@@ -419,8 +430,8 @@ void main() {
     final launches = useBrowserVerification(tester);
     authorization.pendingBrowserAuthorization = Completer<void>();
     await mount(tester);
-    expect(find.byType(ui.QrCodeView), findsNothing);
-    expect(find.byType(ui.FormRowTextField), findsNothing);
+    expect(find.byType(flapp.QrCodeView), findsNothing);
+    expect(find.byType(flapp.FormRowTextField), findsNothing);
     expect(find.text(texts.sourceBrowserAuthorizationHint), findsNothing);
     expect(find.text(authorization.verification.description), findsOneWidget);
     expect(find.text(texts.sourceAuthorizationRequired), findsOneWidget);
@@ -437,8 +448,8 @@ void main() {
     expect(authorization.submittedCodes, isEmpty);
     expect(launches.single.arguments['url'], 'https://fixture.test/authorize');
     expect(find.text(texts.sourceBrowserAuthorizationWaiting), findsOneWidget);
-    expect(find.byType(ui.CommonCircleLoading), findsOneWidget);
-    final form = tester.widget<ui.FormPage>(find.byType(ui.FormPage));
+    expect(find.byType(ui.ActivityIndicator), findsOneWidget);
+    final form = tester.widget<flapp.FormPage>(find.byType(flapp.FormPage));
     expect(form.saving, isTrue);
     expect(form.canSave, isFalse);
     expect(form.actions.single.onPressed, isNull);

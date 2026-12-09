@@ -1,8 +1,13 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/feedback.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/dialogs.dart' as appui;
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'kernel_service.dart';
 
 Future<KernelBackup?> showKernelBackupSheet({
@@ -32,9 +37,9 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
     setState(() => _busy = true);
     try {
       final message = await action();
-      if (mounted && message != null) ui.showAppSuccess(context, message);
+      if (mounted && message != null) appui.showAppSuccess(context, message);
     } catch (error) {
-      if (mounted) ui.showAppError(context, error);
+      if (mounted) appui.showAppError(context, error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -46,7 +51,7 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
   });
 
   Future<void> _prune() => _run(() async {
-    final accepted = await ui.AppDialogs.confirm(
+    final accepted = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.kernelBackupPrune,
       message: context.l10n.kernelBackupPruneConfirmation(
@@ -60,7 +65,7 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
   });
 
   Future<void> _delete(KernelBackup backup) => _run(() async {
-    final accepted = await ui.AppDialogs.confirm(
+    final accepted = await appui.AppDialogs.confirm(
       context,
       title: context.l10n.delete,
       message:
@@ -78,7 +83,7 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
 
   Widget _backupRow(KernelBackup backup) => ui.DecorationListItem(
     key: ValueKey('kernel-backup-${backup.id}'),
-    leading: const ui.GlyphIcon(ui.AppGlyphs.undo),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.undo),
     title: Text(backup.reason),
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,10 +104,10 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
         IconButton(
           key: ValueKey('delete-kernel-backup-${backup.id}'),
           tooltip: context.l10n.delete,
-          icon: const ui.GlyphIcon(ui.AppGlyphs.delete, size: 18),
+          icon: const ui.GlyphIcon(flapp.AppGlyphs.delete, size: 18),
           onPressed: _busy ? null : () => _delete(backup),
         ),
-        const ui.GlyphIcon(ui.AppGlyphs.chevronForward, size: 18),
+        const ui.GlyphIcon(flapp.AppGlyphs.chevronForward, size: 18),
       ],
     ),
   );
@@ -117,40 +122,40 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
       final canPrune =
           backups.where((backup) => !backup.protectedFromCleanup).length >
           count;
-      return ui.SideSheetScaffold(
+      return flapp.SideSheetScaffold(
         title: context.l10n.switchAndRecoveryBackups,
         actions: [
-          ui.CommonPopupBox(
-            popupBuilder: (_) => ui.CommonPopupMenu(
+          ui.PopupAnchor(
+            popupBuilder: (_) => ui.PopupMenu(
               items: [
                 for (final choice in choices)
-                  ui.CommonPopupMenuItem(
+                  ui.PopupMenuItem(
                     label: context.l10n.kernelBackupKeepCount(choice),
                     checked: count == choice,
                     onPressed: () => _setRetention(choice),
                   ),
               ],
             ),
-            targetBuilder: (open) => ui.SideSheetHeaderButton(
+            targetBuilder: (open) => flapp.SideSheetHeaderButton(
               key: const ValueKey('kernel-backup-retention'),
               tooltip: context.l10n.kernelBackupRetention,
-              icon: const ui.GlyphIcon(ui.AppGlyphs.settings, size: 20),
+              icon: const ui.GlyphIcon(flapp.AppGlyphs.settings, size: 20),
               onPressed: _busy ? null : open,
             ),
           ),
-          ui.SideSheetHeaderButton(
+          flapp.SideSheetHeaderButton(
             key: const ValueKey('prune-kernel-backups'),
             tooltip: context.l10n.kernelBackupPrune,
-            icon: const ui.GlyphIcon(ui.AppGlyphs.broom, size: 20),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.broom, size: 20),
             onPressed: _busy || !canPrune ? null : _prune,
           ),
         ],
-        body: ui.CommonScrollBar(
+        body: ui.Scrollbar(
           controller: null,
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               16,
-              ui.SideSheetScaffold.headerHeight + 16,
+              flapp.SideSheetScaffold.headerHeight + 16,
               16,
               20 + MediaQuery.paddingOf(context).bottom,
             ),
@@ -167,7 +172,7 @@ class _KernelBackupSheetState extends State<_KernelBackupSheet> {
                   description: context
                       .l10n
                       .aRecoverableSnapshotIsSavedBeforeSwitchingOrUninstalling,
-                  illustration: ui.NullStatusIllustration.data,
+                  illustration: flapp.AppIllustration.data,
                 ),
               ui.ListFooter(
                 text: context.l10n.kernelBackupRetentionDescription,

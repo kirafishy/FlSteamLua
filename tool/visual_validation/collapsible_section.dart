@@ -1,3 +1,10 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 // Offline captures of production collapsible sections during closing motion.
 import 'dart:async';
 import 'dart:convert';
@@ -6,14 +13,13 @@ import 'dart:ui' as graphics;
 
 import 'package:fl_steam_lua/app/task_panel.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
+
+import '../../test/helpers/prism_test_app.dart';
 
 final _captureKey = GlobalKey();
 final _hostKey = GlobalKey();
@@ -28,7 +34,9 @@ late Directory _output;
 var _networkAttempts = 0;
 
 const _slowMotion = 4.0;
-const _settledMilliseconds = 1350;
+const _settledMilliseconds = 1700;
+// The pinned Prism outline spring reaches rest at approximately 0.367 seconds.
+const _unfoldRestMilliseconds = 367;
 const _followingTask = '下一项离线任务';
 const _entryHeights = [56.0, 132.0, 76.0];
 final _taskLog = List.generate(
@@ -132,10 +140,11 @@ AnimationController? _controller(Element section) {
   for (final element in _elements(section)) {
     final widget = element.widget;
     final Animation<double>? animation = switch (widget) {
-      ui.UnfoldEntryTransition() => widget.animation,
+      ui.CollapsibleHeader() => widget.unfold,
       SizeTransition() => widget.sizeFactor,
       _ => null,
     };
+    if (animation is AnimationController) return animation;
     if (animation is CurvedAnimation &&
         animation.parent is AnimationController) {
       return animation.parent as AnimationController;
@@ -187,6 +196,7 @@ Map<String, Object?> _snapshot({
   Element? card,
   double? controllerValue,
   Duration? frameTimeStamp,
+  double? animationMilliseconds,
 }) {
   final header = _rect(_header(section));
   final content = contents.map(_paintBounds).toList();
@@ -196,10 +206,7 @@ Map<String, Object?> _snapshot({
         ? null
         : frameTimeStamp.inMicroseconds / 1000,
     'controllerValue': controllerValue,
-    'animationMilliseconds': controllerValue == null
-        ? null
-        : ui.UnfoldEntryTransition.duration.inMilliseconds *
-              (1 - controllerValue),
+    'animationMilliseconds': animationMilliseconds,
     'header': _coordinates(header),
     'card': card == null ? null : _coordinates(_rect(card)),
     'following': _coordinates(_rect(footer)),
@@ -238,16 +245,17 @@ Future<void> _closeAndCapture({
     ('$prefix-expanded', _picture()),
   ];
   final samples = <int, Map<String, Object?>>{};
-  final duration = ui.UnfoldEntryTransition.duration.inMilliseconds;
+  const duration = _unfoldRestMilliseconds;
   final targets = fullSequence ? [48, 120, 216, duration] : [120, duration];
   AnimationController? animation = _controller(section());
   final finished = Completer<void>();
+  final started = SchedulerBinding.instance.currentFrameTimeStamp;
   var nextTarget = 0;
   void inspect(Duration timestamp) {
     try {
       animation ??= _controller(section());
       final controller = animation!;
-      final elapsed = duration * (1 - controller.value);
+      final elapsed = (timestamp - started).inMicroseconds / 1000;
       while (nextTarget < targets.length) {
         final target = targets[nextTarget];
         if (target == duration ? !controller.isDismissed : elapsed < target) {
@@ -263,6 +271,7 @@ Future<void> _closeAndCapture({
           contents: contents(),
           controllerValue: controller.value,
           frameTimeStamp: timestamp,
+          animationMilliseconds: elapsed,
         );
         pictures.add((name, _picture()));
         nextTarget++;
@@ -326,11 +335,11 @@ Widget _entry(String prefix, int index) => SizedBox(
   child: ui.DecorationListItem(
     title: Text('离线样本 ${index + 1}'),
     subtitle: index == 1 ? const Text('不同高度的内容条目\n用于观察收起过程的布局与裁剪。') : null,
-    leading: const ui.GlyphIcon(ui.AppGlyphs.profiles),
+    leading: const ui.GlyphIcon(flapp.AppGlyphs.profiles),
   ),
 );
 
-Widget _footer(String prefix) => ui.CommonCard(
+Widget _footer(String prefix) => ui.Card(
   key: ValueKey('$prefix-footer'),
   inert: true,
   child: const SizedBox(
@@ -343,14 +352,14 @@ Widget _footer(String prefix) => ui.CommonCard(
 Widget _fixtureBody(_Fixture fixture) => switch (fixture) {
   _Fixture.empty => const SizedBox.expand(),
   _Fixture.box => ListView(
-    padding: const EdgeInsets.fromLTRB(24, ui.pageContentTopInset, 24, 24),
+    padding: const EdgeInsets.fromLTRB(24, flapp.pageContentTopInset, 24, 24),
     children: [
-      ui.CommonCard(
+      ui.Card(
         key: const ValueKey('box-card'),
         inert: true,
         child: Padding(
           padding: const EdgeInsets.all(14),
-          child: ui.CollapsibleSection(
+          child: flapp.CollapsibleSection(
             key: const ValueKey('box-section'),
             label: '不同高度的内容',
             initiallyExpanded: false,
@@ -366,7 +375,12 @@ Widget _fixtureBody(_Fixture fixture) => switch (fixture) {
   _Fixture.sliver => CustomScrollView(
     slivers: [
       SliverPadding(
-        padding: const EdgeInsets.fromLTRB(24, ui.pageContentTopInset, 24, 24),
+        padding: const EdgeInsets.fromLTRB(
+          24,
+          flapp.pageContentTopInset,
+          24,
+          24,
+        ),
         sliver: SliverMainAxisGroup(
           slivers: [
             ui.SliverCollapsibleSection(
@@ -385,13 +399,11 @@ Widget _fixtureBody(_Fixture fixture) => switch (fixture) {
   ),
 };
 
-Widget _app() => MaterialApp(
-  debugShowCheckedModeBanner: false,
-  themeAnimationStyle: AnimationStyle.noAnimation,
-  theme: ui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
+Widget _app() => TestApp(
+  theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: appLocalizationsDelegates,
   scrollBehavior: const ui.BaseScrollBehavior(),
   builder: (context, child) => ValueListenableBuilder<double>(
     valueListenable: _textScale,
@@ -401,17 +413,17 @@ Widget _app() => MaterialApp(
         textScaler: TextScaler.linear(scale),
         disableAnimations: false,
       ),
-      child: ui.StatusManager(child: child!),
+      child: flapp.StatusManager(child: child!),
     ),
   ),
   home: Builder(
     key: _hostKey,
-    builder: (context) => Scaffold(
-      body: Column(
+    builder: (context) => TestPage(
+      child: Column(
         children: [
-          const ui.WindowHeader(),
+          const appui.WindowHeader(),
           Expanded(
-            child: ui.CommonScaffold(
+            child: flapp.AppScaffold(
               title: context.l10n.tasks,
               body: ValueListenableBuilder<_Fixture>(
                 valueListenable: _fixture,
@@ -435,9 +447,9 @@ Future<void> _taskScenario(String prefix, {bool fullSequence = false}) async {
     ),
   );
   await _settle();
-  Element section() => _ofType<ui.CollapsibleSection>();
-  Element card() => _ancestor<ui.CommonCard>(section());
-  Element footer() => _ancestor<ui.CommonCard>(_text(_followingTask));
+  Element section() => _ofType<flapp.CollapsibleSection>();
+  Element card() => _ancestor<ui.Card>(section());
+  Element footer() => _ancestor<ui.Card>(_text(_followingTask));
   Iterable<Element> contents() => _elements(section()).where(
     (element) =>
         element.widget is Text && (element.widget as Text).data == _taskLog,
@@ -575,8 +587,7 @@ Future<void> main() async {
         'captures': _captures,
         'frames': _frames,
         'timeDilation': _slowMotion,
-        'unfoldDurationMilliseconds':
-            ui.UnfoldEntryTransition.duration.inMilliseconds,
+        'unfoldRestMilliseconds': _unfoldRestMilliseconds,
         'networkAttempts': _networkAttempts,
         'steamIpc': false,
         'network': false,

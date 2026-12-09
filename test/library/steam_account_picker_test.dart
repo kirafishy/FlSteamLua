@@ -1,16 +1,19 @@
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_steam_lua/features/library/library_service.dart';
 import 'package:fl_steam_lua/features/library/steam_account_picker.dart';
 import 'package:fl_steam_lua/features/steam_protocol/steam_avatar.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/theme.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/app/presentation/theme.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR42mMUSTnBwMDAxMDAwMDAAAAOdgFEn1yZ+AAAAABJRU5ErkJggg==',
@@ -99,13 +102,13 @@ void main() {
       var selected = '42';
       final selections = <String>[];
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           theme: buildAppTheme(),
-          home: const Scaffold(body: SizedBox.shrink()),
+          home: const TestPage(child: SizedBox.shrink()),
         ),
       );
       await tester.runAsync(() async {
-        final context = tester.element(find.byType(Scaffold));
+        final context = tester.element(find.byType(TestPage));
         await precacheImage(
           FileImage(aliceImage),
           context,
@@ -116,13 +119,13 @@ void main() {
         ).timeout(const Duration(seconds: 5));
       });
       await tester.pumpWidget(
-        MaterialApp(
+        TestApp(
           theme: buildAppTheme(),
           locale: const Locale('en'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: Scaffold(
-            body: StatefulBuilder(
+          localizationsDelegates: appLocalizationsDelegates,
+          home: TestPage(
+            child: StatefulBuilder(
               builder: (context, setState) => SteamAccountSelectorButton(
                 accounts: accounts,
                 selectedId: selected,
@@ -198,13 +201,13 @@ void main() {
         ),
     ];
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         theme: buildAppTheme(),
         locale: const Locale('en'),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: Scaffold(
-          body: StatefulBuilder(
+        localizationsDelegates: appLocalizationsDelegates,
+        home: TestPage(
+          child: StatefulBuilder(
             builder: (context, setState) => SteamAccountSelectorButton(
               accounts: accounts,
               selectedId: selected,
@@ -234,7 +237,7 @@ void main() {
 
     await tester.tap(find.byType(SteamAccountSelectorButton));
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(ui.SideSheetScaffold))).pop();
+    Navigator.of(tester.element(find.byType(flapp.SideSheetScaffold))).pop();
     await tester.pumpAndSettle();
     expect(selected, '43');
 

@@ -44,7 +44,8 @@ import '../platform/windows/dedicated_steam_shortcut.dart';
 import '../platform/desktop/store_extension_installer.dart';
 import 'trainer_lifecycle.dart';
 import 'data_management_service.dart';
-import '../ui/localization.dart';
+
+import 'package:fl_steam_lua/l10n/localization.dart';
 
 final appServicesProvider = Provider<AppServices>((ref) {
   throw StateError('AppServices must be installed at the application root');

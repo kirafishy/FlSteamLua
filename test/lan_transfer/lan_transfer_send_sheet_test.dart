@@ -1,3 +1,8 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:async';
 
 import 'package:fl_steam_lua/core/app_paths.dart';
@@ -8,11 +13,11 @@ import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_models.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_page.dart';
 import 'package:fl_steam_lua/features/lan_transfer/lan_transfer_service.dart';
 import 'package:fl_steam_lua/features/library/library_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/prism_test_app.dart';
 
 const _peer = LanPeer(
   id: 'peer',
@@ -127,7 +132,7 @@ void main() {
       await _reveal(tester, peer, delta: -160);
       await tester.tap(peer);
       await tester.pump();
-      final compression = find.byType(ui.CommonSwitch);
+      final compression = find.byType(ui.Switch);
       await _reveal(tester, compression);
       await tester.tap(compression);
       await tester.pump();
@@ -239,8 +244,8 @@ void main() {
         await _openSheet(tester, fixture);
         await _openExtras(tester);
         final fileSwitches = find.descendant(
-          of: find.byType(ui.SideSheetScaffold).last,
-          matching: find.byType(ui.CommonSwitch),
+          of: find.byType(flapp.SideSheetScaffold).last,
+          matching: find.byType(ui.Switch),
         );
         expect(fileSwitches.evaluate().length, lessThan(50));
         expect(find.text('mods/file_9999.bin'), findsNothing);
@@ -270,7 +275,7 @@ void main() {
       await tester.tap(send);
       await tester.pump();
       expect(fixture.service.selected, isNull);
-      expect(find.byType(ui.SideSheetScaffold), findsOneWidget);
+      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       expect(fixture.service.discarded, ['plan']);
     } finally {
@@ -307,14 +312,14 @@ Future<void> _reveal(
 
 Future<void> _openSheet(WidgetTester tester, _Fixture fixture) async {
   await tester.pumpWidget(
-    MaterialApp(
+    TestApp(
       locale: const Locale('en'),
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      theme: ui.buildAppTheme(seedColor: Colors.blue),
+      localizationsDelegates: appLocalizationsDelegates,
+      theme: appui.buildAppTheme(seedColor: const Color(0xff0000ff)),
       home: Builder(
-        builder: (context) => Scaffold(
-          body: TextButton(
+        builder: (context) => TestPage(
+          child: TextButton(
             onPressed: () => unawaited(
               showLanTransferSendSheet(
                 context,

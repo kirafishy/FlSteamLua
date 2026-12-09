@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,12 +11,12 @@ import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
 import 'package:fl_steam_lua/features/patching/patch_files_sheet.dart';
 import 'package:fl_steam_lua/features/patching/patching_service.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import '../helpers/prism_test_app.dart';
 
 class _ObservedPatchingService extends PatchingService {
   _ObservedPatchingService({required super.paths, required super.settings});
@@ -72,14 +76,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late BuildContext host;
     await tester.pumpWidget(
-      MaterialApp(
+      TestApp(
         locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (context) {
             host = context;
-            return const Scaffold(body: SizedBox.expand());
+            return const TestPage(child: SizedBox.expand());
           },
         ),
       ),
@@ -102,7 +106,7 @@ void main() {
   bool ready(WidgetTester tester) {
     final refresh = find.byKey(const ValueKey('patch-files-refresh'));
     return refresh.evaluate().isNotEmpty &&
-        tester.widget<ui.SideSheetHeaderButton>(refresh).onPressed != null;
+        tester.widget<flapp.SideSheetHeaderButton>(refresh).onPressed != null;
   }
 
   Finder action(String kind, String path) =>
@@ -111,7 +115,7 @@ void main() {
   Future<void> confirm(WidgetTester tester, String label) async {
     await tester.tap(
       find.descendant(
-        of: find.byType(ui.CommonDialog),
+        of: find.byType(ui.AlertDialog),
         matching: find.text(label),
       ),
     );
@@ -141,7 +145,7 @@ void main() {
     await tester.tap(action('restore', 'launcher.exe'));
     await drain(
       tester,
-      () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+      () => find.byType(ui.AlertDialog).evaluate().isNotEmpty,
     );
     expect(tasks.tasks, isEmpty);
     expect(await tester.runAsync(launcher.readAsString), 'patched launcher');
@@ -157,7 +161,7 @@ void main() {
     await tester.tap(action('restore', 'launcher.exe'));
     await drain(
       tester,
-      () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+      () => find.byType(ui.AlertDialog).evaluate().isNotEmpty,
     );
     await confirm(tester, 'Confirm');
     await drain(tester, () => ready(tester));
@@ -172,7 +176,7 @@ void main() {
     await tester.tap(action('reapply', 'launcher.exe'));
     await drain(
       tester,
-      () => find.byType(ui.CommonDialog).evaluate().isNotEmpty,
+      () => find.byType(ui.AlertDialog).evaluate().isNotEmpty,
     );
     await confirm(tester, 'Confirm');
     await drain(tester, () => ready(tester));
@@ -202,9 +206,8 @@ void main() {
             'resource-${index.toString().padLeft(3, '0')}.dll': 'patch-$index',
         });
         await File(p.join(game.path, 'resource-001.dll')).delete();
-        await File(
-          p.join(game.path, 'resource-099.dll'),
-        ).writeAsString('external');
+        await File(p.join(game.path, 'resource-099.dll'))
+            .writeAsString('external');
         patching.initialSnapshot = await patching.inspectFiles(
           target,
           installed.id,
@@ -228,7 +231,7 @@ void main() {
       );
       expect(tasks.tasks, isEmpty);
       tester
-          .widget<ui.SideSheetScaffold>(find.byType(ui.SideSheetScaffold))
+          .widget<flapp.SideSheetScaffold>(find.byType(flapp.SideSheetScaffold))
           .searchState!
           .onSearch('resource-099');
       await tester.pumpAndSettle();

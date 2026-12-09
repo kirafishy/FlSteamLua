@@ -1,8 +1,10 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/widgets.dart';
 
-import '../../ui/localization.dart';
-import '../../ui/ui.dart' as ui;
+import 'package:fl_steam_lua/l10n/localization.dart';
+
 import 'steamless_options.dart';
 
 Future<SteamlessOptions?> showSteamlessConfiguration(
@@ -39,12 +41,20 @@ class _SteamlessConfigSheetState extends State<SteamlessConfigSheet> {
     String help,
     bool value,
     ValueChanged<bool> onChanged,
-  ) => ui.ListItem<bool>.toggle(
+  ) => flapp.ListItem<bool>.toggle(
     key: ValueKey('steamless-config-$key'),
     title: Row(
       children: [
         Flexible(child: Text(title)),
-        ui.InfoTooltip(message: help),
+        ui.Tooltip(
+          message: help,
+          triggerMode: TooltipTriggerMode.tap,
+          preferBelow: false,
+          child: const Padding(
+            padding: EdgeInsets.all(10),
+            child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
+          ),
+        ),
       ],
     ),
     value: value,
@@ -54,7 +64,7 @@ class _SteamlessConfigSheetState extends State<SteamlessConfigSheet> {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ui.FormSideSheet(
+    return flapp.FormSideSheet(
       key: const ValueKey('steamless-config-sheet'),
       title: texts.steamlessConfigurationTitle,
       saveLabel: texts.steamlessStartUnpack,
@@ -70,7 +80,15 @@ class _SteamlessConfigSheetState extends State<SteamlessConfigSheet> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              trailing: ui.InfoTooltip(message: widget.executable),
+              trailing: ui.Tooltip(
+                message: widget.executable,
+                triggerMode: TooltipTriggerMode.tap,
+                preferBelow: false,
+                child: const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: ui.GlyphIcon(flapp.AppGlyphs.info, size: 18),
+                ),
+              ),
             ),
           ],
         ),

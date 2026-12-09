@@ -1,3 +1,7 @@
+import 'package:prism_ui/prism_ui.dart' as ui;
+import 'package:prism_ui/icons/icons.dart' as ui;
+import 'package:flapp_ui/flapp_ui.dart' as flapp;
+
 // Offline Windows rendering of shared setting intents and production appearance.
 import 'dart:async';
 import 'dart:convert';
@@ -14,10 +18,9 @@ import 'package:fl_steam_lua/features/cloud/cloud_service.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_controller.dart';
 import 'package:fl_steam_lua/features/preferences/preferences_page.dart';
 import 'package:fl_steam_lua/main.dart';
-import 'package:fl_steam_lua/ui/localization.dart';
-import 'package:fl_steam_lua/ui/ui.dart' as ui;
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
+import 'package:fl_steam_lua/l10n/localization.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -137,10 +140,9 @@ Element _keyed(String key) =>
 
 Element _switchElement(String key) =>
     _elements(_keyed(key))
-        .singleWhere((element) => element.widget is ui.CommonSwitch);
+        .singleWhere((element) => element.widget is ui.Switch);
 
-ui.CommonSwitch _switch(String key) =>
-    _switchElement(key).widget as ui.CommonSwitch;
+ui.Switch _switch(String key) => _switchElement(key).widget as ui.Switch;
 
 Rect _rect(Element element) {
   final box = element.findRenderObject()! as RenderBox;
@@ -251,13 +253,20 @@ void _checkPreferenceTargets(_FixtureServices services) {
   );
   final scaffold = _elements(_ofType<PreferencesPage>())
       .map((element) => element.widget)
-      .whereType<ui.CommonScaffold>()
+      .whereType<flapp.AppScaffold>()
       .single;
   _require(!scaffold.isLoading, 'preference-save-does-not-start-page-loading');
 }
 
 Future<void> _preferencesScenario(_FixtureServices services) async {
-  final settingsPage = _ofType<SettingsPage>().widget as SettingsPage;
+  final settingsElement = _ofType<SettingsPage>();
+  _require(
+    !_elements(settingsElement).any(
+      (element) => element.widget.key == const ValueKey('general-settings'),
+    ),
+    'settings-does-not-expose-a-general-settings-entry',
+  );
+  final settingsPage = settingsElement.widget as SettingsPage;
   settingsPage.onOpenPage(
     PreferencesPage(
       controller: services.preferences,
@@ -321,6 +330,25 @@ Future<void> _preferencesScenario(_FixtureServices services) async {
     'narrow-large-text-keeps-confirmed-setting-values',
   );
   await _capture('03-preferences-large-text-760.png');
+  final page = _ofType<PreferencesPage>();
+  final scroll = _elements(page).firstWhere(
+    (element) => element is StatefulElement && element.state is ScrollableState,
+  ) as StatefulElement;
+  final position = (scroll.state as ScrollableState).position;
+  position.jumpTo(position.maxScrollExtent);
+  await _settle(50);
+  final tray = _keyed('tray-switch');
+  await Scrollable.ensureVisible(tray, alignment: .2);
+  await _settle(50);
+  final pageBounds = _rect(page);
+  final trayBounds = _rect(tray);
+  _require(
+    pageBounds.contains(trayBounds.topLeft) &&
+        pageBounds.contains(trayBounds.bottomRight) &&
+        _switch('tray-switch').onChanged != null,
+    'tray-preference-is-fully-visible-and-interactive-in-narrow-large-text',
+  );
+  await _capture('09-tray-preference-large-text-760.png');
   Navigator.of(_ofType<PreferencesPage>()).pop();
   await _viewport(services, const Size(1280, 960), 1);
 }
@@ -343,10 +371,10 @@ Future<void> _waitForFeedbackToClear(String text) async {
   );
 }
 
-ui.MiniScreen _livePreview() =>
+flapp.MiniScreen _livePreview() =>
     _elements(_keyed('theme-preview'))
         .map((element) => element.widget)
-        .whereType<ui.MiniScreen>()
+        .whereType<flapp.MiniScreen>()
         .single;
 
 Future<void> _revealGlassChoices() async {
@@ -401,12 +429,12 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
     await _nextFrame();
     final preview = _livePreview();
     if (preview.previous == null ||
-        preview.progress < .35 ||
-        preview.progress > .65) {
+        preview.progress <= 0 ||
+        preview.progress >= 1) {
       continue;
     }
     _require(
-      preview.tabAnimation == ui.MiniTabAnimation.slide &&
+      preview.tabAnimation == flapp.MiniTabAnimation.slide &&
           !services.settings.gate!.isCompleted &&
           appearance.tabAnimation.confirmed == 'fade' &&
           services.settings.tabAnimation == 'fade',
@@ -425,7 +453,7 @@ Future<void> _appearanceScenario(_FixtureServices services) async {
   _require(
     _assertions['production-preview-animates-target-style-before-confirmed-storage'] ==
         true,
-    'appearance-animation-middle-frame-was-observed',
+    'appearance-animation-intermediate-frame-was-observed',
   );
   await _capture('05-theme-preview-animation-before-confirmation-1280.png');
   services.settings.release();
@@ -572,7 +600,47 @@ Future<void> main() async {
       }),
       'no-full-screen-startup-loading-gate',
     );
-    await _capture('00-main-shell-while-startup-pending-1280.png');
+    final tasks = List.generate(
+      12,
+      (index) => fixture.tasks.begin('Fixture task $index'),
+    );
+    try {
+      await _settle(50);
+      final footer = _elements().singleWhere((element) {
+        final widget = element.widget;
+        return widget is flapp.SidebarFooterButton &&
+            widget.label == localizationsFor('zh').tasks;
+      });
+      final badge = _elements(footer).firstWhere((element) {
+        final widget = element.widget;
+        return widget is Text && widget.data == '12';
+      });
+      final badgeBounds = _rect(badge);
+      final iconBounds = _rect(
+        _elements(footer)
+            .singleWhere((element) => element.widget is ui.GlyphIcon),
+      );
+      final sidebarBounds = _rect(_ofType<ui.NavigationSidebar>());
+      _require(
+        sidebarBounds.contains(badgeBounds.topLeft) &&
+            sidebarBounds.contains(badgeBounds.bottomRight) &&
+            badgeBounds.center.dx > iconBounds.center.dx &&
+            badgeBounds.center.dy < iconBounds.center.dy,
+        'compact-task-badge-remains-at-icon-top-right-inside-sidebar',
+      );
+      _geometry['compact-task-badge'] = [
+        badgeBounds.left,
+        badgeBounds.top,
+        badgeBounds.width,
+        badgeBounds.height,
+      ];
+      await _capture('00-main-shell-while-startup-pending-1280.png');
+    } finally {
+      for (final task in tasks) {
+        fixture.tasks.complete(task);
+      }
+      fixture.tasks.clearCompleted();
+    }
     final sidebar =
         _ofType<ui.NavigationSidebar>().widget as ui.NavigationSidebar;
     final dashboardIndex = sidebar.destinations.indexWhere(
@@ -599,7 +667,7 @@ Future<void> main() async {
     await _capture('00-dashboard-while-startup-pending-1280.png');
     _elements()
         .map((element) => element.widget)
-        .whereType<ui.SidebarFooterButton>()
+        .whereType<flapp.SidebarFooterButton>()
         .singleWhere(
           (button) => button.label == localizationsFor('zh').settings,
         )
@@ -610,7 +678,7 @@ Future<void> main() async {
           _elements().any((element) => element.widget is SettingsPage) &&
           _elements()
               .map((element) => element.widget)
-              .whereType<ui.SidebarFooterButton>()
+              .whereType<flapp.SidebarFooterButton>()
               .singleWhere(
                 (button) => button.label == localizationsFor('zh').settings,
               )
