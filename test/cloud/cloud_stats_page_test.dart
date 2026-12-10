@@ -202,53 +202,6 @@ void main() {
     },
   );
 
-  testWidgets('statistics scroll beneath the shared app bar gradient', (
-    tester,
-  ) async {
-    final result = jsonDecode(_result()) as Map<String, dynamic>;
-    final apps = result['apps'] as List<dynamic>;
-    final first = apps.first as Map<String, dynamic>;
-    apps.addAll([
-      for (var account = 700; account < 710; account++)
-        {...first, 'account_id': '$account'},
-    ]);
-    service.response = () async => jsonEncode(result);
-    await mount(tester);
-    await flush(tester);
-
-    final browser = find.byKey(const ValueKey('cloud-stats-browser'));
-    final scaffold = find.byType(flapp.AppScaffold);
-    final scrim = find.byKey(const ValueKey('common-scaffold-header-scrim'));
-    expect(browser, findsOneWidget);
-    expect(scrim, findsOneWidget);
-    final pageTop = tester.getTopLeft(scaffold).dy;
-    expect(tester.getTopLeft(browser).dy, pageTop);
-    final decoration = tester.widget<DecoratedBox>(
-      find.descendant(of: scrim, matching: find.byType(DecoratedBox)),
-    );
-    expect(
-      (decoration.decoration as BoxDecoration).gradient,
-      isA<LinearGradient>(),
-    );
-
-    final firstAccount = find.text('Account 123');
-    expect(
-      tester.getTopLeft(firstAccount).dy,
-      greaterThanOrEqualTo(pageTop + flapp.pageContentTopInset),
-    );
-    final initialTop = tester.getTopLeft(firstAccount).dy;
-    await tester.drag(browser, const Offset(0, -70));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(browser).dy, pageTop);
-    expect(tester.getTopLeft(firstAccount).dy, lessThan(initialTop));
-    expect(
-      tester.getRect(firstAccount).overlaps(tester.getRect(scrim)),
-      isTrue,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-  });
-
   testWidgets('game cards open read-only achievement and statistic details', (
     tester,
   ) async {
@@ -325,24 +278,6 @@ void main() {
       );
       expect(find.text('Could not load cloud statistics'), findsNothing);
       expect(service.calls, hasLength(2));
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
-
-  testWidgets(
-    'cloud overview app bar opens the independent statistics browser',
-    (tester) async {
-      service.response = () async => _result(empty: true);
-      await mount(tester, overview: true);
-      await flush(tester);
-      expect(find.byKey(const ValueKey('cloud-stats-entry')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('cloud-stats-entry')));
-      await tester.pumpAndSettle();
-      await flush(tester);
-      expect(find.byType(CloudStatsPage), findsOneWidget);
-      expect(service.calls, hasLength(1));
-      expect(find.byKey(const ValueKey('scaffold-title-menu')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

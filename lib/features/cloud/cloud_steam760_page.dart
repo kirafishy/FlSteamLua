@@ -580,16 +580,18 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ui.TonalButton(
-                  key: ValueKey('cloud760-expand-${id ?? 'other'}'),
-                  size: ui.TonalButtonSize.compact,
-                  label: expanded
-                      ? context.l10n.cloudCleanupCollapse
-                      : context.l10n.cloudCleanupViewFiles,
-                  glyph: expanded
-                      ? flapp.AppGlyphs.chevronUp
-                      : flapp.AppGlyphs.chevronDown,
-                  onPressed: expand,
+                Flexible(
+                  child: ui.TonalButton(
+                    key: ValueKey('cloud760-expand-${id ?? 'other'}'),
+                    size: ui.TonalButtonSize.compact,
+                    label: expanded
+                        ? context.l10n.cloudCleanupCollapse
+                        : context.l10n.cloudCleanupViewFiles,
+                    glyph: expanded
+                        ? flapp.AppGlyphs.chevronUp
+                        : flapp.AppGlyphs.chevronDown,
+                    onPressed: expand,
+                  ),
                 ),
                 ui.Checkbox(
                   key: ValueKey('cloud760-select-game-${id ?? 'other'}'),

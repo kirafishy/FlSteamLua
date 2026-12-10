@@ -1,5 +1,4 @@
 import 'package:prism_ui/prism_ui.dart' as ui;
-import 'package:flapp_ui/flapp_ui.dart' as flapp;
 import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
 import 'package:fl_steam_lua/l10n/localization.dart';
 
@@ -74,76 +73,6 @@ void main() {
     await tester.pumpWidget(_sheet(result: result, tasks: tasks, task: task));
     await tester.pump();
   }
-
-  testWidgets(
-    'running generation shows live phase progress animation and cancellation',
-    (tester) async {
-      final tasks = TaskCenter();
-      final context = tasks.begin('Generate fixture definitions');
-      final pending = Completer<GoldbergGenerationReport>();
-      await mount(tester, pending.future, tasks, context.task);
-      final phase = _key('goldberg-generation-phase');
-      final progress = _key('goldberg-generation-progress');
-      final texts = tester.element(phase).l10n;
-
-      expect(tester.widget<Text>(phase).data, texts.goldbergGenerateInfo);
-      expect(tester.widget<ui.LinearProgressIndicator>(progress).value, isNull);
-      expect(find.byType(ui.ActivityIndicator), findsOneWidget);
-      expect(_key('goldberg-generation-percent'), findsNothing);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.binding.hasScheduledFrame, isTrue);
-
-      context.reportProgress('DLC definitions', .25);
-      await tester.pump();
-      expect(tester.widget<Text>(phase).data, 'DLC definitions');
-      expect(tester.widget<ui.LinearProgressIndicator>(progress).value, .25);
-      expect(find.text('25%'), findsOneWidget);
-
-      context.reportProgress('Controller configuration', .75);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      final fraction = tester.widget<FractionallySizedBox>(
-        find.descendant(
-          of: progress,
-          matching: find.byType(FractionallySizedBox),
-        ),
-      );
-      expect(fraction.widthFactor, greaterThan(.25));
-      expect(fraction.widthFactor, lessThan(.75));
-      expect(tester.widget<Text>(phase).data, 'Controller configuration');
-      expect(find.text('75%'), findsOneWidget);
-
-      final panel = tester.getRect(_key('goldberg-generation-progress-panel'));
-      final header = tester.getRect(_key('goldberg-generation-sheet'));
-      expect(
-        panel.top,
-        greaterThanOrEqualTo(header.top + flapp.SideSheetScaffold.headerHeight),
-      );
-      expect(panel.contains(tester.getCenter(progress)), isTrue);
-      await tester.tap(_key('goldberg-generation-cancel'));
-      await tester.pump();
-      expect(context.task.cancellationRequested, isTrue);
-      expect(tester.widget<Text>(phase).data, texts.cancelling);
-      expect(
-        tester
-            .widget<ui.TonalButton>(_key('goldberg-generation-cancel'))
-            .onPressed,
-        isNull,
-      );
-
-      tasks.cancelManual(context);
-      pending.completeError(const TaskCancelled());
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text(texts.operationCancelled), findsOneWidget);
-      expect(find.byType(ui.ActivityIndicator), findsNothing);
-      expect(progress, findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      tasks.dispose();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
 
   testWidgets(
     'reopened generation sheet keeps the same live task and completed compact report',

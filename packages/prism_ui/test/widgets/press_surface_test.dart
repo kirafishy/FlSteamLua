@@ -6,6 +6,61 @@ import 'package:prism_ui/prism_ui.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  testWidgets('an icon action can disable itself while its press fades', (
+    tester,
+  ) async {
+    var enabled = true;
+    var taps = 0;
+    late StateSetter rebuild;
+    await tester.pumpWidget(
+      HostApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return Center(
+              child: IconButton(
+                onPressed: enabled
+                    ? () => setState(() {
+                        enabled = false;
+                        taps++;
+                      })
+                    : null,
+                icon: const Text('action'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('action'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(taps, 1);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNull,
+    );
+    final states = tester
+        .widget<PressSurface>(find.byType(PressSurface))
+        .statesController!
+        .value;
+    expect(states, contains(WidgetState.disabled));
+    expect(states, isNot(contains(WidgetState.pressed)));
+
+    await tester.tap(find.text('action'));
+    await tester.pumpAndSettle();
+    expect(taps, 1);
+
+    rebuild(() => enabled = true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('action'));
+    await tester.pumpAndSettle();
+    expect(taps, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a mouse press dragged off a card it won at once fades', (
     tester,
   ) async {

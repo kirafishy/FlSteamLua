@@ -120,6 +120,43 @@ void main() {
         'sync_path': p.join(temp.path, 'saves'),
       }),
     );
+    Cloud760Inventory inventory() => Cloud760Inventory(
+      accountId: signedInAccount?.call() ?? '123',
+      files: [
+        const Cloud760File(
+          name: 'st/440/slot.sav',
+          size: 128,
+          timestamp: 1,
+          persisted: true,
+        ),
+        const Cloud760File(
+          name: 'st/570/other.sav',
+          size: 64,
+          timestamp: 2,
+          persisted: true,
+        ),
+        const Cloud760File(
+          name: 'screenshots/image.jpg',
+          size: 32,
+          timestamp: 3,
+          persisted: true,
+        ),
+        if (grouped) ...[
+          const Cloud760File(
+            name: 'st/440/second.sav',
+            size: 256,
+            timestamp: 4,
+            persisted: true,
+          ),
+          const Cloud760File(
+            name: 'st/4400/separate.sav',
+            size: 16,
+            timestamp: 5,
+            persisted: true,
+          ),
+        ],
+      ],
+    );
     service = _UiCloudService(
       paths: paths,
       settings: settings,
@@ -130,7 +167,7 @@ void main() {
         if (failProbe) throw StateError('Fixture plugin probe failed');
         return capabilities;
       },
-      worker: NativeInventoryWorker(() => service.readSteam760Inventory()),
+      worker: NativeInventoryWorker(() async => inventory()),
       steam760Runner: ({required steamPath, required request, context}) async {
         requests?.add(Map<String, dynamic>.from(request));
         final accountId = signedInAccount?.call() ?? '123';
@@ -146,38 +183,13 @@ void main() {
           'account_id': accountId,
           if (request['operation'] == 'list')
             'files': [
-              {
-                'name': 'st/440/slot.sav',
-                'size': 128,
-                'timestamp': 1,
-                'persisted': true,
-              },
-              {
-                'name': 'st/570/other.sav',
-                'size': 64,
-                'timestamp': 2,
-                'persisted': true,
-              },
-              {
-                'name': 'screenshots/image.jpg',
-                'size': 32,
-                'timestamp': 3,
-                'persisted': true,
-              },
-              if (grouped) ...[
+              for (final file in inventory().files)
                 {
-                  'name': 'st/440/second.sav',
-                  'size': 256,
-                  'timestamp': 4,
-                  'persisted': true,
+                  'name': file.name,
+                  'size': file.size,
+                  'timestamp': file.timestamp,
+                  'persisted': file.persisted,
                 },
-                {
-                  'name': 'st/4400/separate.sav',
-                  'size': 16,
-                  'timestamp': 5,
-                  'persisted': true,
-                },
-              ],
             ],
           if (request['operation'] == 'quota')
             'quota': {
@@ -193,11 +205,30 @@ void main() {
     await service.refresh(includeRemote: false);
   }
 
-  Future<void> close() async {
-    await service.shutdown();
+  Future<void> close(WidgetTester tester) async {
+    var stopped = false;
+    final shutdown = service.shutdown().whenComplete(() => stopped = true);
+    for (var i = 0; i < 200 && !stopped; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(stopped, isTrue, reason: 'Cloud fixture shutdown must complete');
+    await shutdown;
     service.dispose();
     settings.dispose();
-    await temp.delete(recursive: true);
+    await tester.runAsync(() async {
+      for (var attempt = 0; attempt < 10; attempt++) {
+        try {
+          await temp.delete(recursive: true);
+          return;
+        } on FileSystemException {
+          if (attempt == 9) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      }
+    });
   }
 
   for (final pluginState in ['absent', 'unsupported', 'probe failure']) {
@@ -242,7 +273,7 @@ void main() {
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.runAsync(close);
+        await close(tester);
       }
     });
   }
@@ -299,7 +330,7 @@ void main() {
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.runAsync(close);
+        await close(tester);
       }
     },
   );
@@ -479,7 +510,7 @@ void main() {
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(close);
+      await close(tester);
     }
   });
 
@@ -557,7 +588,7 @@ void main() {
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.runAsync(close);
+        await close(tester);
       }
     },
   );
@@ -653,7 +684,7 @@ void main() {
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
-          await tester.runAsync(close);
+          await close(tester);
         }
       },
     );
@@ -783,7 +814,7 @@ void main() {
       expect(tester.takeException(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.runAsync(close);
+      await close(tester);
     }
   });
 }

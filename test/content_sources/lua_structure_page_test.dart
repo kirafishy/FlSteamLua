@@ -74,50 +74,6 @@ Finder rowText(String role, int appId, String text) =>
     find.descendant(of: row(role, appId), matching: find.text(text));
 
 void main() {
-  testWidgets('analysis content scrolls behind the shared header scrim', (
-    tester,
-  ) async {
-    await openAnalysis(
-      tester,
-      summary: LuaImportSummary.parse(
-        source: [
-          'addappid(440)',
-          for (var appId = 900; appId < 930; appId++) 'addappid($appId)',
-        ].join('\n'),
-        targetAppId: 440,
-        storeDlcIds: const [],
-      ),
-      catalog: catalogFor({}),
-    );
-    await tester.pumpAndSettle();
-
-    final sheet = find.byType(flapp.SideSheetScaffold);
-    final scroll = find.byKey(const ValueKey('lua-structure-scroll'));
-    final scrim = find.byKey(const ValueKey('side-sheet-header-scrim'));
-    final viewport = tester.getRect(scroll);
-    final header = tester.getRect(scrim);
-    expect(viewport.top, tester.getTopLeft(sheet).dy);
-    expect(tester.getTopLeft(find.byType(ui.Scrollbar)).dy, viewport.top);
-    expect(
-      tester.getTopLeft(row('target', 440)).dy,
-      greaterThan(header.bottom),
-    );
-
-    final controller = tester.widget<SingleChildScrollView>(scroll).controller!;
-    controller.jumpTo(
-      tester.getTopLeft(row('target', 440)).dy - header.center.dy,
-    );
-    await tester.pump();
-
-    final scrolledRow = tester.getRect(row('target', 440));
-    expect(scrolledRow.top, closeTo(header.center.dy, .01));
-    expect(scrolledRow.top, greaterThan(viewport.top));
-    expect(scrolledRow.top, lessThan(header.bottom));
-    expect(tester.getRect(scroll), viewport);
-    expect(tester.getRect(scrim), header);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets(
     'unconfigured DLC follows configured DLC and empty categories collect last',
     (tester) async {

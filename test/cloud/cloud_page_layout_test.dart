@@ -189,11 +189,17 @@ void main() {
 
       final groups = [
         for (var index = 0; index < 3; index++)
-          find.byKey(ValueKey('common-scaffold-action-group-$index')),
+          find.byKey(ValueKey('scaffold-action-group-$index')),
       ];
       for (final group in groups) {
         expect(group, findsOneWidget);
-        expect(tester.widget(group), isA<ui.TonalButtonGroup>());
+        expect(
+          find.descendant(
+            of: group,
+            matching: find.byType(ui.TonalButtonGroup),
+          ),
+          findsOneWidget,
+        );
       }
       expect(find.byType(ui.TonalButtonGroup), findsNWidgets(3));
       expect(
@@ -255,7 +261,6 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
       await _flush(tester);
-      await tester.pumpAndSettle();
       expect(find.byType(CloudRedirectPluginPage), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

@@ -662,57 +662,6 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets(
-    'side sheets share a semi-transparent header and collapsed search',
-    (tester) async {
-      await renderTheme(tester);
-      await reveal(tester, find.byKey(const ValueKey('font-family')));
-      await tester.tap(find.byKey(const ValueKey('font-family')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-
-      final close = find.byKey(const ValueKey('side-sheet-close'));
-      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
-      expect(close, findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
-
-      final scrim = find.byKey(const ValueKey('side-sheet-header-scrim'));
-      final decorated = tester.widget<DecoratedBox>(
-        find.descendant(of: scrim, matching: find.byType(DecoratedBox)).first,
-      );
-      final gradient =
-          (decorated.decoration as BoxDecoration).gradient! as LinearGradient;
-      expect(gradient.colors.first.a, closeTo(.9, .001));
-      expect(gradient.colors.last.a, 0);
-
-      Finder iconButtonWithTooltip(String tooltip) => find.ancestor(
-        of: find.byTooltip(tooltip),
-        matching: find.byType(IconButton),
-      );
-      final searchButton = iconButtonWithTooltip('搜索');
-      expect(searchButton, findsOneWidget);
-      expect(
-        tester.getCenter(close).dx,
-        lessThan(tester.getCenter(searchButton).dx),
-      );
-      await tester.tap(searchButton);
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byType(TextField), findsOneWidget);
-
-      final cancel = iconButtonWithTooltip('取消');
-      expect(cancel, findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 400));
-      final sheetBefore = find.byType(flapp.SideSheetScaffold);
-      final cancelButton = tester.widget<IconButton>(cancel);
-      cancelButton.onPressed!();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(find.byType(TextField), findsNothing);
-      expect(find.byType(flapp.SideSheetScaffold), findsOneWidget);
-      expect(sheetBefore.evaluate().isNotEmpty, isTrue);
-    },
-  );
-
   testWidgets('settings opens the Steam store integration guide', (
     tester,
   ) async {

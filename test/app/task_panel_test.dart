@@ -10,6 +10,7 @@ import 'package:fl_steam_lua/features/patching/goldberg_game_info_service.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_session.dart';
 import 'package:fl_steam_lua/features/patching/goldberg_generation_sheet.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter/rendering.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -212,6 +213,19 @@ void main() {
         find.byKey(const ValueKey('goldberg-generation-application')),
         findsOneWidget,
       );
+      final row = find.byKey(const ValueKey('goldberg-generation-application'));
+      final bounds = tester.getRect(row);
+      for (final label in ['1 entries', 'Retrieved']) {
+        final text = find.descendant(of: row, matching: find.text(label));
+        expect(text, findsOneWidget);
+        final textBounds = tester.getRect(text);
+        expect(bounds.contains(textBounds.topLeft), isTrue);
+        expect(bounds.contains(textBounds.bottomRight), isTrue);
+        expect(
+          tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+          isFalse,
+        );
+      }
       expect(tasks.tasks, hasLength(1));
       expect(calls, 1);
       expect(tester.takeException(), isNull);

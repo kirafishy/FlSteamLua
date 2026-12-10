@@ -3,6 +3,36 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.36] - 2026-12-10
+
+### 中文
+
+#### 改进
+
+- 更新全局界面与控件，统一工具栏、侧栏、按钮、开关、输入框、菜单和弹窗的样式及交互；悬浮侧栏采用紧凑导航。
+- 改进页面切换、加载与空状态的动效衔接，子菜单在窗口边缘随展开调整位置，滚动定位提示采用胶囊样式与等宽数字。
+- 优化启动顺序，先显示主界面或快速开始，再完成其余服务初始化；玻璃效果在首帧后加载，并优化 Windows 下首次使用时的着色器编译。
+- Lua、JavaScript 和配置编辑器采用统一的文本选择菜单与弹出界面，更新记录和开发说明采用统一的 Markdown 排版。
+- CloudRedirect 默认使用 Gitee 社区仓库作为插件来源。
+
+#### 修复
+
+- 修复部分已发布云插件不支持能力查询或 Steam Cloud 760 时，状态检查及一键配置失败的问题；不支持的 Steam Cloud 760 步骤会跳过，并保留现有存储设置。
+
+### English
+
+#### Improved
+
+- Updated the application interface with consistent styles and interactions across toolbars, sidebars, buttons, switches, text fields, menus and dialogs. The floating sidebar now uses compact navigation.
+- Refined transitions between pages, loading states and empty states. Submenus near window edges adjust their position as they expand, and scroll-position hints use a pill shape with tabular numerals.
+- Improved startup sequencing to show the main interface or Quick Start before completing remaining service initialization. Glass effects load after the first frame, with optimized first-use shader compilation on Windows.
+- Lua, JavaScript and configuration editors use consistent text-selection menus and popup presentation. Release notes and development guides share the same Markdown styling.
+- CloudRedirect now uses the Gitee community repository as its default plugin source.
+
+#### Fixed
+
+- Fixed status checks and automatic setup failing with published cloud plugins that lack capability queries or Steam Cloud 760 support. Unsupported Steam Cloud 760 steps are skipped while preserving existing storage settings.
+
 ## [0.1.35] - 2026-12-08
 
 ### 中文

@@ -9,6 +9,11 @@ that checkout's `lib/` unless otherwise noted. Current project owners are
 `packages/prism_ui/lib/`, `packages/flapp_ui/lib/`, and application feature
 files under `lib/`.
 
+The vendored Prism `common_button.dart` clears the pressed controller state when
+an action becomes disabled, before updating its child `PressSurface`. This follows
+Flutter's `ButtonStyleButton` lifecycle and prevents a fading press from notifying
+and dirtying its parent during that parent's rebuild.
+
 Quick start and core initialization reuse `views/tools.dart` grouped rows and
 `views/resources.dart` batch/per-item actions. The upstream has no Steam setup
 wizard, so four business steps compose `CommonScaffold`,

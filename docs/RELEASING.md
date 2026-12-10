@@ -19,8 +19,8 @@ separately.
 ## Release-note scope
 
 Verify the preceding published stable tag and compare its tree with the final
-release tree. Write the net user-visible changes, following `AGENTS.md` Section
-11. A feature introduced after that tag is one addition, including all of its
+release tree. Write the net user-visible changes, following
+[the release-note rules](../.agent/rules/release-notes.md). A feature introduced after that tag is one addition, including all of its
 development-stage fixes and refinements; only defects in previously shipped
 behavior belong under Fixed. Keep Chinese and English notes equivalent and use
 the same version section from `CHANGELOG.md` for the bundled notes and both

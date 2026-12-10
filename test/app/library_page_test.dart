@@ -220,14 +220,12 @@ void main() {
         ? appui.buildAppTheme().copyWith(platform: TargetPlatform.windows)
         : appui.buildAppTheme(),
     scrollBehavior: desktopScrollbars ? const ui.BaseScrollBehavior() : null,
+    textScale: textScale,
     locale: const Locale('en'),
     supportedLocales: AppLocalizations.supportedLocales,
     localizationsDelegates: appLocalizationsDelegates,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        disableAnimations: true,
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context).copyWith(disableAnimations: true),
       child: onFeedback == null
           ? child!
           : _FeedbackObserver(onMessage: onFeedback, child: child!),
@@ -488,13 +486,9 @@ void main() {
         flapp.pageContentTopInset,
       );
       expect(find.byTooltip('Set Lua library folder'), findsNothing);
-      expect(
-        find.ancestor(
-          of: find.byKey(const ValueKey('library-more-menu')),
-          matching: find.byType(ui.TonalButtonTheme),
-        ),
-        findsOneWidget,
-      );
+      final more = find.byKey(const ValueKey('library-more-menu'));
+      expect(more.hitTestable(), findsOneWidget);
+      expect(tester.getSize(more), Size.square(ui.TonalButtonSize.bar.button));
       final luaCover = tester
           .widgetList<NetworkCoverImage>(find.byType(NetworkCoverImage))
           .firstWhere((image) => image.appId == 10);
@@ -1289,11 +1283,11 @@ void main() {
     Navigator.of(tester.element(find.byType(ui.PopupMenu))).pop();
     await settle(tester);
     expect(find.byType(GameCard), findsNothing);
-    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
+    expect(find.byType(ui.ListRow), findsNWidgets(2));
     expect(find.textContaining('Lua enabled'), findsNothing);
     expect(find.text('AppID 10 · Version pinned'), findsOneWidget);
-    final firstTile = tester.getRect(find.byType(ui.DecorationListItem).at(0));
-    final secondTile = tester.getRect(find.byType(ui.DecorationListItem).at(1));
+    final firstTile = tester.getRect(find.byType(ui.ListRow).at(0));
+    final secondTile = tester.getRect(find.byType(ui.ListRow).at(1));
     expect(secondTile.top - firstTile.bottom, closeTo(12, .1));
 
     await openSearch(tester);
@@ -1301,7 +1295,7 @@ void main() {
     await settle(tester);
     expect(find.text('No matching results'), findsOneWidget);
     expect(find.byType(ui.NullStatus), findsOneWidget);
-    expect(find.byType(ui.DecorationListItem), findsNothing);
+    expect(find.byType(ui.ListRow), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1335,7 +1329,7 @@ void main() {
       appServices: tableServices,
     );
     await selectView(tester, 'Table view');
-    expect(find.byType(flapp.RecordTableFrame), findsOneWidget);
+    expect(find.byType(flapp.RecordTableFrame<GameEntry>), findsOneWidget);
     expect(find.byType(flapp.RecordTableRow).evaluate().length, lessThan(80));
     expect(find.text('Bulk game 0000'), findsOneWidget);
     expect(find.text('Bulk game 1499'), findsNothing);
@@ -1479,7 +1473,7 @@ void main() {
     tester.view.physicalSize = const Size(650, 1000);
     await settle(tester);
     expect(find.byType(flapp.RecordTableRow), findsNothing);
-    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
+    expect(find.byType(ui.ListRow), findsNWidgets(2));
     expect(find.text('Lua Adventure'), findsOneWidget);
     expect(find.byTooltip('Edit Lua'), findsNWidgets(2));
     expect(find.textContaining(luaPath), findsOneWidget);
@@ -1495,7 +1489,7 @@ void main() {
 
     await selectScope(tester, 'Steam games');
     expect(find.byType(flapp.RecordTableRow), findsNothing);
-    expect(find.byType(ui.DecorationListItem), findsNWidgets(2));
+    expect(find.byType(ui.ListRow), findsNWidgets(2));
     expect(find.textContaining(luaPath), findsNothing);
     expect(find.textContaining(texts.playtimeHours('2.5')), findsOneWidget);
     expect(find.textContaining(texts.playtimeHours('1.5')), findsOneWidget);

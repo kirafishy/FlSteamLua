@@ -247,6 +247,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> unmount(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      var decoded = false;
+      final images = Future.wait(
+        find
+            .byType(Image)
+            .evaluate()
+            .map(
+              (element) =>
+                  precacheImage((element.widget as Image).image, element),
+            ),
+      ).whenComplete(() => decoded = true);
+      for (var pump = 0; pump < 100 && !decoded; pump++) {
+        await tester.pump();
+        await Future<void>(() {});
+      }
+      expect(
+        decoded,
+        isTrue,
+        reason: 'Images must finish before fixture cleanup',
+      );
+      await images;
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
   testWidgets(
     'game browser restores covers, sorting, list view and AppID search',
     (tester) async {
@@ -459,7 +485,10 @@ void main() {
       failFirstLoad = true;
       await mount(tester, selectedGame: games.first);
       expect(service.data, isNull);
-      expect(find.textContaining('Fixture: Steam is not running'), findsNothing);
+      expect(
+        find.textContaining('Fixture: Steam is not running'),
+        findsNothing,
+      );
       final reload = tester.widget<flapp.DashboardIconButton>(
         find.byKey(const ValueKey('achievement-reload')),
       );
@@ -702,7 +731,7 @@ void main() {
       expect(service.accountId, '43');
       expect(service.data!.achievements.first.achieved, isTrue);
       expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await unmount(tester);
     },
   );
 
@@ -771,7 +800,7 @@ void main() {
       expect(service.data!.achievements.first.unlockedAt, expected);
       expect(workers, isEmpty);
       expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await unmount(tester);
     },
   );
 
@@ -797,7 +826,7 @@ void main() {
       expect(find.text('First offline achievement'), findsNothing);
       expect(find.text('Second offline achievement'), findsNothing);
       expect(service.hasChanges, isFalse);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await unmount(tester);
     },
   );
 
@@ -832,7 +861,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.accountId, '42');
       expect(service.hasChanges, isTrue);
-      await tester.pumpWidget(const SizedBox.shrink());
+      await unmount(tester);
     },
   );
 

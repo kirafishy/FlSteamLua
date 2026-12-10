@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as graphics;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter/rendering.dart';
 import 'package:path/path.dart' as p;
@@ -429,13 +430,19 @@ Future<void> main() async {
     final region = _keyed('menu-region');
     await Scrollable.ensureVisible(region, alignment: .6);
     await _settle();
-    final trigger = _elements(region)
-        .map((e) => e.widget)
-        .whereType<GestureDetector>()
-        .singleWhere((w) => w.onSecondaryTapUp != null);
-    trigger.onSecondaryTapUp!(
-      TapUpDetails(
-        globalPosition: _rect(region).center,
+    final triggerPosition = _rect(region).center;
+    GestureBinding.instance.handlePointerEvent(
+      PointerDownEvent(
+        pointer: 901,
+        position: triggerPosition,
+        kind: graphics.PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      ),
+    );
+    GestureBinding.instance.handlePointerEvent(
+      PointerUpEvent(
+        pointer: 901,
+        position: triggerPosition,
         kind: graphics.PointerDeviceKind.mouse,
       ),
     );

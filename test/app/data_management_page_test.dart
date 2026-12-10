@@ -401,12 +401,7 @@ void main() {
           opened.last,
           fixture.services.dataManagement.storageLocation(category),
         );
-        await openTarget(
-          find.descendant(
-            of: row,
-            matching: find.byType(ui.DecorationListItem),
-          ),
-        );
+        await openTarget(row);
         expect(
           opened.last,
           fixture.services.dataManagement.storageLocation(category),

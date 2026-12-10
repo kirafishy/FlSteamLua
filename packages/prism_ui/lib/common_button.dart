@@ -619,6 +619,10 @@ class _StyledButtonState extends State<_StyledButton> {
     _states
       ..update(WidgetState.disabled, widget.onPressed == null)
       ..update(WidgetState.selected, widget.selected);
+    if (widget.onPressed == null) {
+      // Clear the active press before the child synchronizes its controller.
+      _states.update(WidgetState.pressed, false);
+    }
   }
 
   void _handleStates() => setState(() {});

@@ -66,7 +66,19 @@ void main() {
         ],
         capabilityProbe: (_) async =>
             CloudPluginCapabilities(steam760: supported),
-        worker: NativeInventoryWorker(() => service.readSteam760Inventory()),
+        worker: NativeInventoryWorker(
+          () async => const Cloud760Inventory(
+            accountId: '123',
+            files: [
+              Cloud760File(
+                name: 'st/440/save.dat',
+                size: 1,
+                timestamp: 100,
+                persisted: true,
+              ),
+            ],
+          ),
+        ),
         steam760Runner:
             ({required steamPath, required request, context}) async => {
               'ok': true,

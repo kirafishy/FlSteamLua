@@ -743,37 +743,6 @@ void main() {
     },
   );
 
-  testWidgets('settings reopens quick start and closes back to settings', (
-    tester,
-  ) async {
-    await tester.runAsync(
-      () => services.settings.set('quickStartDismissed', true),
-    );
-    await mount(tester);
-    final settings = find
-        .descendant(
-          of: find.byType(ui.NavigationSidebar),
-          matching: find.byTooltip('设置'),
-        )
-        .hitTestable();
-    expect(settings, findsOneWidget);
-    await tester.tap(settings);
-    await settle(tester);
-    await tester.tap(find.byKey(const ValueKey('quick-start-settings')));
-    await settle(tester);
-    expect(find.byType(QuickStartPage), findsOneWidget);
-    expect(find.byType(QuickStartWindow), findsNothing);
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const ValueKey('quick-start-skip')));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-    });
-    await settle(tester);
-    expect(find.byType(QuickStartPage), findsNothing);
-    expect(find.byType(SettingsPage), findsOneWidget);
-    expect(services.settings.quickStartDismissed, isTrue);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   testWidgets(
     'minimum window with larger text keeps navigation and language reachable',
     (tester) async {

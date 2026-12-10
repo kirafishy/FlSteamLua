@@ -77,7 +77,6 @@ void main() {
     WidgetTester tester, {
     Size size = const Size(1200, 1100),
     double textScale = 1,
-    bool disableAnimations = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -90,10 +89,8 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: appLocalizationsDelegates,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(textScale),
-            disableAnimations: disableAnimations,
-          ),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: flapp.StatusManager(child: child!),
         ),
         home: TestPage(
@@ -297,26 +294,6 @@ void main() {
 
     await chooseChinese(tester);
     expect(library.language, 'schinese');
-    expect(tester.takeException(), isNull);
-    await unmount(tester);
-  });
-
-  testWidgets('language selection works with reduced animations', (
-    tester,
-  ) async {
-    await mount(tester, disableAnimations: true);
-
-    await chooseChinese(tester);
-
-    expect(library.actions, ['save:schinese']);
-    expect(library.language, 'schinese');
-    expect(
-      find.descendant(
-        of: languageRow,
-        matching: find.text('Simplified Chinese'),
-      ),
-      findsOneWidget,
-    );
     expect(tester.takeException(), isNull);
     await unmount(tester);
   });

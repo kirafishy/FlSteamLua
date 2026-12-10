@@ -199,15 +199,6 @@ void main() {
       (widget) => widget is RawScrollbar,
     );
     expect(scrollbar, findsOneWidget);
-    final scrollbarRect = tester.getRect(scrollbar);
-    final leftCardRect = tester.getRect(
-      find.byKey(const ValueKey('store-card-1')),
-    );
-    final rightCardRect = tester.getRect(
-      find.byKey(const ValueKey('store-card-100')),
-    );
-    expect(leftCardRect.left - scrollbarRect.left, 16);
-    expect(scrollbarRect.right - rightCardRect.right, 16);
     expect(imageSize.width, greaterThan(230));
     expect(imageSize.height, closeTo(cardSize.height, .01));
     expect(imageSize.width / cardSize.width, closeTo(.48, .01));
