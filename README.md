@@ -66,6 +66,8 @@ New-Item -ItemType Junction -Path '.flutter-sdk' -Target $flutterSdk | Out-Null
 项目脚本、VS Code 调试和该工作区的新终端均使用 `.flutter-sdk`，无需修改
 全局 PATH 或替换其他项目的 Flutter。调试方式见 [Windows 调试](docs/DEBUGGING.md)。
 
+当前 Windows 版本暂用 Skia 兼容 Flutter 3.50.2 的 ANGLE 并发问题，玻璃效果会有所降级。上游状态及恢复 Impeller 的条件见 [Windows 渲染兼容说明](docs/WINDOWS_RENDERER_COMPATIBILITY.md)。
+
 分析、测试与 Windows 打包：
 
 ```powershell

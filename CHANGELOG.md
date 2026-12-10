@@ -3,6 +3,28 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.37] - 2026-12-10
+
+### 中文
+
+#### 修复
+
+- Windows 版临时改用 Skia，避开 Flutter 3.50.2 中 Impeller/ANGLE 的并发 GPU 状态问题，修复冷启动后快速进入游戏补丁页面时可能卡死或闪退的问题。液态玻璃效果会有所降级。
+
+#### 兼容说明
+
+- Skia 是等待新版 Flutter SDK 的临时兼容措施；后续 SDK 包含 ANGLE 并发修复并完成实机验证后再恢复 Impeller。
+
+### English
+
+#### Fixed
+
+- Windows now temporarily uses Skia to avoid the concurrent GPU state issue between Impeller and ANGLE in Flutter 3.50.2. This fixes freezes or crashes when rapidly opening the game patch page after a cold start. Liquid-glass effects are somewhat reduced.
+
+#### Compatibility note
+
+- Skia remains a temporary compatibility measure until a newer Flutter SDK includes the ANGLE concurrency fix and passes real-machine validation. Impeller will be restored afterward.
+
 ## [0.1.36] - 2026-12-10
 
 ### 中文

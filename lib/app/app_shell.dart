@@ -1227,14 +1227,16 @@ class _AppShellState extends State<AppShell> {
   );
 
   Widget _buildPageArea(BuildContext context) {
-    final pages = _buildAnimatedPages(context);
-    if (!services.settingsController.sidebarFloating.value) return pages;
+    final floating = services.settingsController.sidebarFloating.value;
     return ClipRSuperellipse(
-      borderRadius: const BorderRadiusDirectional.only(
-        topStart: Radius.circular(ui.AppCorner.xl),
-        bottomStart: Radius.circular(ui.AppCorner.xl),
-      ).resolve(Directionality.of(context)),
-      child: pages,
+      borderRadius: floating
+          ? const BorderRadiusDirectional.only(
+              topStart: Radius.circular(ui.AppCorner.xl),
+              bottomStart: Radius.circular(ui.AppCorner.xl),
+            ).resolve(Directionality.of(context))
+          : ui.AppRadius.none,
+      clipBehavior: floating ? Clip.antiAlias : Clip.none,
+      child: _buildAnimatedPages(context),
     );
   }
 

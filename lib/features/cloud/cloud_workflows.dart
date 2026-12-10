@@ -209,39 +209,46 @@ class _CloudFilesSheetState extends State<CloudFilesSheet> {
           ),
           child: ui.Scrollbar(
             controller: null,
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(
-                16,
-                flapp.SideSheetScaffold.headerHeight + 16,
-                16,
-                24,
-              ),
-              itemCount: files.length,
-              itemBuilder: (_, i) => ui.DecorationListItem(
-                title: SelectableText(files[i].path),
-                subtitle: Text(
-                  '${formatStorageBytes(files[i].size)}${files[i].modifiedAt == null ? '' : ' · ${files[i].modifiedAt!.toLocal()}'}',
-                ),
-                onPressed: files[i].sha256 == null
-                    ? null
-                    : () => ui.showModalSideSheet<void>(
-                        context: context,
-                        builder: (_) => flapp.SideSheetScaffold(
-                          title: files[i].path,
-                          body: ListView(
-                            padding: const EdgeInsets.fromLTRB(
-                              16,
-                              flapp.SideSheetScaffold.headerHeight + 16,
-                              16,
-                              16,
-                            ),
-                            children: [
-                              SelectableText('SHA256\n${files[i].sha256}'),
-                            ],
-                          ),
-                        ),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    flapp.SideSheetScaffold.headerHeight + 16,
+                    16,
+                    24,
+                  ),
+                  sliver: ui.generateSliverSection<CloudFileInfo>(
+                    items: files,
+                    atTop: true,
+                    itemBuilder: (file) => ui.DecorationListItem(
+                      title: SelectableText(file.path),
+                      subtitle: Text(
+                        '${formatStorageBytes(file.size)}${file.modifiedAt == null ? '' : ' · ${file.modifiedAt!.toLocal()}'}',
                       ),
-              ),
+                      onPressed: file.sha256 == null
+                          ? null
+                          : () => ui.showModalSideSheet<void>(
+                              context: context,
+                              builder: (_) => flapp.SideSheetScaffold(
+                                title: file.path,
+                                body: ListView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    flapp.SideSheetScaffold.headerHeight + 16,
+                                    16,
+                                    16,
+                                  ),
+                                  children: [
+                                    SelectableText('SHA256\n${file.sha256}'),
+                                  ],
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
