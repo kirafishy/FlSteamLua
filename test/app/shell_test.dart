@@ -552,13 +552,26 @@ void main() {
     });
     try {
       await tapSidebar(tester, '库');
+      final libraryElement = tester.element(find.byType(LibraryPage));
       await tester.tap(find.byKey(const ValueKey('toolbar-search-button')));
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.enterText(find.byType(TextField).first, 'query stays');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      final searchField = find
+          .descendant(
+            of: find.byType(LibraryPage),
+            matching: find.byType(TextField),
+          )
+          .hitTestable();
+      expect(searchField, findsOneWidget);
+      await tester.enterText(searchField, 'query stays');
+      await tester.pump();
+      expect(find.text('query stays').hitTestable(), findsOneWidget);
       await tapSidebar(tester, '面板主页');
       expect(services.tasks.runningCount, 1);
       await tapSidebar(tester, '库');
-      expect(find.text('query stays'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.element(find.byType(LibraryPage)), same(libraryElement));
+      expect(find.text('query stays').hitTestable(), findsOneWidget);
     } finally {
       await tester.runAsync(() async {
         release.complete();

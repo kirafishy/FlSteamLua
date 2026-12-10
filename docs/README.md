@@ -1,30 +1,37 @@
-# Documentation
+# 项目文档
 
-This directory contains public product and contributor documentation. Dated
-implementation plans, investigations, troubleshooting notes, and verification
-logs are kept outside the repository and are not linked here.
+[English](README.en.md)
 
-## Product
+本目录提供 FlSteamLua 的使用、配置和开发参考。各文档均有中英文版本；版本变化见[更新日志](../CHANGELOG.md)。
 
-- [Features](FEATURES.md)
-- [Architecture](ARCHITECTURE.md)
-- [Data management](DATA_MANAGEMENT.md)
-- [Cloud saves and plugin integration](CLOUD_SAVES.md)
-- [Local cloud-save cleanup](CLOUD_CLEANUP.md)
-- [OpenSteamTool kernel management](KERNEL_MANAGEMENT.md)
-- [LAN transfer](LAN_TRANSFER.md)
-- [Network and download sources](NETWORK_PREFERENCES.md)
-- [Public website content sources](public_content_sources.md)
-- [Steam 商店导入按钮](STEAM_STORE_EXTENSION.md)
-- [WebDAV transport](WEBDAV_TRANSPORT.md)
+## 使用与配置
 
-## Development and release
+- [功能概览](FEATURES.md)
+- [数据位置与迁移](DATA_MANAGEMENT.md)
+- [操作备份与恢复](BACKUP_RECOVERY.md)
+- [云存档与插件](CLOUD_SAVES.md)
+- [SteamTools 存档污染修复](CLOUD_CLEANUP.md)
+- [OpenSteamTool 内核管理](KERNEL_MANAGEMENT.md)
+- [游戏补丁与离线配置](GAME_PATCHES.md)
+- [局域网游戏传输](LAN_TRANSFER.md)
+- [网络与下载来源](NETWORK_PREFERENCES.md)
+- [公开网站内容源](public_content_sources.md)
+- [Steam 商店扩展](STEAM_STORE_EXTENSION.md)
+- [WebDAV Windows 认证](WEBDAV_TRANSPORT.md)
 
-- [Windows debugging and hot reload](DEBUGGING.md)
-- [Windows 界面视觉验证](VISUAL_VALIDATION.md)
-- [Lua development guide](editor_lua_en.md) / [Lua 开发说明](editor_lua_zh.md)
-- [Content-source scripts](editor_content_source_en.md) / [内容源脚本开发说明](editor_content_source_zh.md)
-- [Subscription URL scripts](editor_subscription_url_en.md) / [动态地址脚本开发说明](editor_subscription_url_zh.md)
-- [Releasing](RELEASING.md)
-- [Upstream sources and UI adaptations](UPSTREAMS.md)
-- [FlClash component map](UPSTREAM_COMPONENTS.md)
+## 开发与维护
+
+- [架构概览](ARCHITECTURE.md)
+- [UI 架构](UI_ARCHITECTURE.md)
+- [Windows 开发与调试](DEBUGGING.md)
+- [按需视觉验证](VISUAL_VALIDATION.md)
+- [Steam 原生绑定](NATIVE_BINDINGS.md)
+- [发布指南](RELEASING.md)
+- [上游来源与许可](UPSTREAMS.md)
+- [UI 上游组件与本地适配](UPSTREAM_COMPONENTS.md)
+
+## 脚本与配置接口
+
+- [Lua 配置开发说明](editor_lua_zh.md)
+- [JavaScript 内容源开发说明](editor_content_source_zh.md)
+- [密钥订阅动态地址脚本](editor_subscription_url_zh.md)

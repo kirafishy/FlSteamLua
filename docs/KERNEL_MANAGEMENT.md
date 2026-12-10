@@ -1,74 +1,35 @@
 # OpenSteamTool 内核管理
 
-FlSteamLua 负责准备内核文件、注入入口和 Steam 侧配置；OpenSteamTool 在 Steam 进程内加载 Lua、处理清单和票据，并按配置承载 CloudRedirect。客户端显示的文件写入结果和内核运行结果属于不同状态。
+[English](KERNEL_MANAGEMENT.en.md)
 
-## 内核来源
+FlSteamLua 准备内核、注入入口与配置；OpenSteamTool 在 Steam 内加载 Lua、处理清单和票据并承载 CloudRedirect。配置写入与内核运行结果分开显示。
 
-仓库模式默认使用 `huanyuejue/OpenSteamTool`。仓库设置页也可快捷填入：
+## 来源与包管理
 
-- `huanyuejue/OpenSteamTool`：持续维护的社区分支。
-- `https://gitee.com/LoyDgIk/OpenSteamTool`：FlSteamLua 自维护分支。
-- `OpenSteam001/OpenSteamTool`：原官方仓库，已停止维护。
+新配置的默认仓库是 GitHub `huanyuejue/OpenSteamTool`。设置也提供 Gitee `LoyDgIk/OpenSteamTool` 自维护分支、已停止维护的 `OpenSteam001/OpenSteamTool` 和自定义仓库；简写 `owner/repository` 表示 GitHub。
 
-用户可以填写完整的 GitHub 或 Gitee 仓库地址；简写 `owner/repository` 表示 GitHub。Gitee 的发行查询、附件下载和自定义 TOML 仓库 raw 请求使用原地址，不经过 GitHub 镜像。
+发行查询、附件与 TOML 使用所选来源。Gitee 不参与 GitHub 镜像重写；不同来源的同名版本不共享包身份。发行列表排除自动源码包和 Source 压缩包，本地 ZIP 与下载包都进入内核缓存。
 
-发行列表会排除自动生成的源码包和名称带 `Source` 的压缩包。下载后的发行包和本地导入 ZIP 统一进入本机内核缓存，远程包以仓库地址和版本共同标识；在两个平台间切换同名版本不会复用另一来源的缓存。
+可刷新版本、下载、导入、删除缓存、安装、切换、启停和卸载。包检查允许文件、DLL、路径与大小；修改内核或注入入口前要求 Steam 退出。活动注入入口可在 `dwmapi.dll` 与 `version.dll` 之间选择。
 
-## 包管理
+## 安装位置
 
-- 从当前仓库刷新发行版本，或导入本地内核 ZIP。
-- 检查包内已知 DLL、解压路径和大小限制。
-- 下载、缓存、删除和切换历史内核包。
-- 在修改 Steam 文件前确认 Steam 已退出。
-- 切换或卸载前创建恢复快照，并可从备份侧栏恢复。
+安装可使用 Steam 目录或应用专用 `ost` 目录。专用目录位于应用数据根目录下，默认 `%LOCALAPPDATA%/FlSteamLua/ost`，随统一存储根目录解析。
 
-## 备份保留
+公开内核仍从 `steam.exe` 所在目录读取配置和数据。专用模式通过 FlSteamLua 启动器挂起启动 Steam，再桥接运行配置到 Steam 根目录；Steam 退出后恢复原文件并移除本次副本。此模式应通过 FlSteamLua 或其创建的快捷方式启动 Steam。
 
-普通内核操作快照默认保留最近 10 份，可在“切换与恢复备份”侧栏顶栏调整为
-5、10、20 或 50 份。修改数量只保存策略；下一次内核操作成功后自动清理超额
-快照，也可使用侧栏的“清理超额备份”立即执行。
+## 备份与恢复
 
-失败或中断操作的恢复备份会额外保留，不受普通备份数量限制，并在列表中标记。
-确认不再需要时可单独删除。自动清理不会删除第三方内核残留清理备份，也不会
-在当前操作完成前删除恢复所需的快照。数据管理会统计 `kernel-packages/backup`
-目录的占用，并提供打开目录的入口。
+切换、启停、入口调整和卸载前保存恢复快照。普通快照默认保留 10 份，可选择 5、10、20 或 50；下一次成功操作自动清理超额，也可手动清理。
 
-残留清理和安装目录覆盖备份通过各自页面顶栏的恢复按钮管理，也可从数据管理的
-“操作备份恢复”进入。恢复前展示受影响路径并备份当前内容，失败时回滚；旧残留
-备份需明确选择目标目录。普通设置编辑不再生成 `opensteamtool.toml.bak`，已有
-旧文件保留。各类备份的保留范围见 [操作备份与恢复](BACKUP_RECOVERY.md)。
+失败/中断的恢复备份不受普通数量限制，确认不再需要后可单独删除。自动清理不删除残留清理备份或当前操作所需快照。数据管理可统计和打开 `kernel-packages/backup`。
 
-## 运行入口
+残留清理与安装覆盖通过各自恢复入口或集中恢复管理，预览目标、另存当前内容，失败回滚。普通设置编辑使用原子写入而不创建持续 TOML 历史。范围见[操作备份](BACKUP_RECOVERY.md)。
 
-内核使用一个活动注入入口，可在 `dwmapi.dll` 与 `version.dll` 之间切换。启用、禁用或修改入口都先写入恢复快照。
+## Steam 兼容数据
 
-## 专用目录安装
+“Steam 版本适配”选择数据仓库、分支与格式，按当前 DLL 指纹预览和下载 TOML。来源同时供自动获取与手动下载，取消编辑不改变配置；写入要求 Steam 退出。
 
-安装方式可在 Steam 目录和 FlSteamLua 专用目录之间切换。专用目录固定为
-`%LOCALAPPDATA%\FlSteamLua\ost`，客户端负责迁移内核、Steam 数据模式文件与
-CloudRedirect 数据。
+本地生成直接读取 DLL，通过字符串、调用关系和导入表定位函数并生成唯一特征；IPC 通过 RTTI/vtable 定位并读取实际常量。无需 Python、网络或历史 TOML。目标不唯一、结构不支持或匹配不完整时不替换现有文件。
 
-公开 OpenSteamTool 构建仍从 `steam.exe` 所在目录读取 `opensteamtool.toml`、
-`config/lua` 和 `opensteamtool` 数据，因此专用模式由 FlSteamLua 的启动器挂起
-启动 Steam，再把专用目录中的运行配置临时桥接到 Steam 根目录。Steam 退出后，
-启动器恢复原文件并移除本次生成的分流副本。通过该模式使用时必须经 FlSteamLua
-或它创建的启动快捷方式启动 Steam。
-
-## 兼容与修复
-
-内核管理中的“Steam 版本适配”集中管理适配数据：在“数据来源”表单选择仓库、分支和仓库格式；“下载适配数据”按当前 Steam DLL 指纹预览并下载对应的 TOML 文件；在线数据不可用时，可使用“本地生成适配数据”扫描当前 Steam 文件。来源设置保存后同时用于内核自动获取和手动下载，取消编辑不会改变现有来源。
-
-在线下载和本地生成使用同一组适配文件，写入前确认 Steam 已退出。本地生成仅在特征匹配完整时写入对应配置，未知版本可能无法适配。清单请求码来源仍在独立的清单请求码配置中管理。
-
-本地生成直接读取当前 DLL：先通过字符串引用、函数调用关系及导入表定位目标，再从当前函数入口生成唯一特征码。IPC 通过 RTTI 和虚函数表定位方法，并从方法的发送代码读取实际协议常量。该流程无需 Python、网络或历史 TOML；目标不唯一或协议结构不支持时保留已有文件。
-
-内核残留扫描会区分 OpenSteamTool、SteamTools、TB/BIAO 和 Steam 配置数据；清理前展示路径、类型、大小和可清理状态。
-
-## 安全边界
-
-- Steam 运行时拒绝修改内核文件和注入入口。
-- ZIP 包只接受允许的文件，并拒绝路径穿越和模糊的重复 DLL。
-- 所有切换、启停、入口调整和卸载操作均保留恢复快照。
-- 残留清理使用最新扫描结果并重新校验 Steam 目录边界。
-
-来源角色和许可信息见 `UPSTREAMS.md`。
+清单请求码来源独立配置。残留扫描区分 OpenSteamTool、SteamTools、TB/BIAO 和 Steam 配置，清理前展示路径、类型、大小及可清理状态。来源与许可见[上游记录](UPSTREAMS.md)。

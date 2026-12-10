@@ -72,10 +72,12 @@ class FormPage extends StatelessWidget {
             title: Text(title),
             leading: onBack == null
                 ? null
-                : IconButton(
-                    tooltip: UiLocalizations.of(context).back,
-                    onPressed: onBack,
-                    icon: const GlyphIcon(AppGlyphs.chevronBack),
+                : Center(
+                    child: IconButton(
+                      tooltip: UiLocalizations.of(context).back,
+                      onPressed: onBack,
+                      icon: const GlyphIcon(AppGlyphs.chevronBack),
+                    ),
                   ),
             actions: [
               for (final action in actions)

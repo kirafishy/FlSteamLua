@@ -1,45 +1,31 @@
-# Native Steam bindings
+# Steam 原生绑定
 
-The Steam worker calls the Windows x64 C ABI declared in
-`native/steam_bridge/steam_bridge.h`. `tool/ffigen.dart` generates its Dart
-bindings under `lib/src/third_party/`. Keep the bridge header
-in the native CMake project so the DLL and generator use the same declarations.
+[English](NATIVE_BINDINGS.en.md)
 
-Install LLVM for Windows and put its `bin` directory on `PATH`. The generator
-uses `clang -print-resource-dir` to locate the matching C standard headers;
-`package:ffigen` loads libclang. With the project's dependencies installed, run:
+Steam worker 调用 `native/steam_bridge/steam_bridge.h` 声明的 Windows x64 C ABI。`tool/ffigen.dart` 生成 `lib/src/third_party/steam_bridge.g.dart`，DLL 与生成器共享同一 header。
+
+## 生成绑定
+
+安装 Windows LLVM 并将 bin 加入 PATH。生成器通过 `clang -print-resource-dir` 找匹配的 C 头文件，ffigen 加载 libclang。安装项目依赖后执行：
 
 ```powershell
-dart run tool/ffigen.dart
-dart analyze --fatal-infos
+.\.flutter-sdk\bin\dart.bat run tool/ffigen.dart
+.\.flutter-sdk\bin\dart.bat analyze --fatal-infos
 ```
 
-Regenerate the `.g.dart` file whenever the header changes. Keep the targeted
-function inclusion list in the generator aligned with the methods used by
-`NativeSteam`. Edit the generator and header instead of editing generated code.
-The generated preamble retains the bridge's upstream zlib license notices.
+header 改变后重新生成；函数 inclusion list 与 `NativeSteam` 实际调用对齐。改 header 和生成器，不手工改 `.g.dart`。生成 preamble 保留 bridge 原始 zlib 声明。
 
-The runtime continues to load `steam_bridge.dll` beside the per-AppID worker.
-Binding generation is a development step; the application does not require
-LLVM or ffigen on the user's machine.
+运行时从每 AppID worker 旁加载 `steam_bridge.dll`。LLVM/ffigen 仅用于开发，不是用户运行依赖。动态 DLL wrapper 使用实例方法，不添加仅适用静态函数的 RecordUse 或 native-assets tree-shaking map。
 
-The generated wrapper uses instance methods for the dynamically loaded DLL.
-`RecordUse` applies to static/top-level functions and extension methods, so the
-generator does not add that annotation or a native-assets tree-shaking map.
+## 隔离 ABI 检查
 
-## Test the C ABI without Steam
-
-The fixture DLL includes the production header and supplies deterministic
-responses for all bridge methods. With CMake and Visual Studio C++ available:
+fixture DLL 包含生产 header，提供确定的 bridge 响应。接口类型或 ABI 改动时，可在无需 Steam 的情况下运行对应检查：
 
 ```powershell
 cmake -S test/achievements/fixtures -B build/steam_bridge_fixture -A x64
 cmake --build build/steam_bridge_fixture --config Release
 $env:FLSTEAMLUA_STEAM_BRIDGE_TEST_LIBRARY = (Resolve-Path build/steam_bridge_fixture/Release/steam_bridge_fixture.dll).Path
-flutter test --no-pub --concurrency=1 test/achievements/native_steam_test.dart
+.\.flutter-sdk\bin\flutter.bat test --no-pub --concurrency=1 test/achievements/native_steam_test.dart
 ```
 
-These tests cover UTF-16 paths, UTF-8 text, signed and unsigned integer widths,
-floating point values, save polling, binary ticket buffers and 64-bit handles.
-They skip explicitly when the fixture path is absent. They exercise the Dart
-facade and C ABI, and do not establish compatibility with a running Steam client.
+fixture 用于 UTF-16 路径、UTF-8 文本、整数/浮点宽度、票据 buffer、轮询与句柄边界。缺少 fixture 路径时测试显式跳过；它验证 Dart facade 与 C ABI，不建立运行中 Steam 客户端兼容性。

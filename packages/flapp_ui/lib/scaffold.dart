@@ -19,6 +19,7 @@ class AppScaffold extends StatelessWidget {
     this.titleMenuItems = const [],
     this.actions = const [],
     this.actionGroups,
+    this.actionGroupBuilder,
     this.actionsKey,
     this.trailingAction,
     this.primaryAction,
@@ -40,6 +41,7 @@ class AppScaffold extends StatelessWidget {
   final List<prism.PopupMenuItem> titleMenuItems;
   final List<Widget> actions;
   final List<List<Widget>>? actionGroups;
+  final Widget Function(List<Widget> actions)? actionGroupBuilder;
   final Object? actionsKey;
   final Widget? trailingAction;
   final prism.IconButtonData? primaryAction;
@@ -93,64 +95,6 @@ class AppScaffold extends StatelessWidget {
     );
   }
 
-  Widget _actionGroups(
-    BuildContext context,
-    List<Widget> visible,
-    Widget Function(Widget action) presentAction,
-  ) {
-    final groups = actionGroups;
-    final Widget controls;
-    if (groups == null) {
-      controls = presentAction(prism.TonalButtonGroup(children: visible));
-    } else {
-      final fixedCount = groups.fold<int>(
-        0,
-        (count, group) => count + group.length,
-      );
-      controls = Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: prism.barButtonGap,
-        children: [
-          for (var index = 0; index < groups.length; index++)
-            KeyedSubtree(
-              key: ValueKey('scaffold-action-group-$index'),
-              child: presentAction(
-                prism.TonalButtonGroup(
-                  children: [
-                    ...groups[index],
-                    if (index == groups.length - 1) ...visible.skip(fixedCount),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      );
-    }
-    if (actionsKey == null) return controls;
-    return AnimatedSwitcher(
-      key: const ValueKey('scaffold-actions-switcher'),
-      duration: prism.BuildContextExtension(context)
-          .motionDuration(const Duration(milliseconds: 260)),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: AlignmentDirectional.centerEnd,
-        children: [...previous, ?current],
-      ),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: ScaleTransition(
-          alignment: AlignmentDirectional.centerEnd.resolve(
-            Directionality.of(context),
-          ),
-          scale: Tween<double>(begin: .9, end: 1).animate(animation),
-          child: child,
-        ),
-      ),
-      child: KeyedSubtree(key: ValueKey(actionsKey), child: controls),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final route = ModalRoute.of(context);
@@ -167,6 +111,11 @@ class AppScaffold extends StatelessWidget {
           (trailingAction == null ? 0 : 1),
       menuItems: menuItems,
     );
+    final folded = [
+      for (final data in fold.shown) prism.AppBarActionButton(data: data),
+      if (fold.overflow.isNotEmpty) _OverflowMenuButton(items: fold.overflow),
+    ];
+    final groups = actionGroups;
     final loading = AlwaysStoppedAnimation<bool>(isLoading);
     return prism.PrismScaffold(
       bar: prism.ScaffoldBar(
@@ -178,36 +127,33 @@ class AppScaffold extends StatelessWidget {
           bottom: false,
           child: SizedBox(
             height: prism.pageToolbarHeight,
-            child: prism.TonalButtonTheme(
-              glass: prism.LiquidGlassScope.of(context),
-              child: ToolbarSearchBar(
-                title: _title(context),
-                leading: canGoBack
-                    ? prism.IconButton(
-                        tooltip: prism.UiLocalizations.of(context).back,
-                        onPressed:
-                            backAction ??
-                            () => Navigator.of(context).maybePop(),
-                        icon: prism.BarItemGlyph(
-                          child: GlyphIcon(
-                            AppGlyphs.backFor(defaultTargetPlatform),
-                          ),
+            child: ToolbarSearchBar(
+              title: _title(context),
+              leading: canGoBack
+                  ? prism.IconButton(
+                      tooltip: prism.UiLocalizations.of(context).back,
+                      onPressed:
+                          backAction ?? () => Navigator.of(context).maybePop(),
+                      icon: prism.BarItemGlyph(
+                        child: GlyphIcon(
+                          AppGlyphs.backFor(defaultTargetPlatform),
                         ),
-                      )
-                    : null,
-                actions: [
-                  ...fixed,
-                  for (final data in fold.shown)
-                    prism.AppBarActionButton(data: data),
-                  if (fold.overflow.isNotEmpty)
-                    _OverflowMenuButton(items: fold.overflow),
-                ],
-                actionsBuilder: (visible, presentAction) =>
-                    _actionGroups(context, visible, presentAction),
-                trailingAction: trailingAction,
-                searchState: searchState,
-                searchHint: searchHint,
-              ),
+                      ),
+                    )
+                  : null,
+              actionGroups: [
+                if (groups == null)
+                  [...fixed, ...folded]
+                else
+                  for (var index = 0; index < groups.length; index++)
+                    groups[index],
+                if (groups != null && folded.isNotEmpty) folded,
+              ],
+              actionsKey: actionsKey,
+              actionGroupBuilder: actionGroupBuilder,
+              trailingAction: trailingAction,
+              searchState: searchState,
+              searchHint: searchHint,
             ),
           ),
         ),

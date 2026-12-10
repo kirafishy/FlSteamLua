@@ -35,7 +35,7 @@ git -C (Join-Path $referenceRoot 'plugins/prism_ui') rev-parse HEAD
 
 ## Documentation and final structure
 
-- Keep stable product and contributor documentation in `docs/`. Keep dated plans, audits, troubleshooting notes, and validation evidence in ignored `d-docs/`; public documentation must not link there.
+- Keep stable product and contributor documentation in `docs/` under [documentation](documentation.md). Keep dated plans, audits, troubleshooting notes, and validation evidence in ignored `d-docs/`; public documentation must not link there.
 - Root `AGENTS.md` holds short mandatory rules and routing. Put topic detail in this directory, with one authoritative explanation rather than copies that drift.
 - Use an existing analyzer, formatter, or focused check for mechanical rules. Do not claim a rule is enforced by a test or hook that does not exist.
 - Comments carry a non-obvious constraint, platform behavior, or local coupling. Prefer names and structure over narration; do not restate code, chronicle an edit, or retain commented-out code. Preserve license notices, generation markers, and tool directives.

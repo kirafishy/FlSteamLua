@@ -3,7 +3,9 @@
     "01-store-wide.png",
     "02-store-refresh-pending.png",
     "03-store-refreshed.png",
-    "04-store-narrow-large-text.png"
+    "04-store-narrow-large-text.png",
+    "05-store-search-after-refresh.png",
+    "06-store-search-after-group-menu.png"
   ],
   "timeout_seconds": 40
 }

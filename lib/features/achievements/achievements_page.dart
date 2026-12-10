@@ -723,40 +723,42 @@ class _AchievementsPageState extends State<AchievementsPage> {
           titleMenuItems: _modeMenu(busy),
           searchState: _searchState,
           searchHint: context.l10n.searchGamesOrAppid,
-          actions: [
-            if (_mode == AchievementEditMode.offline) _accountAction(busy),
-            ui.PopupAnchor(
-              key: const ValueKey('achievement-filter'),
-              targetBuilder: (open) => flapp.DashboardIconButton(
-                glyph: flapp.AppGlyphs.sort,
-                tooltip: context.l10n.sort,
-                onPressed: open,
+          actionGroups: [
+            [
+              ui.PopupAnchor(
+                key: const ValueKey('achievement-filter'),
+                targetBuilder: (open) => flapp.DashboardIconButton(
+                  glyph: flapp.AppGlyphs.sort,
+                  tooltip: context.l10n.sort,
+                  onPressed: open,
+                ),
+                popupBuilder: (_) => ui.PopupMenu(
+                  items: [
+                    for (final option in [
+                      ('name', context.l10n.nameAscending),
+                      ('name_desc', context.l10n.nameDescending),
+                      ('appid', context.l10n.appidAscending),
+                      ('appid_desc', context.l10n.appidDescending),
+                    ])
+                      ui.PopupMenuItem(
+                        label: option.$2,
+                        checked: _gameSort == option.$1,
+                        onPressed: () => setState(() => _gameSort = option.$1),
+                      ),
+                  ],
+                ),
               ),
-              popupBuilder: (_) => ui.PopupMenu(
-                items: [
-                  for (final option in [
-                    ('name', context.l10n.nameAscending),
-                    ('name_desc', context.l10n.nameDescending),
-                    ('appid', context.l10n.appidAscending),
-                    ('appid_desc', context.l10n.appidDescending),
-                  ])
-                    ui.PopupMenuItem(
-                      label: option.$2,
-                      checked: _gameSort == option.$1,
-                      onPressed: () => setState(() => _gameSort = option.$1),
-                    ),
-                ],
+              flapp.DashboardIconButton(
+                glyph: _gameGrid
+                    ? flapp.AppGlyphs.appsList
+                    : flapp.AppGlyphs.dashboard,
+                tooltip: _gameGrid
+                    ? context.l10n.listView
+                    : context.l10n.gridView,
+                onPressed: () => setState(() => _gameGrid = !_gameGrid),
               ),
-            ),
-            flapp.DashboardIconButton(
-              glyph: _gameGrid
-                  ? flapp.AppGlyphs.appsList
-                  : flapp.AppGlyphs.dashboard,
-              tooltip: _gameGrid
-                  ? context.l10n.listView
-                  : context.l10n.gridView,
-              onPressed: () => setState(() => _gameGrid = !_gameGrid),
-            ),
+            ],
+            if (_mode == AchievementEditMode.offline) [_accountAction(busy)],
           ],
           body: _gameBrowser(context, sortedGames),
         );
@@ -816,77 +818,81 @@ class _AchievementsPageState extends State<AchievementsPage> {
         searchHint: _segment == 0
             ? context.l10n.searchAchievements
             : context.l10n.searchStatisticNameOrId,
-        actions: [
-          if (_mode == AchievementEditMode.offline) _accountAction(busy),
-          if (_segment == 0)
-            ui.PopupAnchor(
-              targetBuilder: (open) => flapp.DashboardIconButton(
-                glyph: flapp.AppGlyphs.filter,
-                tooltip: context.l10n.filter,
-                onPressed: open,
+        actionGroups: [
+          [
+            if (_segment == 0)
+              ui.PopupAnchor(
+                targetBuilder: (open) => flapp.DashboardIconButton(
+                  glyph: flapp.AppGlyphs.filter,
+                  tooltip: context.l10n.filter,
+                  onPressed: open,
+                ),
+                popupBuilder: (_) => ui.PopupMenu(
+                  items: [
+                    for (final filter in [
+                      ('all', context.l10n.all),
+                      ('unlocked', context.l10n.unlocked2),
+                      ('locked', context.l10n.locked),
+                      ('unknown', context.l10n.achievementUnknownState),
+                      ('pending', context.l10n.pending),
+                    ])
+                      ui.PopupMenuItem(
+                        label: filter.$2,
+                        checked: _filter == filter.$1,
+                        onPressed: () => setState(() => _filter = filter.$1),
+                      ),
+                  ],
+                ),
               ),
-              popupBuilder: (_) => ui.PopupMenu(
-                items: [
-                  for (final filter in [
-                    ('all', context.l10n.all),
-                    ('unlocked', context.l10n.unlocked2),
-                    ('locked', context.l10n.locked),
-                    ('unknown', context.l10n.achievementUnknownState),
-                    ('pending', context.l10n.pending),
-                  ])
-                    ui.PopupMenuItem(
-                      label: filter.$2,
-                      checked: _filter == filter.$1,
-                      onPressed: () => setState(() => _filter = filter.$1),
-                    ),
-                ],
-              ),
-            ),
-          flapp.DashboardIconButton(
-            key: const ValueKey('achievement-reload'),
-            glyph: flapp.AppGlyphs.refresh,
-            tooltip: context.l10n.reload,
-            onPressed: busy || game == null ? null : () => _load(game),
-          ),
-          if (_segment == 0 && snapshot != null) ...[
             flapp.DashboardIconButton(
-              key: const ValueKey('achievement-unlock-all'),
-              glyph: flapp.AppGlyphs.lockOpen,
-              tooltip: context.l10n.unlockAll,
-              onPressed: canBatch ? () => _batch('unlock') : null,
-            ),
-            flapp.DashboardIconButton(
-              key: const ValueKey('achievement-lock-all'),
-              glyph: flapp.AppGlyphs.lock,
-              tooltip: context.l10n.lockAll,
-              onPressed: canBatch ? () => _batch('lock') : null,
-            ),
-            flapp.DashboardIconButton(
-              key: const ValueKey('achievement-invert'),
-              glyph: flapp.AppGlyphs.sync,
-              tooltip: context.l10n.invert,
-              onPressed: canBatch ? () => _batch('invert') : null,
+              key: const ValueKey('achievement-reload'),
+              glyph: flapp.AppGlyphs.refresh,
+              tooltip: context.l10n.reload,
+              onPressed: busy || game == null ? null : () => _load(game),
             ),
           ],
-          if (service.hasChanges)
-            ui.PopupAnchor(
-              key: const ValueKey('achievement-more'),
-              targetBuilder: (open) => flapp.DashboardIconButton(
-                glyph: flapp.AppGlyphs.more,
-                tooltip: context.l10n.more,
-                onPressed: busy ? null : open,
+          [
+            if (_mode == AchievementEditMode.offline) _accountAction(busy),
+            if (_segment == 0 && snapshot != null) ...[
+              flapp.DashboardIconButton(
+                key: const ValueKey('achievement-unlock-all'),
+                glyph: flapp.AppGlyphs.lockOpen,
+                tooltip: context.l10n.unlockAll,
+                onPressed: canBatch ? () => _batch('unlock') : null,
               ),
-              popupBuilder: (_) => ui.PopupMenu(
-                items: [
-                  ui.PopupMenuItem(
-                    glyph: flapp.AppGlyphs.delete,
-                    label: context.l10n.discard,
-                    danger: true,
-                    onPressed: busy ? null : service.discardChanges,
-                  ),
-                ],
+              flapp.DashboardIconButton(
+                key: const ValueKey('achievement-lock-all'),
+                glyph: flapp.AppGlyphs.lock,
+                tooltip: context.l10n.lockAll,
+                onPressed: canBatch ? () => _batch('lock') : null,
               ),
-            ),
+              flapp.DashboardIconButton(
+                key: const ValueKey('achievement-invert'),
+                glyph: flapp.AppGlyphs.sync,
+                tooltip: context.l10n.invert,
+                onPressed: canBatch ? () => _batch('invert') : null,
+              ),
+            ],
+            if (service.hasChanges)
+              ui.PopupAnchor(
+                key: const ValueKey('achievement-more'),
+                targetBuilder: (open) => flapp.DashboardIconButton(
+                  glyph: flapp.AppGlyphs.more,
+                  tooltip: context.l10n.more,
+                  onPressed: busy ? null : open,
+                ),
+                popupBuilder: (_) => ui.PopupMenu(
+                  items: [
+                    ui.PopupMenuItem(
+                      glyph: flapp.AppGlyphs.delete,
+                      label: context.l10n.discard,
+                      danger: true,
+                      onPressed: busy ? null : service.discardChanges,
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
         trailingAction: flapp.DashboardIconButton(
           key: const ValueKey('achievement-save'),

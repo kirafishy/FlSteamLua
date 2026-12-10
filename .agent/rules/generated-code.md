@@ -18,7 +18,7 @@
 
 ## Verification
 
-- Run the existing `test/l10n/localization_test.dart` when changing application localization behavior, keys, or placeholders, and run `dart analyze --fatal-infos` after code generation.
+- Run the existing `test/l10n/localization_test.dart` when changing application localization behavior, keys, or placeholder contracts, and run `dart analyze --fatal-infos` after code generation. Wording-only edits use generation diagnostics and diff review; do not add tests that lock the literal text or require visual validation for those edits.
 - Check generator diagnostics for missing translations and inspect relevant call sites. A generated English fallback is not a completed Chinese translation.
 - A targeted hardcoded-text scan excludes generated files and distinguishes labels from source syntax, comments, logs, protocol values, and user-provided content.
 - Pure documentation text does not require application localization or a Flutter build.

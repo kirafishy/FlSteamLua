@@ -13,6 +13,7 @@ import 'package:fl_steam_lua/features/store/store_page.dart';
 import 'package:fl_steam_lua/features/store/store_service.dart';
 import 'package:fl_steam_lua/l10n/localization.dart';
 import 'package:flapp_ui/flapp_ui.dart' as flapp;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +26,7 @@ import '../../test/helpers/prism_test_app.dart';
 
 const _coverUrl = 'https://fixture.invalid/store-cover.png';
 final _captureKey = GlobalKey();
+final _navigatorKey = GlobalKey<NavigatorState>();
 final _pageKey = GlobalKey();
 final _textScale = ValueNotifier<double>(1);
 final _assertions = <String, bool>{};
@@ -34,6 +36,7 @@ final _geometry = <String, List<double>>{};
 final _networkAttempts = <String>[];
 late Directory _output;
 _FixtureStore? _service;
+var _nextPointer = 700;
 
 class _OfflineOverrides extends HttpOverrides {
   @override
@@ -123,6 +126,46 @@ Element _ofType<T extends Widget>() =>
 bool _hasKey(String key) =>
     _elements().any((element) => element.widget.key == ValueKey(key));
 
+bool _hasType<T extends Widget>() =>
+    _elements().any((element) => element.widget is T);
+
+Element _searchAction(String key) {
+  final matches = <Element>[];
+  for (final element in _elements()) {
+    if (element.widget.key != ValueKey(key)) continue;
+    var inSearch = false;
+    element.visitAncestorElements((ancestor) {
+      if (ancestor.widget is TextFieldTapRegion) {
+        inSearch = true;
+        return false;
+      }
+      return true;
+    });
+    if (inSearch) matches.add(element);
+  }
+  if (matches.length != 1) {
+    throw StateError(
+      'Expected one search action for $key, found ${matches.length}.',
+    );
+  }
+  return matches.single;
+}
+
+ui.TextField _searchInput() => _ofType<ui.TextField>().widget as ui.TextField;
+
+void _setSearchQuery(String query) {
+  final input = _searchInput();
+  final onChanged = input.onChanged;
+  if (onChanged == null) {
+    throw StateError('The production search input has no change callback.');
+  }
+  input.controller!.value = TextEditingValue(
+    text: query,
+    selection: TextSelection.collapsed(offset: query.length),
+  );
+  onChanged(query);
+}
+
 bool _loadingBarIsPainting() {
   final bar = _ofType<ui.LoadingBar>();
   return _elements(bar).any((element) => element.widget is CustomPaint);
@@ -146,6 +189,36 @@ Future<void> _frame([int milliseconds = 100]) async {
   await Future<void>.delayed(Duration(milliseconds: milliseconds));
   WidgetsBinding.instance.scheduleFrame();
   await WidgetsBinding.instance.endOfFrame;
+}
+
+Future<void> _click(Offset position) async {
+  final pointer = ++_nextPointer;
+  GestureBinding.instance.handlePointerEvent(
+    PointerDownEvent(
+      pointer: pointer,
+      position: position,
+      kind: graphics.PointerDeviceKind.mouse,
+      buttons: kPrimaryMouseButton,
+    ),
+  );
+  await _frame(16);
+  GestureBinding.instance.handlePointerEvent(
+    PointerUpEvent(
+      pointer: pointer,
+      position: position,
+      kind: graphics.PointerDeviceKind.mouse,
+      buttons: 0,
+    ),
+  );
+  await _frame();
+}
+
+Future<void> _waitForPopupMenu() async {
+  for (var attempt = 0; attempt < 30; attempt++) {
+    await _frame(20);
+    if (_hasType<ui.PopupMenu>()) return;
+  }
+  _require(false, 'search-group-menu-opens');
 }
 
 Future<void> _waitForCard(int appId) async {
@@ -179,7 +252,7 @@ void _checkGeometry(String sample, int appId) {
   final card = _rect(_keyed('store-card-$appId'));
   final cover = _keyed('store-card-image-$appId').widget as ClipRRect;
   final capsule = _rect(_ofType<flapp.PageProgressCapsule>());
-  final group = _ofType<ui.TonalButtonGroup>();
+  final group = _keyed('scaffold-action-group-0');
   final groupBounds = _rect(group);
   for (final (name, bounds) in [
     ('page', page),
@@ -232,6 +305,7 @@ void _checkGeometry(String sample, int appId) {
 }
 
 Widget _app() => TestApp(
+  navigatorKey: _navigatorKey,
   theme: appui.buildAppTheme().copyWith(platform: TargetPlatform.windows),
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
@@ -241,9 +315,8 @@ Widget _app() => TestApp(
     valueListenable: _textScale,
     child: child,
     builder: (context, scale, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(scale)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(scale)),
       child: flapp.StatusManager(child: child!),
     ),
   ),
@@ -349,6 +422,98 @@ Future<void> main() async {
     await _frame(650);
     _checkGeometry('narrow-large-text', 20000);
     await _capture('04-store-narrow-large-text');
+
+    _textScale.value = 1;
+    await windowManager.setSize(const Size(1280, 850));
+    await _frame(650);
+
+    await _click(_rect(_keyed('toolbar-search-button')).center);
+    await _frame(550);
+    final openedSearch = _rect(_ofType<ui.SearchField>());
+    _require(
+      openedSearch.width > 0 && openedSearch.height > 0,
+      'search-opens-in-wide-toolbar',
+    );
+    _require(_searchInput().controller!.text.isEmpty, 'search-opens-empty');
+
+    const preservedQuery = 'focus-preserved';
+    _setSearchQuery(preservedQuery);
+    await _frame(80);
+    final searchesBeforeRefresh = service.searches;
+    final refresh = service.refresh = Completer<StorePageResult>();
+    await _click(_rect(_searchAction('store-refresh')).center);
+    await _frame(250);
+    _require(
+      service.searches == searchesBeforeRefresh + 1,
+      'search-group-refresh-runs-once',
+    );
+    _require(
+      !refresh.isCompleted,
+      'search-group-refresh-pends-after-pointer-hit',
+    );
+    _require(
+      _searchInput().controller!.text == preservedQuery,
+      'search-group-refresh-keeps-input',
+    );
+    _require(_hasType<ui.SearchField>(), 'refresh-pending-keeps-search-open');
+    refresh.complete(service.result());
+    await _waitForCard(10000);
+    await _frame(350);
+    _require(
+      _searchInput().controller!.text == preservedQuery,
+      'refresh-complete-keeps-input',
+    );
+    _require(_hasType<ui.SearchField>(), 'refresh-complete-keeps-search-open');
+    await _capture('05-store-search-after-refresh');
+
+    _searchInput().focusNode!.requestFocus();
+    await _frame(40);
+    _setSearchQuery('');
+    await _frame(950);
+    _require(
+      _searchInput().controller!.text.isEmpty,
+      'search-can-be-cleared-before-group-menu',
+    );
+    _require(_hasType<ui.SearchField>(), 'empty-search-stays-open-before-menu');
+
+    await _click(_rect(_searchAction('store-category-menu')).center);
+    await _waitForPopupMenu();
+    await _frame(450);
+    _require(
+      _hasType<ui.SearchField>(),
+      'group-menu-open-keeps-empty-search-open',
+    );
+    _navigatorKey.currentState!.pop();
+    await _frame(650);
+    _require(!_hasType<ui.PopupMenu>(), 'group-menu-closes');
+    _require(
+      _hasType<ui.SearchField>(),
+      'group-menu-close-keeps-empty-search-open',
+    );
+    _require(
+      _searchInput().controller!.text.isEmpty,
+      'group-menu-close-keeps-empty-query',
+    );
+    await _capture('06-store-search-after-group-menu');
+
+    await _click(_rect(_ofType<ui.SearchField>()).center);
+    await _frame(80);
+    _require(
+      _searchInput().focusNode!.hasFocus,
+      'body-tap-test-refocuses-search',
+    );
+    final page = _rect(_ofType<StorePage>());
+    final toolbar = _rect(_ofType<flapp.ToolbarSearchBar>());
+    final bodyPoint = Offset(
+      page.left + 8,
+      toolbar.bottom + 80 < page.bottom - 8
+          ? toolbar.bottom + 80
+          : page.bottom - 8,
+    );
+    await _click(bodyPoint);
+    await _frame(500);
+    _require(!_hasType<ui.SearchField>(), 'body-tap-collapses-empty-search');
+
     _require(_networkAttempts.isEmpty, 'fixture-performs-no-network-requests');
     _require(_errors.isEmpty, 'no-render-errors');
   } catch (error, stack) {
@@ -372,7 +537,7 @@ Future<void> main() async {
         'steamIpc': false,
         'inputInjection': false,
         'limitations': [
-          'Refresh uses the production callback with an offline service; no real store request or desktop input.',
+          'Internal Flutter pointer events exercise toolbar hit testing and focus; no OS pointer injection, real store request, or Steam connection.',
         ],
       }),
       encoding: utf8,

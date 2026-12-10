@@ -1,7 +1,11 @@
-# v0.1.37 hotfix scope compared with published v0.1.36.
-# Windows renderer compatibility and the UI paths adjusted for the workaround.
+# v0.1.38 scope compared with published v0.1.37.
+# Shared toolbar behavior, affected application consumers, glass/button feedback and release metadata.
+packages/flapp_ui/test/widgets/toolbar_search_test.dart
+packages/prism_ui/test/widgets/button_hover_test.dart
+packages/prism_ui/test/widgets/press_surface_test.dart
+packages/prism_ui/test/widgets/liquid_glass_host_test.dart
 test/app/shell_test.dart
-test/cloud/cloud_page_test.dart
-test/cloud/cloud_760_page_test.dart
+test/app/library_page_test.dart
+test/store/store_page_test.dart
 test/app/release_notes_test.dart
 test/core/app_changelog_test.dart

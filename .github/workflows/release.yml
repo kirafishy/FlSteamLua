@@ -22,16 +22,30 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Check out Flutter SDK with ANGLE fix
+        uses: actions/checkout@v7
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.longpaths
+          GIT_CONFIG_VALUE_0: 'true'
         with:
-          channel: stable
-          flutter-version: 3.50.2
-          cache: true
+          repository: flutter/flutter
+          ref: 340a150332b6239c4f92e815913ec5248fc5aa49
+          path: .temp/flutter-sdk
+          fetch-depth: 0
 
       - name: Link project Flutter SDK
         shell: pwsh
-        run: New-Item -ItemType Junction -Path .flutter-sdk -Target $env:FLUTTER_ROOT | Out-Null
+        run: |
+          $flutterRoot = Join-Path $env:GITHUB_WORKSPACE '.temp/flutter-sdk'
+          git -C $flutterRoot config core.longpaths true
+          New-Item -ItemType Junction -Path .flutter-sdk -Target $flutterRoot | Out-Null
+          $flutterTemp = Join-Path $env:GITHUB_WORKSPACE '.temp/flutter-bootstrap'
+          New-Item -ItemType Directory -Path $flutterTemp -Force | Out-Null
+          $env:TEMP = $flutterTemp
+          $env:TMP = $flutterTemp
+          ./.flutter-sdk/bin/flutter.bat --suppress-analytics precache --windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

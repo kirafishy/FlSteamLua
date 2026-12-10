@@ -3,6 +3,50 @@
 各版本先列出中文说明，再列出英文说明。发布说明取自对应的版本章节。
 Each release lists Chinese notes first, followed by English.
 
+## [0.1.38] - 2026-12-11
+
+### 中文
+
+#### 新增
+
+- 项目文档补充英文版本，并按使用、开发、上游来源和脚本接口重新整理入口；新增游戏补丁与离线配置的完整说明。
+
+#### 改进
+
+- 重构主要页面工具栏，按功能分组游戏库、成就、云存档、内容源、家庭共享、日志、游戏补丁、商店、Steam 版本、修改器、快捷方式和相关工具操作。搜索与操作组协同工作，点击组内按钮或菜单时保持查询和焦点，窄窗口下自动调整搜索布局。
+- 数据管理将清理缓存移入工具栏，并直接显示应用缓存与局域网缓存的合计占用。
+- Windows 版升级到包含 ANGLE 并发锁修复的 Flutter SDK，移除临时 Skia 兼容开关并恢复 Impeller，液态玻璃效果恢复完整呈现。
+- 调整受限宽度下的操作按钮布局，工单提取和文件转换等页面的标签在按压时保持稳定。
+
+#### 修复
+
+- 改进 Windows 无障碍语义更新。控件、菜单或浮层更换父节点时使用新的原生节点标识，避免旧父子引用进入失效的引擎重挂载路径。
+
+#### 升级说明
+
+- Windows 开发和发布构建现在使用固定版本 Flutter `3.51.0-1.0.pre-702` 与 Dart `3.15.0-235.0.dev`；现有用户数据无需迁移。
+
+### English
+
+#### Added
+
+- Added English counterparts to the project documentation and reorganized the index around usage, development, upstream sources and script interfaces. Added a complete guide for game patches and offline configuration.
+
+#### Improved
+
+- Reorganized toolbar actions into functional groups across Library, Achievements, Cloud Saves, Content Sources, Family Sharing, Logs, Game Patches, Store, Steam Versions, Trainers, Shortcut Icons and related tools. Search now works alongside action groups, retains its query and focus when grouped actions or menus are used, and adapts its layout in narrow windows.
+- Moved cache clearing into the Data Management toolbar and now show the combined application and LAN cache size directly.
+- Windows now uses a Flutter SDK containing the ANGLE concurrency-lock fix. Removed the temporary Skia switch, restored Impeller, and re-enabled the full liquid-glass effects.
+- Stabilized action-button layout at constrained widths so labels in Ticket Extraction, File Conversion and similar pages no longer deform during press feedback.
+
+#### Fixed
+
+- Improved Windows accessibility semantics updates. Controls, menus and overlays that change parents now receive fresh native node identities, avoiding stale parent-child references in the engine's reparent transaction.
+
+#### Upgrade note
+
+- Windows development and release builds now use pinned Flutter `3.51.0-1.0.pre-702` and Dart `3.15.0-235.0.dev`. Existing user data requires no migration.
+
 ## [0.1.37] - 2026-12-10
 
 ### 中文

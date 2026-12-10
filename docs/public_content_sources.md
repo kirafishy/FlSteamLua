@@ -1,32 +1,17 @@
-# Public website content sources
+# 公开网站内容源
 
-The built-in sources below accept an AppID and do not require an API key. Open
-**Content sources** to configure, test, enable or disable each source. A normal
-click opens its configuration; editing the JavaScript remains a separate action.
+[English](public_content_sources.en.md)
 
-| Source | Capabilities | Download behavior |
+以下内置来源接受 AppID，无需 API key。在“内容源”中配置、测试和启停，点击来源打开其配置，JavaScript 编辑是独立操作。
+
+| 来源 | 能力 | 下载行为 |
 | --- | --- | --- |
-| [ManifestHub (Trionine)](https://manifesthub.trionine.com/) | Lua and manifest files | Uses the website's Lua index and referenced file repositories. Manifest downloads honor the selected depot/version; without an explicit version they query public Steam depot versions. Unavailable files are not substituted with another version. |
-| [SteamToolsApp](https://steamtoolsapp.com/) | Lua | Confirms the game is indexed before fetching its Lua. Generic templates for missing games are rejected. The site may block application requests with an access check; a successful browser visit does not authorize the app's HTTP connection. |
-| [ManiLuaHub](https://maniluahub.com/zh/docs) | Lua | Requires the metadata API to report a verified entry before fetching Lua. Unverified placeholder responses are rejected. |
+| [ManifestHub / Trionine](https://manifesthub.trionine.com/) | Lua、清单文件 | 读取网站 Lua 索引和文件仓库；按所选 Depot/版本下载，不用另一版本替代缺失文件。 |
+| [SteamToolsApp](https://steamtoolsapp.com/) | Lua | 先确认游戏索引，拒绝缺失游戏的通用模板；网站访问验证可能阻止应用请求。 |
+| [ManiLuaHub](https://maniluahub.com/zh/docs) | Lua | metadata API 必须报告已验证条目，拒绝未验证占位响应。 |
 
-These names are separate from the existing ManifestHub2 source, which uses an
-API key. A `key.vdf` is a depot-key file, not a binary Steam manifest; the two
-Lua-only sources therefore do not appear as manifest-file providers.
+它们与需 API key 的 ManifestHub2 分开。`key.vdf` 是 depot 密钥文件，不是二进制 manifest，因此 Lua-only 来源不能充当清单文件来源。
 
-Sources with both capabilities can also import Lua alone. The manifest source
-defaults to unspecified; select the same source explicitly when manifest files
-are needed. An explicit manifest request fails with a clear message if those
-files are unavailable, without substituting a different version.
+双能力来源可只导入 Lua；明确请求清单时，缺失清单会报错，不改用其他版本。Lua 原文须声明请求的 AppID，错误页面、访问验证和不匹配 AppID 会被拒绝。
 
-Lua downloads keep their original text and must declare the requested AppID.
-Website error pages, access challenges and mismatched AppIDs are reported as
-errors. Site availability and coverage can change independently of the app.
-
-用户说明：三个来源都会出现在“内容源”列表，按各自能力选择即可。Trionine
-支持 Lua 和清单文件；SteamToolsApp、ManiLuaHub 提供 Lua。SteamToolsApp
-如返回访问验证，需要改用其他来源或到网站手动下载，浏览器验证状态不会自动
-同步到应用。更新内置脚本不会覆盖用户已经编辑保存的同名自定义脚本。
-
-双能力来源也可以只导入 Lua。清单来源默认不指定，需要清单文件时可显式选择
-同一个来源；明确请求的清单缺失时会提示失败，不会自动改用其他版本。
+网站可用性和覆盖范围独立变化。浏览器的验证状态不自动共享给应用，可选择其他来源或手动下载。更新内置脚本不会覆盖用户已编辑保存的同名自定义脚本。开发接口见[JavaScript 内容源](editor_content_source_zh.md)。

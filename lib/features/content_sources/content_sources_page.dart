@@ -439,59 +439,63 @@ class _ContentSourcesPageState extends State<ContentSourcesPage> {
         ],
       ),
     ),
-    actions: [
-      flapp.DashboardIconButton(
-        glyph: flapp.AppGlyphs.refresh,
-        tooltip: context.l10n.refresh,
-        onPressed: _busy
-            ? null
-            : () => _run(() => widget.registry.initialize()),
-      ),
-      ui.PopupAnchor(
-        key: const ValueKey('content-source-filter'),
-        targetBuilder: (open) => flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.filter,
-          tooltip: context.l10n.filter,
-          onPressed: open,
+    actionGroups: [
+      [
+        flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.refresh,
+          tooltip: context.l10n.refresh,
+          onPressed: _busy
+              ? null
+              : () => _run(() => widget.registry.initialize()),
         ),
-        popupBuilder: (_) => ui.PopupMenu(
-          items: [
-            for (final item in [
-              ('all', context.l10n.allSources),
-              ('lua', context.l10n.luaSources),
-              ('manifest', context.l10n.manifestSources),
-              ('enabled', context.l10n.enabledSources),
-              ('error', context.l10n.failedSources),
-            ])
-              ui.PopupMenuItem(
-                label: item.$2,
-                checked: _filter == item.$1,
-                onPressed: () => setState(() => _filter = item.$1),
-              ),
-          ],
+        ui.PopupAnchor(
+          key: const ValueKey('content-source-filter'),
+          targetBuilder: (open) => flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.filter,
+            tooltip: context.l10n.filter,
+            onPressed: open,
+          ),
+          popupBuilder: (_) => ui.PopupMenu(
+            items: [
+              for (final item in [
+                ('all', context.l10n.allSources),
+                ('lua', context.l10n.luaSources),
+                ('manifest', context.l10n.manifestSources),
+                ('enabled', context.l10n.enabledSources),
+                ('error', context.l10n.failedSources),
+              ])
+                ui.PopupMenuItem(
+                  label: item.$2,
+                  checked: _filter == item.$1,
+                  onPressed: () => setState(() => _filter = item.$1),
+                ),
+            ],
+          ),
         ),
-      ),
-      ui.PopupAnchor(
-        targetBuilder: (open) => flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.sort,
-          tooltip: context.l10n.layout,
-          onPressed: _busy ? null : open,
+      ],
+      [
+        ui.PopupAnchor(
+          targetBuilder: (open) => flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.sort,
+            tooltip: context.l10n.layout,
+            onPressed: _busy ? null : open,
+          ),
+          popupBuilder: (_) => ui.PopupMenu(
+            items: [
+              for (final option in [
+                ('comfortable', context.l10n.comfortable),
+                ('standard', context.l10n.standard),
+                ('compact', context.l10n.compact),
+              ])
+                ui.PopupMenuItem(
+                  label: option.$2,
+                  checked: _density == option.$1,
+                  onPressed: () => setState(() => _density = option.$1),
+                ),
+            ],
+          ),
         ),
-        popupBuilder: (_) => ui.PopupMenu(
-          items: [
-            for (final option in [
-              ('comfortable', context.l10n.comfortable),
-              ('standard', context.l10n.standard),
-              ('compact', context.l10n.compact),
-            ])
-              ui.PopupMenuItem(
-                label: option.$2,
-                checked: _density == option.$1,
-                onPressed: () => setState(() => _density = option.$1),
-              ),
-          ],
-        ),
-      ),
+      ],
     ],
     body: ListenableBuilder(
       listenable: widget.registry,

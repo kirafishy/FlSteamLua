@@ -423,26 +423,30 @@ class _CloudCleanupPageState extends State<CloudCleanupPage> {
       searchState: _search,
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: _busy,
-      actions: [
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-cleanup-scan'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: context.l10n.cloudCleanupRefresh,
-          onPressed: _busy ? null : _scanNow,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-cleanup-backups'),
-          glyph: flapp.AppGlyphs.undo,
-          tooltip: context.l10n.cloudCleanupRestoreBackup,
-          onPressed: _busy ? null : _backups,
-        ),
-        if (_selected.isNotEmpty)
+      actionGroups: [
+        [
           flapp.DashboardIconButton(
-            key: const ValueKey('cloud-cleanup-execute'),
-            glyph: flapp.AppGlyphs.delete,
-            tooltip: context.l10n.cloudCleanupCleanSelected,
-            onPressed: _busy ? null : () => _clean({..._selected}),
+            key: const ValueKey('cloud-cleanup-scan'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: context.l10n.cloudCleanupRefresh,
+            onPressed: _busy ? null : _scanNow,
           ),
+        ],
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('cloud-cleanup-backups'),
+            glyph: flapp.AppGlyphs.undo,
+            tooltip: context.l10n.cloudCleanupRestoreBackup,
+            onPressed: _busy ? null : _backups,
+          ),
+          if (_selected.isNotEmpty)
+            flapp.DashboardIconButton(
+              key: const ValueKey('cloud-cleanup-execute'),
+              glyph: flapp.AppGlyphs.delete,
+              tooltip: context.l10n.cloudCleanupCleanSelected,
+              onPressed: _busy ? null : () => _clean({..._selected}),
+            ),
+        ],
       ],
       body: ui.Scrollbar(
         controller: _scroll,

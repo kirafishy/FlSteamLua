@@ -1221,65 +1221,69 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  List<Widget> _batchActions(List<GameEntry> games) {
+  List<List<Widget>> _batchActionGroups(List<GameEntry> games) {
     final selected = games
         .where((game) => _selected.contains(game.appId))
         .toList();
     return [
-      ui.PopupAnchor(
-        key: const ValueKey('library-batch-filter'),
-        targetBuilder: (open) => flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.filter,
-          tooltip: context.l10n.filter,
-          onPressed: open,
+      [
+        ui.PopupAnchor(
+          key: const ValueKey('library-batch-filter'),
+          targetBuilder: (open) => flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.filter,
+            tooltip: context.l10n.filter,
+            onPressed: open,
+          ),
+          popupBuilder: (_) =>
+              ui.PopupMenu(items: _filterItems(_scopeGames(_library))),
         ),
-        popupBuilder: (_) =>
-            ui.PopupMenu(items: _filterItems(_scopeGames(_library))),
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-select-all'),
-        glyph: flapp.AppGlyphs.selectAll,
-        tooltip: context.l10n.selectAllFiltered,
-        onPressed: selected.length == games.length
-            ? null
-            : () => setState(
-                () => _selected.addAll(games.map((game) => game.appId)),
-              ),
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-clear'),
-        glyph: flapp.AppGlyphs.clearAll,
-        tooltip: context.l10n.clearSelection2,
-        onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-enable'),
-        glyph: flapp.AppGlyphs.checkCircle,
-        tooltip: context.l10n.enableSelected,
-        onPressed: selected.any((game) => !game.luaEnabled)
-            ? () => _batch('enable', selected)
-            : null,
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-disable'),
-        glyph: flapp.AppGlyphs.block,
-        tooltip: context.l10n.disableSelected,
-        onPressed: selected.any((game) => game.luaEnabled)
-            ? () => _batch('disable', selected)
-            : null,
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-export'),
-        glyph: flapp.AppGlyphs.export,
-        tooltip: context.l10n.export,
-        onPressed: selected.isEmpty ? null : () => _export(selected),
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-batch-delete'),
-        glyph: flapp.AppGlyphs.delete,
-        tooltip: context.l10n.deleteLua,
-        onPressed: selected.isEmpty ? null : () => _batch('delete', selected),
-      ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-select-all'),
+          glyph: flapp.AppGlyphs.selectAll,
+          tooltip: context.l10n.selectAllFiltered,
+          onPressed: selected.length == games.length
+              ? null
+              : () => setState(
+                  () => _selected.addAll(games.map((game) => game.appId)),
+                ),
+        ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-clear'),
+          glyph: flapp.AppGlyphs.clearAll,
+          tooltip: context.l10n.clearSelection2,
+          onPressed: selected.isEmpty ? null : () => setState(_selected.clear),
+        ),
+      ],
+      [
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-enable'),
+          glyph: flapp.AppGlyphs.checkCircle,
+          tooltip: context.l10n.enableSelected,
+          onPressed: selected.any((game) => !game.luaEnabled)
+              ? () => _batch('enable', selected)
+              : null,
+        ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-disable'),
+          glyph: flapp.AppGlyphs.block,
+          tooltip: context.l10n.disableSelected,
+          onPressed: selected.any((game) => game.luaEnabled)
+              ? () => _batch('disable', selected)
+              : null,
+        ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-export'),
+          glyph: flapp.AppGlyphs.export,
+          tooltip: context.l10n.export,
+          onPressed: selected.isEmpty ? null : () => _export(selected),
+        ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-batch-delete'),
+          glyph: flapp.AppGlyphs.delete,
+          tooltip: context.l10n.deleteLua,
+          onPressed: selected.isEmpty ? null : () => _batch('delete', selected),
+        ),
+      ],
     ];
   }
 
@@ -1326,37 +1330,38 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
-  List<Widget> _normalActions(List<GameEntry> scopeGames) => [
-    const SupportAuthorButton(),
-    if (_scope == 1)
-      flapp.DashboardIconButton(
-        key: const ValueKey('library-spacewar-480'),
-        glyph: flapp.AppGlyphs.connections,
-        tooltip: context.l10n.spacewar480,
-        onPressed: () => showSpacewarSetupSheet(context, library: _library),
+  List<List<Widget>> _normalActionGroups(List<GameEntry> scopeGames) => [
+    [_filterMenu(scopeGames), _viewMenu()],
+    [
+      const SupportAuthorButton(),
+      if (_scope == 1)
+        flapp.DashboardIconButton(
+          key: const ValueKey('library-spacewar-480'),
+          glyph: flapp.AppGlyphs.connections,
+          tooltip: context.l10n.spacewar480,
+          onPressed: () => showSpacewarSetupSheet(context, library: _library),
+        ),
+      ui.PopupAnchor(
+        key: const ValueKey('library-import-menu'),
+        targetBuilder: (open) => flapp.DashboardIconButton(
+          glyph: flapp.AppGlyphs.add,
+          tooltip: context.l10n.import,
+          onPressed: _importing ? null : open,
+        ),
+        popupBuilder: (_) => ui.PopupMenu(
+          items: [
+            ui.PopupMenuItem(
+              label: context.l10n.importFilesOrArchives,
+              onPressed: () => _import(null),
+            ),
+            ui.PopupMenuItem(
+              label: context.l10n.importFolder,
+              onPressed: _importFolder,
+            ),
+          ],
+        ),
       ),
-    ui.PopupAnchor(
-      key: const ValueKey('library-import-menu'),
-      targetBuilder: (open) => ui.TonalButton(
-        size: ui.TonalButtonSize.compact,
-        glyph: flapp.AppGlyphs.add,
-        label: context.l10n.import,
-        onPressed: _importing ? null : open,
-      ),
-      popupBuilder: (_) => ui.PopupMenu(
-        items: [
-          ui.PopupMenuItem(
-            label: context.l10n.importFilesOrArchives,
-            onPressed: () => _import(null),
-          ),
-          ui.PopupMenuItem(
-            label: context.l10n.importFolder,
-            onPressed: _importFolder,
-          ),
-        ],
-      ),
-    ),
-    _viewMenu(),
+    ],
   ];
 
   ui.Glyph _viewGlyph() => switch (_view) {
@@ -1432,11 +1437,11 @@ class _LibraryPageState extends State<LibraryPage> {
     ),
   );
 
-  Widget _moreMenu(List<GameEntry> scopeGames) => ui.PopupAnchor(
-    key: const ValueKey('library-more-menu'),
+  Widget _filterMenu(List<GameEntry> scopeGames) => ui.PopupAnchor(
+    key: const ValueKey('library-filter-menu'),
     targetBuilder: (open) => flapp.DashboardIconButton(
-      glyph: flapp.AppGlyphs.more,
-      tooltip: context.l10n.libraryActions,
+      glyph: flapp.AppGlyphs.filter,
+      tooltip: context.l10n.filter,
       onPressed: open,
     ),
     popupBuilder: (_) => ui.PopupMenu(
@@ -1458,6 +1463,19 @@ class _LibraryPageState extends State<LibraryPage> {
               ),
           ],
         ),
+      ],
+    ),
+  );
+
+  Widget _moreMenu(List<GameEntry> scopeGames) => ui.PopupAnchor(
+    key: const ValueKey('library-more-menu'),
+    targetBuilder: (open) => flapp.DashboardIconButton(
+      glyph: flapp.AppGlyphs.more,
+      tooltip: context.l10n.libraryActions,
+      onPressed: open,
+    ),
+    popupBuilder: (_) => ui.PopupMenu(
+      items: [
         if (_scope == 0)
           ui.PopupMenuItem(
             label: context.l10n.select,
@@ -1739,9 +1757,11 @@ class _LibraryPageState extends State<LibraryPage> {
         searchHint: context.l10n.searchGameNamesOrAppid,
         trailingAction: _trailingAction(scopeGames),
         actionGroups: [
+          ...(_selectionMode
+              ? _batchActionGroups(games)
+              : _normalActionGroups(scopeGames)),
           if (library.warnings.isNotEmpty || _metadataErrors.isNotEmpty)
             [_warningButton(library)],
-          _selectionMode ? _batchActions(games) : _normalActions(scopeGames),
         ],
         body: DropTarget(
           key: _contentKey,

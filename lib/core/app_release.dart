@@ -1,6 +1,6 @@
 const appVersion = String.fromEnvironment(
   'APP_VERSION',
-  defaultValue: '0.1.37',
+  defaultValue: '0.1.38',
 );
 
 const appRepository = 'loydgik001/FlSteamLua';

@@ -299,73 +299,77 @@ class _StorePageState extends State<StorePage>
       isLoading: _loading,
       searchState: _searchState,
       searchHint: context.l10n.searchGameTitles,
-      actions: [
-        if (widget.onDirectEntry != null)
+      actionGroups: [
+        [
+          ui.PopupAnchor(
+            key: const ValueKey('store-category-menu'),
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              glyph: _categoryGlyph,
+              tooltip: _categoryLabel(context),
+              onPressed: _loading ? null : open,
+            ),
+            popupBuilder: (_) => ui.PopupMenu(
+              items: [
+                for (final category in StoreCategory.values)
+                  ui.PopupMenuItem(
+                    label: _categoryText(context, category),
+                    checked: category == _category,
+                    onPressed: () {
+                      setState(() => _category = category);
+                      _search.clear();
+                      _reload();
+                    },
+                  ),
+              ],
+            ),
+          ),
           flapp.DashboardIconButton(
-            key: const ValueKey('store-direct-entry'),
-            glyph: flapp.AppGlyphs.importFile,
-            tooltip: context.l10n.directContentEntry,
-            onPressed: widget.onDirectEntry,
+            key: const ValueKey('store-refresh'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: context.l10n.reload3,
+            onPressed: _loading ? null : _reload,
           ),
-        ui.PopupAnchor(
-          key: const ValueKey('store-region-menu'),
-          targetBuilder: (open) => flapp.DashboardIconButton(
-            glyph: flapp.AppGlyphs.language,
-            tooltip:
-                '${context.l10n.storeRegion} · '
-                '${_regionText(context, widget.service.countryCode)}',
-            onPressed: _loading ? null : open,
+        ],
+        [
+          ui.PopupAnchor(
+            key: const ValueKey('store-region-menu'),
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.language,
+              tooltip:
+                  '${context.l10n.storeRegion} · '
+                  '${_regionText(context, widget.service.countryCode)}',
+              onPressed: _loading ? null : open,
+            ),
+            popupBuilder: (_) => ui.PopupMenu(
+              items: [
+                for (final region in _regions)
+                  ui.PopupMenuItem(
+                    label: '${_regionText(context, region)} · $region',
+                    checked: region == widget.service.countryCode,
+                    onPressed: () => unawaited(_setRegion(region)),
+                  ),
+              ],
+            ),
           ),
-          popupBuilder: (_) => ui.PopupMenu(
-            items: [
-              for (final region in _regions)
-                ui.PopupMenuItem(
-                  label: '${_regionText(context, region)} · $region',
-                  checked: region == widget.service.countryCode,
-                  onPressed: () => unawaited(_setRegion(region)),
-                ),
-            ],
+          flapp.DashboardIconButton(
+            key: const ValueKey('store-adult-content'),
+            glyph: _showAdultContent
+                ? flapp.AppGlyphs.eye
+                : flapp.AppGlyphs.eyeOff,
+            tooltip: _showAdultContent
+                ? context.l10n.hideAdultContent
+                : context.l10n.showAdultContent,
+            selected: _showAdultContent,
+            onPressed: _loading ? null : _toggleAdultContent,
           ),
-        ),
-        ui.PopupAnchor(
-          key: const ValueKey('store-category-menu'),
-          targetBuilder: (open) => flapp.DashboardIconButton(
-            glyph: _categoryGlyph,
-            tooltip: _categoryLabel(context),
-            onPressed: _loading ? null : open,
-          ),
-          popupBuilder: (_) => ui.PopupMenu(
-            items: [
-              for (final category in StoreCategory.values)
-                ui.PopupMenuItem(
-                  label: _categoryText(context, category),
-                  checked: category == _category,
-                  onPressed: () {
-                    setState(() => _category = category);
-                    _search.clear();
-                    _reload();
-                  },
-                ),
-            ],
-          ),
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('store-refresh'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: context.l10n.reload3,
-          onPressed: _loading ? null : _reload,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('store-adult-content'),
-          glyph: _showAdultContent
-              ? flapp.AppGlyphs.eye
-              : flapp.AppGlyphs.eyeOff,
-          tooltip: _showAdultContent
-              ? context.l10n.hideAdultContent
-              : context.l10n.showAdultContent,
-          selected: _showAdultContent,
-          onPressed: _loading ? null : _toggleAdultContent,
-        ),
+          if (widget.onDirectEntry != null)
+            flapp.DashboardIconButton(
+              key: const ValueKey('store-direct-entry'),
+              glyph: flapp.AppGlyphs.importFile,
+              tooltip: context.l10n.directContentEntry,
+              onPressed: widget.onDirectEntry,
+            ),
+        ],
       ],
       body: Column(
         children: [

@@ -483,6 +483,8 @@ class _TicketPageState extends State<TicketPage> {
     return flapp.AppScaffold(
       title: texts.authorizationTickets,
       isLoading: _busy,
+      actionGroupBuilder: (actions) =>
+          flapp.ActionButtonGroup(children: actions),
       actions: [
         flapp.DashboardIconButton(
           tooltip: texts.refresh,
@@ -492,7 +494,7 @@ class _TicketPageState extends State<TicketPage> {
         _toolsMenu(texts),
         Tooltip(
           message: texts.importTicketFile,
-          child: ui.TonalButton(
+          child: flapp.ActionButton(
             key: const ValueKey('import-ticket'),
             size: ui.TonalButtonSize.compact,
             glyph: flapp.AppGlyphs.importFile,
@@ -537,7 +539,7 @@ class _TicketPageState extends State<TicketPage> {
                       scrollable: false,
                       label: texts.noActiveAuthorization,
                       illustration: flapp.AppIllustration.data,
-                      action: ui.TonalButton(
+                      action: flapp.ActionButton(
                         key: const ValueKey('empty-import-ticket'),
                         size: ui.TonalButtonSize.bar,
                         glyph: flapp.AppGlyphs.importFile,

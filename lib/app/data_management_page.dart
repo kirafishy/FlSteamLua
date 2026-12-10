@@ -274,6 +274,13 @@ class _DataManagementPageState extends State<DataManagementPage> {
         tooltip: context.l10n.refresh,
         onPressed: _loading || _busy != null ? null : _refresh,
       ),
+      flapp.DashboardIconButton(
+        key: const ValueKey('storage-clear-cache'),
+        glyph: flapp.AppGlyphs.broom,
+        tooltip:
+            '${context.l10n.clearCache} · ${formatStorageBytes((_usage['cache']?.bytes ?? 0) + (_lanCache?.bytes ?? 0))}',
+        onPressed: _busy == null && _usage.isNotEmpty ? _clearCache : null,
+      ),
     ],
     body: ListView(
       padding: ui.Scrollbar.pageContentPadding(
@@ -335,16 +342,6 @@ class _DataManagementPageState extends State<DataManagementPage> {
               ),
           ],
           footer: context.l10n.clearCacheDescription,
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: ui.TonalButton(
-            glyph: flapp.AppGlyphs.broom,
-            label:
-                '${context.l10n.clearCache} · ${formatStorageBytes((_usage['cache']?.bytes ?? 0) + (_lanCache?.bytes ?? 0))}',
-            onPressed: _busy == null && _usage.isNotEmpty ? _clearCache : null,
-          ),
         ),
       ],
     ),

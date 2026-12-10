@@ -741,52 +741,56 @@ class _CloudMigrationPageState extends State<CloudMigrationPage> {
       searchState: _search,
       searchHint: context.l10n.searchGamesOrAppid,
       isLoading: _busy,
-      actions: [
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-migration-backups'),
-          glyph: flapp.AppGlyphs.clock,
-          tooltip: context.l10n.cloudMigrationBackups,
-          onPressed: _busy
-              ? null
-              : () => showCloudMigrationBackupsSheet(
-                  context,
-                  service: service,
-                  tasks: widget.tasks,
-                  steam: widget.steam,
-                ),
-        ),
-        if (choosing) ...[
+      actionGroups: [
+        [
+          if (choosing) ...[
+            flapp.DashboardIconButton(
+              key: const ValueKey('cloud-migration-select-all'),
+              glyph: flapp.AppGlyphs.selectAll,
+              tooltip: context.l10n.selectAllFiltered,
+              onPressed: visible.every((game) => _selected.contains(game.path))
+                  ? null
+                  : () => setState(
+                      () => _selected.addAll(visible.map((game) => game.path)),
+                    ),
+            ),
+            flapp.DashboardIconButton(
+              key: const ValueKey('cloud-migration-clear'),
+              glyph: flapp.AppGlyphs.clearAll,
+              tooltip: context.l10n.clearSelection2,
+              onPressed: _selected.isEmpty
+                  ? null
+                  : () => setState(_selected.clear),
+            ),
+          ],
           flapp.DashboardIconButton(
-            key: const ValueKey('cloud-migration-select-all'),
-            glyph: flapp.AppGlyphs.selectAll,
-            tooltip: context.l10n.selectAllFiltered,
-            onPressed: visible.every((game) => _selected.contains(game.path))
+            key: const ValueKey('cloud-migration-refresh'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: context.l10n.refresh,
+            onPressed: _busy ? null : _scan,
+          ),
+        ],
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('cloud-migration-backups'),
+            glyph: flapp.AppGlyphs.clock,
+            tooltip: context.l10n.cloudMigrationBackups,
+            onPressed: _busy
                 ? null
-                : () => setState(
-                    () => _selected.addAll(visible.map((game) => game.path)),
+                : () => showCloudMigrationBackupsSheet(
+                    context,
+                    service: service,
+                    tasks: widget.tasks,
+                    steam: widget.steam,
                   ),
           ),
           flapp.DashboardIconButton(
-            key: const ValueKey('cloud-migration-clear'),
-            glyph: flapp.AppGlyphs.clearAll,
-            tooltip: context.l10n.clearSelection2,
-            onPressed: _selected.isEmpty
-                ? null
-                : () => setState(_selected.clear),
+            key: const ValueKey('cloud-migration-settings'),
+            glyph: flapp.AppGlyphs.settings,
+            tooltip: context.l10n.cloudStorages,
+            onPressed: _busy ? null : _configure,
           ),
         ],
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-migration-settings'),
-          glyph: flapp.AppGlyphs.settings,
-          tooltip: context.l10n.cloudStorages,
-          onPressed: _busy ? null : _configure,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-migration-refresh'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: context.l10n.refresh,
-          onPressed: _busy ? null : _scan,
-        ),
       ],
       trailingAction: choosing
           ? ui.TonalButtonGroup(

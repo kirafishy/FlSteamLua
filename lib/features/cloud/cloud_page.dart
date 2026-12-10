@@ -281,6 +281,21 @@ class _CloudPageState extends State<CloudPage> {
       isLoading: service.loading,
       actionGroups: [
         [
+          SteamAccountSelectorButton(
+            key: const ValueKey('cloud-account-filter'),
+            accounts: _accountOptions,
+            selectedId: _account,
+            allowAll: true,
+            title: context.l10n.cloudAccountFilter,
+            onSelected: (id) => setState(() => _account = id),
+          ),
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: context.l10n.refresh,
+            onPressed: service.loading ? null : _refresh,
+          ),
+        ],
+        [
           flapp.DashboardIconButton(
             key: const ValueKey('cloud-stats-entry'),
             glyph: flapp.AppGlyphs.star,
@@ -356,21 +371,11 @@ class _CloudPageState extends State<CloudPage> {
           ),
         ],
         [
-          SteamAccountSelectorButton(
-            key: const ValueKey('cloud-account-filter'),
-            accounts: _accountOptions,
-            selectedId: _account,
-            allowAll: true,
-            title: context.l10n.cloudAccountFilter,
-            onSelected: (id) => setState(() => _account = id),
-          ),
           flapp.DashboardIconButton(
             glyph: flapp.AppGlyphs.clock,
             tooltip: context.l10n.saveBackups,
             onPressed: () => _backups(),
           ),
-        ],
-        [
           flapp.DashboardIconButton(
             key: const ValueKey('cloud-plugin-management'),
             glyph: flapp.AppGlyphs.layers,
@@ -382,11 +387,6 @@ class _CloudPageState extends State<CloudPage> {
             glyph: flapp.AppGlyphs.settings,
             tooltip: context.l10n.cloudStorages,
             onPressed: _storages,
-          ),
-          flapp.DashboardIconButton(
-            glyph: flapp.AppGlyphs.refresh,
-            tooltip: context.l10n.refresh,
-            onPressed: service.loading ? null : _refresh,
           ),
         ],
       ],

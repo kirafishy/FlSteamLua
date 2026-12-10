@@ -714,49 +714,53 @@ class _CloudSteam760PageState extends State<CloudSteam760Page> {
       isLoading: _busy,
       searchState: _search,
       searchHint: context.l10n.cloud760Search,
-      actions: [
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud760-select-all'),
-          glyph: flapp.AppGlyphs.checkCircle,
-          selected: allVisibleSelected,
-          tooltip: allVisibleSelected
-              ? context.l10n.clearSelection
-              : context.l10n.selectAllFiltered,
-          onPressed: _busy || visible.isEmpty
-              ? null
-              : () => _toggleFiles(visible),
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud760-game-filter'),
-          glyph: flapp.AppGlyphs.filter,
-          selected: _game != null,
-          tooltip: context.l10n.cloud760GameFilter,
-          onPressed: _busy || _gameIds.isEmpty ? null : _filterGame,
-        ),
-        if (_selected.isNotEmpty)
+      actionGroups: [
+        [
           flapp.DashboardIconButton(
-            key: const ValueKey('cloud760-delete-selected'),
-            glyph: flapp.AppGlyphs.delete,
-            tooltip: context.l10n.cloud760DeleteSelected,
-            onPressed: _busy ? null : _deleteSelected,
+            key: const ValueKey('cloud760-select-all'),
+            glyph: flapp.AppGlyphs.checkCircle,
+            selected: allVisibleSelected,
+            tooltip: allVisibleSelected
+                ? context.l10n.clearSelection
+                : context.l10n.selectAllFiltered,
+            onPressed: _busy || visible.isEmpty
+                ? null
+                : () => _toggleFiles(visible),
           ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud760-refresh'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: _checkedAt == null
-              ? context.l10n.cloud760Connect
-              : context.l10n.refresh,
-          onPressed: _busy ? null : _refresh,
-        ),
-        ui.PopupAnchor(
-          targetBuilder: (open) => flapp.DashboardIconButton(
-            key: const ValueKey('cloud760-actions'),
-            glyph: flapp.AppGlyphs.more,
-            tooltip: context.l10n.actions,
-            onPressed: open,
+          flapp.DashboardIconButton(
+            key: const ValueKey('cloud760-game-filter'),
+            glyph: flapp.AppGlyphs.filter,
+            selected: _game != null,
+            tooltip: context.l10n.cloud760GameFilter,
+            onPressed: _busy || _gameIds.isEmpty ? null : _filterGame,
           ),
-          popupBuilder: (_) => ui.PopupMenu(items: _menu()),
-        ),
+          flapp.DashboardIconButton(
+            key: const ValueKey('cloud760-refresh'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: _checkedAt == null
+                ? context.l10n.cloud760Connect
+                : context.l10n.refresh,
+            onPressed: _busy ? null : _refresh,
+          ),
+        ],
+        [
+          if (_selected.isNotEmpty)
+            flapp.DashboardIconButton(
+              key: const ValueKey('cloud760-delete-selected'),
+              glyph: flapp.AppGlyphs.delete,
+              tooltip: context.l10n.cloud760DeleteSelected,
+              onPressed: _busy ? null : _deleteSelected,
+            ),
+          ui.PopupAnchor(
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              key: const ValueKey('cloud760-actions'),
+              glyph: flapp.AppGlyphs.more,
+              tooltip: context.l10n.actions,
+              onPressed: open,
+            ),
+            popupBuilder: (_) => ui.PopupMenu(items: _menu()),
+          ),
+        ],
       ],
       body: ui.Scrollbar(
         controller: _scroll,

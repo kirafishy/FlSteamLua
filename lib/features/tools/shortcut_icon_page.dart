@@ -160,50 +160,54 @@ class _ShortcutIconPageState extends State<ShortcutIconPage> {
       isLoading: _busy,
       searchState: _search,
       searchHint: texts.searchGamesOrAppid,
-      actions: [
-        flapp.DashboardIconButton(
-          key: const ValueKey('shortcut-icon-refresh-cache'),
-          glyph: flapp.AppGlyphs.sync,
-          tooltip: texts.shortcutIconRefreshCache,
-          onPressed: _busy ? null : _refreshCache,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('shortcut-icon-folder'),
-          glyph: flapp.AppGlyphs.resources,
-          tooltip: texts.shortcutIconChooseFolder,
-          onPressed: _busy ? null : _pickDirectory,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('shortcut-icon-scan'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: texts.shortcutIconScan,
-          onPressed: _busy ? null : _scanDirectory,
-        ),
-        if (available.isNotEmpty)
+      actionGroups: [
+        [
           flapp.DashboardIconButton(
-            key: const ValueKey('shortcut-icon-select-all'),
-            glyph: flapp.AppGlyphs.checkDouble,
-            tooltip: _selected.length == available.length
-                ? texts.clearSelection
-                : texts.selectAll,
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    if (_selected.length == available.length) {
-                      _selected.clear();
-                    } else {
-                      _selected.addAll(available.map((item) => item.path));
-                    }
-                  }),
+            key: const ValueKey('shortcut-icon-scan'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: texts.shortcutIconScan,
+            onPressed: _busy ? null : _scanDirectory,
           ),
-        if (_busy)
+          if (available.isNotEmpty)
+            flapp.DashboardIconButton(
+              key: const ValueKey('shortcut-icon-select-all'),
+              glyph: flapp.AppGlyphs.checkDouble,
+              tooltip: _selected.length == available.length
+                  ? texts.clearSelection
+                  : texts.selectAll,
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      if (_selected.length == available.length) {
+                        _selected.clear();
+                      } else {
+                        _selected.addAll(available.map((item) => item.path));
+                      }
+                    }),
+            ),
+        ],
+        [
           flapp.DashboardIconButton(
-            glyph: flapp.AppGlyphs.close,
-            tooltip: texts.cancel,
-            onPressed: _taskId == null
-                ? null
-                : () => widget.tasks.cancel(_taskId!),
+            key: const ValueKey('shortcut-icon-refresh-cache'),
+            glyph: flapp.AppGlyphs.sync,
+            tooltip: texts.shortcutIconRefreshCache,
+            onPressed: _busy ? null : _refreshCache,
           ),
+          flapp.DashboardIconButton(
+            key: const ValueKey('shortcut-icon-folder'),
+            glyph: flapp.AppGlyphs.resources,
+            tooltip: texts.shortcutIconChooseFolder,
+            onPressed: _busy ? null : _pickDirectory,
+          ),
+          if (_busy)
+            flapp.DashboardIconButton(
+              glyph: flapp.AppGlyphs.close,
+              tooltip: texts.cancel,
+              onPressed: _taskId == null
+                  ? null
+                  : () => widget.tasks.cancel(_taskId!),
+            ),
+        ],
       ],
       trailingAction: flapp.DashboardIconButton(
         key: const ValueKey('shortcut-icon-repair'),

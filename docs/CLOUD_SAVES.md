@@ -1,301 +1,60 @@
-# Cloud saves
+# 云存档与插件
 
-FlSteamLua manages CloudRedirect installation, storage profiles, credentials and
-explicit save operations. CloudRedirect remains a separate native plugin that
-performs automatic game synchronization inside Steam.
+[English](CLOUD_SAVES.en.md)
 
-## Browsing saves
+FlSteamLua 管理 CloudRedirect 插件、存储方案、凭据、备份和明确的存档操作。插件在 Steam 进程内负责自动同步，客户端的配置或文件写入结果与实际同步结果分开。
 
-The cloud-save page lists the games and accounts in the storage currently being
-browsed. The storage profile determines whether those saves reside in a folder,
-a cloud provider or Steam 760. Search and account filtering apply to that list;
-there is no additional local/remote location mode. Browsing a profile does not
-activate it for automatic synchronization.
+## 存储方案与浏览
 
-The storage status row includes the last check time. App-bar actions are grouped
-by purpose, including direct access to plugin management. Save rows show the
-game's cached cover using the same image source as the library.
+存储方案可指向本地文件夹、远端服务或插件提供的 Steam 760 存储。浏览方案与自动同步目标独立；保存新方案不自动激活。激活会更新插件 provider、凭据路径和文件夹同步路径，配置更改通常在 Steam 重启后生效。
 
-Returning to the page reuses the current session's inventory for an unchanged
-storage and account. Manual refresh requests a new inventory; storage changes
-and save operations refresh the affected data. Plugin release information is
-also reused during automatic page loads, so changing a local plugin setting
-does not query the release repository. Refresh and repository changes explicitly
-request release information; a failed automatic check is retried manually.
+存档页按账号和游戏列出所浏览存储的内容，支持搜索、账号筛选、文件详情、备份、导出、删除和恢复。未变更的方案复用当前会话列表，手动刷新重新查询；远端读取失败保留原结果。游戏详情按需加载文件清单，插件中转缓存与存储副本分别显示，维护菜单也可查看仅存在缓存的游戏。
 
-Ordinary cloud profiles do not include files from the configured folder storage.
-Plugin relay caches remain attached to the active synchronization target. Game
-details display a matching cache separately from its storage copy. The
-maintenance menu's **Plugin relay cache** entry also lists cache-only games and
-allows their existing file, backup, export and deletion operations, including
-while browsing another profile.
+插件报告存储布局和运行条件。仓库布局支持清单拉取与存储迁移，原生文件布局使用相应文件操作；浏览或删除不能被解释为游戏已成功加载存档。
 
-Steam 760 is a CloudRedirect provider. Its plugin implementation converts native
-game files into the common account/game/file namespace and verifies the active
-Steam account. FlSteamLua consumes this logical list through a generic native
-provider bridge; it does not translate `st/` paths or implement a separate 760
-storage adapter. Screenshots and account metadata remain outside the game list.
-Game entries use the same file details, backup, export, deletion and restore
-workflows as other providers. Backup targets include the plugin-reported account
-identity, so an account change cannot restore to a different user's storage.
-The app-bar 760 entry still opens the complete native inventory.
+## 插件来源与安装
 
-The plugin reports its file layout and whether a running Steam session is
-required. Manifest-based pulls and repository copying
-are offered only for repository layouts. Native game files use a file layout;
-their remote-only operations keep Steam running. A delete result indicates
-native acceptance, without confirming permanent server removal.
+新配置默认使用 Gitee `LoyDgIk/CloudRedirect`，也可选择上游 GitHub `huanyuejue/CloudRedirect` 或自定义 GitHub/Gitee 仓库。已有来源设置保持不变。发行必须包含 `cloud_redirect.dll` 与同名 `.sha256`；替换前校验摘要，记录来源、tag、路径与 SHA-256，并保留原 DLL。
 
-## Plugin repositories and updates
+缓存身份包含来源、版本和摘要，不把不同仓库的同名 tag 当成同一文件。客户端设置 `auto_update_dll:false`，由所选来源管理更新。插件路径来自活动内核 `[cloud].library`，支持相对内核目录或绝对路径。
 
-The default plugin repository is `huanyuejue/CloudRedirect`. The repository form
-also offers the Gitee fork `LoyDgIk/CloudRedirect` and accepts custom GitHub or
-Gitee repositories. Changing the source refreshes its release information; the
-replacement confirmation identifies the selected source and release.
+原生命令通过 `cloud_sync_worker.exe` 执行，结果写入独立文件。工作者使用显式配置目录 `CLOUDREDIRECT_CONFIG_DIR`；默认配置位于 `%APPDATA%/CloudRedirect`。Flutter 不把 hook DLL 加载进自己的进程。
 
-Plugin releases must provide `cloud_redirect.dll` and
-`cloud_redirect.dll.sha256`. FlSteamLua verifies SHA256 before replacing the
-installed DLL, records its source, tag and hash, and preserves a prior DLL copy.
-The same tag in two repositories does not identify the same artifact. Download
-caches include repository identity, tag and digest. FlSteamLua writes
-`auto_update_dll:false` so the plugin cannot bypass the selected source.
+## 单游戏拉取与备份
 
-The effective plugin path comes from the active OpenSteamTool core's
-`[cloud].library` setting. It can be an absolute path or a path relative to the
-core directory. This also works with a dedicated OpenSteamTool installation.
+普通仓库存档拉取要求关闭 Steam。客户端备份本地缓存，检查 CLI 完成结果、持久化 change number 和文件摘要；失败或取消恢复缓存。此结果表示插件/cache 操作完成，不保证游戏存档语义有效。
 
-## Built-in 760 helper
+备份带存储、账号、位置和目标身份，恢复前校验全部文件。覆盖前另存当前目标，失败回滚；远端不可用导致回滚失败时保留完整本地恢复副本。保留清理按游戏数量或大小预览，固定的备份不自动清除。其他恢复入口见[操作备份](BACKUP_RECOVERY.md)。
 
-Windows installation and update packages carry `cloud_sync_worker.exe` and
-`cloud760_tool.exe` beside the application. The helper's MIT notice is installed
-at `data/licenses/cloud760_tool/LICENSE`. Its source under
-`native/cloud760_tool` builds independently of the CloudRedirect repository.
-CloudRedirect's plugin release does not need to contain the helper.
+## 独立 Steam 760 文件管理
 
-760 management follows this process chain:
+应用安装包自带 `cloud_sync_worker.exe` 和独立 `cloud760_tool.exe`，管理链路为应用 → worker → helper。管理页不要求安装 CloudRedirect，也不加载插件 DLL。helper 使用 AppID 760，检查已登录的 Steam 账号；Steam 必须保持运行。
 
-```text
-FlSteamLua → cloud_sync_worker.exe → cloud760_tool.exe
-```
+文件按准确的 `st/<AppID>/` 前缀分组，其他路径单列，支持搜索、文件详情、共享配额、筛选选择、逐游戏及全部清理。选择全部只切换当前筛选结果，保留筛选外的选择。每次删除绑定提供列表的账号，并以服务器结果及刷新后的缺失状态确认；失败项可再次选择。
 
-The management worker receives no plugin path and loads no CloudRedirect DLL.
-The page remains available without a plugin. The worker receives the helper's
-absolute path, so the application and Steam may occupy separate directories,
-including paths with spaces or Chinese characters. Request and result JSON
-travel through dedicated files. Cancellation, timeout and app shutdown terminate
-the owned workers; the worker's Windows Job reclaims its helper when the worker
-ends. The installer also closes these processes before replacing or removing the
-application.
+CloudRedirect 的 `steam760` 自动同步存储是另一项插件能力。路径或 DLL 变化后会重新探测；丢失能力时取消相关插件工作，独立管理继续可用。使用中的 `steam760` 方案不会自动切换，换成不兼容 DLL 前需明确更改同步目标。
 
-The client can call CloudRedirect's API and CLI for synchronization and provider
-operations. The plugin independently implements game synchronization and does
-not start or require the application's helper.
+## 成就、统计与游玩时间
 
-Native CLI workers receive the service's configuration directory through
-`CLOUDREDIRECT_CONFIG_DIR`. The DLL requires this override to be absolute. This
-keeps isolated test and application configurations separate from the default
-Windows roaming directory, and supports Chinese/space paths. Without an override,
-the CLI continues to use `%APPDATA%/CloudRedirect`.
+插件的 `achievement_sync_mode` 决定未来上传采用 JSON 或每游戏 `stats.bin`。JSON 保存成就与统计值，binary 同时携带来源设备已有定义；缺失定义不会凭空补齐。两种格式合并已解锁成就，游玩时间继续在账号 JSON 中按设备合并。
 
-Plugin installation, removal, path changes and external DLL changes trigger
-another `provider-info steam760` capability probe. Losing support cancels native
-plugin session work, while standalone 760 management remains available.
-An active `steam760` choice is preserved; switching to another storage is an
-explicit action. Replacing the DLL with an incompatible one is blocked until the
-active storage is changed.
+下载按云端每游戏格式读取，不受接收端上传设置影响；切换格式在 Steam 重启后应用于后续上传。账号 JSON 记录每游戏格式，binary 标记对应文件缺失或损坏时报告错误。数据不提交到游戏官方 Steam 统计服务。
 
-## 760 file management
+独立云端统计页按账号和游戏只读展示成就、统计与游玩时间，通过插件 `list-all-stats` 读取；与本机成就编辑器分开。760 元数据读取需要 Steam 运行并登录。
 
-Steam must be running and signed in for 760 management. The helper fixes both
-Steam process identifiers to AppID 760 and verifies the bound AppID before using
-RemoteStorage. This differs from ordinary single-game pulls, which require
-Steam to be closed.
+## 存储迁移
 
-The cloud-save app bar opens the 760 file browser when the installed plugin
-supports it. The browser provides connection/refresh, shared quota, file details,
-search, game filtering, selection, selected deletion, per-game cleanup and full
-cleanup. It can open the Steam console and copy a synchronization command.
+迁移页选择来源与目标，扫描游戏和账号统计元数据，再预览文件、大小、摘要及覆盖冲突。相同内容跳过；不同内容先创建可验证冲突备份。每份写入读回检查，游戏数据成功后才写 token、manifest 和 change number 等元数据。
 
-Files are grouped by their exact `st/<AppID>/` game namespace. Each group shows
-the game's cover and name when available, file count and total size. Groups start
-collapsed; **View files** reveals the individual paths, details and checkboxes.
-Files outside game namespaces remain available in **Other files**. Search also
-matches game names and AppIDs. The app bar owns select-all and the selection
-count; select-all toggles the currently filtered files and preserves selections
-outside the filter. A game-group checkbox selects its displayed files together.
+取消保留已验证完成项，未完成项可重试；结果保留错误和 `backups/cloud-migration` 下的冲突备份路径。迁移不删除来源，也不激活目标。只支持仓库布局，原生文件布局保留独立管理流程。
 
-Per-game cleanup matches exactly `st/<AppID>/`; game 12 does not match
-`st/123/`. Full cleanup includes all files enumerated for AppID 760, including
-screenshots and legacy names. The page reads the server inventory and the
-account's 64-bit shared quota directly.
+## 维护与配置
 
-A successful deletion requires a server response and a fresh inventory confirming
-that the file is absent. Individual failures remain visible and can be selected
-again. Every deletion carries the account that supplied the displayed inventory.
+- SteamTools 本地污染修复只处理 Lua 游戏本地 remote 和污染索引，见[污染修复](CLOUD_CLEANUP.md)。
+- Google Drive 每方案保存 `24–64 MiB` 上传缓冲，默认 `24 MiB`；激活后写入 `upload_inflight_mb`，Steam 重启生效。
+- 存储授权表单关闭或取消会取消浏览器/回调/token 流程，不让取消结果替换草稿或写入凭据。
+- 家庭游玩时间开关保留 provider、上传限制及其他配置，并保持独立 DLL 更新关闭。
+- 重置插件缓存要求关闭 Steam，预览 Steam 与独立内核下的 `cloud_redirect/storage`、`blobs`、`saves`。保留配置、凭据、文件夹存储、统计、冲突副本和 Steam userdata；未上传的缓存改动会被移除。
+- 诊断读取所选存档的 `state.cloudredirect`、`cn.cloudredirect`、`root_token.cloudredirect`、`file_tokens.cloudredirect`，不改写文件，每份最多 16 MiB。
 
-## Achievement and playtime storage
-
-The plugin settings offer two achievement upload formats through
-`achievement_sync_mode`. Missing settings use `json`; unsupported values are
-rejected. The format applies to the selected storage provider, including folder
-storage and AppID 760.
-
-- **JSON (default):** stores achievements and statistics in the account summary,
-  without complete achievement definitions.
-- **Binary:** stores each game's achievements, statistics and the definitions
-  already present on the source computer in `stats.bin`. Definitions absent on
-  the source computer cannot be supplied by this mode.
-
-Both formats merge unlocked achievements. Playtime remains in the account JSON
-and merges per-device contributions; retrying a device snapshot does not add its
-minutes again. Restart Steam to apply the format to future uploads. Downloads
-and the statistics browser follow each game's cloud format, independently of
-the receiving computer's upload setting. Games that have not uploaded again
-remain unchanged; a successful binary upload replaces that game's JSON
-achievement records. These records
-do not publish statistics to each game's official Steam statistics service.
-
-Each game entry in the account `stats.json` records `achievement_sync_mode` as
-`json` or `binary`; a missing marker means JSON. A binary upload replaces that
-game's JSON achievement/statistic fields with its format marker while retaining
-playtime. Readers require the referenced `stats.bin` when the marker is binary;
-a missing or damaged file is an error, not a reason to reuse old JSON achievements.
-
-An unreadable account JSON is treated as empty so the current upload can rebuild
-its entries. Other games regain their index entries when they next upload;
-existing binary and game-save files are retained.
-
-For AppID 760, game saves retain `st/<AppID>/<filename>`. The account summary
-uses `cr/<accountId>/0/stats.json`; binary achievement data uses a per-game
-`stats.bin` in the metadata namespace. All use the same Steam Cloud quota.
-
-FlSteamLua records the actual Steam directory as `steam_path` in the plugin
-configuration. CloudRedirect owns its Steam connection and transfers within the
-DLL. Uploads request a server URL, transfer the bytes, and check the server's
-commit result. Metadata writes also download the server copy and compare its
-contents. Each operation checks the signed-in account. The bundled helper serves
-the manual 760 management page independently of core synchronization.
-
-Steam must be running, signed in, and Cloud enabled for account and AppID 760.
-Saving switches applies after Steam restarts. The cloud statistics browser uses
-the plugin's native CLI to read this same 760 metadata and separates it from
-the local Steam achievement editor. There is no intermediate-development-DLL
-compatibility contract or separate metadata version negotiation.
-
-## Local cleanup
-
-The maintenance menu opens SteamTools save contamination repair. Scanning covers
-Lua games' local remote directories and groups the results by game, with cover
-images, file counts and suspect sizes. Search filters the displayed games; a
-global action cleans all scanned suspects after a full preview, or individual
-suspects can be selected within a game. Verified backups and restoration are
-available. Steam must be closed before modifying or restoring files. Plugin
-repositories, plugin caches and external AutoCloud saves are outside this scan.
-See [contamination repair](CLOUD_CLEANUP.md) for classification and backup details.
-
-## Cloud statistics
-
-The cloud-save app bar opens an independent cloud statistics browser. It loads
-automatically, groups games by account and reuses the library's game-cover
-cards. Search matches game names, AppIDs and accounts; the toolbar provides
-account filtering, card/list layouts and refresh. Opening a game shows read-only
-achievement and statistic segments, total and recent playtime, last-played time
-and achievement progress. Loading, query errors and a successful empty result
-have distinct states, with retry available after errors or an empty result.
-
-Statistics also support 760. Native game files use the common save-management
-workflows, while the separate 760 page exposes the entire AppID inventory and
-shared quota.
-
-Cloud statistics call the active plugin's native `list-all-stats` command and
-display playtime, achievements and statistics by account and game. These values
-are separate from the application's local Steam achievement editor. For 760,
-Steam must be running and logged in when the statistics are refreshed.
-
-## Storage migration
-
-The maintenance menu opens a dedicated migration page. Following the original
-CloudRedirect migration workflow, source and destination are shown side by side,
-with an explicit swap action. Clicking either standalone card opens the shared
-side selector, where the current selection is marked and the opposite endpoint
-cannot be selected. Closing the selector leaves the choice unchanged. The
-source scans automatically on entry or after
-changing source. Its game-cover list is grouped by account and supports name,
-AppID and account search, individual selection and selecting filtered results.
-Account-wide statistics metadata is listed separately alongside the games.
-Batch selection follows the Lua library toolbar: the title shows selected and
-total counts, and toolbar actions select filtered games or clear the selection.
-The separate rightmost check button uses the theme accent and opens the migration
-preview. Scan and operation errors use shared feedback and the task center.
-
-Start migration to preview the selected objects, sizes, overwrite conflicts and
-content digests in the shared side sheet. Identical content is skipped. Different destination
-content requires an overwrite preview and a verified backup before copying.
-Each write is read back and verified. Data objects are copied before a game's
-tokens, manifest, change number and state; a failed payload prevents publishing
-the later metadata for that game.
-
-Migration displays a progress panel with processed-file count, current file,
-transferred bytes, average speed and an estimated remaining time. Cancellation
-preserves verified completed items, while unfinished items remain retryable.
-The result panel retains counts, file errors and conflict-backup paths from every
-attempt. Conflict backups reside under `backups/cloud-migration/migration-*`.
-Partial failures are shown in the page and task center.
-Finishing a copy does not switch the active storage; enabling the destination is
-a separate explicit action. Source data stays in place. The migration page
-operates on repository profiles; providers with a native file layout keep their
-separate save-management operations.
-
-## Provider configuration, family settings and diagnostics
-
-The Google Drive add/edit storage form contains its upload buffer slider
-(`24–64 MiB`, default `24 MiB`). Each Google Drive profile retains its own value.
-Saving an inactive profile does not change the current plugin configuration;
-enabling it projects its buffer into CloudRedirect's `upload_inflight_mb` setting.
-The change takes effect after Steam restarts. Increasing the buffer can cause
-large save uploads to fail. Other providers do not expose this control.
-
-The form's Cancel button and back action cancel pending authorization, including
-browser opening, callback waiting, token exchange and account lookup. Closing the
-form also cancels authorization. The loopback listener is released and cancelled
-results do not replace the draft or write credentials. Existing unsaved edits
-still use the discard confirmation.
-
-The plugin page directly exposes the two family playtime switches, in their own
-section. There is no plugin advanced settings popup. Changing these switches
-preserves provider settings, upload limits and other configuration, and keeps the
-DLL's independent updater disabled. Changes apply after Steam restarts.
-
-The plugin page also provides **Reset local CloudRedirect cache**. Its confirmation
-lists the `cloud_redirect/storage`, `blobs` and `saves` directories under the Steam
-runtime and, when separate, the active core directory used by native workers.
-Steam must be closed before the reset. Clearing includes cache changes that have
-not yet been uploaded; the plugin synchronizes again the next time Steam starts.
-The reset preserves configuration, credentials, folder-provider repositories,
-local statistics, conflict copies and Steam userdata. Linked cache paths or paths
-overlapping a configured folder storage are rejected before anything is removed.
-
-The save menu's diagnostic side sheet reads `state.cloudredirect`,
-`cn.cloudredirect`, `root_token.cloudredirect` and `file_tokens.cloudredirect`
-from the selected save location. It shows their original contents without
-rewriting them, skips missing files and limits each read to 16 MiB.
-
-## Development checks
-
-Run the helper and worker offline suite:
-
-```powershell
-python scripts/test-cloud760-native.py
-```
-
-An optional real DLL can verify statistics interoperability with the helper:
-
-```powershell
-python scripts/test-cloud760-native.py --plugin D:\artifacts\cloud_redirect.dll
-```
-
-The default suite verifies helper timeout and worker-exit cleanup using a fake
-Steam process and sleeping helper, with no plugin installed. The optional DLL
-test reads helper-written metadata through the plugin's independent statistics
-CLI. Real Steam quota/list reads, remote deletion and recovery on another machine
-remain separate acceptance activities.
+helper 的构建与接口说明见 [native/cloud760_tool](../native/cloud760_tool/README.md)，来源许可见[上游记录](UPSTREAMS.md)。

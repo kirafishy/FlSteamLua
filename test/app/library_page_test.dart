@@ -1350,7 +1350,7 @@ void main() {
     expect(find.byType(flapp.RecordTableRow).evaluate().length, lessThan(80));
     expect(tester.getTopLeft(header).dy, headerTop);
 
-    await tester.tap(find.byKey(const ValueKey('library-more-menu')));
+    await tester.tap(find.byKey(const ValueKey('library-filter-menu')));
     await settle(tester);
     final moreMenu = tester.widget<ui.PopupMenu>(find.byType(ui.PopupMenu));
     moreMenu.items

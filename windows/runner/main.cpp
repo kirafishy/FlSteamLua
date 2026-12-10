@@ -27,9 +27,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   flutter::DartProject project(L"data");
-  // Flutter 3.50.2's ANGLE EGL/GL lock mismatch corrupts shared GPU state.
-  // Restore Impeller after docs/WINDOWS_RENDERER_COMPATIBILITY.md is resolved.
-  project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);
 
   if (app_id == 0) {
     project.set_dart_entrypoint_arguments(std::move(command_line_arguments));

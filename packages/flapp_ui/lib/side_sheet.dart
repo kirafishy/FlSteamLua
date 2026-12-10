@@ -47,32 +47,27 @@ class SideSheetScaffold extends StatelessWidget {
           bottom: false,
           child: SizedBox(
             height: headerHeight,
-            child: prism.TonalButtonTheme(
-              glass: prism.LiquidGlassScope.of(context),
-              child: ToolbarSearchBar(
-                title:
-                    titleWidget ??
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: prism.AppTextStyle.pageTitle.of(context),
-                    ),
-                leading:
-                    leading ??
-                    SideSheetHeaderButton(
-                      key: const ValueKey('side-sheet-close'),
-                      tooltip: prism.UiLocalizations.of(context).close,
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const GlyphIcon(AppGlyphs.close),
-                    ),
-                actions: actions,
-                actionsBuilder: (visible, presentAction) =>
-                    presentAction(prism.TonalButtonGroup(children: visible)),
-                searchState: searchState,
-                searchHint: searchHint,
-                fillsBar: true,
-              ),
+            child: ToolbarSearchBar(
+              title:
+                  titleWidget ??
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: prism.AppTextStyle.pageTitle.of(context),
+                  ),
+              leading:
+                  leading ??
+                  SideSheetHeaderButton(
+                    key: const ValueKey('side-sheet-close'),
+                    tooltip: prism.UiLocalizations.of(context).close,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const GlyphIcon(AppGlyphs.close),
+                  ),
+              actionGroups: [actions],
+              searchState: searchState,
+              searchHint: searchHint,
+              fillsBar: true,
             ),
           ),
         ),
@@ -113,12 +108,12 @@ class SideSheetHeaderButton extends StatelessWidget {
         minimumSize: Size.square(prism.TonalButtonSize.bar.button),
         fixedSize: Size.square(prism.TonalButtonSize.bar.button),
         padding: EdgeInsets.zero,
-        backgroundColor: selected
-            ? colors.primary
-            : prism.GooSurface.of(context)
-            ? prism.Colors.transparent
-            : prism.SurfaceLevel.card.colorOf(colors),
-        foregroundColor: selected ? colors.onPrimary : colors.onSurfaceVariant,
+        backgroundColor: selected ? colors.primary : null,
+        disabledBackgroundColor: selected ? colors.primary : null,
+        foregroundColor: selected ? colors.onPrimary : null,
+        disabledForegroundColor: selected
+            ? colors.onPrimary.withValues(alpha: .38)
+            : null,
         shape: prism.AppShape.full,
       ),
       icon: icon,

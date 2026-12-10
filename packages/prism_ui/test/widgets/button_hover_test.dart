@@ -8,7 +8,7 @@ import '../helpers/host_scaffold.dart';
 import '../helpers/test_app.dart';
 
 void main() {
-  testWidgets('hovering a tonal action adds a tint without moving it', (
+  testWidgets('hovering a tonal action tracks hover without moving it', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -35,19 +35,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.getRect(button), resting);
-    final hoverColor = Theme.of(
-      tester.element(button),
-    ).colorScheme.onSurface.withValues(alpha: .04);
-    final hoverLayer = find.descendant(
-      of: button,
-      matching: find.byWidgetPredicate(
-        (widget) =>
-            widget is DecoratedBox &&
-            widget.decoration is ShapeDecoration &&
-            (widget.decoration as ShapeDecoration).color == hoverColor,
-      ),
-    );
-    expect(hoverLayer, findsOneWidget);
+    Set<WidgetState> states() => tester
+        .widget<PressSurface>(
+          find.descendant(of: button, matching: find.byType(PressSurface)),
+        )
+        .statesController!
+        .value;
+    expect(states(), contains(WidgetState.hovered));
+    await mouse.moveTo(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(states(), isNot(contains(WidgetState.hovered)));
+    expect(tester.getRect(button), resting);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('leaving a tonal action does not restart its geometry', (

@@ -1,203 +1,49 @@
-# Upstream sources and UI adaptations
+# 上游来源与许可
 
-## UI reference
+[English](UPSTREAMS.en.md)
 
-FlClash: https://github.com/concord-net/FlClash
+FlSteamLua 的界面、Steam 功能、协议与外部工具使用不同来源。本页记录其用途和固定参考，完整版权与许可文本见[第三方声明](../THIRD-PARTY-NOTICES.md)及所列原始文件。
 
-Pinned source: `deba70d80d2af509171f9c6465de9d14719f0399` (`main`),
-updated on 2026-12-08. The upstream package reports `0.9.5+2026110401`
-and requires Flutter 3.50.0 or later. Its shared components now live in the
-`plugins/prism_ui` submodule, pinned to
-`cae9a43572bddb9b20b9350ef7fde3f434a758c7` (version 0.1.3).
-Use this fixed commit when comparing changes; do not silently replace the
-reference with the current moving branch.
+## 界面与字体
 
-The reference checkout lives under Git's common directory at
-`references/FlClash`. Resolve that common directory instead of assuming `.git`
-is a directory: linked worktrees have a `.git` file.
+[FlClash](https://github.com/concord-net/FlClash) 是界面参考，固定在 `deba70d80d2af509171f9c6465de9d14719f0399`；其 Prism UI submodule 固定在 `cae9a43572bddb9b20b9350ef7fde3f434a758c7`。完整 Prism 包位于 `packages/prism_ui`，应用扩展位于 `packages/flapp_ui`。来源映射与必要本地差异集中记录在[组件适配](UPSTREAM_COMPONENTS.md)，依赖职责见 [UI 架构](UI_ARCHITECTURE.md)。
 
-```powershell
-$referenceRoot = Join-Path (git rev-parse --path-format=absolute --git-common-dir).Trim() 'references/FlClash'
-$prismReference = Join-Path $referenceRoot 'plugins/prism_ui'
-```
+改编文件保留 GPL-3.0 原始声明。FlClash 的代理、VPN 和后端业务不属于 FlSteamLua。JetBrains Mono 和 Twemoji Mozilla 字体保持原文件，许可位于 `assets/fonts/JetBrainsMono-OFL.txt` 与 `Twemoji-Mozilla-LICENSE.md`，并在应用许可页登记。
 
-`packages/prism_ui` vendors the complete Prism package at the fixed revision,
-including its declared source, generated output, package resources, and source
-notices. Existing Prism capabilities are used directly from application pages.
-`packages/flapp_ui` holds only capabilities Prism lacks and real application
-presentation extensions; it may compose Prism but does not forward its barrel,
-duplicate its tokens, or retain a renamed copy of the former `lib/ui` library.
+CodeForge 来源为官方 [9.10.0](https://pub.dev/packages/code_forge/versions/9.10.0)，使用 MIT 许可。源码与原始资源位于 `third_party/code_forge`，维护差异见其 [PATCHES](../third_party/code_forge/PATCHES.md)。SDK 配置统一见[Windows 开发与调试](DEBUGGING.md)。
 
-| Presentation responsibility | Source and ownership |
+## 功能与内核
+
+| 来源 | 参考与用途 |
 | --- | --- |
-| Generic controls, theme, typography, shapes, surfaces, focus, and motion | Vendored `packages/prism_ui`, from the pinned `plugins/prism_ui` source. |
-| Existing Prism capability used by a page | Direct application import from `package:prism_ui/prism_ui.dart`. |
-| A missing capability or real application extension | `packages/flapp_ui`, with the smallest typed data, label, and callback contract. |
-| Steam features, operations, settings, and application messages | Application code and ARB; UI packages do not import application services or generated localization. |
+| [Fluent-Steam-Lua](https://github.com/huanyuejue/Fluent-Steam-Lua) | 基线 `aeec310a536506304bdd16420bbe1601595abad3` 及采用的本地功能修改；Steam 库、Lua、成就、存档和工具行为参考。原 zlib 声明在 `assets/licenses/Fluent-Steam-Lua-zlib.txt`。WPF 应用不作为运行时依赖。 |
+| [OpenSteam001/OpenSteamTool](https://github.com/OpenSteam001/OpenSteamTool) | 原官方内核项目，已停止维护。 |
+| [huanyuejue/OpenSteamTool](https://github.com/huanyuejue/OpenSteamTool) | 社区维护分支，客户端新配置的默认内核发行来源。 |
+| [LoyDgIk/OpenSteamTool](https://gitee.com/LoyDgIk/OpenSteamTool) | FlSteamLua 自维护分支，可在内核设置中选择。 |
+| [CloudRedirect](https://github.com/huanyuejue/CloudRedirect) | 同步插件与部分存档维护规则；采用的业务源码基线为 `d00e36704873ac580c18b326eadd5a3a35bacfc1`，MIT 声明在 `assets/licenses/CloudRedirect-MIT.txt`。 |
 
-The project targets Flutter 3.50.2 / Dart 3.14.2. Application code does not
-import Material/Cupertino or obtain them through a UI-package re-export. Flapp
-may use Material privately for a capability Prism does not provide, after the
-source has been checked. Shared token definitions come from Prism alone. See
-[UI architecture](UI_ARCHITECTURE.md) for package responsibilities and
-[component provenance](UPSTREAM_COMPONENTS.md) for source adaptations.
+内核和插件的发行来源各自可配置，与应用更新来源独立。配置与安装流程见[内核管理](KERNEL_MANAGEMENT.md)和[云存档](CLOUD_SAVES.md)。
 
-The Steam application retains its own feature workflows and navigation intent;
-FlClash proxy/VPN providers and backend code are not included. Vendored files
-retain their original source and license notices, and necessary local patches
-are recorded with their reason.
+## 原生接口与协议
 
-`JetBrainsMono-Regular.ttf` and `Twemoji.Mozilla.ttf` are copied without
-modification. Their original licenses are retained in
-`assets/fonts/JetBrainsMono-OFL.txt` and
-`assets/fonts/Twemoji-Mozilla-LICENSE.md`, and registered in the application
-license page. Prism's declared shaders remain package resources; application
-extensions use the package's rendering capabilities rather than carrying an
-independent generic glass implementation.
+[SteamAchievementManager](https://github.com/gibbed/SteamAchievementManager) 提供成就接口参考，zlib 声明位于 `assets/licenses/SteamAchievementManager-zlib.txt`。[SteamKit2](https://github.com/SteamRE/SteamKit) 提供 Steam 协议与清单表示参考，LGPL-2.1 声明位于 `assets/licenses/SteamKit2-LGPL-2.1.txt`。协议来源与实现边界详见 [Steam protocol sources](../lib/features/steam_protocol/SOURCES.md)，绑定生成见[原生绑定](NATIVE_BINDINGS.md)。
 
-## Functional reference
+Steam 兼容数据生成参考 [steam-monitor](https://github.com/huanyuejue/steam-monitor/tree/286a417a223574899bdc43d609e6d78521528d4d) 的 PE 索引、字符串锚点、调用关系和 RTTI/vtable 定位。Dart 实现在 isolate 中读取当前 DLL，不依赖 Python。`DepotLicenseGate` 使用唯一入口字节规则并检查 `.pdata`；IPC 从已定位 wrapper 读取实际常量，不套用历史稳定/测试版常量表。
 
-Fluent-Steam-Lua: https://github.com/huanyuejue/Fluent-Steam-Lua
+`native/cloud760_tool` 独立构建 760 管理 helper，不依赖另一个 CloudRedirect checkout。其 MIT 与 miniz 原始许可保留在该目录并随安装分发。局域网 Go 引擎与 LZ4 的 BSD 许可保留在 `assets/licenses`。
 
-Local baseline: `aeec310a536506304bdd16420bbe1601595abad3` (2026-11-01).
-The baseline working copy contained local functional modifications. Rewriting
-these behaviors must not reset or overwrite that original working copy.
-The new application targets Windows 10/11 x64 and implements its business
-logic in Dart. The WPF/XAML UI is not the visual reference.
+## 游戏补丁外部工具
 
-The original zlib notice remains in `assets/licenses/Fluent-Steam-Lua-zlib.txt`.
-For any subsequently imported upstream source, record its source commit and
-preserve its specific notices before distributing the result.
+Goldberg 来自 [Detanup01/gbe_fork](https://github.com/Detanup01/gbe_fork)。部署结构和设置参考 `release-2026_09_27` 的发布说明、experimental loader 与 `steam_settings.EXAMPLE`；应用从发行历史按需安装未捆绑的外部包。
 
-## OpenSteamTool source roles
+资料生成中的 AppInfo 和 controller 数据转换参考 Goldberg 示例及 `SteamAutoCrack.Core/Utils/EMUGameInfo.cs`。配置组织还参考 [SteamToolPlus](https://github.com/Jingluohi/SteamToolPlus) 修订 `47ae73a916cf5f4a51a72e7f7dd6363df81e8ac9`。实际收集、编辑和部署由 Dart 服务实现，不依赖这些应用的进程。
 
-- `OpenSteam001/OpenSteamTool` is the original official repository. It is no
-  longer maintained.
-- `huanyuejue/OpenSteamTool` is a community fork and the client's default kernel
-  release source, not the original official OpenSteamTool repository.
-- [Gitee: LoyDgIk/OpenSteamTool](https://gitee.com/LoyDgIk/OpenSteamTool) is the FlSteamLua maintained kernel fork and the
-  alternative kernel release source. It tracks the maintained community
-  fork and carries only project-specific kernel changes.
+[Steamless](https://github.com/atom0s/Steamless) 的 CLI 参数参考 `Steamless.v3.1.0.5.zip` 与上游 `Steamless.CLI/Program.cs`。CC BY-NC-ND 4.0 条款仍适用；FlSteamLua 不复制或修改 unpacker 源码，而是在明确的 EXE 操作中调用独立安装的原版 CLI。行为及备份说明见[游戏补丁](GAME_PATCHES.md)。
 
-The client keeps the selected source explicit. Existing settings remain
-unchanged when the default moves; only a new or missing repository setting uses
-`huanyuejue/OpenSteamTool`.
+RAR/7z 解码使用独立的官方 7-Zip 命令行包。版本、摘要、LGPL/BSD 声明与 unRAR 限制见 [7-Zip 来源](../native/patch_archive/third_party/7zip/UPSTREAM.md)。
 
-## Native and protocol references
+## Steam 客户端版本数据
 
-Steam compatibility generation adapts the PE indexes, string anchors and
-call-relation rules in [steam-monitor](https://github.com/huanyuejue/steam-monitor/tree/286a417a223574899bdc43d609e6d78521528d4d),
-specifically `tools/resolve_patterns.py`, `tools/resolve_ipc.py` and the PE reader
-in `tools/migrate_patterns.py`. The Dart implementation runs in an isolate and
-requires no Python installation. It generates signatures from the current DLL
-after resolving each target, rather than scanning signatures from a past build.
+客户端版本目录的初始事实元数据参考 SteamVault 1.0.0 内嵌目录。应用以 Dart 实现版本查询、缓存和安装，不分发 SteamVault 程序或其捆绑的 Steam 二进制。
 
-Two adaptations differ from that pinned generator: `DepotLicenseGate` uses the
-unique entry-byte rule documented in its `docs/pipeline.md`, with a `.pdata`
-entry check, rather than the Capstone-based call-graph rule. IPC locates the
-same RTTI/vtable slots, then reads the two verified four-byte append constants
-from each wrapper instead of using the upstream stable/beta constant tables.
-Unsupported or ambiguous code is rejected. Existing `FindOrCreateKey` and
-`ReadAsBinary` consumer names share their corresponding `KeyValues_` results.
-
-- SteamAchievementManager supplies the native achievement interface reference;
-  its zlib text is preserved separately.
-- SteamKit2 supplies protocol references under LGPL 2.1. The retained license
-  text was retrieved from `https://raw.githubusercontent.com/SteamRE/SteamKit/master/LICENSE`.
-  Record exact protocol source revisions next to any copied definitions.
-- Steamless and its unpackers retain the upstream CC BY-NC-ND 4.0 license.
-  Their source is excluded from this port; the optional standalone CLI integration
-  is described below. Do not describe the entire older cracking-tool tree as MIT.
-
-## Offline deployment and optional Steamless
-
-`OfflinePatchService`, `OfflinePatchBackupStore`, and `GoldbergCapabilities`
-implement FlSteamLua's deployment, configuration, and backup behavior in Dart.
-There is no SteamAutoCrack runtime dependency, embedded processing-core bridge,
-or upstream tool-config adapter in this workflow. Goldberg and Steamless are
-independent external packages selected from the respective upstream repositories'
-release histories and downloaded only when installed.
-
-Goldberg package source: `Detanup01/gbe_fork`, the maintained fork of the original
-Goldberg emulator. The local package reference inspected for this adapter is
-`release-2026_09_27` / `emu-win-release-vs22.7z`. Deployment structure and settings
-semantics follow its `README.release.md`, `experimental/README.experimental.md`,
-`steamclient_experimental` loader files, and `steam_settings.EXAMPLE` templates.
-The downloaded package supplies its binaries and examples; it is not bundled in
-the application. The regular, experimental, and Steam client deployment choices
-refer to those package layouts.
-
-`GoldbergGameInfoService` collects definitions in Dart using the application's
-own Steam CM implementation: AppInfo, read-only game statistics schema,
-`Inventory.GetItemDefMeta#1`, and `PublishedFile.GetDetails#1`. Official Steam
-HTTP endpoints provide inventory archives, published controller VDFs, and
-achievement images. The collector may read the matching shared Steam schema
-cache when an online schema is unavailable. The AppInfo and controller codecs
-follow the data conversions inspected in
-`SteamAutoCrack.Core/Utils/EMUGameInfo.cs` and the Goldberg release examples;
-controller conversion preserves repeated KV1 keys and emits Goldberg action-set
-text rather than raw VDF. This remains an application implementation, with no
-SteamAutoCrack process dependency.
-
-Generation reports each category independently and does not guarantee complete
-retrieval. Results merge into the selected configuration draft with existing
-values taking precedence; controller documents and image bytes stay in memory
-until explicit Save includes them in the adjacent `.bak` transaction. The game
-manifest records managed paths and metadata, not a copy of those contents.
-
-SteamToolPlus (`Jingluohi/SteamToolPlus`) was inspected locally at
-`47ae73a916cf5f4a51a72e7f7dd6363df81e8ac9` for its configuration organization and
-deployment choices. Its regular/single-player versus LAN mode labels inform
-FlSteamLua's product presets; they are not evidence that an upstream regular
-Goldberg binary lacks LAN support. The installed game metadata controls the
-editor's preset restrictions. The presentation remains the FlClash component
-adaptation described above, and the deployment implementation is Dart.
-
-Steamless package source: `atom0s/Steamless`. The inspected release package is
-`Steamless.v3.1.0.5.zip`. The original CC BY-NC-ND 4.0 terms remain applicable to
-Steamless; neither its source nor a modified unpacker is copied into FlSteamLua.
-The user installs the unmodified upstream release separately. FlSteamLua invokes
-its `Steamless.CLI.exe` as an independent process, with its own `Plugins`
-directory, only for an explicit executable-unpack action. The CLI argument
-contract was checked against the upstream `Steamless.CLI/Program.cs`: `--quiet`,
-selected `--keepbind` / `--keepstub` / `--realign` / `--recalcchecksum` / `--exp`
-switches, then the input path. The resulting `<input>.unpacked.exe` is checked before
-replacement. This behavioral inspection does not import that source.
-
-Goldberg deployment and optional Steamless replacement share FlSteamLua's
-adjacent `.bak` backup store and Restore action. The manifest tracks managed
-paths, original-existence flags, created directories, and deployment metadata;
-it is not a second repository of original file bytes. Package replacement and
-game restoration are separate operations.
-
-## Updating references
-
-Review functional and UI upstream changes independently. Compare against the
-recorded commit, adapt only the needed behavior, retain notices and update
-this record when the actual reference changes. Primary navigation stays
-`面板主页 / 库 / 商店 / 成就 / 云存档`; secondary utilities live in game actions,
-the tools entry or settings.
-
-
-## Steam client version reference (2026-11-06)
-
-User-provided SteamVault 1.0.0 distribution: `D:/tool/steam update`.
-Inspected its UTF-8 manual and embedded package/URL/command metadata without
-executing the program. The distribution contains a PyInstaller executable and
-runtime, not an ordinary source checkout. FlSteamLua implements the documented
-behaviors in Dart and does not copy the program or bundled Steam executables.
-Primary package-format evidence was fetched from Valve's official
-`https://media.steampowered.com/client/steam_client_win64` and `steam_client_win32`.
-Fixed manifest fixtures are under `test/steam_versions/fixtures`.
-The downloaded official bootstrap ZIP was inspected (not executed); its content
-hash matched the manifest and it contained `steam.exe`.
-
-The 59-entry seed catalogue extracts only factual build/snapshot metadata from
-SteamVault's embedded catalogue. 38 manifest requests were confirmed against
-Wayback during this session; other requests encountered transient connection
-failures. Entries are validated against the actual manifest on selection; seed
-membership is not evidence that every historical binary remains downloadable.
-Two original entries were excluded after replay returned a different build; the
-client rejects any later manifest that differs from the selected architecture or
-build. The runtime default archive address is web.archive.org, with an editable custom
-base and no built-in mirror or automatic archive host fallback.
+包格式以 Valve 官方 `https://media.steampowered.com/client` 清单为准，历史快照来自配置的 Wayback 地址。初始目录只提供候选版本；选择后仍需解析并校验实际架构、Build 和包摘要，目录存在不表示历史文件持续可下载。实现流程见[架构概览](ARCHITECTURE.md)。

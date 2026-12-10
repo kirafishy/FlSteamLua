@@ -1,6 +1,6 @@
 # UI Work
 
-Read [architecture](architecture.md) and [UI_ARCHITECTURE](../../docs/UI_ARCHITECTURE.md) before changing package responsibilities. Read [hot reload](flutter-hot-reload.md) before editing executable Dart under application or package `lib/`.
+Read [architecture](architecture.md) and [UI_ARCHITECTURE](../../docs/UI_ARCHITECTURE.md) before changing package responsibilities. Read [hot reload](flutter-hot-reload.md) when debugging or runtime verification is needed.
 
 ## Choose the existing implementation
 
@@ -8,7 +8,7 @@ Read [architecture](architecture.md) and [UI_ARCHITECTURE](../../docs/UI_ARCHITE
 2. Search `packages/prism_ui` for its page frame, row, button, sheet, input, status, or editor capability. Search `packages/flapp_ui` for an actual application extension.
 3. Read the upstream implementation and dependencies through the reference path in [workspace](workspace.md). Do not infer behavior from a component name or screenshot.
 4. State which source component or page pattern is being used. If Prism lacks the capability, explain the smallest required extension before adding it to Flapp.
-5. Compose business data and actions through that interface, then run the affected checks and inspect the real rendered page.
+5. Compose business data and actions through that interface, then select focused checks under [testing](testing.md). Inspect the rendered page only when requested or needed under [visual validation](flutter-visual-validation.md).
 
 Application files under `lib/` use Flutter's foundation/widgets/rendering/services libraries and the two UI packages as needed. They do not import Material/Cupertino, receive those libraries through a re-export, or build private copies of shared presentation. A Prism capability is used directly, without a Flapp forwarding wrapper.
 
@@ -44,8 +44,9 @@ Application files under `lib/` use Flutter's foundation/widgets/rendering/servic
 - Use `SurfaceLevel` for surface fills and shared semantic color roles for status. Preserve the component's default selected surface and selection marker rather than inventing a color system for one page.
 - Use shared glyphs and `GlyphIcon`/the appropriate animated glyph. Do not introduce a Material icon where a shared glyph exists. An icon-only action has a localized accessible label/tooltip that follows its current state.
 - Use Prism's controls, menus, dialogs, forms, sheets, and status components directly. Use a Flapp extension only for a real missing capability. Existing business adapters keep their typed data and callbacks, not copied visuals.
+- Elastic buttons need room for their full pressed, dragged and stretched paint bounds. Check the containing slot, neighboring controls and every ancestor clip; the resting hit target alone does not establish enough space. When the page cannot provide that room, use Flapp's `ActionButton` for the affected action and opt into `ActionButtonGroup` through `AppScaffold.actionGroupBuilder` for its constrained toolbar group. Preserve callbacks, disabled states, labels and tooltips. Keep Prism's button source and other pages' elastic effects unchanged. This is a layout rule; replacing an elastic button does not establish that a native crash has been fixed.
 - Measure logical layout dimensions consistently as dp; distinguish physical pixels for raster captures and Win32 metrics.
-- Toolbar actions, capsule controls, and the first body content position follow their shared component sizing contract as one composition. Do not independently override button and capsule heights at page call sites; validate the action hit target, visible capsule height, and body inset together in the affected visual scenario.
+- Toolbar actions, capsule controls, and the first body content position follow their shared component sizing contract as one composition. Do not independently override button and capsule heights at page call sites; review the action hit target, visible capsule height, and body inset together. Use an affected visual scenario only when [visual validation](flutter-visual-validation.md) is needed.
 - Read `MediaQuery` by the aspect needed rather than making an entire page rebuild for unrelated insets. Preserve reduced-motion behavior and focus, keyboard, and selection semantics from the source component.
 
 ## Asynchronous interaction
@@ -54,6 +55,6 @@ Application files under `lib/` use Flutter's foundation/widgets/rendering/servic
 - Show real errors without an artificial success/progress hold. Clear busy markers in `finally`; cancel owned timers, subscriptions, and animations on disposal.
 - A failed write restores the last confirmed value according to the existing workflow. Ordered writes must not race merely because a control has an animation.
 - Initial page loading may use the shared full-page loading state. When refreshing a list that already has confirmed results, keep those results visible, show refresh activity separately, replace them only after success, and retain them while reporting a failure. Never clear a populated list just to indicate that refresh is pending.
-- Do not infer success from an animation completing. Tests exercise the relevant success, failure, and disposal paths through the public interface.
+- Do not infer success from an animation completing. Tests, when warranted by [testing](testing.md), protect important success, failure, or disposal behavior through the public interface.
 
-All visible text follows [generated code and localization](generated-code.md). Rendering and interaction acceptance follows [visual validation](flutter-visual-validation.md); source inspection alone does not establish FlClash parity.
+All visible text follows [generated code and localization](generated-code.md). Actual rendering and interaction checks follow [visual validation](flutter-visual-validation.md) only when requested or needed; ordinary UI edits do not automatically require them. Source inspection alone does not establish rendered FlClash parity.

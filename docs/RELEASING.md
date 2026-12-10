@@ -1,172 +1,60 @@
-# Releasing
+# 发布指南
 
-## Version contract
+[English](RELEASING.en.md)
 
-`pubspec.yaml`, the default `appVersion` in `lib/core/app_release.dart`,
-`CHANGELOG.md` and the annotated Git tag must use the same
-version:
+本指南面向维护者，说明 Windows 产物、版本约定与 Gitee/GitHub 发布入口。开发环境见[Windows 开发与调试](DEBUGGING.md)。
 
-- `pubspec.yaml`: `version: 0.2.0+2`
-- `CHANGELOG.md`: `## [0.2.0] - YYYY-MM-DD`
-- Git tag: `v0.2.0`
+## 版本与更新记录
 
-The build passes `APP_VERSION` into Flutter. The client checks the fixed Gitee
-repository `LoyDgIk/FlSteamLua` by default. Settings → About allows switching
-to `loydgik001/FlSteamLua` on GitHub. Repository owners and paths are not
-user-configurable for application updates. Kernel repositories are configured
-separately.
+`pubspec.yaml` 的语义版本、`lib/core/app_release.dart` 默认 appVersion、CHANGELOG 版本段和 `v<version>` annotated tag 保持一致；`+build` 是 Flutter build number。构建传入 `APP_VERSION`。
 
-## Release-note scope
+更新记录描述相对于上一稳定版的最终用户变化。新功能及其开发过程修正合成一项新增，已发布行为的缺陷列修复。中英文内容等价，应用内与发行页使用同一 CHANGELOG 版本段。
 
-Verify the preceding published stable tag and compare its tree with the final
-release tree. Write the net user-visible changes, following
-[the release-note rules](../.agent/rules/release-notes.md). A feature introduced after that tag is one addition, including all of its
-development-stage fixes and refinements; only defects in previously shipped
-behavior belong under Fixed. Keep Chinese and English notes equivalent and use
-the same version section from `CHANGELOG.md` for the bundled notes and both
-release destinations.
+## 构建与检查
 
-## Git remote
+PowerShell 7、固定 Flutter SDK、Go、Git、Visual Studio C++ 和 Inno Setup 就绪后运行：
 
-Development and release pushes go to Gitee:
+```powershell
+./scripts/build-release.ps1
+```
+
+`dist` 生成 Windows x64 安装 EXE、便携 ZIP、源码 ZIP及三份 SHA-256 sidecar。脚本读取 pubspec 版本，检查并构建原生组件和应用；`-SkipChecks` 只用于相关检查已完成的构建。
+
+发布测试清单 `scripts/release-tests.txt` 按本次相对于上个稳定版的核心行为及契约影响选择，包含版本/changelog 检查，不累积过去发布的历史测试。应用、Prism、Flapp 分别在自身上下文运行。单独执行清单可用 `scripts/test-flutter.ps1`；明确需要完整回归时使用 `-FullTests`。
+
+## Gitee 认证与一键发布
+
+主发布远端为 `gitee`：
 
 ```powershell
 git remote add gitee git@gitee.com:LoyDgIk/FlSteamLua.git
 git config remote.pushDefault gitee
-git push -u gitee master
 ```
 
-An existing GitHub remote may remain for fetching. To send an explicit
-`git push origin` to Gitee as well, set its push URL:
-
-```powershell
-git remote set-url --push origin git@gitee.com:LoyDgIk/FlSteamLua.git
-```
-
-The GitHub project repository is `https://github.com/loydgik001/FlSteamLua`.
-Keep Gitee release pushes directed to the `gitee` remote; GitHub updates can be
-pushed explicitly to a separate `github` remote.
-
-## Local verification
-
-```powershell
-./scripts/get-release-notes.ps1 -Version 0.2.0
-./scripts/build-release.ps1
-```
-
-`dist` receives the installer, portable ZIP, corresponding source ZIP and
-SHA-256 sidecars.
-
-Release builds run the high-signal file list in `scripts/release-tests.txt`
-through `scripts/test-flutter.ps1`. Application tests run from the repository
-root; Prism and Flapp tests run from their own packages, with their package
-dependencies and analysis checked first. The manifest uses repository-relative
-test paths for all three scopes.
-
-Run `./scripts/test-flutter.ps1` for the scoped Flutter checks without packaging,
-or `./scripts/test-flutter.ps1 -FullTests` for all application and UI package
-tests. `./scripts/build-release.ps1 -FullTests` uses the same complete scope
-during packaging.
-
-### Set the test scope for every release
-
-Before creating each release tag, rebuild `scripts/release-tests.txt` for that
-release. Compare the release changes with the preceding published stable tag,
-then include only the tests that cover changed behavior and the contracts those
-changes can affect. Keep the release-version/changelog test because it checks
-the version being tagged. Remove files that were included only for an earlier
-release; do not append to or carry forward a growing historical test list.
-
-Review the resulting list with the release diff before tagging. The same list is
-used by the local release build and the GitHub release workflow, so the tag
-records that release's test scope. Broaden the list only when the current diff
-has a concrete impact on those additional areas. For a deliberately full local
-regression run, use `-FullTests` separately; it does not redefine the scoped
-tests for the release tag.
-
-## One-command Gitee release
-
-Use PowerShell 7 with Flutter, Dart, Go, Git, Visual Studio C++ and Inno Setup
-available, as required by `build-release.ps1`.
-
-Set up API authentication once. Create a repository-level token at
-[Gitee personal tokens](https://gitee.com/profile/personal_access_tokens), select
-only this repository and the `projects` scope, then run:
+已有远端无需重复添加。Git SSH 推送和 API token 是不同凭据。创建 [Gitee repository token](https://gitee.com/profile/personal_access_tokens)，选择项目和 `projects` 范围，再设置：
 
 ```powershell
 pwsh -File ./scripts/set-gitee-token.ps1
 ```
 
-The prompt hides the token. The script checks repository write access and saves
-it with Windows DPAPI under
-`%LOCALAPPDATA%/FlSteamLua/publishing/LoyDgIk-FlSteamLua.credential.xml`.
-It is outside the checkout and can only be decrypted by this Windows user on
-this machine. Re-run setup to replace an expired or revoked token.
-`GITEE_ACCESS_TOKEN` can also be supplied by the calling environment and takes
-precedence over the saved credential.
+脚本验证仓库写入权限，通过 Windows DPAPI 保存凭据于用户本地发布目录；`GITEE_ACCESS_TOKEN` 可覆盖该凭据。
 
-Update the version and changelog, review the working tree, then publish:
+核对版本、更新记录和工作区后发布：
 
 ```powershell
 pwsh -File ./scripts/release-gitee.ps1 -Commit
 ```
 
-`-Commit` includes all current tracked and untracked, non-ignored changes in the
-release commit. Omit it if the changes have already been committed. Use
-`-CommitMessage '...'` for a custom message. The version is read from
-`pubspec.yaml`; an optional `-Version` must match it.
+`-Commit` 将全部非忽略的 tracked/untracked 工作纳入发布提交；已提交时省略，`-CommitMessage` 可指定说明。脚本构建并校验六份附件、按需提交、原子推送分支和 tag，再发布 CHANGELOG 与附件。
 
-The command checks authentication and the Gitee branch, runs the existing local
-build/checks, verifies all three packages and their SHA-256 sidecars, commits
-when requested, atomically pushes the current branch and annotated tag, and
-publishes the changelog and six attachments through the API. No browser or
-Gitee Go pipeline is used for subsequent releases.
+上传中断后可用 `-SkipBuild` 继续；它仍核对本地摘要、源码包、checkout 与 tag。已上传附件保留，只补缺失内容，冲突的大小或摘要会停止发布。
 
-If an upload is interrupted, resume the same release without rebuilding:
+## 分步发布与 GitHub
 
-```powershell
-pwsh -File ./scripts/release-gitee.ps1 -SkipBuild
-```
+`tag-release.ps1` 检查干净工作区、版本、CHANGELOG 与 tag，默认推送 Gitee。`get-release-notes.ps1` 提取指定版本，`publish-gitee-release.ps1` 发布 tag、说明和附件；参数以脚本声明为准。Gitee API 发布幂等补传，不删除已有附件。
 
-Resume verifies the local checksums and that the corresponding source archive
-matches the checkout. Existing tags must point to the current commit. Uploaded
-files are retained; missing attachments are uploaded. A conflicting size or
-checksum stops publication instead of replacing an existing release artifact.
-`-SkipChecks` is for a build whose required checks have already passed locally;
-the default runs the release checks.
+GitHub 项目为 `https://github.com/loydgik001/FlSteamLua`。需要同步时明确推送到独立 GitHub remote；Gitee 推送不触发 `.github/workflows/release.yml`，该工作流仅用于 GitHub tag 推送。
 
-## Individual steps
+## 客户端更新
 
-Commit the version and changelog changes and push the branch to Gitee, then run:
-
-```powershell
-./scripts/tag-release.ps1 -Version 0.2.0
-./scripts/get-release-notes.ps1 -Version 0.2.0 -OutputPath dist/release-notes.md
-./scripts/publish-gitee-release.ps1 -Tag v0.2.0 -NotesPath dist/release-notes.md -Files 'dist/FlSteamLua-0.2.0-*'
-```
-
-The tag script refuses a dirty tree, a mismatched version, an existing tag or a
-missing changelog section. It creates the annotated tag and pushes it to
-`gitee` by default; non-Gitee push destinations are rejected.
-
-The publisher uses the same saved credential or `GITEE_ACCESS_TOKEN` as the
-one-command entry point. Git SSH authentication and the API token serve
-different purposes.
-
-The publisher checks that the tag exists on Gitee, creates its release and
-uploads attachments. Running it again uploads missing attachments without
-deleting existing files. It uses the [official release and attachment API](https://gitee.com/api/v5/swagger).
-
-Pushing to Gitee does not run `.github/workflows/release.yml`; use the local build
-and publisher above. The existing GitHub workflow applies only to GitHub pushes.
-
-## Client behavior
-
-Gitee checks request the release list in descending order and skip prereleases.
-GitHub checks use the latest stable release endpoint. Gitee's generated source
-archives are excluded from installable assets. Downloads prefer the Windows x64
-setup executable, then the portable ZIP, and require a SHA-256 digest from asset
-metadata or the matching `.sha256` attachment.
-
-Gitee requests use the original API and download URLs even when a GitHub mirror
-is selected. A failed request does not silently change the selected platform.
+客户端默认检查 Gitee `LoyDgIk/FlSteamLua`，可切换 GitHub `loydgik001/FlSteamLua`；内核来源独立。Gitee 取降序发行列表并跳过 prerelease，GitHub 使用最新稳定发行。安装优先 x64 setup，其次便携 ZIP，不选自动源码包，且要求 SHA-256。Gitee 请求保持所选平台，不经 GitHub 镜像或失败后静默切换。

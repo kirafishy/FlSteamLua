@@ -1,11 +1,12 @@
 // Toolbar search ported from FlClash 7fd417fb9a9a277c6a9339a8ac87f907df7c25f7.
-// Focus and reduced motion follow FlClash deba70d; controls come from Prism UI.
+// Search grouping, focus and motion follow FlClash deba70d; controls use Prism.
 // SPDX-License-Identifier: GPL-3.0-only
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter, lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
@@ -22,8 +23,9 @@ class ToolbarSearchBar extends StatefulWidget {
     super.key,
     required this.title,
     required this.leading,
-    required this.actions,
-    required this.actionsBuilder,
+    required this.actionGroups,
+    this.actionGroupBuilder,
+    this.actionsKey,
     this.trailingAction,
     this.searchState,
     this.searchHint,
@@ -32,12 +34,9 @@ class ToolbarSearchBar extends StatefulWidget {
 
   final Widget title;
   final Widget? leading;
-  final List<Widget> actions;
-  final Widget Function(
-    List<Widget> actions,
-    Widget Function(Widget action) presentAction,
-  )
-  actionsBuilder;
+  final List<List<Widget>> actionGroups;
+  final Widget Function(List<Widget> actions)? actionGroupBuilder;
+  final Object? actionsKey;
   final Widget? trailingAction;
   final AppBarSearchState? searchState;
   final String? searchHint;
@@ -65,17 +64,20 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
   );
   final _searchOrigin = ValueNotifier<_SearchOrigin?>(null);
   final _searchCovered = ValueNotifier(false);
-  final _searchButtonKey = GlobalKey();
+  final _searchActionsWidth = ValueNotifier(0.0);
+  var _searchButtonKey = GlobalKey();
+  var _searchLeadKey = GlobalKey();
   final _searchLeadingKey = GlobalKey();
   final _searchFieldKey = GlobalKey();
   final _barKey = GlobalKey();
   final _textController = TextEditingController();
   final _searchFocusNode = FocusNode();
+  final _searchGroupFocusNode = FocusNode();
+  late double _barWidth;
 
   bool get _isSearch => _appBarSearchState.value?.query != null;
 
-  bool get _fillsBar =>
-      widget.fillsBar || MediaQuery.sizeOf(context).width < 720;
+  bool get _fillsBar => widget.fillsBar || _barWidth < 720;
 
   @override
   void initState() {
@@ -83,9 +85,17 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     _appBarSearchState = ValueNotifier(widget.searchState);
     _searchMotion = _SearchMotion(this);
     _textController.text = widget.searchState?.query ?? '';
-    _searchMotion.jumpTo(open: _isSearch);
-    _searchCovered.value = _isSearch;
-    _searchFocusNode.addListener(_handleSearchFocusChange);
+    _searchMotion.jumpTo(open: false);
+    if (_isSearch) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_isSearch) return;
+        _searchOrigin.value = _measureSearchOrigin();
+        _searchMotion.jumpTo(open: true);
+        _searchCovered.value = true;
+        _searchFocusNode.requestFocus();
+      });
+    }
+    _searchGroupFocusNode.addListener(_handleSearchFocusChange);
     _searchMotion.addStatusListener((status) {
       if (!status.isAnimating) {
         _searchCovered.value = _isSearch;
@@ -97,6 +107,10 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
   @override
   void didUpdateWidget(ToolbarSearchBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.actionsKey != widget.actionsKey) {
+      _searchButtonKey = GlobalKey();
+      _searchLeadKey = GlobalKey();
+    }
     if (oldWidget.searchState != widget.searchState) {
       if (widget.searchState == null) {
         _appBarSearchState.value = null;
@@ -131,10 +145,12 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     HardwareKeyboard.instance.removeHandler(_handleSearchShortcut);
     _appBarSearchState.dispose();
     _searchFocusNode.dispose();
+    _searchGroupFocusNode.dispose();
     _textController.dispose();
     _searchMotion.dispose();
     _searchOrigin.dispose();
     _searchCovered.dispose();
+    _searchActionsWidth.dispose();
     super.dispose();
   }
 
@@ -178,6 +194,9 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     _searchOrigin.value = _measureSearchOrigin();
     _updateSearchState((state) => state?.copyWith(query: ''));
     _moveSearch(open: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _isSearch) _searchFocusNode.requestFocus();
+    });
   }
 
   Rect? _measureInBar(GlobalKey key) {
@@ -195,7 +214,7 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
         ? null
         : _SearchOrigin.of(
             group,
-            lead: null,
+            lead: _measureInBar(_searchLeadKey),
             leading: _measureInBar(_searchLeadingKey),
           );
   }
@@ -227,7 +246,8 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
   }
 
   void _handleSearchFocusChange() {
-    if (_searchFocusNode.hasFocus ||
+    if (_searchGroupFocusNode.hasFocus ||
+        !_isFrontmost ||
         _fillsBar ||
         _textController.text.isNotEmpty) {
       return;
@@ -253,7 +273,7 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     });
   }
 
-  Widget _searchButtonWidget() {
+  Widget _searchButtonWidget({required bool grouped}) {
     final button = IconButton(
       key: const ValueKey('toolbar-search-button'),
       tooltip: UiLocalizations.of(context).search,
@@ -270,16 +290,9 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
         child: const GlyphIcon(AppGlyphs.search, size: 20, fill: 1),
       ),
     );
-    return KeyedSubtree(
-      key: _searchButtonKey,
-      child: _SearchSwell(
-        motion: _searchMotion,
-        width: _searchButton,
-        droplet: _searchOrigin,
-        liftOf: (frame) => frame.glassLift + frame.groupSwell,
-        child: ElasticPress(child: button),
-      ),
-    );
+    return grouped
+        ? _SearchLead(key: _searchLeadKey, motion: _searchMotion, child: button)
+        : button;
   }
 
   Widget _buildBarSearch(
@@ -287,14 +300,23 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
     required bool fillsBar,
   }) {
     final colorScheme = context.colorScheme;
+    final actions = widget.actionGroups.first;
     return _BarSearch(
       motion: _searchMotion,
-      opacity: _searchOverBar,
+      opacity: actions.isEmpty || _searchActionsWidth.value > 0
+          ? _searchOverBar
+          : const AlwaysStoppedAnimation(0),
       origin: _searchOrigin,
       fieldKey: _searchFieldKey,
       searching: _isSearch,
-      actions: const [],
-      actionsWidth: 0,
+      actions: [
+        if (actions.isNotEmpty)
+          _SearchActionsWidth(
+            onWidth: _updateSearchActionsWidth,
+            child: _actionGroup(actions),
+          ),
+      ],
+      actionsWidth: actions.isEmpty ? 0 : _searchActionsWidth.value,
       cancel: fillsBar
           ? ElasticPress(
               child: IconButton(
@@ -316,103 +338,226 @@ class _ToolbarSearchBarState extends State<ToolbarSearchBar>
           ? LiquidGlassStyle.regular(colorScheme)
           : null,
       color: context.raisedSurfaceLevel.colorOf(colorScheme),
-      field: SearchField(
-        autofocus: true,
-        controller: _textController,
-        focusNode: _searchFocusNode,
-        hintText: widget.searchHint,
-        onChanged: searchState.onSearch,
+      field: ButtonTheme(
+        data: ButtonTheme.of(context),
+        child: SearchField(
+          autofocus: true,
+          controller: _textController,
+          focusNode: _searchFocusNode,
+          hintText: widget.searchHint,
+          onChanged: (query) {
+            _appBarSearchState.value = searchState.copyWith(query: query);
+            searchState.onSearch(query);
+          },
+        ),
       ),
+    );
+  }
+
+  void _updateSearchActionsWidth(double width) {
+    _searchActionsWidth.value = width;
+  }
+
+  Widget _actionGroup(List<Widget> actions) =>
+      widget.actionGroupBuilder?.call(actions) ??
+      TonalButtonGroup(children: actions);
+
+  Widget _buildActionGroup(int index, {required bool hasSearch}) {
+    final groups = widget.actionGroups;
+    final actions = groups[index];
+    final searchGroup = hasSearch && index == 0;
+    final grouped = actions.isNotEmpty;
+    final searchButtonKey = _searchButtonKey;
+    void measureWidth(double width) {
+      if (identical(searchButtonKey, _searchButtonKey)) {
+        _updateSearchActionsWidth(width);
+      }
+    }
+
+    Widget group = _actionGroup([
+      if (searchGroup) _searchButtonWidget(grouped: grouped),
+      if (searchGroup && grouped)
+        _SearchActionsWidth(
+          onWidth: measureWidth,
+          child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+        )
+      else
+        ...actions,
+    ]);
+    if (searchGroup) {
+      group = KeyedSubtree(
+        key: searchButtonKey,
+        child: _SearchSwell(
+          motion: _searchMotion,
+          width: (grouped ? _searchActionsWidth.value : 0) + _searchButton,
+          slotWidth: grouped ? _searchButton : 0,
+          droplet: grouped ? null : _searchOrigin,
+          liftOf: (frame) => frame.glassLift + frame.groupSwell,
+          child: group,
+        ),
+      );
+    }
+    return KeyedSubtree(
+      key: ValueKey('scaffold-action-group-$index'),
+      child: BarItemPresence(
+        child: hasSearch
+            ? _UnderBarSearch(
+                opacity: _actionsUnderSearch,
+                searching: _isSearch,
+                child: group,
+              )
+            : group,
+      ),
+    );
+  }
+
+  Widget _buildActionGroups({required bool hasSearch}) {
+    final groups = widget.actionGroups;
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: barButtonGap,
+      children: [
+        for (var index = 0; index < groups.length; index++)
+          if (groups[index].isNotEmpty || hasSearch && index == 0)
+            _buildActionGroup(index, hasSearch: hasSearch),
+      ],
+    );
+    if (widget.actionsKey == null) return controls;
+    return AnimatedSwitcher(
+      key: const ValueKey('scaffold-actions-switcher'),
+      duration: context.motionDuration(const Duration(milliseconds: 260)),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [...previous, ?current],
+      ),
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          alignment: AlignmentDirectional.centerEnd.resolve(
+            Directionality.of(context),
+          ),
+          scale: Tween<double>(begin: .9, end: 1).animate(animation),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(key: ValueKey(widget.actionsKey), child: controls),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([_appBarSearchState, _searchCovered]),
-      builder: (context, _) {
-        final state = _appBarSearchState.value;
-        final barSearch = state != null;
-        final fillsBar = _fillsBar;
-        final covered = barSearch && _searchCovered.value;
-        final hidesBar = covered && fillsBar;
-        Widget underTitle(Widget child, Animation<double> opacity) =>
-            barSearch && fillsBar
-            ? _UnderBarSearch(
-                opacity: opacity,
-                searching: _isSearch,
-                child: child,
-              )
-            : child;
-        Widget underActions(Widget child, Animation<double> opacity) =>
-            barSearch
-            ? _UnderBarSearch(
-                opacity: opacity,
-                searching: _isSearch,
-                child: child,
-              )
-            : child;
-        Widget presentAction(Widget action) =>
-            BarItemPresence(child: underActions(action, _actionsUnderSearch));
-        final leading = widget.leading;
-        final leadingKeyed = leading == null
-            ? null
-            : KeyedSubtree(key: _searchLeadingKey, child: leading);
-        final actions = [
-          ...widget.actions,
-          if (barSearch) _searchButtonWidget(),
-        ];
-        return Stack(
-          key: _barKey,
-          fit: StackFit.passthrough,
-          children: [
-            Row(
-              children: [
-                if (!hidesBar) const SizedBox(width: _searchActionInset),
-                if (!hidesBar && leadingKeyed != null)
-                  _SearchSwell(
-                    motion: _searchMotion,
-                    width: _searchButton,
-                    liftOf: (frame) => frame.glassLift,
-                    child: BarItemPresence(
-                      child: underTitle(leadingKeyed, _leadingUnderSearch),
-                    ),
-                  ),
-                if (!hidesBar) const SizedBox(width: 12),
-                if (!hidesBar)
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: BarItemPresence.title(
-                        child: underTitle(widget.title, _titleUnderSearch),
-                      ),
-                    ),
-                  ),
-                if (!hidesBar && actions.isNotEmpty)
-                  widget.actionsBuilder(actions, presentAction),
-                if (!hidesBar && widget.trailingAction != null)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: presentAction(
-                      ElasticPress(
-                        child: TonalButtonTheme(
-                          glass: TonalButtonTheme.glassOf(context),
-                          size: TonalButtonSize.bar,
-                          child: widget.trailingAction!,
+    return TonalButtonTheme(
+      glass: LiquidGlassScope.of(context),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _barWidth = constraints.maxWidth;
+          return ListenableBuilder(
+            listenable: Listenable.merge([
+              _appBarSearchState,
+              _searchCovered,
+              _searchActionsWidth,
+            ]),
+            builder: (context, _) {
+              final state = _appBarSearchState.value;
+              final barSearch = state != null;
+              final fillsBar = _fillsBar;
+              final covered = barSearch && _searchCovered.value;
+              final hidesBar = covered && fillsBar;
+              Widget underTitle(Widget child, Animation<double> opacity) =>
+                  barSearch && fillsBar
+                  ? _UnderBarSearch(
+                      opacity: opacity,
+                      searching: _isSearch,
+                      child: child,
+                    )
+                  : child;
+              Widget underActions(Widget child, Animation<double> opacity) =>
+                  barSearch
+                  ? _UnderBarSearch(
+                      opacity: opacity,
+                      searching: _isSearch,
+                      child: child,
+                    )
+                  : child;
+              Widget presentAction(Widget action) => BarItemPresence(
+                child: underActions(action, _actionsUnderSearch),
+              );
+              final leading = widget.leading;
+              final leadingKeyed = leading == null
+                  ? null
+                  : KeyedSubtree(key: _searchLeadingKey, child: leading);
+              return Stack(
+                key: _barKey,
+                fit: StackFit.passthrough,
+                children: [
+                  Row(
+                    children: [
+                      if (!hidesBar) const SizedBox(width: _searchActionInset),
+                      if (!hidesBar && leadingKeyed != null)
+                        _SearchSwell(
+                          motion: _searchMotion,
+                          width: _searchButton,
+                          liftOf: (frame) => frame.glassLift,
+                          child: BarItemPresence(
+                            child: underTitle(
+                              leadingKeyed,
+                              _leadingUnderSearch,
+                            ),
+                          ),
                         ),
+                      if (!hidesBar) const SizedBox(width: 12),
+                      if (!hidesBar)
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: BarItemPresence.title(
+                              child: underTitle(
+                                widget.title,
+                                _titleUnderSearch,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!hidesBar) _buildActionGroups(hasSearch: barSearch),
+                      if (!hidesBar && widget.trailingAction != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 8),
+                          child: presentAction(
+                            ElasticPress(
+                              child: TonalButtonTheme(
+                                glass: TonalButtonTheme.glassOf(context),
+                                size: TonalButtonSize.bar,
+                                child: widget.trailingAction!,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: _searchActionInset),
+                    ],
+                  ),
+                  if (barSearch)
+                    Positioned.fill(
+                      child: Focus(
+                        focusNode: _searchGroupFocusNode,
+                        skipTraversal: true,
+                        child: _buildBarSearch(state, fillsBar: fillsBar),
                       ),
                     ),
-                  ),
-                const SizedBox(width: _searchActionInset),
-              ],
-            ),
-            if (barSearch)
-              Positioned.fill(
-                child: _buildBarSearch(state, fillsBar: fillsBar),
-              ),
-          ],
-        );
-      },
+                  if (_isSearch)
+                    BackLayerScope(
+                      onBack: () {
+                        if (_isFrontmost) handleExitSearching();
+                      },
+                      child: const SizedBox.shrink(),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
@@ -881,10 +1026,71 @@ class _SearchOrigin {
       Rect.lerp(group, withoutSearch, slotCollapse)!;
 }
 
+class _SearchActionsWidth extends SingleChildRenderObjectWidget {
+  const _SearchActionsWidth({required this.onWidth, required super.child});
+
+  final ValueChanged<double> onWidth;
+
+  @override
+  _RenderSearchActionsWidth createRenderObject(BuildContext context) =>
+      _RenderSearchActionsWidth(onWidth);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSearchActionsWidth renderObject,
+  ) {
+    renderObject.onWidth = onWidth;
+  }
+}
+
+class _RenderSearchActionsWidth extends RenderProxyBox {
+  _RenderSearchActionsWidth(this.onWidth);
+
+  ValueChanged<double> onWidth;
+  double? _width;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final width = size.width;
+    if (_width == width) return;
+    _width = width;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (attached) onWidth(width);
+    });
+  }
+}
+
+class _SearchLead extends StatelessWidget {
+  const _SearchLead({super.key, required this.motion, required this.child});
+
+  final _SearchMotion motion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: motion.listenable,
+    builder: (_, child) {
+      final frame = motion.frame;
+      return ClipRect(
+        clipBehavior: frame.slotCollapse > 0 ? Clip.hardEdge : Clip.none,
+        child: Align(
+          widthFactor: 1 - frame.slotCollapse,
+          heightFactor: 1,
+          child: _blurredIn(frame.glyphOpacity, child),
+        ),
+      );
+    },
+    child: child,
+  );
+}
+
 class _SearchSwell extends StatelessWidget {
   const _SearchSwell({
     required this.motion,
     required this.width,
+    this.slotWidth = 0,
     this.droplet,
     required this.liftOf,
     required this.child,
@@ -892,6 +1098,7 @@ class _SearchSwell extends StatelessWidget {
 
   final _SearchMotion motion;
   final double width;
+  final double slotWidth;
   final ValueListenable<_SearchOrigin?>? droplet;
   final double Function(_SearchFrame frame) liftOf;
   final Widget child;
@@ -903,7 +1110,7 @@ class _SearchSwell extends StatelessWidget {
       animation: Listenable.merge([motion.listenable, ?droplet]),
       builder: (_, child) {
         final frame = motion.frame;
-        final width = this.width;
+        final width = this.width - slotWidth * frame.slotCollapse;
         final origin = droplet?.value;
         final scale =
             (1 + liftOf(frame) * ElasticPress.growthOf(width)) *
@@ -1097,7 +1304,7 @@ class _BarSearch extends StatelessWidget {
                     width: rect.width * frame.flankScale,
                     height: rect.height * frame.flankScale,
                   );
-                  final scale = rect.width / rest.width;
+                  final scale = rect.height / rest.height;
                   return Positioned.fromRect(
                     rect: rest,
                     child: Transform(
@@ -1136,15 +1343,19 @@ class _BarSearch extends StatelessWidget {
                       if (actions.isNotEmpty)
                         grow(
                           actionsRect,
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final action in actions) ...[
-                                if (!identical(action, actions.first))
-                                  const SizedBox(width: 8),
-                                action,
+                          OverflowBox(
+                            minWidth: 0,
+                            maxWidth: double.infinity,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (final action in actions) ...[
+                                  if (!identical(action, actions.first))
+                                    const SizedBox(width: 8),
+                                  action,
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                           leads: true,
                         ),

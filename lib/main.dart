@@ -21,9 +21,10 @@ import 'features/library/local_game_picker.dart';
 import 'features/logs/app_log_hooks.dart';
 import 'features/logs/log_entry.dart';
 import 'platform/desktop/desktop_integration.dart';
+import 'platform/desktop/app_binding.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  FlSteamLuaBinding();
   appui.registerAppLicenses();
   final services = AppServices(AppPaths.platform());
   installAppLogHooks(services.applicationLog);

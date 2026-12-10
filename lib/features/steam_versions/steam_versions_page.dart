@@ -216,37 +216,41 @@ class _SteamVersionsPageState extends State<SteamVersionsPage> {
       title: text.steamVersionTitle,
       searchState: _search,
       isLoading: service.busy,
-      actions: [
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.settings,
-          tooltip: text.steamVersionWaybackSettings,
-          onPressed: service.busy ? null : _waybackSettings,
-        ),
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: text.steamVersionRefreshCatalog,
-          onPressed: service.busy
-              ? null
-              : () => _run(
-                  text.steamVersionRefreshCatalog,
-                  (task) => service.refreshCatalog(context: task),
-                ),
-        ),
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.clock,
-          tooltip: text.steamVersionHistory,
-          onPressed: service.busy ? null : _history,
-        ),
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.upload,
-          tooltip: text.steamVersionImport,
-          onPressed: service.busy ? null : _import,
-        ),
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.undo,
-          tooltip: text.steamVersionBackups,
-          onPressed: service.busy ? null : _backups,
-        ),
+      actionGroups: [
+        [
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: text.steamVersionRefreshCatalog,
+            onPressed: service.busy
+                ? null
+                : () => _run(
+                    text.steamVersionRefreshCatalog,
+                    (task) => service.refreshCatalog(context: task),
+                  ),
+          ),
+        ],
+        [
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.settings,
+            tooltip: text.steamVersionWaybackSettings,
+            onPressed: service.busy ? null : _waybackSettings,
+          ),
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.clock,
+            tooltip: text.steamVersionHistory,
+            onPressed: service.busy ? null : _history,
+          ),
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.upload,
+            tooltip: text.steamVersionImport,
+            onPressed: service.busy ? null : _import,
+          ),
+          flapp.DashboardIconButton(
+            glyph: flapp.AppGlyphs.undo,
+            tooltip: text.steamVersionBackups,
+            onPressed: service.busy ? null : _backups,
+          ),
+        ],
       ],
       body: CustomScrollView(
         slivers: [

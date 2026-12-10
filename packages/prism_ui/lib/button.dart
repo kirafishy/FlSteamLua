@@ -16,7 +16,6 @@ import 'goo.dart';
 import 'liquid_glass.dart';
 import 'list_row.dart';
 import 'navigation_dock.dart';
-
 import 'package:prism_ui/theme_data.dart';
 
 class MoreActionButton extends StatelessWidget {
@@ -121,7 +120,6 @@ class _TonalButtonGroupState extends State<TonalButtonGroup>
     final mark = widget.children.length > 1 ? _mark ??= _HoverMark(this) : null;
     final buttons = TonalButtonTheme(
       grouped: true,
-      hoverHighlight: false,
       size: widget.size,
       child: mark == null
           ? row
@@ -375,7 +373,6 @@ class TonalButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glyph = this.glyph;
-    final hasHoverMark = _HoverMarkScope.maybeOf(context) != null;
     final label = Text(this.label);
     return ElasticPress(
       enabled: onPressed != null,
@@ -386,7 +383,6 @@ class TonalButton extends StatelessWidget {
         ),
         child: TonalButtonTheme(
           grouped: true,
-          hoverHighlight: !hasHoverMark,
           size: size,
           child: glyph == null
               ? FilledButton(onPressed: onPressed, child: label)
@@ -409,14 +405,12 @@ class TonalButtonTheme extends StatelessWidget {
   const TonalButtonTheme({
     super.key,
     this.grouped = false,
-    this.hoverHighlight = true,
     this.glass = false,
     this.size = TonalButtonSize.bar,
     required this.child,
   });
 
   final bool grouped;
-  final bool hoverHighlight;
   final bool glass;
   final TonalButtonSize size;
   final Widget child;
@@ -452,21 +446,8 @@ class TonalButtonTheme extends StatelessWidget {
 
     ButtonLayerBuilder feedback(ButtonLayerBuilder? pane) {
       return (context, states, child) {
-        final base = pane == null ? child! : pane(context, states, child);
+        final content = pane == null ? child! : pane(context, states, child);
         final mark = _HoverMarkScope.maybeOf(context);
-        final content =
-            hoverHighlight &&
-                mark == null &&
-                states.contains(WidgetState.hovered) &&
-                !states.contains(WidgetState.disabled)
-            ? DecoratedBox(
-                decoration: ShapeDecoration(
-                  color: colorScheme.onSurface.withValues(alpha: 0.04),
-                  shape: AppShape.full,
-                ),
-                child: base,
-              )
-            : base;
         return mark == null
             ? ElasticHover(child: content)
             : _HoverSlot(

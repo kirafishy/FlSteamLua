@@ -499,51 +499,55 @@ class _LogsPageState extends State<LogsPage> {
           title: context.l10n.logsTitle,
           searchState: flapp.AppBarSearchState(onSearch: _search),
           searchHint: context.l10n.logsSearch,
-          actions: [
-            if (widget.settings case final settings?)
+          actionGroups: [
+            [
               flapp.DashboardIconButton(
-                glyph: settings.appLogCaptureEnabled
-                    ? flapp.AppGlyphs.logs
-                    : flapp.AppGlyphs.warning,
-                tooltip: context.l10n.logsCapture,
-                selected: settings.appLogCaptureEnabled,
-                onPressed: () async {
-                  final enabled = !settings.appLogCaptureEnabled;
-                  await settings.set('appLogCaptureEnabled', enabled);
-                  widget.service.application.setCaptureEnabled(enabled);
+                glyph: flapp.AppGlyphs.arrowDown,
+                tooltip: _following
+                    ? context.l10n.logsPause
+                    : context.l10n.logsFollow,
+                selected: _following,
+                onPressed: () => _follow(!_following),
+              ),
+              if (hasOverflow)
+                _filterOverflow(sources: counts.sources, levels: counts.levels),
+            ],
+            [
+              if (widget.settings case final settings?)
+                flapp.DashboardIconButton(
+                  glyph: settings.appLogCaptureEnabled
+                      ? flapp.AppGlyphs.logs
+                      : flapp.AppGlyphs.warning,
+                  tooltip: context.l10n.logsCapture,
+                  selected: settings.appLogCaptureEnabled,
+                  onPressed: () async {
+                    final enabled = !settings.appLogCaptureEnabled;
+                    await settings.set('appLogCaptureEnabled', enabled);
+                    widget.service.application.setCaptureEnabled(enabled);
+                  },
+                ),
+              flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.copy,
+                tooltip: context.l10n.logsCopyVisible,
+                onPressed: entries.isEmpty
+                    ? null
+                    : () => _copy(_logText(entries)),
+              ),
+              _exportMenu(entries),
+              flapp.DashboardIconButton(
+                glyph: flapp.AppGlyphs.broom,
+                tooltip: context.l10n.logsClearView,
+                onPressed: () {
+                  widget.service.clearView();
+                  setState(() {
+                    _snapshot = widget.service.entries;
+                    _sorted = false;
+                    _following = true;
+                    _tableGeneration++;
+                  });
                 },
               ),
-            flapp.DashboardIconButton(
-              glyph: flapp.AppGlyphs.arrowDown,
-              tooltip: _following
-                  ? context.l10n.logsPause
-                  : context.l10n.logsFollow,
-              selected: _following,
-              onPressed: () => _follow(!_following),
-            ),
-            flapp.DashboardIconButton(
-              glyph: flapp.AppGlyphs.copy,
-              tooltip: context.l10n.logsCopyVisible,
-              onPressed: entries.isEmpty
-                  ? null
-                  : () => _copy(_logText(entries)),
-            ),
-            _exportMenu(entries),
-            flapp.DashboardIconButton(
-              glyph: flapp.AppGlyphs.broom,
-              tooltip: context.l10n.logsClearView,
-              onPressed: () {
-                widget.service.clearView();
-                setState(() {
-                  _snapshot = widget.service.entries;
-                  _sorted = false;
-                  _following = true;
-                  _tableGeneration++;
-                });
-              },
-            ),
-            if (hasOverflow)
-              _filterOverflow(sources: counts.sources, levels: counts.levels),
+            ],
           ],
           body: Padding(
             padding: const EdgeInsets.only(top: flapp.pageContentTopInset),

@@ -171,6 +171,7 @@ class _Sparkle {
     const scale = _turbulenceScale;
     final shader = _shader ??= program.fragmentShader();
     var index = 0;
+    // ignore: deprecated_member_use
     void set(double value) => shader.setFloat(index++, value);
     set(color.r);
     set(color.g);

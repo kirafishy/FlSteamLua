@@ -1,73 +1,51 @@
-# UI Architecture
+# UI 架构
 
-FlSteamLua uses the complete vendored Prism UI package and a separate package for application extensions. Application pages choose the package that owns the capability: an existing Prism control is imported and used directly; a capability Prism does not provide can come from Flapp UI.
+[English](UI_ARCHITECTURE.en.md)
+
+FlSteamLua 的界面由 Prism UI、Flapp UI 和应用页面组成。本文说明各层职责、组件选择与桌面集成；源码来源及本地差异见[上游组件与适配](UPSTREAM_COMPONENTS.md)。
+
+## 包与依赖
 
 ```mermaid
 flowchart LR
-  Application[Application pages and workflows] --> Prism[packages/prism_ui]
-  Application --> Flapp[packages/flapp_ui]
-  Flapp --> Prism
+    App[应用页面与业务流程] --> Prism[packages/prism_ui]
+    App --> Flapp[packages/flapp_ui]
+    Flapp --> Prism
 ```
 
-The diagram describes allowed dependencies. It does not require a Prism control to pass through Flapp.
+| 位置 | 职责 |
+| --- | --- |
+| `packages/prism_ui` | 完整引入的通用界面库，提供控件、布局、动画、主题、字体、形状与表面。 |
+| `packages/flapp_ui` | Prism 尚未提供的呈现能力，以及应用需要的界面扩展。 |
+| `lib/app`、`lib/features` | 页面组合、业务状态、设置、持久化、任务与导航意图。 |
+| `lib/platform/desktop` | Windows 窗口、生命周期、无障碍与原生集成。 |
 
-## Package ownership
+页面直接使用 Prism 已有能力，只有缺少相应能力时才使用 Flapp。Flapp 可以组合 Prism，但不转发整个 Prism 接口，也不依赖应用服务或应用生成的本地化代码。应用 `lib/` 不直接引入 Material 或 Cupertino；确有缺失能力时，Flapp 可在扩展内部使用必要的 SDK 实现。
 
-| Location | Owns | Does not own |
-| --- | --- | --- |
-| `packages/prism_ui` | The complete pinned generic presentation library, its controls, layout, motion, theme, typography, shapes, surfaces, and package resources. | Steam services, application feature state, or a second application-specific design system. |
-| `packages/flapp_ui` | Missing presentation capabilities and real application extensions that compose Prism; narrow internal SDK adapters when necessary. | Forwarding Prism's public interface, copying Prism controls under old names, or importing the root application. |
-| Application `lib/` | Feature data, services, persistence, localization messages, operation ownership, navigation intent, and composition of the required UI. | Private replacements for shared controls or direct Material/Cupertino presentation. |
+## 组件、主题与文本
 
-The public entries are `package:prism_ui/prism_ui.dart` and `package:flapp_ui/flapp_ui.dart`. Flapp exports its own extensions only. A page imports both when it needs both, or only Prism when the existing generic capability is sufficient.
+Prism 提供 `AppTextStyle`、`AppShape`、`AppCorner`、`AppRadius` 和 `SurfaceLevel`。页面沿用这些类型及其语义颜色，不维护另一套通用尺寸、圆角和表面定义。资源与许可证保留在所属包中。
 
-## Selecting a capability
+应用文本来自 `lib/l10n/app_zh.arb` 和 `app_en.arb`，页面通过生成的 `AppLocalizations` 读取。Flapp 接收所需标签、数据与回调；Prism 通用标签使用其自身的本地化接口。
 
-1. Search and read the pinned Prism source. Use its existing control directly when it meets the requirement.
-2. Look for an existing Flapp extension for an application-specific need.
-3. If there is a real gap, add the smallest extension with typed inputs and callbacks. Compose Prism controls before writing a renderer or introducing another implementation.
-4. Keep a necessary Material implementation private to that extension. Do not re-export Material, provide renamed SDK aliases, or wrap Prism merely to preserve an old application call site.
+共享 scaffold 负责工具栏、搜索和正文起始间距。侧栏的每个主入口保留自己的导航栈；二级页面在来源页面的 Navigator 中打开，托盘等全局入口才使用根 Navigator。表单和侧栏沿用共享路由的尺寸、遮罩、焦点与关闭行为。
 
-A source migration adapts callers to the owning implementation. Moving the former `lib/ui` directory into Flapp unchanged would retain parallel controls and fails this package contract.
+## 受限空间中的按钮
 
-## Theme, assets, and text
+Prism 弹性按钮按下或拖动时会绘制到静止边界之外。父布局需要为位移和拉伸留出空间，并考虑相邻控件与祖先裁剪。
 
-- Prism is the single definition of `AppTextStyle`, `AppCorner`, `AppRadius`, `AppShape`, and `SurfaceLevel`. Application extensions and pages reuse them; they do not copy their constants or create competing types with the same names.
-- Generic typography, continuous corners, surface hierarchy, motion, focus behavior, and reduced-motion handling stay with the owning shared implementation. A business page supplies content and actions.
-- Application glyphs, illustrations, covers, and specialized views belong with the package or feature that actually owns their presentation. An input carries domain data and the required labels rather than reaching into application services.
-- `lib/l10n/app_en.arb` and `app_zh.arb` remain the application message sources. A Flapp extension receives the necessary typed labels and callbacks; it does not depend on generated application `AppLocalizations` or inspect the application's locale itself.
-- Prism's generic labels follow Prism's localization interface. Source packages retain their declared resources and license notices.
+确实无法提供空间的操作可使用 Flapp 的 `ActionButton`。它组合 Prism 固定表面按钮并保留按下、焦点、禁用和回调语义。页面可通过 `AppScaffold.actionGroupBuilder` 选择 `ActionButtonGroup`；其他操作组继续使用默认的 Prism 呈现。`SideSheetScaffold` 不提供这个选项。
 
-## State, operations, and routes
+## 状态与生命周期
 
-UI packages render explicit state and invoke callbacks. The application services own filesystem, network, persistence, native bridge, process, and Steam operations. An async control's minimum display time or transition hold is presentation state and cannot overwrite a real success, failure, or cancellation.
+UI 包渲染明确传入的状态并调用回调，应用服务负责文件、网络、Steam 与原生操作。动画保持时间属于呈现状态，不能代替真实成功、失败或取消结果。关闭页面只移除观察关系，不自动结束已被业务服务接受的任务。
 
-Pages open routes on the Navigator associated with their source context. Application-wide entries such as a tray action can use the root Navigator deliberately. A form or side sheet uses the owning shared route's geometry, dismissal, focus, and scrim behavior; a caller does not create another modal framework.
+应用缓存按外观输入构建的主题，通过 `PrismApp.themeTransitionBuilder` 接入生命周期感知的主题过渡。后台隐藏、减少动画设置和恢复由应用桌面层协调；Prism 默认主题过渡仍可独立使用。
 
-These responsibilities preserve the library's Lua/Steam tabs, Lua and save management, and source-specific configuration without binding generic controls to those features.
+Windows 使用 `FlSteamLuaBinding` 与 `WindowsSemanticsUpdateBuilder` 处理单视图语义更新。移动或重新出现的子树获得新的原生节点 ID，相关父子引用同步更新；原生动作在分发前映射回仍有效的 Flutter 节点。这个边界适配不改变组件的标签、动作、形状和绘制实现。
 
-## Upstream provenance and maintenance
+## 开发检查
 
-FlClash's source reference is `deba70d80d2af509171f9c6465de9d14719f0399`, which pins Prism UI to `cae9a43572bddb9b20b9350ef7fde3f434a758c7`. `packages/prism_ui` vendors that complete package rather than a selection of copied controls. Local patches must preserve source notices and explain their necessity.
+通用控件测试位于 `packages/prism_ui/test`，界面扩展测试位于 `packages/flapp_ui/test`，应用组合测试位于根 `test`。各包从自身目录分析和测试，按核心行为和实际影响选择范围。命令见[Windows 开发与调试](DEBUGGING.md)。
 
-The local reference checkout is under Git's common directory, so linked worktrees resolve it as follows:
-
-```powershell
-$referenceRoot = Join-Path (git rev-parse --path-format=absolute --git-common-dir).Trim() 'references/FlClash'
-$prismReference = Join-Path $referenceRoot 'plugins/prism_ui'
-```
-
-Source provenance and adaptation records are maintained in [UPSTREAMS](UPSTREAMS.md) and [UPSTREAM_COMPONENTS](UPSTREAM_COMPONENTS.md). Updates compare with the fixed revision before choosing a new baseline.
-
-## Verification
-
-Analyze application and affected package code with fatal infos, run the tests reached by changed behavior, and check application consumers of shared package changes. An application analysis alone does not traverse and verify every path dependency implementation.
-
-Generic Prism behavior is tested under `packages/prism_ui/test/`; application
-presentation extensions are tested under `packages/flapp_ui/test/`. These tests
-use package-local hosts and typed localization fixtures, without importing the
-application. Feature and application composition tests stay under the matching
-directory in root `test/`. `scripts/test-flutter.ps1` runs each selected scope in
-its owning package; `-FullTests` includes all three scopes.
-
-Layout, style, motion, and interaction changes also require the affected [Windows visual-validation scenarios](VISUAL_VALIDATION.md), opening the captured result, and checking any real interaction a callback fixture cannot establish. Source parity and a passing build do not establish rendered parity. Keep validation proportional and report unverified behavior explicitly.
+文案和可从源码确认的简单样式不需要例行截图。实际布局、裁剪、动画时序或原生交互需要观察时，可进行[按需视觉验证](VISUAL_VALIDATION.md)。

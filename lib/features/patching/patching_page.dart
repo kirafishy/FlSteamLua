@@ -947,46 +947,50 @@ class _PatchPageState extends State<_PatchPage> {
       searchHint: !manager && _source != PatchAcquisitionSource.catalog
           ? texts.searchOnlineFixes
           : texts.search,
-      actions: [
-        if (!manager && _source == PatchAcquisitionSource.onlineFix) ...[
+      actionGroups: [
+        [
+          if (!manager && _source == PatchAcquisitionSource.onlineFix) ...[
+            flapp.DashboardIconButton(
+              key: const ValueKey('patch-onlinefix-recent'),
+              glyph: flapp.AppGlyphs.clock,
+              tooltip: texts.recentUpdates,
+              selected: _feed == OnlineFixFeed.recent,
+              onPressed: _busy
+                  ? null
+                  : () => _setOnlineFeed(OnlineFixFeed.recent),
+            ),
+            flapp.DashboardIconButton(
+              key: const ValueKey('patch-onlinefix-popular'),
+              glyph: flapp.AppGlyphs.star,
+              tooltip: texts.popular,
+              selected: _feed == OnlineFixFeed.popular,
+              onPressed: _busy
+                  ? null
+                  : () => _setOnlineFeed(OnlineFixFeed.popular),
+            ),
+          ],
           flapp.DashboardIconButton(
-            key: const ValueKey('patch-onlinefix-recent'),
-            glyph: flapp.AppGlyphs.clock,
-            tooltip: texts.recentUpdates,
-            selected: _feed == OnlineFixFeed.recent,
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: texts.refresh,
             onPressed: _busy
                 ? null
-                : () => _setOnlineFeed(OnlineFixFeed.recent),
-          ),
-          flapp.DashboardIconButton(
-            key: const ValueKey('patch-onlinefix-popular'),
-            glyph: flapp.AppGlyphs.star,
-            tooltip: texts.popular,
-            selected: _feed == OnlineFixFeed.popular,
-            onPressed: _busy
-                ? null
-                : () => _setOnlineFeed(OnlineFixFeed.popular),
+                : () {
+                    setState(() => _onlineRefresh++);
+                    unawaited(_refresh());
+                  },
           ),
         ],
-        flapp.DashboardIconButton(
-          key: const ValueKey('patch-game-binding'),
-          glyph: flapp.AppGlyphs.profiles,
-          selected: _game != null,
-          tooltip: _game == null
-              ? texts.chooseAGame
-              : texts.boundGame(_game!.name, '${_game!.appId}'),
-          onPressed: _busy ? null : _chooseGame,
-        ),
-        flapp.DashboardIconButton(
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: texts.refresh,
-          onPressed: _busy
-              ? null
-              : () {
-                  setState(() => _onlineRefresh++);
-                  unawaited(_refresh());
-                },
-        ),
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('patch-game-binding'),
+            glyph: flapp.AppGlyphs.profiles,
+            selected: _game != null,
+            tooltip: _game == null
+                ? texts.chooseAGame
+                : texts.boundGame(_game!.name, '${_game!.appId}'),
+            onPressed: _busy ? null : _chooseGame,
+          ),
+        ],
       ],
       trailingAction: manager
           ? flapp.DashboardIconButton(

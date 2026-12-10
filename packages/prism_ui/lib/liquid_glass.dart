@@ -1533,6 +1533,7 @@ class _LiquidGlassLayer extends Layer {
       final shader = _captureShader ??= program.fragmentShader();
       shader.setImageSampler(0, atlas, filterQuality: FilterQuality.low);
       for (final (index, value) in uniforms.indexed) {
+        // ignore: deprecated_member_use
         shader.setFloat(index, value);
       }
       final paint = Paint()

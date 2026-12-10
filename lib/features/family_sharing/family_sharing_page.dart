@@ -195,32 +195,36 @@ class _FamilySharingPageState extends State<FamilySharingPage> {
       searchState: _search,
       searchHint: texts.searchGamesOrAppid,
       isLoading: _controller.isLoading,
-      actions: [
-        flapp.DashboardIconButton(
-          key: const ValueKey('family-share-info'),
-          glyph: flapp.AppGlyphs.info,
-          tooltip: texts.familySharing,
-          onPressed: () => appui.AppDialogs.alert(
-            context,
-            title: texts.familySharing,
-            message: texts.familyShareDescription,
+      actionGroups: [
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('family-share-refresh'),
+            glyph: flapp.AppGlyphs.refresh,
+            tooltip: texts.refresh,
+            onPressed: _controller.isLoading || _controller.isSaving
+                ? null
+                : _load,
           ),
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('family-share-refresh'),
-          glyph: flapp.AppGlyphs.refresh,
-          tooltip: texts.refresh,
-          onPressed: _controller.isLoading || _controller.isSaving
-              ? null
-              : _load,
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('family-share-add'),
-          glyph: flapp.AppGlyphs.add,
-          tooltip: texts.familyShareAddByAppId,
-          onPressed: _canEdit ? _addByAppId : null,
-        ),
-        _sortButton(),
+          _sortButton(),
+        ],
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('family-share-info'),
+            glyph: flapp.AppGlyphs.info,
+            tooltip: texts.familySharing,
+            onPressed: () => appui.AppDialogs.alert(
+              context,
+              title: texts.familySharing,
+              message: texts.familyShareDescription,
+            ),
+          ),
+          flapp.DashboardIconButton(
+            key: const ValueKey('family-share-add'),
+            glyph: flapp.AppGlyphs.add,
+            tooltip: texts.familyShareAddByAppId,
+            onPressed: _canEdit ? _addByAppId : null,
+          ),
+        ],
       ],
       trailingAction: Tooltip(
         message: texts.familyShareEnabled,

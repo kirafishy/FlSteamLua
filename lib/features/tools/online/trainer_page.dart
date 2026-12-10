@@ -834,58 +834,89 @@ class _TrainerToolsPageState extends State<TrainerToolsPage> {
     isLoading: _busy,
     searchState: _mode == _TrainerMode.browse ? _searchState : null,
     searchHint: context.l10n.searchGameNames,
-    actions: switch (_mode) {
+    actionGroups: switch (_mode) {
       _TrainerMode.browse => [
-        flapp.DashboardIconButton(
-          key: const ValueKey('trainer-source-recent'),
-          glyph: flapp.AppGlyphs.clock,
-          tooltip: context.l10n.recentUpdates,
-          selected: _source == _TrainerSource.recent,
-          onPressed: _busy ? null : () => _setSource(_TrainerSource.recent),
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('trainer-source-all'),
-          glyph: flapp.AppGlyphs.appsList,
-          tooltip: context.l10n.allTrainers,
-          selected: _source == _TrainerSource.all,
-          onPressed: _busy ? null : () => _setSource(_TrainerSource.all),
-        ),
-        flapp.DashboardIconButton(
-          key: const ValueKey('trainer-source-archive'),
-          glyph: flapp.AppGlyphs.layers,
-          tooltip: context.l10n.archive,
-          selected: _source == _TrainerSource.archive,
-          onPressed: _busy ? null : () => _setSource(_TrainerSource.archive),
-        ),
-        ui.MetaChip(
-          key: const ValueKey('trainer-count'),
-          label: '${_entries.length}',
-        ),
-        IconButton(
-          tooltip: context.l10n.refresh,
-          onPressed: _busy ? null : () => _browse(),
-          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
-        ),
+        [
+          IconButton(
+            tooltip: context.l10n.refresh,
+            onPressed: _busy ? null : () => _browse(),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
+          ),
+          ui.PopupAnchor(
+            key: const ValueKey('trainer-source-menu'),
+            targetBuilder: (open) => flapp.DashboardIconButton(
+              glyph: switch (_source) {
+                _TrainerSource.recent => flapp.AppGlyphs.clock,
+                _TrainerSource.all => flapp.AppGlyphs.appsList,
+                _TrainerSource.archive => flapp.AppGlyphs.layers,
+              },
+              tooltip: switch (_source) {
+                _TrainerSource.recent => context.l10n.recentUpdates,
+                _TrainerSource.all => context.l10n.allTrainers,
+                _TrainerSource.archive => context.l10n.archive,
+              },
+              onPressed: _busy ? null : open,
+            ),
+            popupBuilder: (_) => ui.PopupMenu(
+              items: [
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.clock,
+                  label: context.l10n.recentUpdates,
+                  checked: _source == _TrainerSource.recent,
+                  onPressed: _busy
+                      ? null
+                      : () => _setSource(_TrainerSource.recent),
+                ),
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.appsList,
+                  label: context.l10n.allTrainers,
+                  checked: _source == _TrainerSource.all,
+                  onPressed: _busy
+                      ? null
+                      : () => _setSource(_TrainerSource.all),
+                ),
+                ui.PopupMenuItem(
+                  glyph: flapp.AppGlyphs.layers,
+                  label: context.l10n.archive,
+                  checked: _source == _TrainerSource.archive,
+                  onPressed: _busy
+                      ? null
+                      : () => _setSource(_TrainerSource.archive),
+                ),
+              ],
+            ),
+          ),
+        ],
+        [
+          ui.MetaChip(
+            key: const ValueKey('trainer-count'),
+            label: '${_entries.length}',
+          ),
+        ],
       ],
       _TrainerMode.downloads => [
-        IconButton(
-          tooltip: context.l10n.refresh,
-          onPressed: () => _action(_refreshDownloads),
-          icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
-        ),
-        IconButton(
-          tooltip: context.l10n.downloadFolder,
-          onPressed: () =>
-              _openFolder(widget.appPaths.file('downloads/trainers')),
-          icon: const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 20),
-        ),
+        [
+          IconButton(
+            tooltip: context.l10n.refresh,
+            onPressed: () => _action(_refreshDownloads),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.refresh, size: 20),
+          ),
+          IconButton(
+            tooltip: context.l10n.downloadFolder,
+            onPressed: () =>
+                _openFolder(widget.appPaths.file('downloads/trainers')),
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.resources, size: 20),
+          ),
+        ],
       ],
       _TrainerMode.bindings => [
-        IconButton(
-          tooltip: context.l10n.addBinding,
-          onPressed: _editBinding,
-          icon: const ui.GlyphIcon(flapp.AppGlyphs.add, size: 20),
-        ),
+        [
+          IconButton(
+            tooltip: context.l10n.addBinding,
+            onPressed: _editBinding,
+            icon: const ui.GlyphIcon(flapp.AppGlyphs.add, size: 20),
+          ),
+        ],
       ],
     },
     body: Padding(

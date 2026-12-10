@@ -409,13 +409,13 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        ui.TonalButton(
+                        flapp.ActionButton(
                           key: const ValueKey('conversion-pick-files'),
                           glyph: flapp.AppGlyphs.importFile,
                           label: context.l10n.conversionAddFiles,
                           onPressed: _busy ? null : _pickFiles,
                         ),
-                        ui.TonalButton(
+                        flapp.ActionButton(
                           key: const ValueKey('conversion-pick-folder'),
                           glyph: flapp.AppGlyphs.resources,
                           label: context.l10n.conversionAddFolder,
@@ -638,7 +638,7 @@ class _ConversionWorkspaceState extends State<_ConversionWorkspace> {
               ),
             ),
             const SizedBox(width: 12),
-            ui.TonalButton(
+            flapp.ActionButton(
               key: const ValueKey('conversion-output'),
               label: context.l10n.conversionChooseFolder,
               onPressed: _busy ? null : () => _pickFolder(output: true),

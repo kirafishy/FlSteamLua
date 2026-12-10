@@ -607,59 +607,62 @@ class _GoldbergGameSettingsPageState extends State<GoldbergGameSettingsPage> {
               backAction: _close,
               searchState: _search,
               searchHint: texts.goldbergManagerSearchFiles,
-              actions: [
-                if (widget.infoGenerator != null && widget.tasks != null)
+              actionGroups: [
+                const [],
+                [
+                  if (widget.infoGenerator != null && widget.tasks != null)
+                    IconButton(
+                      key: const ValueKey('goldberg-generate-info'),
+                      tooltip: texts.goldbergGenerateInfo,
+                      onPressed: _loading || widget.busy || _saving
+                          ? null
+                          : _generateInfo,
+                      icon: const ui.GlyphIcon(flapp.AppGlyphs.sparkle),
+                    ),
+                  ...(widget.toolbarActionsBuilder?.call(
+                        () => _canClose(context),
+                      ) ??
+                      widget.toolbarActions),
+                  if (_locations.length > 1)
+                    ui.PopupAnchor(
+                      key: const ValueKey('goldberg-location-selector'),
+                      targetBuilder: (open) => IconButton(
+                        tooltip:
+                            '${texts.goldbergConfigurationLocation} · $_location',
+                        onPressed: _loading || _inputBlocked ? null : open,
+                        icon: const ui.GlyphIcon(flapp.AppGlyphs.resources),
+                      ),
+                      popupBuilder: (_) => ui.PopupMenu(
+                        items: [
+                          for (final location in _locations)
+                            ui.PopupMenuItem(
+                              label: p.equals(location, widget.gameDirectory)
+                                  ? location
+                                  : p.relative(
+                                      location,
+                                      from: widget.gameDirectory,
+                                    ),
+                              checked: p.equals(location, _location),
+                              onPressed: () => _selectLocation(location),
+                            ),
+                        ],
+                      ),
+                    ),
                   IconButton(
-                    key: const ValueKey('goldberg-generate-info'),
-                    tooltip: texts.goldbergGenerateInfo,
-                    onPressed: _loading || widget.busy || _saving
-                        ? null
-                        : _generateInfo,
-                    icon: const ui.GlyphIcon(flapp.AppGlyphs.sparkle),
+                    key: const ValueKey('goldberg-manager-close'),
+                    tooltip: texts.cancel,
+                    onPressed: _pageExitBlocked ? null : _close,
+                    icon: const ui.GlyphIcon(flapp.AppGlyphs.close),
                   ),
-                ...(widget.toolbarActionsBuilder?.call(
-                      () => _canClose(context),
-                    ) ??
-                    widget.toolbarActions),
-                if (_locations.length > 1)
-                  ui.PopupAnchor(
-                    key: const ValueKey('goldberg-location-selector'),
-                    targetBuilder: (open) => IconButton(
-                      tooltip:
-                          '${texts.goldbergConfigurationLocation} · $_location',
-                      onPressed: _loading || _inputBlocked ? null : open,
-                      icon: const ui.GlyphIcon(flapp.AppGlyphs.resources),
-                    ),
-                    popupBuilder: (_) => ui.PopupMenu(
-                      items: [
-                        for (final location in _locations)
-                          ui.PopupMenuItem(
-                            label: p.equals(location, widget.gameDirectory)
-                                ? location
-                                : p.relative(
-                                    location,
-                                    from: widget.gameDirectory,
-                                  ),
-                            checked: p.equals(location, _location),
-                            onPressed: () => _selectLocation(location),
-                          ),
-                      ],
-                    ),
+                  IconButton(
+                    key: const ValueKey('goldberg-manager-save'),
+                    tooltip: texts.goldbergManagerSave,
+                    onPressed: _inputBlocked || !_dirty ? null : _save,
+                    icon: _saving
+                        ? const ui.ActivityIndicator(size: 20)
+                        : const ui.GlyphIcon(flapp.AppGlyphs.check),
                   ),
-                IconButton(
-                  key: const ValueKey('goldberg-manager-close'),
-                  tooltip: texts.cancel,
-                  onPressed: _pageExitBlocked ? null : _close,
-                  icon: const ui.GlyphIcon(flapp.AppGlyphs.close),
-                ),
-                IconButton(
-                  key: const ValueKey('goldberg-manager-save'),
-                  tooltip: texts.goldbergManagerSave,
-                  onPressed: _inputBlocked || !_dirty ? null : _save,
-                  icon: _saving
-                      ? const ui.ActivityIndicator(size: 20)
-                      : const ui.GlyphIcon(flapp.AppGlyphs.check),
-                ),
+                ],
               ],
               body: Stack(
                 fit: StackFit.expand,

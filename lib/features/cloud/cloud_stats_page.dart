@@ -408,35 +408,39 @@ class _CloudStatsPageState extends State<CloudStatsPage> {
     searchState: _search,
     searchHint: context.l10n.searchGamesOrAppid,
     isLoading: _busy,
-    actions: [
-      SteamAccountSelectorButton(
-        key: const ValueKey('cloud-stats-account-filter'),
-        accounts: _accountOptions,
-        selectedId: _account,
-        allowAll: true,
-        title: context.l10n.cloudAccountFilter,
-        enabled: _stats != null && !_busy,
-        onSelected: (id) => setState(() => _account = id),
-      ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('cloud-stats-layout'),
-        glyph: _grid ? flapp.AppGlyphs.appsList : flapp.AppGlyphs.dashboard,
-        tooltip: _grid ? context.l10n.listView : context.l10n.gridView,
-        onPressed: () => setState(() => _grid = !_grid),
-      ),
-      if (_busy)
-        flapp.DashboardIconButton(
-          key: const ValueKey('cloud-stats-cancel'),
-          glyph: flapp.AppGlyphs.close,
-          tooltip: context.l10n.cancel,
-          onPressed: () => _task?.task.cancellationRequested = true,
+    actionGroups: [
+      [
+        SteamAccountSelectorButton(
+          key: const ValueKey('cloud-stats-account-filter'),
+          accounts: _accountOptions,
+          selectedId: _account,
+          allowAll: true,
+          title: context.l10n.cloudAccountFilter,
+          enabled: _stats != null && !_busy,
+          onSelected: (id) => setState(() => _account = id),
         ),
-      flapp.DashboardIconButton(
-        key: const ValueKey('cloud-stats-refresh'),
-        glyph: flapp.AppGlyphs.refresh,
-        tooltip: context.l10n.refresh,
-        onPressed: _busy ? null : _refresh,
-      ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('cloud-stats-layout'),
+          glyph: _grid ? flapp.AppGlyphs.appsList : flapp.AppGlyphs.dashboard,
+          tooltip: _grid ? context.l10n.listView : context.l10n.gridView,
+          onPressed: () => setState(() => _grid = !_grid),
+        ),
+        flapp.DashboardIconButton(
+          key: const ValueKey('cloud-stats-refresh'),
+          glyph: flapp.AppGlyphs.refresh,
+          tooltip: context.l10n.refresh,
+          onPressed: _busy ? null : _refresh,
+        ),
+      ],
+      if (_busy)
+        [
+          flapp.DashboardIconButton(
+            key: const ValueKey('cloud-stats-cancel'),
+            glyph: flapp.AppGlyphs.close,
+            tooltip: context.l10n.cancel,
+            onPressed: () => _task?.task.cancellationRequested = true,
+          ),
+        ],
     ],
     body: _body(),
   );
