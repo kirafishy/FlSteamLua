@@ -13,7 +13,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_steam_lua/app/app_services.dart';
 import 'package:fl_steam_lua/main.dart' show FlSteamLuaApp;
-import 'package:fl_steam_lua/app/startup_glass.dart';
 import 'package:fl_steam_lua/core/app_paths.dart';
 import 'package:fl_steam_lua/core/settings_store.dart';
 import 'package:fl_steam_lua/core/task_center.dart';
@@ -45,7 +44,7 @@ late KernelService _kernel;
 final _tasks = TaskCenter();
 var _networkAttempts = 0;
 
-Future<void> _verifyProductionStartupGate(String appRoot) async {
+Future<void> _verifyProductionStartup(String appRoot) async {
   final paths = AppPaths(p.join(appRoot, 'production-startup'));
   await paths.initialize();
   final offlineOverrides = HttpOverrides.current;
@@ -61,15 +60,9 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
   await services.settings.set('liquidGlass', 'ultra');
   await services.settings.set('language', 'zh');
 
-  final preparationStarted = Completer<void>();
-  final preparationFinished = Completer<void>();
+  final initializationReleased = Completer<void>();
+  final initializationFinished = Completer<void>();
   final appStarted = developer.Timeline.now;
-  final heldCapturesBeforePreparation = ui.LiquidGlassHost.debugHeldCaptures;
-  late int loadingRasterized;
-  late int preparationStart;
-  late int preparationEnd;
-  late int heldCapturesAfterPreparation;
-  Object? preparationError;
   try {
     runApp(
       ProviderScope(
@@ -77,22 +70,9 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
         child: RepaintBoundary(
           key: _captureKey,
           child: FlSteamLuaApp(
-            startupInitialization: () async {},
-            startupPreparation: () async {
-              await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-              preparationStart = developer.Timeline.now;
-              preparationStarted.complete();
-              try {
-                await prepareStartupGlass();
-                heldCapturesAfterPreparation =
-                    ui.LiquidGlassHost.debugHeldCaptures;
-              } catch (error) {
-                preparationError = error;
-                rethrow;
-              } finally {
-                preparationEnd = developer.Timeline.now;
-                preparationFinished.complete();
-              }
+            startupInitialization: () async {
+              await initializationReleased.future;
+              initializationFinished.complete();
             },
           ),
         ),
@@ -101,55 +81,10 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
     await WidgetsBinding.instance.waitUntilFirstFrameRasterized.timeout(
       const Duration(seconds: 5),
     );
-    loadingRasterized = developer.Timeline.now;
+    final firstMainRaster = developer.Timeline.now;
     _require(
-      _elements().any((element) {
-        final widget = element.widget;
-        return widget is Text &&
-            widget.data == localizationsFor('zh').appStarting;
-      }),
-      'production-startup-loading-page-visible-on-first-frame',
-    );
-    _require(
-      !_elements().any((element) => element.widget is ui.NavigationSidebar),
-      'production-shell-held-before-glass-preparation',
-    );
-    _require(
-      _elements().any((element) {
-        final widget = element.widget;
-        return widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName ==
-                'assets/branding/app.png' &&
-            widget.width == 88 &&
-            widget.height == 88;
-      }),
-      'production-startup-logo-visible',
-    );
-    _require(
-      _elements().any((element) {
-        final widget = element.widget;
-        return widget is ui.ActivityIndicator && widget.size == 32;
-      }),
-      'production-startup-compact-indicator-visible',
-    );
-    await preparationStarted.future.timeout(const Duration(seconds: 5));
-    _require(
-      !preparationFinished.isCompleted &&
-          _elements().any((element) {
-            final widget = element.widget;
-            return widget is Text &&
-                widget.data == localizationsFor('zh').appStarting;
-          }),
-      'production-loading-page-remains-visible-during-shader-preparation',
-    );
-    await _settle(200);
-    await _capture('00-startup-glass-loading');
-    await preparationFinished.future.timeout(const Duration(seconds: 15));
-    await _settle(50);
-    _require(
-      preparationError == null,
-      'production-shader-preparation-succeeds',
+      _elements().any((element) => element.widget is ui.NavigationSidebar),
+      'production-shell-visible-on-first-frame',
     );
     _require(
       !_elements().any((element) {
@@ -157,45 +92,42 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
         return widget is Text &&
             widget.data == localizationsFor('zh').appStarting;
       }),
-      'production-startup-loading-page-dismisses-after-preparation',
+      'production-startup-loading-page-absent',
     );
+    await _settle(200);
+    final initializationRelease = developer.Timeline.now;
     _require(
-      _elements().any((element) => element.widget is ui.NavigationSidebar),
-      'production-shell-available-after-glass-preparation',
+      !initializationFinished.isCompleted,
+      'production-shell-visible-before-initialization-completes',
     );
-    _require(
-      heldCapturesAfterPreparation == heldCapturesBeforePreparation,
-      'production-preparation-releases-glass-captures',
-    );
-    _measurements.add({
-      'name': 'production-glass-startup-gate',
-      'firstRasterToShaderPreparationMicroseconds':
-          preparationStart - loadingRasterized,
-      'shaderPreparationMicroseconds': preparationEnd - preparationStart,
-      'firstRasterToInteractiveShellMicroseconds':
-          preparationEnd - loadingRasterized,
-      'processStartToInteractiveShellMicroseconds': preparationEnd - appStarted,
-      'heldCapturesBeforePreparation': heldCapturesBeforePreparation,
-      'heldCapturesAfterPreparation': heldCapturesAfterPreparation,
-      'startupGlassEnabled': true,
-    });
+    initializationReleased.complete();
+    await initializationFinished.future.timeout(const Duration(seconds: 5));
+    final initializationCompleted = developer.Timeline.now;
     await _settle(700);
-    final shellFramesEnded = developer.Timeline.now;
-    final shellFrames = await _windowFrames(preparationEnd, shellFramesEnded);
-    final shellRasterGaps = [
-      for (var index = 1; index < shellFrames.length; index++)
-        shellFrames[index].timestampInMicroseconds(
+    final observationEnd = developer.Timeline.now;
+    final startupFrames = await _windowFrames(firstMainRaster, observationEnd);
+    _require(
+      startupFrames.length >= 3,
+      'production-startup-has-raster-samples',
+    );
+    final rasterGaps = [
+      for (var index = 1; index < startupFrames.length; index++)
+        startupFrames[index].timestampInMicroseconds(
               graphics.FramePhase.rasterFinish,
             ) -
-            shellFrames[index - 1].timestampInMicroseconds(
+            startupFrames[index - 1].timestampInMicroseconds(
               graphics.FramePhase.rasterFinish,
             ),
     ];
     _measurements.add({
-      'name': 'production-shell-first-frame-observation',
-      'samples': shellFrames.length,
-      'maxRasterFinishGapMicroseconds': shellRasterGaps.reduce(math.max),
-      'frames': shellFrames
+      'name': 'production-startup-shell-observation',
+      'firstMainRasterMicroseconds': firstMainRaster - appStarted,
+      'initializationReleaseMicroseconds': initializationRelease - appStarted,
+      'initializationCompletionMicroseconds':
+          initializationCompleted - appStarted,
+      'samples': startupFrames.length,
+      'maxRasterFinishGapMicroseconds': rasterGaps.fold<int>(0, math.max),
+      'frames': startupFrames
           .map(
             (frame) => {
               'buildMicroseconds': frame.buildDuration.inMicroseconds,
@@ -205,8 +137,11 @@ Future<void> _verifyProductionStartupGate(String appRoot) async {
             },
           )
           .toList(),
+      'startupGlassEnabled': true,
     });
+    await _capture('00-startup-glass-shell');
   } finally {
+    if (!initializationReleased.isCompleted) initializationReleased.complete();
     runApp(const SizedBox.shrink());
     await WidgetsBinding.instance.endOfFrame;
     await services.shutdown();
@@ -384,7 +319,9 @@ int _queueMicroseconds(graphics.FrameTiming frame) =>
 
 GestureTapUpCallback _menuTrigger() {
   final region = _elements().singleWhere(
-    (element) => element.widget is ui.ContextMenuRegion,
+    (element) =>
+        element.widget is ui.ContextMenuRegion &&
+        element.widget.key == ValueKey(_host.value),
   );
   final detector = _elements(region)
       .map((element) => element.widget)
@@ -552,13 +489,13 @@ void _checkFrames(
       );
   var maxGap = 0;
   for (var index = 1; index < frames.length; index++) {
-    final gap =
-        frames[index].timestampInMicroseconds(
-          graphics.FramePhase.rasterFinish,
-        ) -
-        frames[index - 1].timestampInMicroseconds(
-          graphics.FramePhase.rasterFinish,
-        );
+    final previousFinish = frames[index - 1].timestampInMicroseconds(
+      graphics.FramePhase.rasterFinish,
+    );
+    final finish = frames[index].timestampInMicroseconds(
+      graphics.FramePhase.rasterFinish,
+    );
+    final gap = finish - previousFinish;
     maxGap = math.max(maxGap, gap);
   }
   _measurements.add({
@@ -680,7 +617,7 @@ Future<void> main() async {
     );
     await windowManager.setPosition(const Offset(-2400, -1800));
     await windowManager.setSkipTaskbar(true);
-    await _verifyProductionStartupGate(paths.root);
+    await _verifyProductionStartup(paths.root);
     runApp(RepaintBoundary(key: _captureKey, child: _app()));
     await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
     final interactiveStart = developer.Timeline.now;
@@ -747,8 +684,8 @@ Future<void> main() async {
         'measurements': _measurements,
         'testedModes': ['standard', 'ultra'],
         'limitations': [
-          'The production FlSteamLuaApp is started with glass enabled and a controlled no-op remaining-initialization callback. The actual production shader helper runs after the first rasterized loading page; a separate offline fixture then measures cold and repeated menu interactions.',
-          'The production startup gate records shader preparation duration and loading-frame-to-interactive elapsed time. The offline fixture startup uses a 250 ms frame budget; menu actions and the kernel page use 50 ms.',
+          'The production FlSteamLuaApp is started with glass enabled and a controlled initialization Future. The shell must be visible on the first rasterized frame while initialization remains pending; a separate offline fixture then measures cold and repeated menu interactions.',
+          'The production startup observation records first-shell raster timing and the maximum subsequent raster-finish gap. It does not claim that the first shell frame has completed custom shader pipeline compilation. Menu actions and the kernel page use 50 ms budgets.',
           'The first engine raster after an action can be a fallback or heartbeat frame; it does not establish that the shader is visible.',
           'Opening screenshots replay the observed action after timing, so screenshot work cannot contaminate cold measurements.',
           'FrameTiming measures engine raster completion, not native display scanout.',

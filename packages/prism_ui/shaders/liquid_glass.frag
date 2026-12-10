@@ -1,4 +1,4 @@
-// From prism_ui cae9a43572bddb9b20b9350ef7fde3f434a758c7.
+// Adapted from prism_ui cae9a43572bddb9b20b9350ef7fde3f434a758c7.
 // SPDX-License-Identifier: GPL-3.0-only
 #version 460 core
 
@@ -95,9 +95,7 @@ const vec3 kLuma = vec3(0.2126, 0.7152, 0.0722);
 const float kTau = 6.28318530718;
 const float kTurns = 64.0;
 // Fewer taps leave a swirl over sharp text; 64 leave a faint one at 3x, too
-// fine to see. A count taken from a uniform costs as much as 96 constant taps,
-// so a narrower frost takes a constant count of its own, its taps no further
-// apart than 64 leave those of the widest.
+// fine to see. Narrower frost keeps the same tap density with 16 or 32 taps.
 const int kFrostTaps = 64;
 const float kGoldenAngle = 2.39996322973;
 // 1.2 times the engine's kernel reach of (sigma - 0.5) * sqrt(3) pixels, which
@@ -125,9 +123,17 @@ vec4 veiled(vec4 color) {
   return color * (1.0 - uVeil.a) + vec4(uVeil.rgb * uVeil.a, uVeil.a);
 }
 
+vec4 readBackdrop(vec2 point) {
+#ifdef IMPELLER_TARGET_OPENGLES
+  // Captured backdrops use FilterQuality.low, which samples only mip 0.
+  return textureLod(uTexture, point, 0.0);
+#else
+  return texture(uTexture, point);
+#endif
+}
+
 vec4 texel(vec2 pixel) {
-  return texture(
-    uTexture,
+  return readBackdrop(
     clamp(pixel, uClamp.xy, min(uClamp.zw, uSize - 0.5)) / uSize
   );
 }
@@ -138,12 +144,73 @@ vec4 sampleGlass(vec2 point) {
 
 vec4 sampleHaze(vec2 point) {
   vec2 pixel = (point - uHazeSample.xy) / uHazeSample.zw;
-  return texture(
-    uTexture,
+  return readBackdrop(
     clamp(pixel, uHazeClamp.xy, min(uHazeClamp.zw, uSize - 0.5)) / uSize
   );
 }
 
+#ifdef IMPELLER_TARGET_OPENGLES
+// GLES keeps one dynamic loop for all channels so the driver compiles one
+// sampling body instead of three copies of the 16/32/64-tap kernels.
+vec4 frostDisc(vec2 center, vec2 redCenter, vec2 blueCenter,
+               vec2 reach, float falloff, int taps, bool parted) {
+  float decay = exp(-falloff / float(taps));
+  float weight = sqrt(decay);
+  vec2 turn = vec2(cos(kGoldenAngle), sin(kGoldenAngle));
+  vec2 ray = vec2(1.0, 0.0);
+  vec4 sum = vec4(0.0);
+  vec2 partedAlpha = vec2(0.0);
+  float total = 0.0;
+  for (int i = 0; i < taps; i++) {
+    float spread = sqrt((float(i) + 0.5) / float(taps));
+    vec2 offset = ray * reach * spread;
+    vec4 base = texel(center + offset);
+    vec4 red = base;
+    vec4 blue = base;
+    if (parted) {
+      red = texel(redCenter + offset);
+      blue = texel(blueCenter + offset);
+    }
+    sum += vec4(red.r, base.g, blue.b, base.a) * weight;
+    partedAlpha += vec2(red.a, blue.a) * weight;
+    total += weight;
+    weight *= decay;
+    ray = vec2(ray.x * turn.x - ray.y * turn.y,
+               ray.x * turn.y + ray.y * turn.x);
+  }
+  vec4 result = sum / total;
+  if (parted) {
+    result.a = max(result.a,
+                   max(partedAlpha.x / total, partedAlpha.y / total));
+  }
+  return result;
+}
+
+vec4 sampleFrosted(vec2 point, float frost, vec2 part) {
+  vec2 sigma = frost / uSample.zw;
+  sigma = sqrt(max(sigma * sigma - uTexels.y * uTexels.y, vec2(0.0)));
+  vec2 reach = max(sigma - 0.5, 0.0) * kFrostReach;
+  if (reach.x <= 0.0 || reach.y <= 0.0) {
+    vec4 base = sampleGlass(point);
+    if (any(notEqual(part, vec2(0.0)))) {
+      vec4 red = sampleGlass(point + part);
+      vec4 blue = sampleGlass(point - part);
+      base = vec4(red.r, base.g, blue.b,
+                  max(base.a, max(red.a, blue.a)));
+    }
+    return base;
+  }
+  vec2 ratio = reach / sigma;
+  float falloff = 0.5 * ratio.x * ratio.y;
+  vec2 center = (point - uSample.xy) / uSample.zw;
+  vec2 redCenter = (point + part - uSample.xy) / uSample.zw;
+  vec2 blueCenter = (point - part - uSample.xy) / uSample.zw;
+  float widest = max(sigma.x, sigma.y);
+  int taps = widest <= 2.0 ? 16 : widest <= 3.5 ? 32 : kFrostTaps;
+  return frostDisc(center, redCenter, blueCenter, reach, falloff, taps,
+                   any(notEqual(part, vec2(0.0))));
+}
+#else
 #define FROST_DISC(taps)                                                     \
   float decay = exp(-falloff / float(taps));                                  \
   float weight = sqrt(decay);                                                 \
@@ -193,6 +260,8 @@ vec4 sampleFrosted(vec2 point, float frost) {
   }
   return frostDisc64(center, reach, falloff);
 }
+
+#endif
 
 // Its taps sit a frost sigma apart, so that a glyph passing under one point
 // does not flicker the tint; a haze or a wide frost is blurred enough to read
@@ -296,6 +365,16 @@ void outlineGeometry(vec2 p, out float inset, out vec2 normal) {
   float turn = atan(p.y, p.x) / kTau;
   float u = (turn - floor(turn)) * kTurns;
   vec2 sum = vec2(0.0);
+#ifdef IMPELLER_TARGET_OPENGLES
+  // The Keys kernel has support over just four neighboring profile samples.
+  int first = int(floor(u)) - 1;
+  for (int i = 0; i < 4; i++) {
+    int index = first + i + 64;
+    index -= index / 64 * 64;
+    vec4 radii = uProfile[index / 4];
+    addTurn(u, float(index), radii[index - index / 4 * 4], sum);
+  }
+#else
   for (int i = 0; i < 16; i++) {
     vec4 radii = uProfile[i];
     float index = float(i) * 4.0;
@@ -304,6 +383,7 @@ void outlineGeometry(vec2 p, out float inset, out vec2 normal) {
     addTurn(u, index + 2.0, radii.z, sum);
     addTurn(u, index + 3.0, radii.w, sum);
   }
+#endif
   float reach = max(sum.x, 1e-3);
   float slope = sum.y * kTurns / kTau / reach;
   vec2 radial = p / len;
@@ -491,20 +571,29 @@ void main() {
     frost = uShape.w + uEdge.z * rise * rise;
   }
 
-  vec4 base = sampleFrosted(point + shift, frost);
+  vec2 part = vec2(0.0);
   if (!inner && uEdge.y > 0.0 && inset < kPartReach) {
     // iOS 27 parts red from blue along the normal's mirror image, across it
     // at the sides and along it at the corners. Along the top and bottom the
     // parting narrows from the rim to what it holds around the ends. Over
     // clear glass a channel shows past the others, so the cover is the widest
     // of them.
-    vec2 part = normal.yx * 0.5 * uEdge.y
+    part = normal.yx * 0.5 * uEdge.y
         * (0.6 + 0.4 * abs(normal.y) * max(1.0 - inset / kPartHold, 0.0))
         * (1.0 - smoothstep(kPartHold, kPartReach, inset));
+  }
+  vec4 base;
+#ifdef IMPELLER_TARGET_OPENGLES
+  base = sampleFrosted(point + shift, frost, part);
+#else
+  base = sampleFrosted(point + shift, frost);
+  if (any(notEqual(part, vec2(0.0)))) {
     vec4 red = sampleFrosted(point + shift + part, frost);
     vec4 blue = sampleFrosted(point + shift - part, frost);
-    base = vec4(red.r, base.g, blue.b, max(base.a, max(red.a, blue.a)));
+    base = vec4(red.r, base.g, blue.b,
+                max(base.a, max(red.a, blue.a)));
   }
+#endif
   if (uHaze > 0.0) {
     base = mix(base, sampleHaze(point + shift), uHaze);
   }
@@ -518,11 +607,24 @@ void main() {
 
   float clash = 0.0;
   if (uGlow.w != 0.0) {
+#ifdef IMPELLER_TARGET_OPENGLES
+    vec4 behind = vec4(0.0);
+    for (int i = 0; i < 5; i++) {
+      vec2 probe = halfSize;
+      if (i != 0) {
+        int corner = i - 1;
+        probe *= vec2(corner == 1 || corner == 3 ? 1.6 : 0.4,
+                      corner >= 2 ? 1.4 : 0.6);
+      }
+      behind += sampleBehind(probe);
+    }
+#else
     vec4 behind = sampleBehind(halfSize)
         + sampleBehind(halfSize * vec2(0.4, 0.6))
         + sampleBehind(halfSize * vec2(1.6, 0.6))
         + sampleBehind(halfSize * vec2(0.4, 1.4))
         + sampleBehind(halfSize * vec2(1.6, 1.4));
+#endif
     behind = veiled(behind * 0.2);
     float behindLuma = dot(behind.rgb / max(behind.a, 1e-4), kLuma);
     clash = clamp(

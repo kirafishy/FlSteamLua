@@ -1356,8 +1356,10 @@ abstract final class _GlassProgram {
 
   static void forget(VoidCallback onLoaded) => _waiting.remove(onLoaded);
 
-  static Future<ui.FragmentProgram> _load() =>
-      ui.FragmentProgram.fromAsset(_shaderAsset);
+  static Future<ui.FragmentProgram> _load() async {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    return ui.FragmentProgram.fromAsset(_shaderAsset);
+  }
 }
 
 class _LiquidGlassLayer extends Layer {

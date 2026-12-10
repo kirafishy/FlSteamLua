@@ -784,18 +784,25 @@ Library game menus use a nine-row visibility cap through `CommonPopupMenu`.
 menus and list rows share the same height, within the screen's available space.
 
 `liquid_glass.dart`, `liquid_glass_capture.dart`, `goo.dart` and the bundled
-glass shader use the pinned Prism UI source directly, with only application
-imports, the shader asset path and source notices adapted. Pane shader
-requests, non-shader frost, capture management and sampling quality follow
-that source. On Windows, `app/startup_glass.dart` renders the upstream loading
-and shader frames in an independent tree before `runApp` when glass is enabled.
-It awaits both rasterized images so the GLES pipeline is ready before the first
-interactive frame; awaiting `FragmentProgram.fromAsset` alone only queues that
-compilation. This application startup adapter leaves the upstream glass and
-shader unchanged, releases its temporary tree and captures, and adds the
-compilation time to window startup. Disabled glass skips this preparation.
-The Windows runner shows the window after its first rasterized frame, and
-desktop initialization no longer shows it early.
+glass shader retain the pinned Prism implementation. The shared loader waits
+for the first window frame to rasterize before loading its program. Application
+startup renders the shell or setup guide immediately; it does not hold a loading
+page behind offscreen glass snapshots. Pending panes use Prism's existing
+frost drawing until the shared program is available, with the same capture and
+disposal ownership. The Windows runner shows the window after its first
+rasterized frame, and desktop initialization does not show it early.
+
+The GLES shader combines the base and parted-color frost samples into one
+loop, preserving the upstream 16/32/64 tap counts, weights and sampling points.
+Background contrast samples share one five-point loop, and the outline reads
+the four neighboring profile samples within the Keys kernel's support.
+Captured backdrops use linear sampling at mip 0, so GLES reads that level
+explicitly rather than deriving a LOD inside the loops. Other rendering
+backends retain the upstream sampling kernels. These local patches reduce
+Windows first-use compilation work; the driver still compiles the runtime
+pipeline on the raster thread. The startup and glass comparison scenarios in
+[visual validation](VISUAL_VALIDATION.md) cover the shell's first frame and
+the affected rendered surfaces.
 The common page toolbar also passes the active glass scope to its tonal button
 theme, matching FlClash's scaffold.
 

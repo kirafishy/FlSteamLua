@@ -15,7 +15,6 @@ import 'package:prism_ui/prism_ui.dart' as ui;
 import 'app/app_services.dart';
 import 'app/app_shell.dart';
 import 'app/quick_start_page.dart';
-import 'app/startup_glass.dart';
 import 'core/app_paths.dart';
 import 'core/system_appearance.dart';
 import 'features/library/local_game_picker.dart';
@@ -46,8 +45,6 @@ Future<void> main() async {
     );
   }
 
-  final prepareGlassAtStartup =
-      Platform.isWindows && services.settings.liquidGlass != 'none';
   if (Platform.isWindows) {
     final desktop = DesktopIntegration(
       settings: services.settings,
@@ -75,28 +72,15 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [appServicesProvider.overrideWithValue(services)],
-      child: FlSteamLuaApp(
-        startupInitialization: services.initializeRemaining,
-        startupPreparation: prepareGlassAtStartup
-            ? () async {
-                await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-                await prepareStartupGlass();
-              }
-            : null,
-      ),
+      child: FlSteamLuaApp(startupInitialization: services.initializeRemaining),
     ),
   );
 }
 
 class FlSteamLuaApp extends ConsumerStatefulWidget {
-  const FlSteamLuaApp({
-    super.key,
-    this.startupInitialization,
-    this.startupPreparation,
-  });
+  const FlSteamLuaApp({super.key, this.startupInitialization});
 
   final Future<void> Function()? startupInitialization;
-  final Future<void> Function()? startupPreparation;
 
   @override
   ConsumerState<FlSteamLuaApp> createState() => _FlSteamLuaAppState();
@@ -105,12 +89,10 @@ class FlSteamLuaApp extends ConsumerStatefulWidget {
 class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
     with WidgetsBindingObserver {
   var _startupStarted = false;
-  var _startupPreparationComplete = false;
 
   @override
   void initState() {
     super.initState();
-    _startupPreparationComplete = widget.startupPreparation == null;
     WidgetsBinding.instance.addObserver(this);
     scheduleMicrotask(() {
       if (mounted) _updateVisibility(WidgetsBinding.instance.lifecycleState);
@@ -119,9 +101,6 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
       if (!mounted) return;
       if (widget.startupInitialization case final initialize?) {
         unawaited(_initialize(initialize));
-      }
-      if (widget.startupPreparation case final prepare?) {
-        unawaited(_prepareStartup(prepare));
       }
     });
   }
@@ -133,16 +112,6 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
       await initialize();
     } catch (error, stack) {
       _reportStartupFailure('Startup: $error', error, stack);
-    }
-  }
-
-  Future<void> _prepareStartup(Future<void> Function() prepare) async {
-    try {
-      await prepare();
-    } catch (error, stack) {
-      _reportStartupFailure('Startup glass: $error', error, stack);
-    } finally {
-      if (mounted) setState(() => _startupPreparationComplete = true);
     }
   }
 
@@ -269,44 +238,12 @@ class _FlSteamLuaAppState extends ConsumerState<FlSteamLuaApp>
             ),
           ),
           home: Builder(
-            builder: (context) => _startupPreparationComplete
-                ? settings.quickStartDismissed
-                      ? AppShell(services: services)
-                      : QuickStartWindow(services: services)
-                : const _StartupPage(),
+            builder: (context) => settings.quickStartDismissed
+                ? AppShell(services: services)
+                : QuickStartWindow(services: services),
           ),
         );
       },
     );
   }
-}
-
-class _StartupPage extends StatelessWidget {
-  const _StartupPage();
-
-  @override
-  Widget build(BuildContext context) => ui.Surface(
-    color: ui.Theme.of(context).colorScheme.surface,
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Image.asset('assets/branding/app.png', width: 88, height: 88),
-          const SizedBox(height: 24),
-          Text('FlSteamLua', style: ui.AppTextStyle.title1.of(context)),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.appStarting,
-            style: ui.AppTextStyle.subheadline
-                .of(context)
-                .copyWith(
-                  color: ui.Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-          const SizedBox(height: 24),
-          const ui.ActivityIndicator(size: 32),
-        ],
-      ),
-    ),
-  );
 }

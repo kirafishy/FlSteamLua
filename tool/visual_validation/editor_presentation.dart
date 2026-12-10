@@ -8,7 +8,6 @@ import 'dart:ui' as graphics;
 import 'package:code_forge/code_forge.dart';
 import 'package:fl_steam_lua/app/presentation/theme.dart' as appui;
 import 'package:fl_steam_lua/app/presentation/window_header.dart' as appui;
-import 'package:fl_steam_lua/app/startup_glass.dart';
 import 'package:fl_steam_lua/features/content_sources/content_sources_page.dart';
 import 'package:fl_steam_lua/features/editor/editor_development_guide.dart';
 import 'package:fl_steam_lua/l10n/localization.dart';
@@ -374,7 +373,6 @@ Future<void> main() async {
     _checkEditor('wide');
     await _capture('01-editor-wide', editorSample: 'wide');
 
-    await prepareStartupGlass();
     _glass.value = ui.LiquidGlassQuality.standard;
     await _frame(650);
     _checkSaveGlass('glass-disabled', enabled: false);

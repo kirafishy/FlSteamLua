@@ -1,0 +1,8 @@
+{
+  "captures": [
+    "00-glass-ultra.png",
+    "01-glass-standard.png",
+    "02-glass-disabled.png"
+  ],
+  "timeout_seconds": 75
+}

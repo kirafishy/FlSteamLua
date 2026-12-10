@@ -7,7 +7,6 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:fl_steam_lua/app/app_services.dart';
-import 'package:fl_steam_lua/app/app_shell.dart';
 import 'package:fl_steam_lua/app/dashboard_page.dart';
 import 'package:fl_steam_lua/app/library_page.dart';
 import 'package:fl_steam_lua/app/settings_page.dart';
@@ -331,6 +330,9 @@ void main() {
       final initialization = await _realCompleter(tester);
       var starts = 0;
       try {
+        await tester.runAsync(
+          () => services.settings.set('liquidGlass', 'ultra'),
+        );
         await tester.pumpWidget(
           ProviderScope(
             overrides: [appServicesProvider.overrideWithValue(services)],
@@ -359,96 +361,6 @@ void main() {
         expect(find.byType(SettingsPage), findsOneWidget);
         expect(starts, 1);
       } finally {
-        await _completeInRealAsync(tester, initialization);
-        await tester.pumpWidget(const SizedBox.shrink());
-      }
-    },
-  );
-
-  testWidgets(
-    'glass preparation shows loading page then releases shell independently',
-    (tester) async {
-      final preparation = await _realCompleter(tester);
-      final initialization = await _realCompleter(tester);
-      var preparationStarts = 0;
-      var initializationStarts = 0;
-      try {
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [appServicesProvider.overrideWithValue(services)],
-            child: FlSteamLuaApp(
-              startupPreparation: () {
-                preparationStarts++;
-                return preparation.future;
-              },
-              startupInitialization: () {
-                initializationStarts++;
-                return initialization.future;
-              },
-            ),
-          ),
-        );
-
-        expect(preparationStarts, 1);
-        expect(initializationStarts, 1);
-        expect(find.text('正在启动 FlSteamLua…'), findsOneWidget);
-        expect(find.byType(NavigationSidebar), findsNothing);
-        expect(find.byType(AppShell), findsNothing);
-
-        await _completeInRealAsync(tester, preparation);
-        await tester.pump();
-
-        expect(find.text('正在启动 FlSteamLua…'), findsNothing);
-        expect(find.byType(NavigationSidebar), findsOneWidget);
-        expect(find.byType(AppShell), findsOneWidget);
-        expect(initialization.isCompleted, isFalse);
-        expect(preparationStarts, 1);
-        expect(initializationStarts, 1);
-      } finally {
-        await _completeInRealAsync(tester, preparation);
-        await _completeInRealAsync(tester, initialization);
-        await tester.pumpWidget(const SizedBox.shrink());
-      }
-    },
-  );
-
-  testWidgets(
-    'glass preparation failure releases shell and reports the failure',
-    (tester) async {
-      final preparation = await _realCompleter(tester);
-      final initialization = await _realCompleter(tester);
-      services.applicationLog.setCaptureEnabled(false);
-      try {
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [appServicesProvider.overrideWithValue(services)],
-            child: FlSteamLuaApp(
-              startupPreparation: () => preparation.future,
-              startupInitialization: () => initialization.future,
-            ),
-          ),
-        );
-        expect(find.text('正在启动 FlSteamLua…'), findsOneWidget);
-        expect(find.byType(NavigationSidebar), findsNothing);
-
-        await _completeInRealAsync(
-          tester,
-          preparation,
-          error: StateError('Glass preparation fixture error'),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 700));
-
-        expect(find.text('正在启动 FlSteamLua…'), findsNothing);
-        expect(find.byType(NavigationSidebar), findsOneWidget);
-        expect(find.text('启动时有 1 项配置未能完成，可查看详情。'), findsOneWidget);
-        expect(
-          find.textContaining('Glass preparation fixture error'),
-          findsNothing,
-        );
-        expect(initialization.isCompleted, isFalse);
-      } finally {
-        await _completeInRealAsync(tester, preparation);
         await _completeInRealAsync(tester, initialization);
         await tester.pumpWidget(const SizedBox.shrink());
       }

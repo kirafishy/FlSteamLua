@@ -14,6 +14,7 @@ python scripts/validate-windows-ui.py --scenario library
 python scripts/validate-windows-ui.py --scenario family_sharing_loading
 python scripts/validate-windows-ui.py --scenario settings_feedback
 python scripts/validate-windows-ui.py --scenario popup_cold_start
+python scripts/validate-windows-ui.py --scenario glass_shader
 python scripts/validate-windows-ui.py --scenario cloud_feedback
 python scripts/validate-windows-ui.py --scenario background_idle
 python scripts/validate-windows-ui.py --scenario spacewar_language
@@ -67,15 +68,23 @@ Markdown 标记、颜色确认同时返回 RGB 与 alpha、取消保留上次确
 设置仍显示目标值、确认值保持原样，其他设置和仓库入口保持可用。场景比较设置行
 前后位置，检查没有额外页面加载条，并验证成功只刷新一次、失败回退和具体错误反馈。
 
-`popup_cold_start` 在新进程中挂载生产 `FlSteamLuaApp` 并启用玻璃，确认着色器准备期间
-启动加载页已光栅化且主界面尚未出现；准备结束后检查加载页退出、主界面出现和临时捕获释放。
-场景记录准备耗时及加载首帧到主界面可用的时间。随后用隔离的离线页面检查最高档玻璃下
+`popup_cold_start` 在新进程中挂载生产 `FlSteamLuaApp` 并启用玻璃，确认首帧已经显示
+主界面、启动加载页未出现，且后台初始化未完成时主界面仍可见。场景记录主界面首帧时间
+及随后着色器首次使用的帧耗时；这个观察窗口不代表驱动编译完全没有停顿。
+随后用隔离的离线页面检查最高档玻璃下
 库菜单和内容源菜单的首次、重复打开及内核页，最后检查标准档菜单。
 性能观察期间持续更新进度条，记录整帧耗时、
-构建结束到光栅化开始的等待和相邻出帧间隔；菜单与内核页使用 50 ms 门限，首帧后
-准备完成后的交互窗口使用 250 ms 门限。性能断言在测量完成后统一判定，首次失败仍保留重复
+构建结束到光栅化开始的等待和相邻出帧间隔。菜单与内核页使用 50 ms 门限；
+离线页面首次挂载的观察窗口记录 250 ms 门限。
+性能断言在测量完成后统一判定，首次失败仍保留重复
 打开的对照。截图在计时后重播动作，避免图像编码影响冷次测量；这些结果不代表
 原生屏幕扫描输出或从关闭玻璃启动后首次手动开启的性能。
+
+`glass_shader` 用固定的彩色条纹、明暗线和文字背景渲染生产玻璃组件，输出最高档、
+标准档和关闭玻璃三张同坐标截图。画布覆盖 regular、menu、pill、lens 样式、diamond
+与 star 自定义轮廓，以及 GooSurface 的三个相邻面板，用于比较折射、模糊、色调和
+轮廓像素。它不连接 Steam、网络或系统输入；静态截图不能替代菜单吸收动画及真实
+鼠标操作的验证。
 
 `background_idle` 使用生产根组件和隔离服务，以真实计时检查 5 秒短暂隐藏不触发
 暂停，连续隐藏 15 秒后进入后台节能，恢复只补一次对账，并保留库模式和页面 State。
